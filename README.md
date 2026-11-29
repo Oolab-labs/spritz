@@ -352,7 +352,7 @@ The script picks the reference base from the file's extension — `@loader_path`
 
 The normal `npm run rebuild` and `npm run dist` commands remain Apple Silicon
 (arm64). On an Intel Mac, install the native dependencies with MacPorts and use the
-the explicit Intel commands below. The MacPorts prefix is `/opt/local`; do not replace
+explicit Intel commands below. The MacPorts prefix is `/opt/local`; do not replace
 the Apple Silicon Homebrew defaults globally.
 
 Install the native build tools and libmpv:
