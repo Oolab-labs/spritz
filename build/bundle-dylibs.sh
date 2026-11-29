@@ -25,7 +25,11 @@
 # Written for the bash macOS actually ships (3.2) — no associative arrays, no mapfile.
 set -euo pipefail
 
-PREFIX='/opt/homebrew'   # only relocate Homebrew libs; system dylibs stay where they are
+if [ "${SPRITZ_ARCH:-arm64}" = 'x64' ]; then
+  PREFIX="${SPRITZ_DYLIB_PREFIX:-/opt/local}"
+else
+  PREFIX="${SPRITZ_DYLIB_PREFIX:-/opt/homebrew}"
+fi   # only relocate the selected package-manager prefix; system dylibs stay where they are
 
 [ $# -ge 2 ] || { echo "usage: $0 <staging-dir> <binary> [binary...]" >&2; exit 1; }
 STAGE="$1"; shift

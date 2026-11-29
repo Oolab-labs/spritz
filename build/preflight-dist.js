@@ -21,7 +21,7 @@ const ROOT = path.join(__dirname, '..');
 function homebrewRefs(file) {
   try {
     const out = execFileSync('otool', ['-L', file], { encoding: 'utf8', timeout: 20000 });
-    return out.split('\n').slice(1).map((l) => l.trim().split(' ')[0]).filter((l) => l.startsWith('/opt/homebrew'));
+    return out.split('\n').slice(1).map((l) => l.trim().split(' ')[0]).filter((l) => l.startsWith('/opt/homebrew') || l.startsWith('/opt/local'));
   } catch (e) {
     return []; // not Mach-O, or no otool — not this check's business to fail on
   }
@@ -115,7 +115,7 @@ function check(root) {
     const leaks = homebrewRefs(a);
     if (leaks.length) {
       problems.push({
-        what: `${path.relative(root, a)} links ${path.basename(leaks[0])} from Homebrew — it will not load on another Mac`,
+        what: `${path.relative(root, a)} links ${path.basename(leaks[0])} from the local package manager — it will not load on another Mac`,
         fix: `./build/bundle-dylibs.sh /tmp/stage ${path.relative(root, a)} && cp -R /tmp/stage/ ${path.relative(root, path.dirname(a))}/`
       });
     }

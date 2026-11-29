@@ -1,0 +1,17 @@
+{
+  "bundle": "spritz-bin-bundle.tar.gz",
+  "archive_size_bytes": 86557833,
+  "archive_sha256": "58b0b9054330592897a5f66e8ce633480d45052c8a99419199f9f016824909f6",
+  "architecture": {
+    "ffmpeg": "x86_64",
+    "ffprobe": "x86_64",
+    "yt-dlp": ["x86_64", "arm64"]
+  },
+  "dylib_count": 84,
+  "ffmpeg_features": [
+    "libass", "libzimg", "libbluray", "libdav1d", "libvpx",
+    "libaom", "libsvtav1", "libx264", "libx265", "libxvid",
+    "GPL enabled"
+  ],
+  "prefix": "/opt/local"
+}
