@@ -247,33 +247,46 @@ Bug reports and PRs welcome.
 
 ### Intel Mac (x86_64) build
 
-Apple Silicon remains the default. To build the Intel target, install the MacPorts MPV development files and use the architecture-specific scripts:
+Apple Silicon remains the default. Intel builds use MacPorts for the MPV development files and the separately distributed Intel media bundle.
 
-```sh
-sudo port install mpv
-npm install
-node node_modules/electron/install.js
-npm run rebuild:intel
-
-# Relocate the Intel FFmpeg/ffprobe MacPorts dependencies into bin/lib.
-SPRITZ_ARCH=x64 SPRITZ_DYLIB_PREFIX=/opt/local \
-  ./build/bundle-dylibs.sh /tmp/ffstage bin/ffmpeg bin/ffprobe
-cp -R /tmp/ffstage/ bin/
-
-# Build and verify the Intel app.
-npm run dist:intel
-```
-
-The inspected Intel bundle is distributed separately as `spritz-bin-bundle.tar.gz` (it is not stored in this source PR). Before unpacking it at the repository root, verify its SHA-256 against `build/intel-media-bundle-manifest.json`:
+1. Obtain `spritz-bin-bundle.tar.gz` from the project release assets (it must be uploaded there before this download path is usable).
+2. Verify and unpack the bundle at the repository root:
 
 ```sh
 echo '58b0b9054330592897a5f66e8ce633480d45052c8a99419199f9f016824909f6  spritz-bin-bundle.tar.gz' | shasum -a 256 -c -
 tar -xzf spritz-bin-bundle.tar.gz
 ```
 
-The archive contains x86_64 FFmpeg/ffprobe, universal `yt-dlp`, and 84 relocated dylibs. Do not use this FFmpeg bundle for an arm64 build. For a fresh build, compile matching x86_64 FFmpeg/ffprobe with the required filters and run the relocation step below.
+3. Install MPV and build the native addons for Intel:
 
-For Intel builds, `native/mpv` uses `/opt/local` headers and libraries. The bundle script uses `/opt/local` as its dependency prefix when `SPRITZ_ARCH=x64`; Apple Silicon defaults to `/opt/homebrew`. Provide x86_64 `ffmpeg` and `ffprobe` binaries with the required `zscale`, `tonemap` and `subtitles` filters, and a standalone `yt-dlp`, in the ignored local `bin/` directory. The Intel FFmpeg/ffprobe binaries are build inputs, not committed source files. The package verifier checks the architecture-specific output directory and rejects remaining Homebrew or MacPorts references.
+```sh
+sudo port install mpv
+npm ci
+node node_modules/electron/install.js
+npm run rebuild:intel
+```
+
+4. Relocate the MPV addon's MacPorts dylib dependencies, then package and verify:
+
+```sh
+./build/bundle-dylibs.sh /tmp/mpvstage native/mpv/build/Release/mpv_render.node
+chmod -R u+w native/mpv/build/Release
+cp -R /tmp/mpvstage/ native/mpv/build/Release/
+npm run dist:intel
+```
+
+The bundle contains x86_64 FFmpeg/ffprobe, universal `yt-dlp`, and 84 relocated dylibs. It is not committed to source control; the release asset must be accompanied by the corresponding-source materials required for the GPL components. Do not use this FFmpeg bundle for an arm64 build.
+
+For a fresh media-toolchain build instead of the supplied bundle, provide x86_64 `ffmpeg` and `ffprobe` in `bin/`, with the required `zscale`, `tonemap`, and `subtitles` filters, plus a standalone `yt-dlp`. Relocate their MacPorts dependencies with:
+
+```sh
+SPRITZ_ARCH=x64 SPRITZ_DYLIB_PREFIX=/opt/local \
+  ./build/bundle-dylibs.sh /tmp/ffstage bin/ffmpeg bin/ffprobe
+chmod -R u+w bin
+cp -R /tmp/ffstage/ bin/
+```
+
+For Intel builds, `native/mpv` uses `/opt/local` headers and libraries. The bundle script selects `/opt/local` when `SPRITZ_ARCH=x64`; Apple Silicon defaults to `/opt/homebrew`.
 
 **OS compatibility:** the current upstream package configuration still declares macOS 27.0 as its minimum. This PR adds an Intel build path; it does not lower that minimum or establish compatibility with older macOS versions. The bundled x86_64 tools and libraries must be checked for their own deployment targets before publishing an Intel release.
 
