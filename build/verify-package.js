@@ -16,7 +16,9 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
-const APP = path.join(ROOT, 'dist', 'mac-arm64', 'Spritz.app');
+const ARCH = process.env.SPRITZ_ARCH || 'arm64';
+const APP_DIR = ARCH === 'x64' ? 'mac' : 'mac-arm64';
+const APP = path.join(ROOT, 'dist', APP_DIR, 'Spritz.app');
 
 const REQUIRED_ADDONS = ['mpv_render.node', 'airplay.node', 'nowplaying.node'];
 const REQUIRED_BINS = ['ffmpeg', 'ffprobe', 'yt-dlp'];
@@ -46,7 +48,7 @@ function walk(dir, out = []) {
 function homebrewRefs(file) {
   try {
     const out = execFileSync('otool', ['-L', file], { encoding: 'utf8', timeout: 20000 });
-    return out.split('\n').slice(1).map((l) => l.trim().split(' ')[0]).filter((l) => l.startsWith('/opt/homebrew'));
+    return out.split('\n').slice(1).map((l) => l.trim().split(' ')[0]).filter((l) => l.startsWith('/opt/homebrew') || l.startsWith('/opt/local'));
   } catch (e) { return []; }
 }
 
