@@ -1,0 +1,36 @@
+diff --git a/node_modules/webtorrent/lib/torrent.js b/node_modules/webtorrent/lib/torrent.js
+index 771a87f..cbcabed 100644
+--- a/node_modules/webtorrent/lib/torrent.js
++++ b/node_modules/webtorrent/lib/torrent.js
+@@ -434,8 +434,8 @@ class Torrent extends EventEmitter {
+       this.addPeer(peer, source)
+     })
+ 
+-    this.discovery.on('trackerAnnounce', () => {
+-      this.emit('trackerAnnounce')
++    this.discovery.on('trackerAnnounce', (response) => {
++      this.emit('trackerAnnounce', response)
+     })
+ 
+     this.discovery.on('dhtAnnounce', () => {
+@@ -2189,8 +2189,18 @@ export default class Torrent extends EventEmitter {
+     }
+     const host = parts[0]
+     const port = parts[1]
+-    return port > 0 && port < 65535 &&
+-      !(host === '127.0.0.1' && port === this.client.torrentPort)
++    if (port <= 0 || port >= 65535) return false
++    if (port === this.client.torrentPort) {
++      if (host === '127.0.0.1' || host === '::1') return false
++      if (!process.browser) {
++        const localAddresses = Object.values(os.networkInterfaces())
++          .flat()
++          .filter(Boolean)
++          .map(({ address }) => address.split('%')[0])
++        if (localAddresses.includes(host.split('%')[0])) return false
++      }
++    }
++    return true
+   }
+ 
+   /**
