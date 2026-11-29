@@ -57,8 +57,8 @@ See [Acceptable use](#acceptable-use).
 
 ### Runs on
 - **macOS 27 or later.** The bundled media libraries are built for the Mac that builds the app, and that is macOS 27; it has not been run on anything older
-- **Apple Silicon (arm64)** — M1 and newer
-- **Intel Macs are not supported** — Spritz is a native arm64 build and won't run under Rosetta
+- **Apple Silicon (arm64)** — M1 and newer (default build)
+- **Intel (x86_64)** — opt-in source builds via `npm run rebuild:intel` and `npm run dist:intel`
 
 ### Casts to
 Any device on the **same local network** (your Mac and the receiver must share the Wi-Fi/LAN):
@@ -76,7 +76,7 @@ Any device on the **same local network** (your Mac and the receiver must share t
 
 ## Install
 
-> **Apple Silicon (M1 or newer) · macOS 27+.** Intel Macs are **not** supported — Spritz is a native arm64 app and won't run under Rosetta.
+> **Apple Silicon (M1 or newer) · macOS 27+** is the default release target. Intel x86_64 builds are available as an opt-in source build; see [Build & run from source](#build--run-from-source).
 
 **Download:** each [release](https://github.com/Oolab-labs/spritz/releases) carries the **Mac app** (an Apple-Silicon `.dmg` and `.zip` — open the `.dmg` and drag **Spritz** to Applications) and the **Spritz Receiver** package for LG TVs (an `.ipk`; see [Spritz Receiver for LG webOS](#spritz-receiver-for-lg-webos)). Install the Mac app first: the TV is paired from it.
 
@@ -244,6 +244,29 @@ Bug reports and PRs welcome.
 - macOS 27+ on Apple Silicon (arm64)
 - [Node.js](https://nodejs.org) 22+ and npm (the test runner's file pattern needs Node 21 or newer; CI uses 22)
 - [Homebrew](https://brew.sh) — to provide `libmpv` and `ffmpeg`
+
+### Intel Mac (x86_64) build
+
+Apple Silicon remains the default. To build the Intel target, install the MacPorts MPV development files and use the architecture-specific scripts:
+
+```sh
+sudo port install mpv
+npm install
+node node_modules/electron/install.js
+npm run rebuild:intel
+
+# Relocate the Intel FFmpeg/ffprobe MacPorts dependencies into bin/lib.
+SPRITZ_ARCH=x64 SPRITZ_DYLIB_PREFIX=/opt/local \
+  ./build/bundle-dylibs.sh /tmp/ffstage bin/ffmpeg bin/ffprobe
+cp -R /tmp/ffstage/ bin/
+
+# Build and verify the Intel app.
+npm run dist:intel
+```
+
+For Intel builds, `native/mpv` uses `/opt/local` headers and libraries. The bundle script uses `/opt/local` as its dependency prefix when `SPRITZ_ARCH=x64`; Apple Silicon defaults to `/opt/homebrew`. Provide x86_64 `ffmpeg` and `ffprobe` binaries with the required `zscale`, `tonemap` and `subtitles` filters, and a standalone `yt-dlp`, in the ignored local `bin/` directory. The Intel FFmpeg/ffprobe binaries are build inputs, not committed source files. The package verifier checks the architecture-specific output directory and rejects remaining Homebrew or MacPorts references.
+
+**OS compatibility:** the current upstream package configuration still declares macOS 27.0 as its minimum. This PR adds an Intel build path; it does not lower that minimum or establish compatibility with older macOS versions. The bundled x86_64 tools and libraries must be checked for their own deployment targets before publishing an Intel release.
 
 ## Build & run from source
 
