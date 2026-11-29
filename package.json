@@ -2,7 +2,7 @@
   "name": "spritz",
   "productName": "Spritz",
   "version": "2.0.0-rc.17",
-  "description": "Spritz — a modern, arm64-native macOS media player that plays anything (libmpv), streams torrents, and casts to AirPlay, Chromecast, and DLNA. Inspired by classic streaming media players.",
+  "description": "Spritz — a modern, native macOS media player that plays anything (libmpv), streams torrents, and casts to AirPlay, Chromecast, and DLNA. Inspired by classic streaming media players.",
   "main": "src/main/main.js",
   "author": "Spritz contributors",
   "license": "GPL-3.0-or-later",
