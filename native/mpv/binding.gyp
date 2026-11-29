@@ -5,12 +5,12 @@
       "sources": [ "mpv_addon.mm" ],
       "include_dirs": [
         "<!@(node -p \"require('node-addon-api').include\")",
-        "/opt/homebrew/opt/mpv/include"
+        "<!@(node -p "process.env.SPRITZ_ARCH === 'x64' ? '/opt/local/include' : '/opt/homebrew/opt/mpv/include'")"
       ],
       "libraries": [
-        "-L/opt/homebrew/opt/mpv/lib",
+        "-L<!@(node -p "process.env.SPRITZ_ARCH === 'x64' ? '/opt/local/lib' : '/opt/homebrew/opt/mpv/lib'")",
         "-lmpv",
-        "-Wl,-rpath,/opt/homebrew/opt/mpv/lib",
+        "-Wl,-rpath,<!@(node -p "process.env.SPRITZ_ARCH === 'x64' ? '/opt/local/lib' : '/opt/homebrew/opt/mpv/lib'")",
         "-framework Cocoa",
         "-framework OpenGL",
         "-framework CoreVideo"
