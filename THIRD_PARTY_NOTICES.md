@@ -168,3 +168,56 @@ patches it applies, is part of that source. The FFmpeg configure line is in the 
 If you received a built copy of Spritz and want the exact corresponding source for it, open an issue at
 https://github.com/Oolab-labs/spritz/issues and it will be provided at no charge, for at least three years from
 the release date. If you redistribute a built copy of Spritz you must pass on this same offer.
+
+
+---
+
+## Additional bundled shared-library dependencies (MacPorts)
+
+The following libraries are redistributed as shared libraries in
+`Contents/Resources/bin/lib/`. They were obtained from MacPorts and bundled
+with the Intel x86_64 build. Versions and licence declarations below follow
+the corresponding MacPorts port metadata. Where a port declares multiple
+licences or a general licence classification, that declaration is retained
+rather than assuming a single SPDX identifier.
+
+| Bundled library family | MacPorts port | Version | Port-reported licence | Upstream source |
+|---|---|---:|---|---|
+| libX11-xcb, libX11 | xorg-libX11 | 1.8.12 | X11 | https://www.x.org |
+| libXau | xorg-libXau | 1.0.12 | X11 | https://www.x.org |
+| libXdmcp | xorg-libXdmcp | 1.1.5 | X11 | https://www.x.org |
+| libxcb, libxcb-render | xorg-libxcb | 1.17.0 | X11 | https://xcb.freedesktop.org/ |
+| libbrotlicommon, libbrotlidec, libbrotlienc | brotli | 1.2.1 | MIT | https://github.com/google/brotli |
+| libbz2 | bzip2 | 1.0.8 | BSD | https://sourceware.org/bzip2/ |
+| libcairo, libcairo-gobject | cairo | 1.18.4 | LGPL-2.1 / MPL-1.1 | https://www.cairographics.org |
+| libexpat | expat | 2.9.0 | MIT | https://libexpat.github.io/ |
+| libffi | libffi | 3.4.8 | MIT | https://www.sourceware.org/libffi/ |
+| libgdk_pixbuf-2 | gdk-pixbuf2 | 2.44.8 | LGPL | https://www.gtk.org/ |
+| libgio-2, libgmodule-2, libgobject-2 | glib2 | 2.88.3 | LGPL-2+ | https://gitlab.gnome.org/GNOME/glib |
+| libgmp | gmp | 6.3.0 | LGPL-3+ | https://gmplib.org/ |
+| libgnutls | gnutls | 3.8.13 | LGPL-2.1+ / GPL-3+ | https://www.gnutls.org/ |
+| libhogweed, libnettle | nettle | 3.10.2 | LGPL-2.1+ | https://www.lysator.liu.se/~nisse/nettle/ |
+| libiconv | libiconv | 1.19 | LGPL-2+ / GPL-3+ | https://www.gnu.org/software/libiconv/ |
+| libicudata, libicuuc | icu | 78.3 | Permissive | https://icu.unicode.org/ |
+| libidn2 | libidn2 | 2.3.8 | LGPL-2.1+ / GPL-3+ | https://www.gnu.org/software/libidn/#libidn2 |
+| libmodplug | libmodplug | 0.8.9.0 | Public-Domain | http://modplug-xmms.sourceforge.net/ |
+| libmpg123 | mpg123 | 1.33.7 | LGPL-2.1 | https://www.mpg123.de/ |
+| libogg | libogg | 1.3.6 | BSD | http://www.vorbis.com/ |
+| libopenjp2 | openjpeg | 2.5.4 | BSD | https://www.openjpeg.org/ |
+| libp11-kit | p11-kit | 0.26.5 | Permissive | https://github.com/p11-glue/p11-kit |
+| libpango-1, libpangocairo-1, libpangoft2-1 | pango | 1.58.2 | LGPL-2+ | https://www.pango.org/ |
+| libpixman-1 | libpixman | 0.46.0 | X11 | http://www.pixman.org |
+| librsvg-2 | librsvg | 2.58.5 | GPL-2+ / LGPL-2+ | https://wiki.gnome.org/Projects/LibRsvg |
+| libsharpyuv, libwebp, libwebpmux | webp | 1.6.0 | BSD | https://developers.google.com/speed/webp/ |
+| libsoxr | soxr | 0.1.3 | LGPL-2+ | http://sourceforge.net/projects/soxr/ |
+| libspeex | speex | 1.2.1 | BSD | https://www.speex.org |
+| libtasn1 | libtasn1 | 4.21.0 | LGPL-2.1+ / GPL-3+ | https://www.gnu.org/software/libtasn1/ |
+| libtheoradec, libtheoraenc | libtheora | 1.2.0 | BSD | https://www.theora.org/ |
+| libunistring | libunistring | 1.5 | LGPL-3+ / GPL-2+ | https://www.gnu.org/software/libunistring/ |
+| libvidstab | libvidstab | 1.1.2 | GPL-2+ | https://github.com/georgmartius/vid.stab |
+| libvorbis, libvorbisenc | libvorbis | 1.3.7 | BSD | https://xiph.org/vorbis/ |
+| libxml2 | libxml2 | 2.15.4 | MIT | https://gitlab.gnome.org/GNOME/libxml2/-/wikis/home |
+| libxvidcore | XviD | 1.3.7 | GPL-2+ | https://labs.xvid.com/ |
+| libz | zlib | 1.3.2 | zlib | https://www.zlib.net/ |
+| libzvbi | zvbi | 0.2.35 | GPL-2+ | https://zapping.sourceforge.net/ZVBI |
+
