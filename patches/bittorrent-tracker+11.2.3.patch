@@ -1,0 +1,28 @@
+diff --git a/node_modules/bittorrent-tracker/lib/client/http-tracker.js b/node_modules/bittorrent-tracker/lib/client/http-tracker.js
+index 43464e8..307b683 100644
+--- a/node_modules/bittorrent-tracker/lib/client/http-tracker.js
++++ b/node_modules/bittorrent-tracker/lib/client/http-tracker.js
+@@ -219,7 +219,8 @@ class HTTPTracker extends Tracker {
+     } else if (Array.isArray(data.peers)) {
+       // tracker returned normal response
+       data.peers.forEach(peer => {
+-        this.client.emit('peer', `${peer.ip}:${peer.port}`)
++        const ip = typeof peer.ip === 'string' ? peer.ip : Buffer.from(peer.ip).toString('utf8')
++        this.client.emit('peer', `${ip}:${peer.port}`)
+       })
+     }
+
+@@ -236,9 +237,10 @@ class HTTPTracker extends Tracker {
+     } else if (Array.isArray(data.peers6)) {
+       // tracker returned normal response
+       data.peers6.forEach(peer => {
+-        const ip = /^\[/.test(peer.ip) || !/:/.test(peer.ip)
+-          ? peer.ip /* ipv6 w/ brackets or domain name */
+-          : `[${peer.ip}]` /* ipv6 without brackets */
++        const rawIp = typeof peer.ip === 'string' ? peer.ip : Buffer.from(peer.ip).toString('utf8')
++        const ip = /^\[/.test(rawIp) || !/:/.test(rawIp)
++          ? rawIp /* ipv6 w/ brackets or domain name */
++          : `[${rawIp}]` /* ipv6 without brackets */
+         this.client.emit('peer', `${ip}:${peer.port}`)
+       })
+     }
