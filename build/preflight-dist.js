@@ -21,7 +21,7 @@ const ROOT = path.join(__dirname, '..');
 function homebrewRefs(file) {
   try {
     const out = execFileSync('otool', ['-L', file], { encoding: 'utf8', timeout: 20000 });
-    return out.split('\n').slice(1).map((l) => l.trim().split(' ')[0]).filter((l) => l.startsWith('/opt/homebrew'));
+    return out.split('\n').slice(1).map((l) => l.trim().split(' ')[0]).filter((l) => l.startsWith('/opt/homebrew') || l.startsWith('/opt/local'));
   } catch (e) {
     return []; // not Mach-O, or no otool — not this check's business to fail on
   }
