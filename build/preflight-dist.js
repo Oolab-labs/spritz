@@ -115,7 +115,7 @@ function check(root) {
     const leaks = homebrewRefs(a);
     if (leaks.length) {
       problems.push({
-        what: `${path.relative(root, a)} links ${path.basename(leaks[0])} from Homebrew — it will not load on another Mac`,
+        what: `${path.relative(root, a)} links ${path.basename(leaks[0])} from the local package manager — it will not load on another Mac`,
         fix: `./build/bundle-dylibs.sh /tmp/stage ${path.relative(root, a)} && cp -R /tmp/stage/ ${path.relative(root, path.dirname(a))}/`
       });
     }
