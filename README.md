@@ -264,7 +264,16 @@ cp -R /tmp/ffstage/ bin/
 npm run dist:intel
 ```
 
-The inspected Intel bundle is distributed separately as `spritz-bin-bundle.tar.gz` (it is not stored in this source PR). Before unpacking it at the repository root, verify its SHA-256 against `build/intel-media-bundle-manifest.json`:\n\n```sh\necho '58b0b9054330592897a5f66e8ce633480d45052c8a99419199f9f016824909f6  spritz-bin-bundle.tar.gz' | shasum -a 256 -c -\ntar -xzf spritz-bin-bundle.tar.gz\n```\n\nThe archive contains x86_64 FFmpeg/ffprobe, universal `yt-dlp`, and 84 relocated dylibs. Do not use this FFmpeg bundle for an arm64 build. For a fresh build, compile matching x86_64 FFmpeg/ffprobe with the required filters and run the relocation step below.\n\nFor Intel builds, `native/mpv` uses `/opt/local` headers and libraries. The bundle script uses `/opt/local` as its dependency prefix when `SPRITZ_ARCH=x64`; Apple Silicon defaults to `/opt/homebrew`. Provide x86_64 `ffmpeg` and `ffprobe` binaries with the required `zscale`, `tonemap` and `subtitles` filters, and a standalone `yt-dlp`, in the ignored local `bin/` directory. The Intel FFmpeg/ffprobe binaries are build inputs, not committed source files. The package verifier checks the architecture-specific output directory and rejects remaining Homebrew or MacPorts references.
+The inspected Intel bundle is distributed separately as `spritz-bin-bundle.tar.gz` (it is not stored in this source PR). Before unpacking it at the repository root, verify its SHA-256 against `build/intel-media-bundle-manifest.json`:
+
+```sh
+echo '58b0b9054330592897a5f66e8ce633480d45052c8a99419199f9f016824909f6  spritz-bin-bundle.tar.gz' | shasum -a 256 -c -
+tar -xzf spritz-bin-bundle.tar.gz
+```
+
+The archive contains x86_64 FFmpeg/ffprobe, universal `yt-dlp`, and 84 relocated dylibs. Do not use this FFmpeg bundle for an arm64 build. For a fresh build, compile matching x86_64 FFmpeg/ffprobe with the required filters and run the relocation step below.
+
+For Intel builds, `native/mpv` uses `/opt/local` headers and libraries. The bundle script uses `/opt/local` as its dependency prefix when `SPRITZ_ARCH=x64`; Apple Silicon defaults to `/opt/homebrew`. Provide x86_64 `ffmpeg` and `ffprobe` binaries with the required `zscale`, `tonemap` and `subtitles` filters, and a standalone `yt-dlp`, in the ignored local `bin/` directory. The Intel FFmpeg/ffprobe binaries are build inputs, not committed source files. The package verifier checks the architecture-specific output directory and rejects remaining Homebrew or MacPorts references.
 
 **OS compatibility:** the current upstream package configuration still declares macOS 27.0 as its minimum. This PR adds an Intel build path; it does not lower that minimum or establish compatibility with older macOS versions. The bundled x86_64 tools and libraries must be checked for their own deployment targets before publishing an Intel release.
 
