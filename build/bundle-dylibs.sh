@@ -25,7 +25,7 @@
 # Written for the bash macOS actually ships (3.2) — no associative arrays, no mapfile.
 set -euo pipefail
 
-PREFIX='/opt/homebrew'   # only relocate Homebrew libs; system dylibs stay where they are
+PREFIX="${SPRITZ_DYLIB_PREFIX:-/opt/homebrew}"   # Homebrew default; set /opt/local for MacPorts
 
 [ $# -ge 2 ] || { echo "usage: $0 <staging-dir> <binary> [binary...]" >&2; exit 1; }
 STAGE="$1"; shift

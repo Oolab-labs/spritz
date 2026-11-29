@@ -56,9 +56,9 @@ See [Acceptable use](#acceptable-use).
 ## Compatibility
 
 ### Runs on
-- **macOS 27 or later.** The bundled media libraries are built for the Mac that builds the app, and that is macOS 27; it has not been run on anything older
-- **Apple Silicon (arm64)** — M1 and newer
-- **Intel Macs are not supported** — Spritz is a native arm64 build and won't run under Rosetta
+- **macOS 27 or later.** The bundled media libraries are built for the Mac that builds the app; older macOS versions are not supported.
+- **Apple Silicon (arm64)** — the default and release build.
+- **Intel (x86_64)** — experimental, opt-in source build; no Intel release artifact is promised yet.
 
 ### Casts to
 Any device on the **same local network** (your Mac and the receiver must share the Wi-Fi/LAN):
@@ -76,7 +76,7 @@ Any device on the **same local network** (your Mac and the receiver must share t
 
 ## Install
 
-> **Apple Silicon (M1 or newer) · macOS 27+.** Intel Macs are **not** supported — Spritz is a native arm64 app and won't run under Rosetta.
+> **macOS 27+.** Published release builds remain Apple Silicon (arm64). Intel users can build an experimental x86_64 app from source using the instructions below.
 
 **Download:** each [release](https://github.com/Oolab-labs/spritz/releases) carries the **Mac app** (an Apple-Silicon `.dmg` and `.zip` — open the `.dmg` and drag **Spritz** to Applications) and the **Spritz Receiver** package for LG TVs (an `.ipk`; see [Spritz Receiver for LG webOS](#spritz-receiver-for-lg-webos)). Install the Mac app first: the TV is paired from it.
 
@@ -241,9 +241,9 @@ Bug reports and PRs welcome.
 
 ## Requirements
 
-- macOS 27+ on Apple Silicon (arm64)
+- macOS 27+ (arm64 by default; Intel x86_64 is an opt-in experimental build)
 - [Node.js](https://nodejs.org) 22+ and npm (the test runner's file pattern needs Node 21 or newer; CI uses 22)
-- [Homebrew](https://brew.sh) — to provide `libmpv` and `ffmpeg`
+- Homebrew on Apple Silicon, or MacPorts on Intel, for native libraries
 
 ## Build & run from source
 
@@ -251,8 +251,7 @@ This repository is **source-only**. The GPL media binaries (`libmpv`, `ffmpeg`,
 `ffprobe`) and the compiled native `*.node` addons are **not** committed (see
 [License](#license)); you build or install them locally.
 
-Prerequisites: macOS 27+ on Apple Silicon, [Homebrew](https://brew.sh),
-[Node.js](https://nodejs.org) 22+, and the Xcode command-line tools
+Prerequisites: macOS 27+, [Node.js](https://nodejs.org) 22+, and the Xcode command-line tools
 (`xcode-select --install`) for the Objective-C++ addons.
 
 ```sh
@@ -261,7 +260,7 @@ git clone https://github.com/Oolab-labs/spritz.git
 cd spritz
 
 # 2. Media libraries and build tools
-brew install mpv ffmpeg nasm pkg-config
+brew install mpv ffmpeg nasm pkg-config  # Apple Silicon (arm64)
 
 # 3. JS dependencies. npm 11.19 and later skip packages' install scripts by default,
 #    which leaves Electron's binary undownloaded; fetch it explicitly.
@@ -348,6 +347,52 @@ The script picks the reference base from the file's extension — `@loader_path`
 `.node`, because a loadable module is loaded by Electron rather than run, and
 `@executable_path` would resolve against Electron's own directory instead of the addon's.
 `otool -L` on the result should show no `/opt/homebrew` entries.
+
+### Experimental Intel Mac build (x86_64)
+
+The normal `npm run rebuild` and `npm run dist` commands remain Apple Silicon
+(arm64). On an Intel Mac, install the native dependencies with MacPorts and use the
+explicit Intel commands below. The MacPorts prefix is `/opt/local`; do not replace
+the Apple Silicon Homebrew defaults globally.
+
+Install the native build tools and libmpv:
+
+```sh
+sudo port install mpv pkgconfig nasm
+sudo port install libass zimg x264 x265 dav1d libvpx opus lame svt-av1
+```
+
+Build the native addons and package for x86_64:
+
+```sh
+npm install
+node node_modules/electron/install.js
+npm run rebuild:intel
+npm run dist:intel
+```
+
+For the self-contained Intel media binaries, build FFmpeg 8.1.1 against the
+MacPorts libraries with `/opt/local/include` and `/opt/local/lib`, enabling
+`libass`, `libzimg`, the GPL codecs and the VideoToolbox/AudioToolbox
+accelerators. Do **not** pass `--enable-neon` to an x86_64 build. Relocate the
+resulting dependencies with:
+
+```sh
+SPRITZ_DYLIB_PREFIX=/opt/local ./build/bundle-dylibs.sh /tmp/ffstage ffmpeg-8.1.1/ffmpeg ffmpeg-8.1.1/ffprobe
+mkdir -p bin/lib
+cp /tmp/ffstage/ffmpeg /tmp/ffstage/ffprobe bin/
+cp /tmp/ffstage/lib/*.dylib bin/lib/
+```
+
+Place the standalone universal `yt-dlp_macos` release binary at `bin/yt-dlp`.
+The `bin/` directory is intentionally ignored by git: it contains locally built
+runtime binaries, not source. The app copies it into
+`Contents/Resources/bin/` when packaging.
+
+The Intel build has been packaged on an Intel Mac, but it remains experimental.
+The package verifier must pass on the build Mac; test playback and casting on a
+separate supported Intel Mac before treating it as a release build. The app's
+minimum macOS version remains **27.0** for both architectures.
 
 ### Testing casting on a real TV
 

@@ -3,14 +3,17 @@
     {
       "target_name": "mpv_render",
       "sources": [ "mpv_addon.mm" ],
+      "variables": {
+        "mpv_prefix%": "<!(node -p \"process.env.SPRITZ_MPV_PREFIX || '/opt/homebrew/opt/mpv'\")"
+      },
       "include_dirs": [
         "<!@(node -p \"require('node-addon-api').include\")",
-        "/opt/homebrew/opt/mpv/include"
+        "<(mpv_prefix)/include"
       ],
       "libraries": [
-        "-L/opt/homebrew/opt/mpv/lib",
+        "-L<(mpv_prefix)/lib",
         "-lmpv",
-        "-Wl,-rpath,/opt/homebrew/opt/mpv/lib",
+        "-Wl,-rpath,<(mpv_prefix)/lib",
         "-framework Cocoa",
         "-framework OpenGL",
         "-framework CoreVideo"
