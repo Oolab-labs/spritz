@@ -1,16 +1,18 @@
 diff --git a/node_modules/webtorrent/lib/torrent.js b/node_modules/webtorrent/lib/torrent.js
-index 771a87f..c4e73b1 100644
+index 771a87f..cbcabed 100644
 --- a/node_modules/webtorrent/lib/torrent.js
 +++ b/node_modules/webtorrent/lib/torrent.js
-@@ -334,7 +334,7 @@ export default class Torrent extends EventEmitter {
-       parsedTorrent.private = this.private
-     }
+@@ -434,8 +434,8 @@ class Torrent extends EventEmitter {
+       this.addPeer(peer, source)
+     })
  
--    if (Array.isArray(this.announce)) {
-+    if (Array.isArray(this.announce) && !parsedTorrent.private) {
-       // Allow specifying trackers via `opts` parameter
-       parsedTorrent.announce = parsedTorrent.announce.concat(this.announce)
-     }
+-    this.discovery.on('trackerAnnounce', () => {
+-      this.emit('trackerAnnounce')
++    this.discovery.on('trackerAnnounce', (response) => {
++      this.emit('trackerAnnounce', response)
+     })
+ 
+     this.discovery.on('dhtAnnounce', () => {
 @@ -2189,8 +2189,18 @@ export default class Torrent extends EventEmitter {
      }
      const host = parts[0]
