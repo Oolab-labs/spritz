@@ -87,7 +87,7 @@ function verify(app) {
     if (!/\.(node|dylib)$/.test(f) && !REQUIRED_BINS.includes(base(f))) continue;
     const leaks = homebrewRefs(f);
     if (leaks.length) {
-      problems.push({ what: `${path.relative(app, f)} links ${path.basename(leaks[0])} from Homebrew`, fix: './build/bundle-dylibs.sh — see README' });
+      problems.push({ what: `${path.relative(app, f)} links ${path.basename(leaks[0])} from the local package manager`, fix: './build/bundle-dylibs.sh — see README' });
     }
   }
 
