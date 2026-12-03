@@ -47,7 +47,9 @@ function isLanUrl(u) {
   } catch (e) { return false; }
 }
 const xmlEsc = (s) => String(s).replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
-const tag = (xml, name) => { const m = new RegExp('<' + name + '[^>]*>([\\s\\S]*?)</' + name + '>', 'i').exec(xml); return m ? m[1].trim() : null; };
+// Linear-time scans: the regexes these replaced went quadratic on a crafted description and froze
+// the main process. See xml-scan.js.
+const { tag, blocks } = require('./xml-scan');
 // A UPnP control response carries a fault on rejection: a SOAP <Fault> wrapping
 // <UPnPError><errorCode>714</errorCode><errorDescription>…</errorDescription></UPnPError>. Returns e.g.
 // "714 Illegal MIME-type" so we can SURFACE the TV's real reason instead of silently reporting success.
@@ -65,13 +67,18 @@ function soapFault(xml) {
 // until the main process dies, and nothing about SSDP proves the responder is a television.
 // 1MB is orders of magnitude above any real device description; the largest seen is a few KB.
 const MAX_BODY = 1024 * 1024;
-function httpReq(opts, body, cb, timeoutMs) {
+// A device DESCRIPTION gets a much tighter cap. It is fetched from whatever answered a multicast
+// search, before anything is known about the sender, and is re-fetched from the cache on every
+// discovery; real ones are a few KB. 64 KB is still an order of magnitude of headroom.
+const MAX_DESCRIPTION = 64 * 1024;
+function httpReq(opts, body, cb, timeoutMs, maxBody) {
+  const limit = maxBody || MAX_BODY;
   const req = http.request(opts, (res) => {
     let d = '', n = 0, over = false;
     res.on('data', (c) => {
       if (over) return;
       n += c.length;
-      if (n > MAX_BODY) { over = true; req.destroy(new Error('response too large')); return; }
+      if (n > limit) { over = true; req.destroy(new Error('response too large')); return; }
       d += c;
     });
     res.on('end', () => { if (!over) cb(null, res, d); });
@@ -96,7 +103,7 @@ const TSCALE = (() => {
 const SOAP_TIMEOUT = { SetAVTransportURI: 20000, Play: 20000, Stop: 10000, Seek: 10000,
   GetPositionInfo: 2500, GetTransportInfo: 2500, SetVolume: 4000 };
 for (const k of Object.keys(SOAP_TIMEOUT)) SOAP_TIMEOUT[k] = Math.max(50, Math.round(SOAP_TIMEOUT[k] * TSCALE));
-const httpGet = (url, cb) => { try { const u = new URL(url); return httpReq({ host: u.hostname, port: u.port || 80, path: u.pathname + u.search, method: 'GET' }, null, cb); } catch (e) { cb(e); } };
+const httpGet = (url, cb, maxBody) => { try { const u = new URL(url); return httpReq({ host: u.hostname, port: u.port || 80, path: u.pathname + u.search, method: 'GET' }, null, cb, undefined, maxBody); } catch (e) { cb(e); } };
 
 const { lanSubnets, parseHosts } = require('./lan-hosts'); // same rule as cast.js, so the unicast SSDP sweep walks exactly the subnets the eureka sweep does
 // User-entered addresses (Settings) — probed by the unicast sweep alongside normal SSDP, for
@@ -171,8 +178,7 @@ module.exports = function createDlna() {
       // — it is "still on the LAN", which keeps the LG working and refuses the exfiltration.
       const base = (tag(xml, 'URLBase')) || new URL(location).origin;
       const ctrl = (svcType) => {
-        const blocks = xml.match(/<service>[\s\S]*?<\/service>/gi) || [];
-        for (const b of blocks) if (b.includes(svcType)) {
+        for (const b of blocks(xml, 'service')) if (b.includes(svcType)) {
           const c = tag(b, 'controlURL'); if (!c) continue;
           try {
             const resolved = new URL(c, base).href;
@@ -193,7 +199,7 @@ module.exports = function createDlna() {
       // Remember it: this exact LOCATION is re-fetchable over HTTP even when SSDP goes quiet.
       saveCache([{ location, host, name }].concat(loadCache().filter((c) => c.location !== location)));
       emitDevices();
-    });
+    }, MAX_DESCRIPTION);
     if (req) discoveryRequests.add(req);
   }
 

@@ -56,8 +56,9 @@ function fakeEureka({ port = 8008, name = 'Fake webOS TV', delayMs = 0, failFirs
 //   urlBase   override <URLBase>, which every controlURL is resolved against. Pointed off-LAN it
 //             would redirect our SOAP (carrying the media URL) to an arbitrary host.
 //   giant     never stop writing the description body, to exhaust memory in the fetcher.
+//   description(base)  serve exactly this body as the description (crafted XML).
 function fakeRenderer({ port = 0, behaviour = 'ok', name = 'Fake DLNA Renderer',
-  urlBase = null, giant = false } = {}) {
+  urlBase = null, giant = false, description = null } = {}) {
   let state = 'STOPPED';
   const calls = [];
   const srv = http.createServer((req, res) => {
@@ -71,6 +72,7 @@ function fakeRenderer({ port = 0, behaviour = 'ok', name = 'Fake DLNA Renderer',
         return;
       }
       const base = urlBase || ('http://' + lanAddr() + ':' + srv.address().port);
+      if (description) { res.writeHead(200, { 'Content-Type': 'text/xml' }); return res.end(description(base)); }
       res.writeHead(200, { 'Content-Type': 'text/xml' });
       return res.end(`<?xml version="1.0"?><root><URLBase>${base}</URLBase><device>`
         + `<friendlyName>${name}</friendlyName><serviceList><service>`
