@@ -117,6 +117,7 @@ function page({ token } = {}) {
   const ctx = {
     window: { SpritzHmac: H }, SpritzReceiverTrust: T, SpritzHomeFlow: require('../webos-receiver/home-flow'),
     sid: null, NONCE: null, CHALLENGE: null, authed: false, pairRequested: false, lastCodeRequestAt: 0,
+    refusal: null, backoff: 1000, RECONNECT_MIN: 1000,
     media: { id: null }, video: { currentTime: 0, paused: true, ended: false }, lastState: 'idle',
     RECEIVER_ID: 'lg-1', NAME: 'webOS TV', RECEIVER_VERSION: '0.6.0', filmTime: (n) => n,
     ws: { close: rec('ws.close') },
@@ -215,4 +216,78 @@ test('page: a new socket forgets an earlier pairing request', () => {
 
 test('page: the receiver loads the trust module', () => {
   assert.match(source, /<script src="receiver-trust\.js"><\/script>/);
+});
+
+// ---- found on the LG (2026-12-03), with rc.17 and a hostile fake Mac -----------------------------
+
+test('before the Mac has proved itself the TV says only hello, auth and pair.request', () => {
+  for (const type of ['hello', 'auth', 'pair.request']) assert.equal(T.mayReport(type, false), true, type);
+  for (const type of ['position', 'state', 'loaded', 'ready', 'capabilities', 'tracks', 'error', 'select-track']) {
+    assert.equal(T.mayReport(type, false), false, type + ' would tell an unproven Mac what is playing');
+    assert.equal(T.mayReport(type, true), true, type + ' blocked after authentication');
+  }
+});
+
+// The page with its real send/setConn, an element store, and a socket that records what leaves.
+function livePage({ token } = {}) {
+  const els = {}, wire = [];
+  const el = (id) => (els[id] = els[id] || { textContent: '', className: '', hidden: false, style: {} });
+  const ctx = {
+    window: { SpritzHmac: H }, SpritzReceiverTrust: T, SpritzHomeFlow: require('../webos-receiver/home-flow'),
+    JSON, Object, Date, PROTOCOL_VERSION: 1, RECONNECT_MIN: 1000, RECONNECT_MAX: 15000, backoff: 1000,
+    sid: 's', NONCE: null, CHALLENGE: null, authed: false, pairRequested: false, lastCodeRequestAt: 0,
+    media: { id: null }, video: { currentTime: 0, paused: true, ended: false }, lastState: 'idle',
+    RECEIVER_ID: 'lg-1', NAME: 'webOS TV', RECEIVER_VERSION: '0.6.0', filmTime: (n) => n, el,
+    ws: { readyState: 1, send: (s) => wire.push(JSON.parse(s)), close() {} },
+    readToken: () => token || null, writeToken() {}, clearToken() {},
+    showPairing() {}, hidePairing() {}, refreshIdleActions() {}, announce() {}, startPairCountdown() {},
+    load() {}, requestPlayback() {}, seekTo() {}, stop() {}, lateSubtitles() {}, selectMediaTrack() {}
+  };
+  vm.createContext(ctx);
+  const cut = (from, to) => { const a = source.indexOf(from); vm.runInContext(source.slice(a, source.indexOf(to, a)), ctx); };
+  cut('function send(type, fields)', 'function report(');
+  cut('function setConn(on, text)', 'function onMessage(m)');
+  cut('function requestPairingCode()', 'function stopPairCountdown');
+  cut('function onMessage(m)', '/* What the TV CLAIMS');
+  return { ctx, els, wire, types: () => wire.map((m) => m.type) };
+}
+
+test('page: nothing about the film leaves the TV before the Mac has proved itself', () => {
+  const p = livePage({ token: 'tok' });
+  assert.equal(p.ctx.send('position', { mediaId: 'm', currentTime: 12 }), false);
+  assert.equal(p.ctx.send('state', { state: 'playing' }), false);
+  assert.equal(p.ctx.send('auth', { proof: 'x' }), true);
+  assert.deepEqual(p.types(), ['auth']);
+  p.ctx.authed = true;
+  assert.equal(p.ctx.send('position', { mediaId: 'm', currentTime: 12 }), true);
+});
+
+test('page: the reason a Mac was refused survives the socket closing', () => {
+  const p = livePage({ token: 'tok' });
+  p.ctx.onMessage({ type: 'hello', sid: 's', nonce: 'n' });
+  p.ctx.onMessage({ type: 'auth.ok', receiverId: 'lg-1' });          // an old Mac: no proof
+  p.ctx.setConn(false, 'Reconnecting…');                             // what onclose does next
+  assert.match(p.els.conn.textContent, /Update Spritz on your Mac/);
+});
+
+test('page: a refusing Mac does not reset the reconnect backoff; a proven one does', () => {
+  const { reg, token } = pairedRegistry();
+  const p = livePage({ token });
+  p.ctx.backoff = 9000;
+  p.ctx.onMessage({ type: 'hello', sid: 's', nonce: 'n1' });
+  p.ctx.onMessage({ type: 'auth.ok', receiverId: 'lg-1', proof: 'f'.repeat(64) });
+  assert.equal(p.ctx.backoff, 9000, 'a refused Mac reset the backoff, so the TV would hammer it every second');
+  p.ctx.onMessage({ type: 'hello', sid: 's', nonce: 'n2' });
+  const auth = p.wire.filter((m) => m.type === 'auth').pop();
+  const a = R.authenticate(reg, { receiverId: 'lg-1', nonce: 'n2', proof: auth.proof, challenge: auth.challenge });
+  p.ctx.onMessage({ type: 'auth.ok', receiverId: 'lg-1', proof: a.controllerProof });
+  assert.equal(p.ctx.authed, true);
+  assert.equal(p.ctx.backoff, 1000);
+  assert.doesNotMatch(p.els.conn.textContent, /Update Spritz|could not prove/, 'an old refusal stayed on screen after success');
+});
+
+test('page: opening a socket no longer resets the backoff by itself', () => {
+  const a = source.indexOf('sock.onopen = function () {');
+  const body = source.slice(a, source.indexOf('};', a));
+  assert.doesNotMatch(body, /backoff = RECONNECT_MIN/);
 });

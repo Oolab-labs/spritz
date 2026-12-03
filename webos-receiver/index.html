@@ -237,6 +237,7 @@ var NONCE = null;      // this connection's challenge, from the Mac's greeting
 var CHALLENGE = null;  // OUR challenge to the Mac on this connection; see receiver-trust.js
 var authed = false;    // true only once the Mac has proved it holds this TV's credential
 var pairRequested = false; // this TV asked to pair on THIS socket; only then is pair.accepted taken
+var refusal = null;    // why the last Mac was not trusted; stays on screen through reconnects until one is
 
 /* Told to the Mac only once authenticated: what we are, and what we are already doing. Splitting
  * this out of the hello handler is what keeps "who am I" separate from "am I allowed to speak". */
@@ -320,6 +321,7 @@ el('who').textContent = NAME;
 
 function send(type, fields) {
   if (!ws || ws.readyState !== 1) return false;
+  if (!SpritzReceiverTrust.mayReport(type, authed)) return false;
   var m = { v: PROTOCOL_VERSION, type: type, sid: sid, t: Date.now() };
   for (var k in fields) if (Object.prototype.hasOwnProperty.call(fields, k)) m[k] = fields[k];
   try { ws.send(JSON.stringify(m)); return true; } catch (e) { return false; }
@@ -695,7 +697,9 @@ function connect() {
     try { sock = ws = new WebSocket(url); } catch (e) { return retry(); }
 
     sock.onopen = function () {
-      backoff = RECONNECT_MIN;
+      /* The backoff is NOT reset here. An open socket proves nothing: found on the LG, a TV facing a
+       * Mac it refuses (or a fake one) reconnected about once a second, forever. It resets when the
+       * Mac proves itself (auth.ok) or a pairing completes. */
       authed = false;          // a new socket starts untrusted, whatever the last one achieved
       pairRequested = false;
       CHALLENGE = null;
@@ -728,7 +732,7 @@ function say(msg) { try { el('conn').textContent = msg; } catch (e) {} }
 
 function setConn(on, text) {
   el('dot').className = 'dot' + (on ? ' on' : '');
-  el('conn').textContent = on ? 'Connected' : (text || 'Disconnected');
+  el('conn').textContent = on ? 'Connected' : (refusal || text || 'Disconnected');
   el('badge').textContent = on ? '' : 'Spritz disconnected — playback continues';
   if (on) el('hint').textContent = media.id ? 'Playing' : 'Ready to play';
 }
@@ -782,12 +786,17 @@ function onMessage(m) {
      * connection is dropped so the normal reconnect can find the real one. */
     if (!SpritzReceiverTrust.verifyController(window.SpritzHmac.hmacSha256Hex, readToken(), CHALLENGE, NONCE, m.proof)) {
       authed = false;
-      setConn(false, m.proof ? 'This Mac could not prove it is the Spritz this TV is paired with'
-        : 'Update Spritz on your Mac to use this version of Spritz Receiver');
+      /* Kept in `refusal` so the socket's close ("Reconnecting…") does not wipe the reason before
+       * anyone has read it — found on the LG with rc.17, where the message never stayed up. */
+      refusal = m.proof ? 'This Mac could not prove it is the Spritz this TV is paired with'
+        : 'Update Spritz on your Mac to use this version of Spritz Receiver';
+      setConn(false, refusal);
       try { if (ws) ws.close(); } catch (e) {}
       return;
     }
     authed = true;
+    refusal = null;
+    backoff = RECONNECT_MIN;   // only a PROVEN Mac earns a fast reconnect; see sock.onopen
     hidePairing();
     refreshIdleActions();
     setConn(true, null);
@@ -824,6 +833,8 @@ function onMessage(m) {
     pairRequested = false;
     writeToken(m.token);
     authed = true;
+    refusal = null;
+    backoff = RECONNECT_MIN;
     hidePairing();
     refreshIdleActions();
     setConn(true, null);

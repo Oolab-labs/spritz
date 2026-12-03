@@ -37,6 +37,13 @@
     return false;
   }
 
+  /* What the TV may SAY before the Mac has proved itself: only what establishes trust. Found on the
+   * LG: a position report went out right after the greeting, telling an unproven Mac which film was
+   * playing and where. (The greeting's own `playing` field stays: the real Mac needs it to adopt a
+   * running film after a reconnect, and it is sent to whatever answers the beacon either way.) */
+  var REPORTS_BEFORE_TRUST = { 'hello': 1, 'auth': 1, 'pair.request': 1 };
+  function mayReport(type, authed) { return !!authed || own(REPORTS_BEFORE_TRUST, type); }
+
   /* 128 bits. getRandomValues does not need a secure context (unlike crypto.subtle), so it is
    * available to this ws:// page. The fallback only exists so an engine without it still runs; its
    * weakness costs uniqueness against an attacker who can predict Math.random, nothing more. */
@@ -73,7 +80,7 @@
     return same(controllerProof(hmacHex, token, challenge, nonce), proof);
   }
 
-  var api = { accepts: accepts, newChallenge: newChallenge, controllerProof: controllerProof,
+  var api = { accepts: accepts, mayReport: mayReport, newChallenge: newChallenge, controllerProof: controllerProof,
     verifyController: verifyController, DOMAIN: DOMAIN };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpritzReceiverTrust = api;
