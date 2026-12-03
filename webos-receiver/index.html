@@ -191,6 +191,7 @@
 <script src="subtitle-loader.js"></script>
 <script src="track-menu.js"></script>
 <script src="home-flow.js"></script>
+<script src="receiver-trust.js"></script>
 <script>
 /* Spritz Receiver — a THIN playback endpoint.
  *
@@ -233,7 +234,9 @@ var startResumeCheck = null;
 var lastState = 'idle';
 var flags = {};
 var NONCE = null;      // this connection's challenge, from the Mac's greeting
-var authed = false;
+var CHALLENGE = null;  // OUR challenge to the Mac on this connection; see receiver-trust.js
+var authed = false;    // true only once the Mac has proved it holds this TV's credential
+var pairRequested = false; // this TV asked to pair on THIS socket; only then is pair.accepted taken
 
 /* Told to the Mac only once authenticated: what we are, and what we are already doing. Splitting
  * this out of the hello handler is what keeps "who am I" separate from "am I allowed to speak". */
@@ -532,6 +535,7 @@ var pairExpiresAt = 0, pairTimer = null, lastCodeRequestAt = 0;
 
 function requestPairingCode() {
   lastCodeRequestAt = Date.now();
+  pairRequested = true;
   send('pair.request', { receiverId: RECEIVER_ID, name: NAME, platform: 'webos' });
 }
 function stopPairCountdown() {
@@ -693,6 +697,8 @@ function connect() {
     sock.onopen = function () {
       backoff = RECONNECT_MIN;
       authed = false;          // a new socket starts untrusted, whatever the last one achieved
+      pairRequested = false;
+      CHALLENGE = null;
       hideFind();
       setConn(true, h);
     };
@@ -728,9 +734,17 @@ function setConn(on, text) {
 }
 
 function onMessage(m) {
+  /* Nothing about playback, and no credential, is taken from a Mac that has not proved itself.
+   * See receiver-trust.js for why, and for what this still does not cover. */
+  if (!SpritzReceiverTrust.accepts(m.type, { authed: authed, pairRequested: pairRequested })) return;
   if (m.type === 'hello') {
     sid = m.sid;
     NONCE = m.nonce || null;
+    /* A greeting is a new connection: it starts untrusted, and a pairing request made on an earlier
+     * socket does not carry over to this one. */
+    authed = false;
+    pairRequested = false;
+    CHALLENGE = SpritzReceiverTrust.newChallenge();
     /* Announce identity, and — if a film is already running — where we are. This is what lets the
      * Mac rebuild its picture after its own restart or a network blip, instead of assuming the TV
      * is idle. */
@@ -754,15 +768,25 @@ function onMessage(m) {
      * when we already hold a credential would put a working television back on the pairing screen. */
     var token = readToken();
     if (token && NONCE) {
-      send('auth', { receiverId: RECEIVER_ID, proof: window.SpritzHmac.hmacSha256Hex(token, NONCE) });
+      send('auth', { receiverId: RECEIVER_ID, proof: window.SpritzHmac.hmacSha256Hex(token, NONCE), challenge: CHALLENGE });
     } else {
       showPairing('Requesting a pairing code…');
-      send('pair.request', { receiverId: RECEIVER_ID, name: NAME, platform: 'webos' });
+      requestPairingCode();
     }
     return;
   }
 
   if (m.type === 'auth.ok') {
+    /* The Mac must answer OUR challenge with the credential we share. A Mac that cannot is either an
+     * impostor or a Spritz too old to know how (before rc.18) — either way it is not obeyed, and the
+     * connection is dropped so the normal reconnect can find the real one. */
+    if (!SpritzReceiverTrust.verifyController(window.SpritzHmac.hmacSha256Hex, readToken(), CHALLENGE, NONCE, m.proof)) {
+      authed = false;
+      setConn(false, m.proof ? 'This Mac could not prove it is the Spritz this TV is paired with'
+        : 'Update Spritz on your Mac to use this version of Spritz Receiver');
+      try { if (ws) ws.close(); } catch (e) {}
+      return;
+    }
     authed = true;
     hidePairing();
     refreshIdleActions();
@@ -771,13 +795,19 @@ function onMessage(m) {
     return;
   }
   if (m.type === 'auth.failed') {
-    /* The credential is stale or revoked, so drop it and start again — but DO NOT touch the video.
-     * A television that loses authority mid-film keeps playing; losing the right to be commanded is
-     * not a reason to blank the screen on the viewer. */
+    /* Anything on the network can SAY auth.failed, so it is not a reason to throw the credential
+     * away or to pair with whoever said it. The credential is kept and nothing is requested until
+     * the person in the room chooses "Get a new code" (if they removed this TV in Spritz, that is
+     * what they want; if not, the real Mac will accept the credential on the next connection).
+     * The video is NOT touched: losing the right to be commanded is not a reason to blank the screen. */
     authed = false;
-    clearToken();
-    showPairing('Pairing needed (' + (m.reason || 'not authorised') + ')');
-    send('pair.request', { receiverId: RECEIVER_ID, name: NAME, platform: 'webos' });
+    pairRequested = false;
+    if (readToken()) {
+      showPairing('Spritz on this Mac did not accept this TV (' + (m.reason || 'not authorised') + '). Choose \u201cGet a new code\u201d to pair again.');
+    } else {
+      showPairing('Pairing needed (' + (m.reason || 'not authorised') + ')');
+      requestPairingCode();
+    }
     return;
   }
   if (m.type === 'pair.challenge') {
@@ -790,6 +820,8 @@ function onMessage(m) {
     return;
   }
   if (m.type === 'pair.accepted') {
+    /* Reached only if this TV asked to pair on this socket (receiver-trust.js accepts). */
+    pairRequested = false;
     writeToken(m.token);
     authed = true;
     hidePairing();

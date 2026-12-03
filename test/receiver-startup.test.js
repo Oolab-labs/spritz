@@ -156,8 +156,11 @@ function receiverHarness() {
   context.window = context;
   context.window.addEventListener = (type, fn) => windowListeners.set(type, fn);
   context.window.SpritzHmac = {};
+  context.SpritzReceiverTrust = require('../webos-receiver/receiver-trust');
   vm.createContext(context);
   vm.runInContext(source, context, { filename: INDEX });
+  // These tests drive playback on a session whose Mac has already proved itself (receiver-trust.js).
+  context.authed = true;
   return { context, video, tick: intervals[0], logs, key: code => documentListeners.get('keydown')({ keyCode: code, preventDefault() {} }) };
 }
 

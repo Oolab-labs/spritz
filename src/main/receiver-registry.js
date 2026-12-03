@@ -91,6 +91,14 @@ function proofFor(token, nonce) {
   return crypto.createHmac('sha256', String(token)).update(String(nonce)).digest('hex');
 }
 
+// The Mac's answer to the television's own challenge (receiver 0.6.0+). Same key, different message:
+// the "spritz-controller:" prefix keeps the directions apart, so the TV's proof — HMAC(token, nonce)
+// — can never be reflected back to it as the Mac's. webos-receiver/receiver-trust.js computes the
+// same value; test/receiver-mutual-auth.test.js pins the two implementations together.
+function controllerProof(token, challenge, nonce) {
+  return proofFor(token, 'spritz-controller:' + String(challenge) + ':' + String(nonce));
+}
+
 // Constant-time, and length-checked first because timingSafeEqual throws on a length mismatch —
 // which would turn a malformed proof into an exception instead of a clean rejection.
 function proofMatches(expected, given) {
@@ -206,7 +214,7 @@ function newNonce() {
 // The revocation check comes before the cryptography deliberately: a revoked credential must fail
 // even if it is otherwise perfectly valid, and ordering it first means no future edit can
 // accidentally let a correct proof through for a forgotten television.
-function authenticate(reg, { receiverId, nonce, proof, at } = {}) {
+function authenticate(reg, { receiverId, nonce, proof, challenge, at } = {}) {
   const t = at || now();
   const r = entry(reg, receiverId);
   if (!r) return { ok: false, why: 'unknown receiver' };
@@ -216,7 +224,10 @@ function authenticate(reg, { receiverId, nonce, proof, at } = {}) {
   if (!nonce) return { ok: false, why: 'no nonce' };
   if (!proofMatches(proofFor(r.token, nonce), proof)) return { ok: false, why: 'bad proof' };
   r.lastSeen = t;
-  return { ok: true, receiverId: r.receiverId, displayName: r.displayName };
+  const out = { ok: true, receiverId: r.receiverId, displayName: r.displayName };
+  // Only after the television has proved itself: the Mac never answers a challenge for a stranger.
+  if (challenge) out.controllerProof = controllerProof(r.token, challenge, nonce);
+  return out;
 }
 
 // Forget a television. The caller is responsible for dropping any live session it holds — this
@@ -242,6 +253,6 @@ function listReceivers(reg) {
 module.exports = {
   emptyRegistry, beginPairing, confirmPairing, cancelPairing, pendingList,
   authenticate, revoke, listReceivers,
-  newToken, newNonce, proofFor, short,
+  newToken, newNonce, proofFor, controllerProof, short,
   CODE_DIGITS, CODE_TTL_MS, MAX_CODE_ATTEMPTS
 };
