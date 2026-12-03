@@ -42,6 +42,21 @@ const MAX_CODE_ATTEMPTS = 5;
 
 const now = () => Date.now();
 
+// receiverId is chosen by the television and arrives over the LAN, so it must never be used as a
+// bare property lookup. `reg.receivers['constructor']` finds Object.prototype.constructor — a
+// function with no revokedAt and no token — and proofFor(undefined, nonce) keys the HMAC with the
+// literal string "undefined", which anyone can compute. (Found 2026-12; any device on the Wi-Fi
+// passed the gate.) Every read goes through entry(), which sees only what pairing stored.
+const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+function entry(reg, receiverId) {
+  const id = String(receiverId == null ? '' : receiverId);
+  return id && own(reg.receivers, id) ? reg.receivers[id] : null;
+}
+
+// Names a plain object already answers to. Storing one would either shadow a built-in or — for
+// __proto__ — replace the map's prototype, so pairing refuses them outright.
+const reservedId = (id) => id === '__proto__' || id in Object.prototype;
+
 function emptyRegistry() {
   return { version: 1, receivers: {}, pending: {} };
 }
@@ -93,6 +108,7 @@ function proofMatches(expected, given) {
 function beginPairing(reg, { sessionId, receiverId, name, platform, at } = {}) {
   if (!sessionId) return { ok: false, why: 'no session' };
   if (!receiverId) return { ok: false, why: 'no receiver id' };
+  if (reservedId(String(receiverId))) return { ok: false, why: 'invalid receiver id' };
   const t = at || now();
   const used = new Set();
   for (const sid of Object.keys(reg.pending)) {
@@ -158,7 +174,7 @@ function confirmPairing(reg, { code, at } = {}) {
   delete reg.pending[sessionId];
 
   const token = newToken();
-  const existing = reg.receivers[p.receiverId] || {};
+  const existing = entry(reg, p.receiverId) || {};
   reg.receivers[p.receiverId] = {
     receiverId: p.receiverId,
     displayName: p.name || existing.displayName || null,
@@ -192,9 +208,11 @@ function newNonce() {
 // accidentally let a correct proof through for a forgotten television.
 function authenticate(reg, { receiverId, nonce, proof, at } = {}) {
   const t = at || now();
-  const r = reg.receivers[String(receiverId || '')];
+  const r = entry(reg, receiverId);
   if (!r) return { ok: false, why: 'unknown receiver' };
   if (r.revokedAt) return { ok: false, why: 'revoked' };
+  // A missing token must not become the HMAC key "undefined"; only a real credential can prove.
+  if (typeof r.token !== 'string' || r.token.length === 0) return { ok: false, why: 'no credential' };
   if (!nonce) return { ok: false, why: 'no nonce' };
   if (!proofMatches(proofFor(r.token, nonce), proof)) return { ok: false, why: 'bad proof' };
   r.lastSeen = t;
@@ -204,7 +222,7 @@ function authenticate(reg, { receiverId, nonce, proof, at } = {}) {
 // Forget a television. The caller is responsible for dropping any live session it holds — this
 // module cannot reach a socket, and saying so here stops the next reader assuming it does.
 function revoke(reg, receiverId, at) {
-  const r = reg.receivers[String(receiverId || '')];
+  const r = entry(reg, receiverId);
   if (!r) return { ok: false, why: 'unknown receiver' };
   r.revokedAt = at || now();
   r.token = null;              // the credential is gone, not merely flagged
