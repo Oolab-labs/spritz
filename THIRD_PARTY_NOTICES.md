@@ -106,7 +106,7 @@ file in a signed bundle invalidates the ad hoc signature, so re-sign afterwards 
 
 | Component | Licence | Copyright | Source / licence text |
 |---|---|---|---|
-| **Electron** 42.9.0 | MIT | © Electron contributors; © 2014 GitHub Inc. | `Contents/Resources/licenses/ELECTRON-LICENSE` · https://github.com/electron/electron/blob/main/LICENSE |
+| **Electron** 45.6.1 | MIT | © Electron contributors; © 2014 GitHub Inc. | `Contents/Resources/licenses/ELECTRON-LICENSE` · https://github.com/electron/electron/blob/main/LICENSE |
 | **Chromium** (inside Electron) | BSD-3-Clause and the licences of its dependencies | © The Chromium Authors | `Contents/Resources/licenses/LICENSES.chromium.html` |
 | **Node.js** (inside Electron) | MIT (and bundled dependencies under their own licences) | © Node.js contributors | https://github.com/nodejs/node/blob/main/LICENSE |
 | **V8** (inside Electron) | BSD-3-Clause | © the V8 project authors | within `LICENSES.chromium.html` |
