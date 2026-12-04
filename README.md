@@ -20,7 +20,7 @@ Everything runs on your own machine and your own network. No account, nothing up
 no telemetry. The only time Spritz contacts GitHub (api.github.com) is when you choose **Help → Check for Updates…**; nothing is checked or downloaded automatically. Spritz ships **no** content, catalog, or index of any kind — every file,
 link and stream comes from you.
 
-> Status: `2.0.0-rc.17` (release candidate) — macOS 27+ on Apple Silicon (arm64). Read [Status & known limitations](#status--known-limitations) before relying on it.
+> Status: `2.0.0-rc.18` (release candidate) — macOS 27+ on Apple Silicon (arm64). Read [Status & known limitations](#status--known-limitations) before relying on it.
 
 ## What it does
 
@@ -168,7 +168,9 @@ Spritz Receiver is a small web app that runs on an LG webOS TV and plays what yo
 2. Install the `.ipk` from a release with LG's webOS CLI (`ares-install`) or a tool such as [dev-manager-desktop](https://github.com/webosbrew/dev-manager-desktop).
 3. **Developer Mode sessions expire.** Sessions were originally 50 hours; LG now documents a 1000-hour maximum ([LG docs](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app)). When a session lapses the TV removes developer apps, and you must extend the session in the Developer Mode app (or reinstall). Plan for this.
 
-**Pairing** ties one TV to your Mac. Open Spritz Receiver on the TV; it looks for Spritz on your network and shows a **4-digit code**. Enter that code in Spritz on your Mac (**Devices**, on the home screen or in the cast menu). You type on the Mac, never on the TV. The code counts down and refreshes itself every five minutes; five wrong tries cancel a pairing. From the TV's idle screen, **Pair again** gets a fresh credential and **Change Mac** points the TV at a different Mac. Revoking a TV is done from the Mac (**Forget**).
+**Pairing** ties one TV to your Mac. Open Spritz Receiver on the TV; it looks for Spritz on your network and shows a **4-digit code**. Enter that code in Spritz on your Mac (**Devices**, on the home screen or in the cast menu). You type on the Mac, never on the TV. The code counts down and refreshes itself every five minutes; five wrong tries cancel a pairing. From the TV's idle screen, **Pair again** gets a fresh credential and **Change Mac** points the TV at a different Mac. Revoking a TV is done from the Mac (**Forget**). After Forget the TV says the Mac no longer accepts it and waits; choose **Get a new code** on the TV to pair again.
+
+**The TV checks the Mac too (receiver 0.6.0 and later).** Each time they connect, the Mac has to prove it holds the same pairing as the TV, and until it does the TV ignores its commands and reports nothing. A Mac older than Spritz 2.0.0-rc.18 can't do this, so a 0.6.0 TV refuses it with *Update Spritz on your Mac*. **Update the Mac app first, then the TV.** A new Mac still works with an older receiver, but the TV only gets this protection once it runs 0.6.0, and **Devices** flags a TV still on 0.5.x.
 
 **Reinstalling or updating the receiver can change the TV's identity**, so you may have to pair again, and the Mac then lists the old entry as an offline duplicate (it shows when it was last seen). **Forget** the stale one. Developer Mode apps are removed when a session lapses, so expect this.
 
@@ -236,6 +238,7 @@ On a torrent that is still downloading, subtitles, seeks and track changes only 
 **Subtitles** — embedded text subtitles and external SRT work well. Image-based subtitles (PGS/VOBSUB) and styled ASS can now be burned into the picture when a receiver can't render them (the bundled ffmpeg is built with `libass`), though this path is newer and less exercised than the rest. The subtitle toggle can still drop on some cast sessions, and OpenSubtitles lookup is best-effort.
 
 **Torrent streaming** — usually starts fine but can occasionally need a retry; 4K-over-torrent at marginal bandwidth will rebuffer.
+- **Private torrents are also announced to Spritz's own list of public trackers**, not only to the trackers inside the torrent. A private tracker may treat that as a rule violation, and it tells those public trackers that you have the torrent. Until this is fixed, don't use Spritz for private-tracker torrents.
 
 Bug reports and PRs welcome.
 
@@ -413,7 +416,7 @@ Developer account ($99/yr):
    [GPL binaries and corresponding source](#gpl-binaries-and-corresponding-source)) and
    `SHA256SUMS`; use `RELEASE-NOTES-v<version>.md` as the notes:
    ```sh
-   V=2.0.0-rc.17
+   V=2.0.0-rc.18
    gh release create v$V --target <build-commit> --prerelease --title "Spritz $V" \
      --notes-file RELEASE-NOTES-v$V.md \
      dist/Spritz-$V-arm64.dmg dist/Spritz-$V-arm64-mac.zip \

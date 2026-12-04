@@ -68,3 +68,13 @@ test('the notices give a version and a licence for the components that carry a G
   for (const name of ['FFmpeg 8.1.1', 'mpv 0.41.0', 'x264', 'x265', 'Rubber Band']) assert.ok(notices.includes(name), name);
   assert.ok(/GPL-3\.0-or-later/.test(notices));
 });
+
+// The notices ship inside the app, so their Electron row has to name the Electron that is bundled. It said
+// 42.9.0 after the move to 45.6.1 (#51) and nothing noticed; the lockfile is what the build installs.
+test('THIRD_PARTY_NOTICES.md names the Electron version the lockfile installs', () => {
+  const lock = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package-lock.json'), 'utf8'));
+  const locked = lock.packages['node_modules/electron'].version;
+  const m = /\|\s*\*\*Electron\*\*\s+(\d+\.\d+\.\d+)\s*\|/.exec(notices);
+  assert.ok(m, 'Electron row not found');
+  assert.strictEqual(m[1], locked);
+});
