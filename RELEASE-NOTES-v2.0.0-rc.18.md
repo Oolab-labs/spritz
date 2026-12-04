@@ -19,7 +19,24 @@ works with an older receiver, but the TV is only protected once it runs 0.6.0.
 - `SHA256SUMS` — verify your downloads.
 
 ### What was tested
-PENDING-HARDWARE-RUN
+The packaged rc.18 candidate with Spritz Receiver 0.6.0, on an LG 55NANO80T6A (webOS 24), driven from the Mac
+and the TV's web inspector (not by a person holding the remote), except the AirPlay picker, which a person clicked:
+- **Updating in the wrong order:** with the Mac still on rc.17, installing receiver 0.6.0 kept the TV's pairing.
+  The TV showed *Update Spritz on your Mac* through repeated reconnects, and rc.17 listed the TV as offline and
+  could not cast to it.
+- **Then updating the Mac:** rc.18, installed from the DMG over rc.17, reconnected with the existing pairing and no
+  code. Devices showed receiver 0.6.0 with no warning.
+- **Forget and pair again:** the TV waited for *Get a new code*, and the new code paired the same TV with no
+  duplicate entry.
+- **Spritz Receiver:** a torrent MP4 with two embedded subtitle tracks; both appeared and the French track showed the
+  right line after seeking. A dropped connection mid-film re-authenticated and the TV kept playing without
+  reloading. Local file: starts at the Mac's position, seeks, stops.
+- **Google Cast:** start, seek, Stop. **DLNA:** plays (from 0:00, see *Known problems*). **AirPlay:** local file,
+  picked from the macOS picker, plays on the TV.
+- **Local playback and torrents:** hardware decoding with no dropped frames; a torrent from a local seeder played
+  through. Magnet auto-paste and the Open dialog's last folder work.
+- The bundled GPL and LGPL binaries are byte-identical to rc.17's (ignoring code signatures).
+- Not re-run for this release: a torrent from the public swarm, Google Cast drop-and-reconnect, and AirPlay Stop.
 
 ### New since rc.17
 **Security**
@@ -56,6 +73,10 @@ PENDING-HARDWARE-RUN
 - **Google Cast:** the LG sometimes closes Spritz's Cast connection mid-film, for a reason not yet known. Spritz
   reconnects, which can restart the picture once or twice at the same spot.
 - **DLNA** casts can start from the beginning rather than where you were.
+- **Closing the window without quitting disconnects Spritz Receiver** until you quit and reopen Spritz. The TV may
+  then need *Search again*, and once its *Can't find Spritz* box stayed on screen after it had reconnected. Quit
+  Spritz instead of closing the window while you use the receiver.
+- **Quitting Spritz during a receiver cast** leaves the TV paused where it was; reopening Spritz does not pick it up.
 - **Not yet verified:** the first-launch steps on a Mac that has never run Spritz, a very large remux from a cold
   start, an HDMI freeze seen once during development, and picture and sound staying aligned by eye over a whole film.
 - Receiver and casting were tested on one TV only; other Chromecasts and AirPlay receivers were not.
