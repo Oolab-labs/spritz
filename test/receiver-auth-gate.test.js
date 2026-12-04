@@ -295,3 +295,21 @@ test('no secret ever reaches the log', async () => {
     c.close();
   });
 });
+
+// Found by the 2026-12 security review, reproduced on main @ 22989da: receiverId "constructor"
+// resolved to Object.prototype.constructor, and HMAC("undefined", nonce) passed the gate.
+test('a receiverId naming an Object.prototype member cannot authenticate over the wire', async () => {
+  await withHub(async ({ hub, port }) => {
+    let authed = false;
+    hub.on('authenticated', () => { authed = true; });
+    for (const id of ['constructor', '__proto__', 'toString']) {
+      const { c, hello } = await greet(port, id);
+      c.send(proto.auth(hello.sid, { receiverId: id, proof: R.proofFor('undefined', hello.nonce) }));
+      assert.equal(await c.quiet('auth.ok'), true, `receiverId ${id} received auth.ok`);
+      const sent = hub.send(hello.sid, proto.load(hello.sid, { url: 'http://mac/private/media.m3u8', mediaId: 'm' }));
+      assert.equal(sent, false, `the hub would send a media URL to receiverId ${id}`);
+      c.close();
+    }
+    assert.equal(authed, false, 'the hub emitted authenticated for a forged receiver');
+  });
+});

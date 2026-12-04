@@ -188,3 +188,61 @@ test('pairing collision retry is bounded and preserves the existing challenge', 
   const renewed = R.beginPairing(reg, { sessionId: 'b', receiverId: 'tv-b', at: 100 + R.CODE_TTL_MS });
   assert.equal(renewed.ok, true); assert.equal(reg.pending.a, undefined);
 });
+
+// ---- names that every plain object already answers to ---------------------------------------
+//
+// The registry is keyed by a receiverId the TELEVISION chooses and sends over the LAN. Before this
+// was fixed, `reg.receivers[id]` found Object.prototype's own members: `constructor` returned the
+// Object function, whose `revokedAt` is undefined, and proofFor(undefined, nonce) keys the HMAC with
+// the string "undefined" — so any device on the Wi-Fi could compute a valid proof and pass the gate.
+
+const INHERITED = ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf', 'isPrototypeOf'];
+
+test('a receiverId naming an Object.prototype member cannot authenticate', () => {
+  const reg = R.emptyRegistry();
+  pair(reg, 's1', 'lg-1');               // a real television is paired; the attacker is not it
+  for (const id of INHERITED) {
+    const nonce = R.newNonce();
+    for (const key of ['undefined', 'null', '', '[object Object]']) {
+      const a = R.authenticate(reg, { receiverId: id, nonce, proof: R.proofFor(key, nonce) });
+      assert.equal(a.ok, false, `receiverId ${id} authenticated with HMAC key ${JSON.stringify(key)}`);
+    }
+  }
+});
+
+test('the same holds for a registry loaded from disk (an ordinary JSON object)', () => {
+  const reg = R.emptyRegistry();
+  pair(reg, 's1', 'lg-1');
+  const loaded = { version: 1, receivers: JSON.parse(JSON.stringify(reg.receivers)), pending: {} };
+  const nonce = R.newNonce();
+  const a = R.authenticate(loaded, { receiverId: 'constructor', nonce, proof: R.proofFor('undefined', nonce) });
+  assert.equal(a.ok, false);
+});
+
+test('revoking an Object.prototype member name does nothing and reports an unknown receiver', () => {
+  const reg = R.emptyRegistry();
+  for (const id of INHERITED) {
+    assert.equal(R.revoke(reg, id).ok, false, `revoke(${id}) claimed success`);
+  }
+  assert.equal(Object.prototype.hasOwnProperty.call(Object, 'revokedAt'), false, 'revoke wrote onto the Object function');
+  assert.equal(Object.prototype.hasOwnProperty.call(Object.prototype, 'revokedAt'), false, 'revoke polluted Object.prototype');
+});
+
+test('pairing refuses a receiverId that would collide with Object.prototype', () => {
+  const reg = R.emptyRegistry();
+  const proto0 = Object.getPrototypeOf(reg.receivers);
+  for (const id of INHERITED) {
+    const b = R.beginPairing(reg, { sessionId: 's-' + id, receiverId: id, name: 'TV' });
+    assert.equal(b.ok, false, `beginPairing accepted receiverId ${id}`);
+  }
+  assert.equal(Object.getPrototypeOf(reg.receivers), proto0, 'the receivers map had its prototype replaced');
+  assert.deepEqual(R.listReceivers(reg), []);
+});
+
+test('a stored entry without a usable credential never authenticates', () => {
+  const reg = R.emptyRegistry();
+  reg.receivers['lg-x'] = { receiverId: 'lg-x', token: undefined, revokedAt: null };
+  const nonce = R.newNonce();
+  const a = R.authenticate(reg, { receiverId: 'lg-x', nonce, proof: R.proofFor('undefined', nonce) });
+  assert.equal(a.ok, false, 'a missing token was used as the HMAC key "undefined"');
+});
