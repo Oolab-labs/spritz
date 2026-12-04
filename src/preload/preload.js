@@ -166,6 +166,6 @@ contextBridge.exposeInMainWorld('soda', {
 
   pathForFile: (file) => webUtils.getPathForFile(file), // drag-drop → absolute path
   // Magnet/link auto-paste. The clipboard is read in the main process: a sandboxed preload cannot touch it.
-  readClipboard: () => { try { return String(ipcRenderer.sendSync('clipboard:readText') || ''); } catch (e) { return ''; } },
+  readClipboard: () => ipcRenderer.invoke('clipboard:readText').then((t) => String(t || ''), () => ''),
   vpnStatus: () => ipcRenderer.invoke('vpn:status') // {active, name} — kill-switch check
 });

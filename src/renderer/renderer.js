@@ -803,23 +803,33 @@ document.querySelectorAll('.delay-btn[data-delay]').forEach((b) => b.addEventLis
 const openUrlBtn = $('#open-url'), urlModal = $('#url-modal'), urlInput = $('#url-input'),
   urlReferer = $('#url-referer'), urlOpen = $('#url-open'), urlCancel = $('#url-cancel');
 // A clipboard string worth auto-pasting: magnet/.torrent or any http(s) URL.
-function clipboardSource() {
-  let t = ''; try { t = (soda.readClipboard() || '').trim(); } catch (e) {}
+async function clipboardSource() {
+  let t = ''; try { t = ((await soda.readClipboard()) || '').trim(); } catch (e) {}
   return (isTorrentSrc(t) || /^https?:\/\/\S+$/i.test(t)) ? t : null;
 }
-function showUrlModal() {
+// `known` is a clipboard value the caller already read; otherwise it is read here. The modal opens
+// at once and the paste lands when the read resolves, unless the person has started typing.
+// It is also a click listener, so `known` may be an Event: only a string counts.
+function showUrlModal(known) {
+  if (typeof known !== 'string') known = '';
   urlModal.classList.remove('hidden');
-  urlInput.value = clipboardSource() || ''; // auto-paste a copied magnet/link
+  urlInput.value = known;
   urlReferer.value = '';
   urlInput.focus(); urlInput.select();
+  if (known) return;
+  clipboardSource().then((c) => {
+    if (!c || urlModal.classList.contains('hidden') || urlInput.value !== '') return;
+    urlInput.value = c; urlInput.select(); // auto-paste a copied magnet/link
+  });
 }
 // When the window regains focus on the home screen, a freshly-copied magnet pops the Open-URL
 // box pre-filled — copy a link in the browser, switch to Spritz, hit Enter.
 let lastClip = null;
-window.addEventListener('focus', () => {
+window.addEventListener('focus', async () => {
   if (!home.classList.contains('hidden') && urlModal.classList.contains('hidden')) {
-    const c = clipboardSource();
-    if (c && c !== lastClip && isTorrentSrc(c)) { lastClip = c; showUrlModal(); }
+    const c = await clipboardSource();
+    if (!home.classList.contains('hidden') && urlModal.classList.contains('hidden')
+      && c && c !== lastClip && isTorrentSrc(c)) { lastClip = c; showUrlModal(c); }
   }
 });
 function hideUrlModal() { urlModal.classList.add('hidden'); }

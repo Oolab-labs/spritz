@@ -25,15 +25,17 @@ test('the preload uses only modules a sandboxed preload may require', () => {
   for (const n of names) assert.ok(ALLOWED.includes(n), n + ' is not available to a sandboxed preload');
 });
 
+// Async since Electron 44 (clipboard.readText() returns a Promise); see electron45-compat.test.js.
 test('the clipboard read goes through the main process, which owns the clipboard', () => {
   assert.ok(!/clipboard\./.test(preload), 'the preload still touches the clipboard directly');
-  assert.ok(/ipcRenderer\.sendSync\('clipboard:readText'\)/.test(preload));
-  assert.ok(/ipcMain\.on\('clipboard:readText'/.test(main));
-  assert.ok(/clipboard\.readText\(\)/.test(main));
+  assert.ok(/ipcRenderer\.invoke\('clipboard:readText'\)/.test(preload));
+  assert.ok(/ipcMain\.handle\('clipboard:readText', \(\) => readClipboardText\(clipboard\)\)/.test(main));
 });
 
-test('the clipboard handler returns text only, and never throws into the renderer', () => {
-  const h = /ipcMain\.on\('clipboard:readText'[\s\S]*?\n  \}\);/.exec(main);
-  assert.ok(h, 'handler not found');
-  assert.ok(/returnValue\s*=\s*[^;]*typeof[^;]*string|returnValue\s*=\s*String\(/.test(h[0]) || /try\s*\{/.test(h[0]));
+test('the clipboard handler returns text only, and never throws into the renderer', async () => {
+  const { readClipboardText } = require('../src/main/clipboard-text');
+  assert.strictEqual(await readClipboardText({ readText: async () => ({ html: '<b>' }) }), '');
+  assert.strictEqual(await readClipboardText({ readText: async () => { throw new Error('x'); } }), '');
+  // The preload's side swallows a rejected invoke as well, so the renderer always gets a string.
+  assert.ok(/invoke\('clipboard:readText'\)\.then\(\(t\) => String\(t \|\| ''\), \(\) => ''\)/.test(preload));
 });
