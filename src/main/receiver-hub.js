@@ -209,7 +209,7 @@ function createReceiverHub({ onLog, registry, onRegistryChange, maxConnections =
     const id = msg.receiverId || conn.receiverId;
     const alreadyAuthenticated = conn.state === STATE.AUTHENTICATED;
     if (alreadyAuthenticated && id !== conn.receiverId) return drop(sessionId, 'authentication identity changed');
-    const r = R.authenticate(reg, { receiverId: id, nonce: conn.nonce, proof: msg.proof });
+    const r = R.authenticate(reg, { receiverId: id, nonce: conn.nonce, proof: msg.proof, challenge: msg.challenge });
     if (!r.ok) {
       // The socket is NOT dropped. A receiver that fails to authenticate may be a television whose
       // credential was revoked while it was playing, and killing the connection would teach it
@@ -220,8 +220,10 @@ function createReceiverHub({ onLog, registry, onRegistryChange, maxConnections =
       hub.emit('auth.failed', { sessionId, receiverId: id, reason: r.why });
       return;
     }
+    // r.controllerProof answers the television's challenge, so it can tell it reached its own Mac.
+    const ok = proto.authOk(sessionId, { receiverId: r.receiverId, displayName: r.displayName, proof: r.controllerProof });
     if (alreadyAuthenticated) {
-      send(sessionId, proto.authOk(sessionId, { receiverId: r.receiverId, displayName: r.displayName }));
+      send(sessionId, ok);
       return; // acknowledge a duplicate proof without replaying session adoption/load events
     }
     R.cancelPairing(reg, sessionId); // successful proof supersedes any challenge on this connection
@@ -229,7 +231,7 @@ function createReceiverHub({ onLog, registry, onRegistryChange, maxConnections =
     conn.receiverId = r.receiverId;
     saved();
     log('receiver: ' + R.short(r.receiverId) + ' authenticated');
-    send(sessionId, proto.authOk(sessionId, { receiverId: r.receiverId, displayName: r.displayName }));
+    send(sessionId, ok);
 
     // A genuine reconnect leaves the previous socket for this television lingering. Dropping it is
     // safe precisely BECAUSE authentication succeeded — only the holder of the credential can reach

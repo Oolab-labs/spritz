@@ -220,13 +220,21 @@ const pairDeclined = (sessionId, { reason, now: n } = {}) =>
   envelope('pair.declined', sessionId, { reason: String(reason || 'declined') }, n);
 
 // TV -> Mac. Proof of possession, never the credential itself.
-const auth = (sessionId, { receiverId, proof, now: n } = {}) =>
-  envelope('auth', sessionId, { receiverId: String(receiverId), proof: String(proof) }, n);
+// `challenge` (receiver 0.6.0+) is the TV's own fresh nonce: the Mac must answer it in auth.ok to
+// show it holds the same credential. Optional on the wire so an older receiver still authenticates.
+const auth = (sessionId, { receiverId, proof, challenge, now: n } = {}) =>
+  envelope('auth', sessionId, {
+    receiverId: String(receiverId), proof: String(proof),
+    ...(challenge != null ? { challenge: String(challenge) } : {})
+  }, n);
 
-const authOk = (sessionId, { receiverId, displayName, now: n } = {}) =>
+// `proof` is the Mac's answer to the TV's challenge — see receiver-registry's controllerProof. A
+// 0.6.0+ receiver refuses an auth.ok without a valid one; an older receiver ignores the field.
+const authOk = (sessionId, { receiverId, displayName, proof, now: n } = {}) =>
   envelope('auth.ok', sessionId, {
     receiverId: String(receiverId),
-    displayName: displayName == null ? null : String(displayName)
+    displayName: displayName == null ? null : String(displayName),
+    ...(proof != null ? { proof: String(proof) } : {})
   }, n);
 
 // The reason is deliberately coarse — 'bad proof', 'revoked', 'unknown receiver'. Enough for a human
@@ -254,6 +262,8 @@ function parse(text) {
     if (!STATES.includes(m.state)) return { ok: false, why: 'invalid state' };
     if (has(m, 'flags') && (!Array.isArray(m.flags) || m.flags.some(flag => typeof flag !== 'string'))) return { ok: false, why: 'invalid flags' };
   }
+  if (m.type === 'auth' && has(m, 'challenge') && (typeof m.challenge !== 'string' || !/^[0-9a-f]{32,128}$/.test(m.challenge))) return { ok: false, why: 'invalid challenge' };
+  if (m.type === 'auth.ok' && has(m, 'proof') && (typeof m.proof !== 'string' || !/^[0-9a-f]{64}$/.test(m.proof))) return { ok: false, why: 'invalid proof' };
   if (m.type === 'load' && has(m, 'subtitles') && !validSubtitleList(m.subtitles)) return { ok: false, why: 'invalid subtitles' };
   if (m.type === 'subtitles' && (typeof m.mediaId !== 'string' || !validSubtitleList(m.subtitles) || !m.subtitles.length)) return { ok: false, why: 'invalid subtitles' };
   if (m.type === 'select-track' && (!['audio', 'subtitle'].includes(m.kind) || typeof m.trackId !== 'string' || m.trackId.length > 32 || (m.kind === 'subtitle' && !validSubtitleId(m.trackId)) || typeof m.mediaId !== 'string')) return { ok: false, why: 'invalid track selection' };

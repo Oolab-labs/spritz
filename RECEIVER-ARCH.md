@@ -298,9 +298,31 @@ TV connects  ->  UNAUTHENTICATED
                  |          human types it on the Mac
                  |          pair.accepted (credential, once) -> AUTHENTICATED
                  |
-                 +- yes -> auth {receiverId, proof} -> auth.ok -> AUTHENTICATED
-                                                    -> auth.failed -> stays untrusted
+                 +- yes -> auth {receiverId, proof, challenge}
+                              -> auth.ok {proof'} -> TV verifies proof' -> AUTHENTICATED
+                                                  (missing/wrong -> TV drops the socket)
+                              -> auth.failed -> stays untrusted, KEEPS its credential,
+                                                pairs again only when the person asks
 ```
+
+**Both directions are proved (receiver 0.6.0+).** Until 0.6.0 only the TV proved itself: it obeyed
+`load`/`play`/`seek` from any Mac it reached, took an unsolicited `pair.accepted` as a new
+credential, and answered any `auth.failed` by wiping its credential and pairing again — so a fake
+Spritz on the Wi-Fi could take the TV over without anyone touching the remote (2026-12 security
+review). Now the TV sends a fresh 128-bit `challenge` with `auth`, and the Mac's `auth.ok` must carry
+`proof' = HMAC(token, "spritz-controller:" + challenge + ":" + nonce)`. The prefix keeps the two
+directions apart, so the TV's own proof can never be reflected back as the Mac's. Before that proof
+checks out the TV acts only on the handshake; `pair.accepted` is taken only in answer to a
+`pair.request` this TV sent on the same socket. Rules: `webos-receiver/receiver-trust.js`; tests:
+`test/receiver-mutual-auth.test.js`.
+
+Compatibility is deliberately strict: a 0.6.0 receiver refuses a Mac that sends no proof (Spritz
+before rc.18) and says "Update Spritz on your Mac". Tolerating a missing proof would undo the fix.
+An older receiver ignores the new field and keeps working with a new Mac.
+
+**Not covered:** an attacker relaying traffic between the real Mac and the TV in real time passes
+both checks; closing that needs an encrypted, authenticated channel, which plain `ws://` cannot give.
+A TV with no credential trusts the first Mac it pairs with — that is what pairing is.
 
 The visible code is NOT the long-term secret and authenticates nothing. Its only job is to bind the
 connection that asked to pair to the screen the human is looking at — a confirmation channel that
