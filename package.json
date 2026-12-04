@@ -136,7 +136,7 @@
     }
   },
   "devDependencies": {
-    "electron": "^42.4.0",
+    "electron": "^45.6.1",
     "electron-builder": "^26.15.3",
     "eslint": "^9.39.5",
     "globals": "^17.11.0",

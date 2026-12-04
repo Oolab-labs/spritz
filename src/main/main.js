@@ -12,6 +12,7 @@
 try { require('module').enableCompileCache?.(); } catch (e) {}
 
 const { app, BrowserWindow, ipcMain, dialog, powerSaveBlocker, Menu, shell, screen, clipboard } = require('electron');
+const { readClipboardText } = require('./clipboard-text');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -684,10 +685,8 @@ if (!gotLock) {
   // pairing code, and cannot bypass the hub's authority gates — UI visibility is not access control,
   // so every one of these is a request to the main process, which remains the only holder of trust.
   // The clipboard, for the URL box's magnet/link auto-paste. Text only; the renderer is sandboxed and cannot read it itself.
-  ipcMain.on('clipboard:readText', (e) => {
-    try { const t = clipboard.readText(); e.returnValue = typeof t === 'string' ? t.slice(0, 8192) : ''; }
-    catch (err) { e.returnValue = ''; }
-  });
+  // Async since Electron 44 (clipboard.readText() returns a Promise); see clipboard-text.js.
+  ipcMain.handle('clipboard:readText', () => readClipboardText(clipboard));
   ipcMain.handle('receiver:list', () => { try { return presentTargets(startReceivers().targets(), receiverTimelineTransport().vodLogical, receiverTimelineTransport().vodSourceDuration); } catch (e) { return []; } });
   // The Mac's own LAN address, shown in Devices so a person can type it on a TV that cannot find Spritz.
   ipcMain.handle('receiver:macAddress', () => { try { return lan.lanAddress() || null; } catch (e) { return null; } });
@@ -2537,9 +2536,13 @@ if (!gotLock) {
   });
 
   // ---- dialogs / window / power (renderer → main) ----
+  // Electron 43+ opens every dialog in Downloads unless told otherwise; start in the last folder used.
+  const { withDefaultPath, createOpenDir } = require('./open-dir');
+  const openDir = createOpenDir(path.join(app.getPath('userData'), 'last-open-dir.json'));
   ipcMain.handle('dialog:openFile', async (_e, opts) => {
     if (!mainWindow) return { canceled: true, filePaths: [] };
-    const res = await dialog.showOpenDialog(mainWindow, opts || {});
+    const res = await dialog.showOpenDialog(mainWindow, withDefaultPath(opts, openDir.get()));
+    openDir.remember(res);
     return { canceled: res.canceled, filePaths: res.filePaths };
   });
   ipcMain.on('window:toggleFullScreen', () => { if (mainWindow) mainWindow.setFullScreen(!mainWindow.isFullScreen()); });
