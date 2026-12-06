@@ -59,7 +59,7 @@ test('Continue Watching cards ask routeSource to resume, by click and by key', a
   const calls = [], handlers = [];
   const element = () => ({ style: {}, isConnected: true, classList: { add() {}, remove() {} }, appendChild() {}, setAttribute() {},
     addEventListener: (type, fn) => handlers.push({ type, fn }), replaceChild() {} });
-  const ctx = { continueWatching: element(), cwRow: element(), titleFromSrc: s => s,
+  const ctx = { SpritzEpisodeKey: require('../src/renderer/episode-key'), continueWatching: element(), cwRow: element(), titleFromSrc: s => s,
     routeSource: (...args) => calls.push(args),
     document: { createElement: element },
     soda: { history: { recents: async () => [{ src: '/a.mp4', pos: 304.5, dur: 634 }] }, thumbAt: async () => null } };

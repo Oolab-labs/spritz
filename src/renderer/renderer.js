@@ -81,6 +81,8 @@ function scheduleErrorStop(delay) {
 let detachedQueueSource = null;
 let playQueue = [], qIndex = -1, currentLocalPath = null, advancing = false; // playlist / queue / next-episode
 let torrentQueue = [], torrentIdx = -1; // multi-file torrent (episodes) — playlist switches via selectFile
+// torrentBase: the magnet being played. pendingTorrentFile: the episode a Continue Watching card asked for.
+let torrentBase = null, pendingTorrentFile = null;
 let sponsorSegments = [], skipSponsors = true, sponsorToastT = null; // SponsorBlock (YouTube)
 
 const showSpinner = () => spinner.classList.remove('hidden');
@@ -1030,6 +1032,8 @@ async function renderContinueWatching() {
   let items = []; try { items = await soda.history.recents(12); } catch (e) {}
   if (revision !== continueWatchingRevision) return;
   items = (items || []).slice(0, 12).filter((e) => e && e.pos > 5 && e.dur && e.pos < e.dur - 20); // in-progress only
+  const seenPacks = new Set(); // one card per season pack: its most recent episode (recents is newest first)
+  items = items.filter((e) => { const k = SpritzEpisodeKey.split(e.src); if (k.fileIndex === null) return true; if (seenPacks.has(k.src)) return false; seenPacks.add(k.src); return true; });
   if (!items.length) { continueWatching.classList.add('hidden'); return; }
   cwRow.innerHTML = '';
   let posterQueue = Promise.resolve();
@@ -1042,11 +1046,12 @@ async function renderContinueWatching() {
     prog.appendChild(bar); thumb.appendChild(glyph); thumb.appendChild(prog);
     const name = document.createElement('div'); name.className = 'cw-name'; name.textContent = e.title || titleFromSrc(e.src);
     card.appendChild(thumb); card.appendChild(name);
-    card.addEventListener('click', () => routeSource(e.src, false, { resume: true }));
+    const ek = SpritzEpisodeKey.split(e.src), openOpts = ek.fileIndex !== null ? { resume: true, fileIndex: ek.fileIndex } : { resume: true };
+    card.addEventListener('click', () => routeSource(ek.src, false, openOpts));
     // Operable without a pointer: focusable, announced as a button with the title and progress.
     card.setAttribute('role', 'button'); card.tabIndex = 0;
     card.setAttribute('aria-label', (e.title || titleFromSrc(e.src)) + ', ' + Math.min(100, Math.round(e.pos / e.dur * 100)) + '% watched. Resume');
-    card.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); routeSource(e.src, false, { resume: true }); } });
+    card.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); routeSource(ek.src, false, openOpts); } });
     cwRow.appendChild(card);
     if (/^\//.test(e.src)) posterQueue = posterQueue.then(async () => {
       if (revision !== continueWatchingRevision || !card.isConnected) return;
@@ -1196,7 +1201,10 @@ function routeSource(src, fromQueue, opts) {
   }
   currentLocalPath = /^\//.test(s) ? s : null; // folder auto-next only for local files
   currentKey = s; currentTitle = titleFromSrc(s); lastSaveT = 0; resumeReady = false; resumeFloor = 0; // key resume/history by original source
-  pendingResume = opts && opts.resume ? s : null; // a Continue Watching card: resume without asking
+  // A Continue Watching card resumes without asking; for an episode of a pack, that episode's own key.
+  const cardFile = opts && Number.isInteger(opts.fileIndex) ? opts.fileIndex : null;
+  pendingResume = opts && opts.resume ? (cardFile !== null ? SpritzEpisodeKey.make(s, cardFile) : s) : null;
+  torrentBase = isTorrentSrc(s) ? s : null; pendingTorrentFile = torrentBase ? cardFile : null;
   playerTitle.textContent = currentTitle; // show the title in the control bar (centered; hidden bar = hidden title)
   hideResume();
   syncNavButtons(); // prev/next/playlist visibility — show for a real queue OR a multi-file torrent
@@ -1235,6 +1243,8 @@ soda.torrent.onMetadata((m) => {
   // Remember all episodes as a torrent playlist so the user can switch/auto-advance between them.
   torrentQueue = playable.map((f) => ({ index: f.index, name: f.name }));
   torrentIdx = -1;
+  const wanted = pendingTorrentFile; pendingTorrentFile = null;
+  if (playable.length > 1 && wanted !== null && playable.some((f) => f.index === wanted)) { showSpinner(); selectTorrentFile(wanted); return; } // a card: straight to its episode
   if (playable.length > 1) {
     torrentFileList.innerHTML = '';
     playable.forEach((f) => {
@@ -1253,6 +1263,16 @@ function selectTorrentFile(index) {
   clearTorrentNotice();
   torrentIdx = torrentQueue.findIndex((t) => t.index === index);
   syncNavButtons();
+  // In a pack each episode is its own entry: own key, title and resume point. The pack-wide entry that
+  // older versions saved meant nothing (it applied one time to any episode), so it goes on first use.
+  if (torrentQueue.length > 1 && torrentBase) {
+    if (currentKey === torrentBase) soda.history.remove(torrentBase);
+    const t = torrentQueue[torrentIdx];
+    currentKey = SpritzEpisodeKey.make(torrentBase, index);
+    if (t) currentTitle = t.name.replace(/\.[^.]+$/, '');
+    playerTitle.textContent = currentTitle;
+    lastSaveT = 0; resumeReady = false; resumeFloor = 0; hideResume(); // read this episode's own place first
+  }
   soda.torrent.selectFile(index);
 }
 const seekBuffered = $('#seek-buffered');
