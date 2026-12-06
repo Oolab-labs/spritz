@@ -489,7 +489,7 @@ document.addEventListener('keydown', (e) => {
     case 86: if (!typing && st.loaded && engine === 'mpv') soda.player.command('cycle', 'sub-visibility'); break; // v → subtitles on/off
     case 190: if (!typing && st.loaded && engine === 'mpv') soda.player.command('frame-step'); break; // . → step one frame forward
     case 27: if (!settingsModal.classList.contains('hidden')) closeSettings(); else if ([menuAudio, menuSubs, menuCast, menuPlayback, menuPlaylist].some((m) => !m.classList.contains('hidden'))) closeMenus(); else if (st.fs) soda.fullscreen.toggle(); break; // Esc
-    case 70: if (e.metaKey || !typing) { e.preventDefault(); soda.fullscreen.toggle(); } break;       // f / Cmd+F → fullscreen
+    case 70: if (!typing && !e.metaKey && !e.ctrlKey) { e.preventDefault(); soda.fullscreen.toggle(); } break; // f → fullscreen (Cmd+F is Find; Ctrl+Cmd+F is the menu's)
     case 72: if (e.ctrlKey && engine === 'mpv') { const m = st.hwdec === 'no' ? 'auto-copy' : 'no'; soda.player.setHwdec(m); st.hwdec = m; } break; // Ctrl+H
     case 68: if (e.ctrlKey) { debug.classList.toggle('hidden'); updateDebug(); } break;              // Ctrl+D
     case 221: if (!typing && st.loaded && engine === 'mpv') setSubDelay(st.subDelay + 0.1); break;   // ]
@@ -505,6 +505,15 @@ document.addEventListener('keydown', (e) => {
       break;
     case 188: if (e.metaKey) { e.preventDefault(); openSettings(); } else if (!typing && st.loaded && engine === 'mpv') soda.player.command('frame-back-step'); break; // Cmd+, Settings / , step one frame back
   }
+});
+
+// ---- control-bar focus after mouse clicks ----
+// A mouse click leaves focus on the clicked control-bar button, and the global shortcuts leave Space to a
+// focused button (see below), so Space then pressed Stop or reopened a menu instead of pausing. A mouse
+// click (detail > 0) gives focus back; Enter/Space on a button (detail 0) keeps it and its focus ring.
+document.addEventListener('click', (e) => {
+  const b = e.detail > 0 && e.target.closest ? e.target.closest('.controls button') : null;
+  if (b) b.blur();
 });
 
 // ---- stats overlay (codecs / bitrate / fps / dropped frames) ----

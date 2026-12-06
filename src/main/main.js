@@ -513,8 +513,8 @@ if (!gotLock) {
 
     // OS fullscreen → renderer (KEEP these channel names; the renderer swaps the
     // fullscreen icon + re-arms control auto-hide on them).
-    mainWindow.on('enter-full-screen', () => send('enter-full-screen'));
-    mainWindow.on('leave-full-screen', () => send('leave-full-screen'));
+    mainWindow.on('enter-full-screen', () => { send('enter-full-screen'); buildMenu(); }); // menu reads Exit Full Screen
+    mainWindow.on('leave-full-screen', () => { send('leave-full-screen'); buildMenu(); });
 
     mainWindow.on('closed', () => {
       try { if (mpvAddon && mpvAddon.detach) mpvAddon.detach(); } catch (e) {}
@@ -1421,37 +1421,8 @@ if (!gotLock) {
         ]
       },
       { role: 'editMenu' }, // undo/cut/copy/PASTE/selectAll — needed for Cmd+V in text fields
-      {
-        label: 'Playback',
-        submenu: [
-          { label: 'Play/Pause', accelerator: 'CmdOrCtrl+P', click: act('playpause') },
-          { label: 'Stop', accelerator: 'CmdOrCtrl+.', click: act('stop') }
-        ]
-      },
-      {
-        label: 'View',
-        submenu: [
-          { label: 'Toggle Full Screen', accelerator: isMac ? 'Ctrl+Cmd+F' : 'F11', click: act('fullscreen') },
-          { label: 'Toggle Stats Overlay', accelerator: 'I', click: act('stats') },
-          { type: 'separator' },
-          { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: act('settings') },
-          { type: 'separator' },
-          { label: 'Float on Top', accelerator: 'CmdOrCtrl+Shift+T', click: act('float') },
-          { label: 'Mini Player', accelerator: 'CmdOrCtrl+Shift+M', click: act('mini') },
-          { type: 'separator' },
-          {
-            label: 'Anime4K Upscale',
-            submenu: [
-              { label: 'Off', accelerator: 'Ctrl+0', click: act('shader-off') },
-              { label: 'Mode A (1080p source)', accelerator: 'Ctrl+1', click: act('shader-A') },
-              { label: 'Mode B (720p source)', accelerator: 'Ctrl+2', click: act('shader-B') },
-              { label: 'Mode C (480p source)', accelerator: 'Ctrl+3', click: act('shader-C') }
-            ]
-          },
-          { type: 'separator' },
-          { role: 'toggleDevTools' }
-        ]
-      },
+      ...require('./app-menu').playbackAndViewMenus({ isMac, act, fullScreen: !!(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()),
+        showDevTools: !app.isPackaged || !!process.env.SPRITZ_DEBUG }),
       { role: 'windowMenu' },
       require('./help-menu').helpMenu({
         checkForUpdates, shell, userDataDir: app.getPath('userData'), logsDir: path.join(app.getPath('home'), 'Library', 'Logs', 'DiagnosticReports'),
