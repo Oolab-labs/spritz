@@ -166,6 +166,7 @@ function dispatch(ev) {
     $('#sub-delay-val').textContent = fmtDelay(st.subDelay); $('#audio-delay-val').textContent = fmtDelay(st.audioDelay);
     hideSpinner(); armIdle(); refreshAir();
     maybeOfferResume(); updateNowPlaying();
+    if (receiverAdvanceId) continueOnReceiver(); // the next episode goes to the TV that finished the last
     return;
   }
   // end-file reason: 0=EOF (genuine finish) vs 2=STOP / 5=REDIRECT (replace/stop) — authoritative
@@ -326,7 +327,7 @@ function stop() {
   soda.power.unblock();
   soda.media.clear(); // drop the Control Center Now Playing entry
   castDiscovering = false; // re-trigger discovery on the next load (cast.startDiscovery is idempotent)
-  castAdvanceHost = null;  // returning home cancels any pending auto-next re-cast
+  castAdvanceHost = null; receiverAdvanceId = null; // returning home cancels any pending auto-next re-cast
   // reset UI back to the welcome screen
   st.loaded = st.ended = st.seeking = st.dragging = false;
   // Also reset paused. mpv emits `pause` only when it CHANGES, so a stale true here survives into
@@ -967,7 +968,7 @@ function activateQueueItem(index) {
   qIndex = index;
   routeSource(playQueue[index], true);
 }
-function enqueue(list, start = 0) { castAdvanceHost = null; playQueue = list.slice(); detachedQueueSource = null; qIndex = start; if (playQueue[qIndex]) routeSource(playQueue[qIndex], true); }
+function enqueue(list, start = 0) { castAdvanceHost = null; receiverAdvanceId = null; playQueue = list.slice(); detachedQueueSource = null; qIndex = start; if (playQueue[qIndex]) routeSource(playQueue[qIndex], true); }
 function playNext() {
   // Multi-file torrent: advance to the next episode via selectFile (honoring repeat/shuffle).
   if (torrentQueue.length > 1 && torrentIdx >= 0) {
@@ -1180,7 +1181,7 @@ function routeSource(src, fromQueue, opts) {
   if (!fromQueue) { // user-initiated open
     if (isPlaylistFile(s)) { soda.parsePlaylist(s).then((items) => { if (intent === sourceIntent && items && items.length) enqueue(items.map((i) => i.url)); }).catch(() => {}); return; }
     playQueue = [s]; detachedQueueSource = null; qIndex = 0; advancing = false; // single-item queue
-    castAdvanceHost = null; // a manual open cancels any pending auto-next re-cast
+    castAdvanceHost = null; receiverAdvanceId = null; // a manual open cancels any pending auto-next re-cast
     if (!isTorrentSrc(s)) { torrentQueue = []; torrentIdx = -1; } // a new non-torrent open clears the torrent playlist (a new torrent repopulates via onMetadata)
   }
   currentLocalPath = /^\//.test(s) ? s : null; // folder auto-next only for local files
@@ -1444,6 +1445,7 @@ $('#cast-discovery-retry').addEventListener('click', retryTvDiscovery);
 renderDiscoveryStatus();
 let castHost = null;        // host of the active Chromecast session (for auto-next re-cast)
 let castAdvanceHost = null; // set when a cast finished and we're routing the next item to re-cast to this host
+let receiverAdvanceId = null; // the same for Spritz Receiver: the TV that finished, waiting for the next file to load
 // Eligibility: a TV-fetchable source + at least one discovered device (Chromecast OR DLNA).
 // The SAME TV often shows up as both a Cast target and a DLNA renderer. The DLNA route plays the ORIGINAL
 // file natively — full 4K HEVC / HDR / Dolby Vision, surround audio, the TV's own subtitle/language menus,
@@ -1549,6 +1551,7 @@ function syncReceiverPlayback() {
   if (p && activeReceiver.confirmed && p.state === 'idle' && p.mediaId === null) { releaseFromReceiver(); return; }
   if (!p || p.mediaId !== activeReceiver.mediaId) return;
   activeReceiver.confirmed = true;
+  if (p.state === 'ended') { if (!activeReceiver.finished) { activeReceiver.finished = true; receiverFinished(target); } return; }
   if (typeof receiverTrackMenus === 'function') receiverTrackMenus(p);
   if (p.state === 'playing' || p.state === 'paused') st.paused = p.state === 'paused';
   else if (typeof p.paused === 'boolean') st.paused = p.paused;
@@ -1595,6 +1598,32 @@ function releaseFromReceiver() {
     if (typeof restoreLocalTrackMenus === 'function') restoreLocalTrackMenus();
     restoreReceiverPosition(owner.position);
   }
+}
+// The TV finished this film. As over Google Cast, continue the series on the same TV: release the
+// finished session, route to the next item, and send that to the TV once it has loaded here
+// (continueOnReceiver, from file-loaded). Nothing next → home.
+function receiverFinished(target) {
+  if (currentKey) soda.history.remove(currentKey); // finished → no resume next time
+  leaveReceiver(false);
+  receiverAdvanceId = target.id;
+  if (playNext()) return;
+  receiverAdvanceId = null;
+  stop();
+}
+async function continueOnReceiver() {
+  const id = receiverAdvanceId; receiverAdvanceId = null;
+  if (!id) return;
+  const r = receiverTargets.find((t) => t.id === id);
+  if (!r || r.status !== 'online') { toast('The TV is no longer connected, so the next episode is playing here', 4000); return; }
+  soda.player.pause(); // it plays on the TV, not here
+  await playOnReceiver(r);
+}
+async function playOnReceiver(r) {
+  const owner = subtitleOwner(), request = ++receiverSelection;
+  const res = await soda.receiver.play(r.id);
+  if (!ownsSubtitle(owner) || request !== receiverSelection) return;
+  if (!res || !res.ok) toast((res && res.why) || 'Could not send to that receiver', 3500);
+  else enterReceiver(r, res.mediaId);
 }
 function restoreReceiverPosition(position) {
   soda.player.pause(); soda.player.seek(position); st.paused = true; showIcon('play');
@@ -1660,14 +1689,7 @@ function renderReceivers() {
     li.appendChild(detail);
     li.title = SpritzRouteHints.routeTooltip('receiver');
     if (r.status === 'online') {
-      li.addEventListener('click', async () => {
-        closeMenus();
-        const owner = subtitleOwner(), request = ++receiverSelection;
-        const res = await soda.receiver.play(r.id);
-        if (!ownsSubtitle(owner) || request !== receiverSelection) return;
-        if (!res || !res.ok) toast((res && res.why) || 'Could not send to that receiver', 3500);
-        else enterReceiver(r, res.mediaId);
-      });
+      li.addEventListener('click', () => { closeMenus(); receiverAdvanceId = null; playOnReceiver(r); });
     } else {
       li.style.opacity = '.5';
       li.title = 'This television is not connected to Spritz right now.';

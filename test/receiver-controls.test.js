@@ -19,7 +19,7 @@ function fixture() {
     icPlay: element, icReplay: element };
   vm.createContext(ctx);
   vm.runInContext(source.slice(source.indexOf('let receiverSelection ='), source.indexOf('let receiverPending =')) +
-    '\nthis.enter = enterReceiver; this.leave = leaveReceiver; this.sync = syncReceiverPlayback; this.control = receiverControl; this.targets = x => receiverTargets = x;', ctx);
+    '\nthis.enter = enterReceiver; this.leave = leaveReceiver; this.sync = syncReceiverPlayback; this.control = receiverControl; this.targets = x => receiverTargets = x; this.continueOnReceiver = typeof continueOnReceiver === "function" ? continueOnReceiver : () => {};', ctx);
   vm.runInContext(source.slice(source.indexOf("playpause.addEventListener('click'"), source.indexOf("stopBtn.addEventListener('click'")), ctx);
   return { ctx, calls, handlers, complete: value => complete(value) };
 }
@@ -138,4 +138,54 @@ test('leaving the TV for the same film rebuilds the local track menus', async ()
   newSource.ctx.enter({ id: 'lg' }, 'film');
   await newSource.ctx.leave(false);
   assert.equal(rebuilt, 0, 'a new source brings its own track list');
+});
+
+// Watching a series on Spritz Receiver: when the TV finishes an episode, the next one plays on the same
+// TV, as it already did over Google Cast. Before, nothing handled the receiver's 'ended' report, so the
+// binge stopped dead on the app's own TV app.
+function endedFixture({ next = true } = {}) {
+  const f = fixture(), log = [];
+  Object.assign(f.ctx, { currentKey: 'magnet:?xt=ep1', receiverAdvanceId: null,
+    playNext: () => { log.push('next'); return next; }, stop: () => log.push('stop') });
+  f.ctx.soda.history = { remove: (k) => log.push(['forget', k]) };
+  f.ctx.enter({ id: 'lg', name: 'LG' }, 'film');
+  f.ctx.targets([{ id: 'lg', status: 'online', playback: { mediaId: 'film', state: 'playing', currentTime: 1300, durationSec: 1320 } }]);
+  f.ctx.sync();
+  return { f, log };
+}
+const ended = { id: 'lg', status: 'online', playback: { mediaId: 'film', state: 'ended', currentTime: 1320, durationSec: 1320 } };
+
+test('the TV finishing an episode plays the next one on the same TV', () => {
+  const { f, log } = endedFixture();
+  f.ctx.targets([ended]); f.ctx.sync();
+  assert.deepEqual(log, [['forget', 'magnet:?xt=ep1'], 'next']);
+  assert.equal(f.ctx.receiverAdvanceId, 'lg');
+  assert.equal(f.ctx.engine, 'mpv'); // the finished session is released; the next file reloads it
+});
+
+test('the TV finishing the last episode goes home', () => {
+  const { f, log } = endedFixture({ next: false });
+  f.ctx.targets([ended]); f.ctx.sync();
+  assert.deepEqual(log, [['forget', 'magnet:?xt=ep1'], 'next', 'stop']);
+  assert.equal(f.ctx.receiverAdvanceId, null);
+});
+
+test('an ended report for another film, or repeated, advances at most once', () => {
+  const { f, log } = endedFixture();
+  f.ctx.targets([{ ...ended, playback: { ...ended.playback, mediaId: 'other' } }]); f.ctx.sync();
+  assert.deepEqual(log, []);
+  f.ctx.targets([ended]); f.ctx.sync(); f.ctx.sync();
+  assert.equal(log.filter((x) => x === 'next').length, 1);
+});
+
+test('the next file, once loaded, is sent to the TV that finished the last one', async () => {
+  const f = fixture(), sent = [];
+  f.ctx.receiverAdvanceId = 'lg';
+  f.ctx.soda.receiver.play = async (id) => { sent.push(id); return { ok: true, mediaId: 'film-2' }; };
+  f.ctx.subtitleOwner = () => ({}); f.ctx.ownsSubtitle = () => true;
+  f.ctx.targets([{ id: 'lg', name: 'LG', status: 'online' }]);
+  await f.ctx.continueOnReceiver();
+  assert.deepEqual(sent, ['lg']);
+  assert.equal(f.ctx.receiverAdvanceId, null);
+  assert.equal(f.ctx.engine, 'receiver');
 });
