@@ -345,3 +345,24 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 .torrent-notice .btn { flex: none; }
 
 .cast-airplay:focus-visible { outline: 2px solid #65a9ff; outline-offset: -2px; }
+
+/* Up Next: glass card above the control bar, bottom-right. Solid when the system asks for less transparency. */
+.upnext { position: fixed; right: 24px; bottom: 86px; z-index: 13; width: 340px; padding: 16px 16px 14px; border-radius: 14px;
+  background: rgba(28,28,36,.55); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5);
+  border: 1px solid rgba(255,255,255,.12); box-shadow: 0 12px 40px rgba(0,0,0,.45); }
+@media (prefers-reduced-transparency: reduce) { .upnext { background: #16161c; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.upnext-k { font-size: 12px; color: #9c9ca8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upnext-n { margin-top: 4px; font-size: 15px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upnext-s { margin-top: 2px; font-size: 12px; color: #9c9ca8; line-height: 1.35; }
+.upnext-acts { display: flex; gap: 8px; margin-top: 14px; align-items: center; }
+.upnext-b { position: relative; overflow: hidden; height: 30px; padding: 0 14px; border-radius: 8px; border: 0;
+  font: 500 13px -apple-system, system-ui, sans-serif; color: #fff; background: rgba(255,255,255,.12); cursor: pointer; }
+.upnext-b:hover { background: rgba(255,255,255,.18); }
+.upnext-b.primary { background: #0a66d6; font-weight: 600; }
+.upnext-b.primary:hover { background: #0a66d6; }
+.upnext-b span { position: relative; font-variant-numeric: tabular-nums; }
+.upnext-fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--accent); transition: width 1s linear; }
+.upnext-b:focus-visible { outline: none; box-shadow: 0 0 0 2px #16161c, 0 0 0 4px var(--accent); }
+.upnext-keys { margin-left: auto; font-size: 11px; color: #7c7c88; }
+.upnext.still .upnext-keys, .upnext.still .upnext-fill { display: none; }
+@media (prefers-reduced-motion: reduce) { .upnext-fill { transition: none; } }
