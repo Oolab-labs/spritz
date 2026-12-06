@@ -1256,7 +1256,11 @@ soda.torrent.onProgress((p) => {
   paintBuffered(p.buffered);
   const model = SpritzTorrentStatus.model(p, { loaded: st.loaded, paused: st.paused, prettyBytes });
   if (model.complete) { torrentStatus.classList.add('hidden'); return; }
-  torrentStatus.classList.remove('hidden', 'controls-hidden');
+  torrentStatus.classList.remove('hidden');
+  // stay in step with the control bar: a tick must not bring the pill back over a clean picture.
+  // While casting the bar is a remote that never auto-hides, so the pill always shows.
+  if (engine === 'mpv' && controls.classList.contains('idle')) torrentStatus.classList.add('controls-hidden');
+  else torrentStatus.classList.remove('controls-hidden');
   const dot = document.createElement('span'); dot.className = 'dot ' + model.dot;
   torrentStatus.replaceChildren(dot, document.createTextNode(model.text));
   torrentStatus.title = 'Torrent stream: ' + model.text;
