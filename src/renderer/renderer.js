@@ -165,7 +165,7 @@ function dispatch(ev) {
     if (st.audioDelay !== 0) soda.player.setProperty('audio-delay', st.audioDelay);
     $('#sub-delay-val').textContent = fmtDelay(st.subDelay); $('#audio-delay-val').textContent = fmtDelay(st.audioDelay);
     hideSpinner(); armIdle(); refreshAir();
-    maybeOfferResume(); updateNowPlaying();
+    maybeOfferResume(); handBackAfterLoad(); updateNowPlaying();
     return;
   }
   // end-file reason: 0=EOF (genuine finish) vs 2=STOP / 5=REDIRECT (replace/stop) — authoritative
@@ -213,6 +213,7 @@ function dispatch(ev) {
     case 'pause':
       if (!st.ended && st.paused !== value) showIcon(value ? 'play' : 'pause');
       st.paused = !!value;
+      if (!value) handBackPlayed();
       // Keep the renderer un-throttled only while something is actually playing (see
       // player:playbackActive in main). Paused or stopped, a backgrounded window can throttle.
       try { soda.player.playbackActive(!st.paused && st.loaded); } catch (e) {}
@@ -315,6 +316,7 @@ async function openFileDialog() {
   }
 }
 function stop() {
+  clearHandBack();
   clearTorrentNotice();
   clearErrorStop(); hideResume();
   if (engine === 'receiver') leaveReceiver(false);
@@ -1391,7 +1393,7 @@ soda.airplay.onEvent((ev) => {
       // TV without the user reopening the menu. Consumed once (cleared so a later load can't re-trigger).
       if (castable && castAdvanceHost) { const h = castAdvanceHost; castAdvanceHost = null; showSpinner(); soda.cast.load(h); }
       break;
-    case 'external': ev.active ? enterCasting() : exitCasting(); break;
+    case 'external': if (ev.active) enterCasting(); else { if (engine === 'airplay') handBack(false); exitCasting(); } break;
     // Sent before 'external' when the handoff has to wait for the remux, so enterCasting reads it.
     case 'preparing':
       airPreparing = !!ev.active;
@@ -1404,13 +1406,14 @@ soda.airplay.onEvent((ev) => {
     case 'error':
       console.warn('[airplay]', ev.message);
       hideSpinner();
-      if (engine === 'airplay') exitCasting(); // main already resumed local playback
+      if (engine === 'airplay') { handBack(false); exitCasting(); } // main already resumed local playback
       toast('AirPlay: ' + (ev.message || 'playback failed'), 3000);
       break;
   }
 });
 castStop.addEventListener('click', () => {
   if (engine === 'receiver') { leaveReceiver(true); return; }
+  handBack(true);
   if (engine === 'chromecast') { soda.cast.stop(); exitChromecast(); }
   else if (engine === 'dlna') { soda.dlna.stop(); exitChromecast(); } // was falling through to airplay → DLNA never stopped (Audit H4)
   else { soda.airplay.stop(); exitCasting(); }
@@ -1579,7 +1582,7 @@ async function leaveReceiver(resumeLocal) {
   refreshCast();
   if (resumeLocal && owner.source === sourceIntent) {
     if (typeof restoreLocalTrackMenus === 'function') restoreLocalTrackMenus();
-    restoreReceiverPosition(position);
+    restoreReceiverPosition(position, true);
   }
 }
 // The receiver is already idle, so this is Return to Mac without the Stop command. A Return to Mac
@@ -1593,11 +1596,12 @@ function releaseFromReceiver() {
   refreshCast();
   if (owner.source === sourceIntent) {
     if (typeof restoreLocalTrackMenus === 'function') restoreLocalTrackMenus();
-    restoreReceiverPosition(owner.position);
+    restoreReceiverPosition(owner.position, false);
   }
 }
-function restoreReceiverPosition(position) {
+function restoreReceiverPosition(position, byUser) {
   soda.player.pause(); soda.player.seek(position); st.paused = true; showIcon('play');
+  seek.value = position; handBack(byUser, false); // the film never left mpv, so no reload follows
 }
 let receiverTargets = [];
 let receiverPending = [];
@@ -2025,7 +2029,7 @@ soda.cast.onEvent((ev) => {
       }
       else enterChromecast('chromecast', (castDevices.find((d) => d.host === ev.host) || {}).name);
       break;
-    case 'stopped': exitChromecast(); break;
+    case 'stopped': if (engine === 'chromecast') handBack(false); exitChromecast(); break;
     case 'ended': // receiver finished the media → clear resume. (main already tore the session down, so
       // exitChromecast FIRST → stop() won't re-send cast:stop / reload mpv.) (Audit M5)
       if (engine === 'chromecast') {
@@ -2046,7 +2050,7 @@ soda.cast.onEvent((ev) => {
     case 'error':
       console.warn('[cast]', ev.message);
       hideSpinner(); // a connect-timeout error fires before 'started' → spinner would hang
-      if (engine === 'chromecast') exitChromecast();
+      if (engine === 'chromecast') { handBack(false); exitChromecast(); }
       if (SpritzCastRoutes.isConnectFailure(ev.message) && lastCastAttempt) {
         // Say what to try instead, and remember it so the menu stops offering this route first.
         castFailures[lastCastAttempt.host] = Date.now();
@@ -2069,17 +2073,43 @@ soda.dlna.onEvent((ev) => {
         ? 'DLNA: original quality + your subtitle sent — enable it in the TV’s subtitle menu'
         : 'DLNA: playing original quality — switch audio/subtitles from your TV’s own menu', 4600);
       break;
-    case 'stopped': exitChromecast(); break;
+    case 'stopped': if (engine === 'dlna') handBack(false); exitChromecast(); break;
     case 'status': if (engine === 'dlna') updateRemoteTime(ev.cur, ev.dur); break;
     case 'error':
       console.warn('[dlna]', ev.message);
       hideSpinner(); // resolve/remux failure fires before 'started' → spinner would hang
-      if (engine === 'dlna') exitChromecast();
+      if (engine === 'dlna') { handBack(false); exitChromecast(); }
       toast('DLNA: ' + ev.message, 2600);
       break;
   }
 });
 window.addEventListener('resize', repositionPicker);
+
+// ---- hand-back: a film coming back from a TV stays paused here, and says why ----
+// Decided 2026-12-06 (C23). Main reloads it with pause=yes at the TV's position; file-loaded assumes a
+// load plays, so handBackAfterLoad puts the paused state back once the reload lands.
+const handBackEl = $('#handback'), handBackText = $('#handback-text');
+let handBackNote = null; // { source, at, byUser, loaded }
+function handBack(byUser, reloads = true) { // reloads: main reloads the film (every cast type but Spritz Receiver)
+  handBackNote = { source: sourceIntent, at: Number(seek.value) || 0, byUser: !!byUser, loaded: !reloads };
+  showHandBack();
+}
+function showHandBack() {
+  const n = handBackNote;
+  st.paused = true; showIcon('play');
+  try { soda.player.playbackActive(false); } catch (e) {}
+  handBackText.textContent = (n.byUser ? 'Back on this Mac. ' : 'The TV stopped. ') + 'Paused here at ' + toPlayerTime(n.at) + '.';
+  handBackEl.classList.remove('hidden');
+}
+function handBackAfterLoad() {
+  if (!handBackNote) return;
+  if (handBackNote.source !== sourceIntent) { clearHandBack(); return; } // something else was opened
+  handBackNote.loaded = true; showHandBack();
+}
+function handBackPlayed() { if (handBackNote && handBackNote.loaded) clearHandBack(); } // a "playing" from before the reload doesn't count
+function clearHandBack() { handBackNote = null; handBackEl.classList.add('hidden'); }
+$('#handback-play').addEventListener('click', () => { if (st.paused) playpause.click(); });
+// ---- end hand-back
 
 // ---- manual window drag (mousedown on the top strip or welcome screen → IPC move) ----
 const dragbar = $('#dragbar');
