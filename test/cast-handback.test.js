@@ -27,7 +27,7 @@ function noteHarness() {
     showIcon: (i) => icons.push(i), playpause: { click() {} }, soda: { player: { playbackActive: (v) => active.push(v) } } };
   vm.createContext(ctx);
   vm.runInContext(slice('// ---- hand-back', '// ---- end hand-back') +
-    '\nthis.noteRemoteTime = noteRemoteTime; this.castStarted = castStarted; noteRemoteTime(252.4); this.handBack = handBack; this.afterLoad = handBackAfterLoad; this.played = handBackPlayed; this.clear = clearHandBack;', ctx);
+    '\nthis.noteRemoteTime = noteRemoteTime; this.castStarted = castStarted; noteRemoteTime(252.4); this.handBack = handBack; this.afterLoad = handBackAfterLoad; this.played = handBackPlayed; this.time = handBackTime; this.clear = clearHandBack;', ctx);
   return { ctx, icons, active, note: els['#handback'], text: els['#handback-text'] };
 }
 
@@ -47,6 +47,16 @@ test("the TV's last report of 0:00 as it stops does not move the place in the no
   assert.equal(h.text.textContent, 'The TV stopped. Paused here at 0:28.');
   const fresh = noteHarness(); fresh.ctx.castStarted(); fresh.ctx.handBack(false); // a new cast does not inherit the old film's place
   assert.equal(fresh.text.textContent, 'The TV stopped. Paused here at 0:00.');
+});
+
+test('after the reload the note shows where the Mac really is', () => {
+  // Measured on the LG over AirPlay 2026-12-07: AVPlayer kept ticking off-route before the drop was noticed, so
+  // the note said 3:04 while the reload (main ignores off-route ticks) landed at 3:00.
+  const h = noteHarness(); h.ctx.castStarted(); h.ctx.noteRemoteTime(184); h.ctx.handBack(false);
+  h.ctx.time(170); // a time-pos from before the reload landed does not count
+  assert.equal(h.text.textContent, 'The TV stopped. Paused here at 3:04.');
+  h.ctx.afterLoad(); h.ctx.time(0); h.ctx.time(180.2); h.ctx.time(181);
+  assert.equal(h.text.textContent, 'The TV stopped. Paused here at 3:00.');
 });
 
 test('Stop on the Mac says it came back, not that the TV stopped', () => {

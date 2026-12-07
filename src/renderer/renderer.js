@@ -185,6 +185,7 @@ function dispatch(ev) {
       posSeq++; // see armBufferWatchdog: proves an event landed, even if the value is unchanged
       if (typeof value === 'number' && !st.seeking) {
         st.currentTime = value; // exact, every event — history/resume/cast handoff read this
+        handBackTime(value);
         // mpv observes time-pos UNTHROTTLED, so this arrives at frame rate. Writing the slider,
         // its --p custom property and the time label on every frame means 24-60 style/layout/paint
         // cycles per second stacked on top of video compositing, which is felt as UI lag. The
@@ -2112,7 +2113,15 @@ function showHandBack() {
 function handBackAfterLoad() {
   if (!handBackNote) return;
   if (handBackNote.source !== sourceIntent) { clearHandBack(); return; } // something else was opened
-  handBackNote.loaded = true; showHandBack();
+  handBackNote.loaded = true; handBackNote.awaitTime = true; showHandBack();
+}
+// The first real position after the reload is where the Mac actually is. The TV's last report can run a few
+// seconds ahead of it: over AirPlay, AVPlayer keeps ticking off-route until the drop is noticed (measured 3:04
+// in the note against a 3:00 reload on the LG), and main rightly ignores those ticks for the reload.
+function handBackTime(t) {
+  const n = handBackNote;
+  if (!n || !n.loaded || !n.awaitTime || !(t > 0)) return;
+  n.awaitTime = false; n.at = t; showHandBack();
 }
 function handBackPlayed() { if (handBackNote && handBackNote.loaded) clearHandBack(); } // a "playing" from before the reload doesn't count
 function clearHandBack() { handBackNote = null; handBackEl.classList.add('hidden'); }
