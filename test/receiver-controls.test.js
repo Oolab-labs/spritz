@@ -13,7 +13,7 @@ function fixture() {
       player: { pause: () => calls.push(['local', 'pause']), seek: t => calls.push(['local', 'seek', t]), play: () => calls.push(['local', 'play']) } },
     audioList: element, subList: element, document: { body: element, createElement: () => ({ classList: classes, dataset: {} }) }, castOverlay: element, castStop: {}, castBtn: element,
     btnAudio: element, btnSubs: element, controls: element, volSlider: {}, muteBtn: {}, seek: {},
-    hideSpinner() {}, showPicker() {}, refreshCast() {}, toast: t => calls.push(['toast', t]), handBack: (byUser) => calls.push(['handBack', byUser]),
+    hideSpinner() {}, showPicker() {}, refreshCast() {}, toast: t => calls.push(['toast', t]), handBack: (byUser) => calls.push(['handBack', byUser]), noteRemoteTime() {},
     showIcon: icon => calls.push(['icon', icon]), updateRemoteTime: (t, d) => calls.push(['clock', t, d]),
     playpause: { addEventListener: (type, cb) => { handlers[type] = cb; } },
     icPlay: element, icReplay: element };

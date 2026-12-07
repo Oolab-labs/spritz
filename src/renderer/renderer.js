@@ -1308,6 +1308,7 @@ function showPicker(show) {
 function refreshAir() { refreshCast(); } // the single button + picker are driven by refreshCast/the menu
 function repositionPicker() { placePicker(); }
 function enterCasting() {
+  castStarted();
   setPlaybackEngine('airplay'); document.body.classList.add('casting');
   castOverlay.querySelector('.cast-text').textContent = airPreparing ? 'Getting the TV ready…' : 'Playing on AirPlay';
   castStop.textContent = 'Stop AirPlay';
@@ -1375,6 +1376,7 @@ function exitCasting() {
   refreshAir();
 }
 function updateRemoteTime(cur, dur) {
+  noteRemoteTime(cur);
   if (dur > 0) { seek.max = dur; totEl.textContent = toPlayerTime(dur); }
   if (!st.dragging) { seek.value = cur; paint(seek, dur ? cur / dur * 100 : 0); curEl.textContent = toPlayerTime(cur); }
   // Persist resume position during a cast too (was mpv-only) — otherwise time spent watching on a TV
@@ -1601,7 +1603,7 @@ function releaseFromReceiver() {
 }
 function restoreReceiverPosition(position, byUser) {
   soda.player.pause(); soda.player.seek(position); st.paused = true; showIcon('play');
-  seek.value = position; handBack(byUser, false); // the film never left mpv, so no reload follows
+  noteRemoteTime(position); handBack(byUser, false); // the film never left mpv, so no reload follows
 }
 let receiverTargets = [];
 let receiverPending = [];
@@ -1883,6 +1885,7 @@ function applyRouteHints() {
   });
 }
 function enterChromecast(eng, name) {
+  castStarted();
   setPlaybackEngine(eng); document.body.classList.add('casting');
   castOverlay.querySelector('.cast-text').textContent = 'Casting to ' + (name || 'TV');
   castStop.textContent = 'Stop Casting'; // DLNA/Chromecast — not AirPlay (the button text is otherwise stale)
@@ -2090,8 +2093,13 @@ window.addEventListener('resize', repositionPicker);
 // load plays, so handBackAfterLoad puts the paused state back once the reload lands.
 const handBackEl = $('#handback'), handBackText = $('#handback-text');
 let handBackNote = null; // { source, at, byUser, loaded }
+// The TV's place as main will use it for the reload: the last NON-ZERO report (main keeps p.cur || lastAvTime).
+// A TV that stops sends one last report of 0, measured on the LG over DLNA; the note must not say 0:00.
+let lastRemoteAt = 0;
+function noteRemoteTime(cur) { if (cur > 0) lastRemoteAt = cur; }
+function castStarted() { lastRemoteAt = 0; } // a new cast must not inherit the previous film's place
 function handBack(byUser, reloads = true) { // reloads: main reloads the film (every cast type but Spritz Receiver)
-  handBackNote = { source: sourceIntent, at: Number(seek.value) || 0, byUser: !!byUser, loaded: !reloads };
+  handBackNote = { source: sourceIntent, at: lastRemoteAt, byUser: !!byUser, loaded: !reloads };
   showHandBack();
 }
 function showHandBack() {

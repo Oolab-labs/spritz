@@ -23,11 +23,11 @@ function el() {
 }
 function noteHarness() {
   const els = {}, icons = [], active = [];
-  const ctx = { $: (s) => (els[s] ||= el()), st: { paused: false }, sourceIntent: 1, seek: { value: '252.4' }, toPlayerTime,
+  const ctx = { $: (s) => (els[s] ||= el()), st: { paused: false }, sourceIntent: 1, toPlayerTime,
     showIcon: (i) => icons.push(i), playpause: { click() {} }, soda: { player: { playbackActive: (v) => active.push(v) } } };
   vm.createContext(ctx);
   vm.runInContext(slice('// ---- hand-back', '// ---- end hand-back') +
-    '\nthis.handBack = handBack; this.afterLoad = handBackAfterLoad; this.played = handBackPlayed; this.clear = clearHandBack;', ctx);
+    '\nthis.noteRemoteTime = noteRemoteTime; this.castStarted = castStarted; noteRemoteTime(252.4); this.handBack = handBack; this.afterLoad = handBackAfterLoad; this.played = handBackPlayed; this.clear = clearHandBack;', ctx);
   return { ctx, icons, active, note: els['#handback'], text: els['#handback-text'] };
 }
 
@@ -37,6 +37,16 @@ test('the TV stopping leaves the film paused here, and says so', () => {
   assert.equal(h.note.classList.contains('hidden'), false);
   assert.equal(h.text.textContent, 'The TV stopped. Paused here at 4:12.');
   assert.equal(h.ctx.st.paused, true); assert.equal(h.icons.at(-1), 'play'); assert.equal(h.active.at(-1), false);
+});
+
+test("the TV's last report of 0:00 as it stops does not move the place in the note", () => {
+  // Measured on the LG over DLNA 2026-12-07: the reload landed at 0:28 and the note said 0:00. Main keeps the
+  // last non-zero position (p.cur || lastAvTime); the note has to agree with it.
+  const h = noteHarness(); h.ctx.castStarted(); h.ctx.noteRemoteTime(28.2); h.ctx.noteRemoteTime(0);
+  h.ctx.handBack(false);
+  assert.equal(h.text.textContent, 'The TV stopped. Paused here at 0:28.');
+  const fresh = noteHarness(); fresh.ctx.castStarted(); fresh.ctx.handBack(false); // a new cast does not inherit the old film's place
+  assert.equal(fresh.text.textContent, 'The TV stopped. Paused here at 0:00.');
 });
 
 test('Stop on the Mac says it came back, not that the TV stopped', () => {
