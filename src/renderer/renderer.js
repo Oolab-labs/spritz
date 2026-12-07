@@ -988,7 +988,7 @@ function playNext() {
     const intent = sourceIntent, request = ++folderIntent, source = currentLocalPath;
     soda.fsSiblings(source).then((info) => {
       if (intent !== sourceIntent || request !== folderIntent || currentLocalPath !== source) return;
-      if (info && info.next) routeSource(info.next, false);
+      if (info && info.next) routeSource(info.next, false, { autoNext: true });
     }).catch(() => {});
     return true;
   }
@@ -1181,7 +1181,9 @@ function routeSource(src, fromQueue, opts) {
   if (!fromQueue) { // user-initiated open
     if (isPlaylistFile(s)) { soda.parsePlaylist(s).then((items) => { if (intent === sourceIntent && items && items.length) enqueue(items.map((i) => i.url)); }).catch(() => {}); return; }
     playQueue = [s]; detachedQueueSource = null; qIndex = 0; advancing = false; // single-item queue
-    castAdvanceHost = null; receiverAdvanceId = null; // a manual open cancels any pending auto-next re-cast
+    // A manual open cancels any pending auto-next re-cast. The folder's next episode is not a manual open:
+    // it must keep going on the TV that finished the last one (found on the LG over Spritz Receiver).
+    if (!(opts && opts.autoNext)) { castAdvanceHost = null; receiverAdvanceId = null; }
     if (!isTorrentSrc(s)) { torrentQueue = []; torrentIdx = -1; } // a new non-torrent open clears the torrent playlist (a new torrent repopulates via onMetadata)
   }
   currentLocalPath = /^\//.test(s) ? s : null; // folder auto-next only for local files
@@ -1606,7 +1608,7 @@ function receiverFinished(target) {
   if (currentKey) soda.history.remove(currentKey); // finished → no resume next time
   leaveReceiver(false);
   receiverAdvanceId = target.id;
-  if (playNext()) return;
+  if (playNext()) { advancing = true; return; } // automatic, as onEnded marks it: a folder with nothing next then ends on Replay
   receiverAdvanceId = null;
   stop();
 }

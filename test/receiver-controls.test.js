@@ -161,6 +161,9 @@ test('the TV finishing an episode plays the next one on the same TV', () => {
   assert.deepEqual(log, [['forget', 'magnet:?xt=ep1'], 'next']);
   assert.equal(f.ctx.receiverAdvanceId, 'lg');
   assert.equal(f.ctx.engine, 'mpv'); // the finished session is released; the next file reloads it
+  // An automatic advance, like a local end of file: a folder lookup that finds nothing then ends on Replay
+  // (found on the LG: the last file of a folder left the Mac paused on its final frame instead).
+  assert.equal(f.ctx.advancing, true);
 });
 
 test('the TV finishing the last episode goes home', () => {
