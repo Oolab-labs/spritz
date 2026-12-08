@@ -1,6 +1,6 @@
 {
   "id": "com.spritz.receiver",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "vendor": "Spritz",
   "type": "web",
   "main": "index.html",
