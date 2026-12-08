@@ -1233,6 +1233,31 @@ function coverStart(on) {
   try { video.classList[startCovered ? 'add' : 'remove']('starting'); } catch (e) {}
 }
 
+/* A start that settles and then never moves. Measured on the LG 2026-12-08: Show.S01E02.mp4 opens on an
+ * I-frame that is not an IDR frame (first IDR at 1.37 s). Corrected to 0 from the live edge, the player froze
+ * for good: "playing", 37 s buffered, the clock at 0:00; no seek freed it, while a fresh load at 1.4 or 2.27 s
+ * played. So a clock that has not moved for START_STALL_MS with START_STALL_BUFFER s in hand (a stuck decoder,
+ * not a slow network) reloads the film START_STALL_STEPS later, under the cover, at most that many times. */
+var START_STALL_MS = 3000, START_STALL_BUFFER = 5, START_STALL_STEPS = [2, 5];
+var startWatch = null;
+function checkStartStall() {
+  if (!startWatch || !media.id) return;
+  var t = filmTime(video.currentTime);
+  if (video.paused || video.seeking || media.autoplay === false) { startWatch = null; return; }
+  if (t !== null && t - startWatch.at > 0.5) { startWatch = null; return; }
+  if (Date.now() - startWatch.since < START_STALL_MS) return;
+  if ((bufferedUntil() || 0) - (t || 0) < START_STALL_BUFFER) return;
+  var retries = media.startRetries || 0;
+  startWatch = null;
+  if (retries >= START_STALL_STEPS.length || !media.loadMsg) return;
+  var m = {};
+  for (var k in media.loadMsg) if (Object.prototype.hasOwnProperty.call(media.loadMsg, k)) m[k] = media.loadMsg[k];
+  m.startSec = (Number(m.startSec) || 0) + START_STALL_STEPS[retries];
+  startDiagnostic('stalled', video.currentTime, 'clock stuck with buffer in hand; reloading at ' + m.startSec);
+  load(m);
+  media.startRetries = retries + 1;
+}
+
 function cancelPendingStart(reason) {
   startResumeCheck = null;
   if (startWanted !== null) startDiagnostic('cancelled', video.currentTime, reason);
@@ -1281,6 +1306,7 @@ function checkPendingStart() {
   if (plan.action === 'settled') {
     startDiagnostic('settled', current, plan.why);
     if (media.autoplay === false && !startSawPlaying) startResumeCheck = startWanted;
+    startWatch = media.autoplay === false ? null : { since: Date.now(), at: typeof filmTime === 'function' ? filmTime(current) : current };
     startWanted = null;
     coverStart(false);
     return;
@@ -1364,6 +1390,8 @@ function load(m) {
   media.subtitleBindings = [];
   media.audioCatalog = m.audioCatalog || null;
   media.autoplay = m.autoplay !== false;
+  media.loadMsg = m; // what checkStartStall reloads, a little later, if the start freezes
+  startWatch = null;
   var owner = media;
   flags = {};
   el('home').style.display = 'none';
@@ -1520,6 +1548,7 @@ posTimer = setInterval(function () {
   reportMediaTracks();
   if (media.id && startWanted !== null && (startSawPlaying || media.autoplay === false)) checkPendingStart();
   checkRanOut();
+  checkStartStall();
   if (media.id && !video.paused && !media.ranOut) {
     sendPosition(); paint();
   }
