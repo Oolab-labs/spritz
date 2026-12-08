@@ -650,8 +650,10 @@ function hideFind() {
   el('findbox').hidden = true;
   el('statusbox').style.display = 'block';
 }
+/* Only a refused Mac gets Pair again / Change Mac (PR #75). On Ready they were one stray Down+OK away
+ * from clearing a working pairing with no confirmation (rc.19 audit #3); Ready has no controls. */
 function refreshIdleActions() {
-  el('statusactions').hidden = !(!media.id && (authed || refusal));
+  el('statusactions').hidden = !(!media.id && refusal);
 }
 /* Typed address -> probe it -> remember it -> connect. A refused or silent address keeps the person
  * on this screen with the reason; it must NOT fall back to the network sweep, which would hide the
