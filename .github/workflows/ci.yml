@@ -18,6 +18,13 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A newer push to the same PR or branch cancels the older run: on 2026-12-08 runs for commits that had already been
+# replaced queued ahead of the newest main for over an hour while macOS runners were short. On main, the newest
+# commit's run tests everything the cancelled ones would have.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     # Intel macOS, not macos-15: on 2026-12-08 the arm64 pool ran out ("jobs targeting macOS arm64 runners
