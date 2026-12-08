@@ -370,8 +370,10 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 .receiver-detail { flex-basis: 100%; }
 .receiver-status { font-size: var(--fs-11); opacity: .55; }
 .receiver-status.online { opacity: .8; }
-.receiver-forget { font-size: var(--fs-12); color: var(--text-muted); margin-left: 8px; cursor: pointer; }
+.receiver-forget { font: inherit; font-size: var(--fs-12); color: var(--text-muted); margin-left: 8px; cursor: pointer;
+  background: none; border: 0; padding: 0; }
 .receiver-forget:hover { color: var(--text-strong); text-decoration: underline; }
+.receiver-forget:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 /* Pairing: one quiet line — the TV's name, then a four-digit field that submits itself. */
 .pair-row, #home-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .pair-row { padding: 6px 12px 10px; }

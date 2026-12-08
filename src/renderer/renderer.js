@@ -1868,18 +1868,9 @@ function renderReceivers() {
         ? r.playback.state + (Number.isFinite(r.playback.currentTime) ? ' · ' + fmtTime(r.playback.currentTime) : '')
         : 'ready')
       : 'offline';
-    const forget = document.createElement('span');
-    forget.className = 'receiver-forget';
-    forget.textContent = 'Forget';
-    forget.title = 'Revoke this television\u2019s credential. It will have to be paired again.';
-    forget.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      await soda.receiver.forget(r.id);
-      await refreshReceiverState(false);
-      renderReceivers();
-    });
+    // No Forget here. This menu is for choosing where to play, and a Forget beside "ready" revoked the TV's only
+    // pairing on one misclick (rc.19 audit #4). Forgetting lives on the home Devices list, behind a confirm.
     right.appendChild(status);
-    right.appendChild(forget);
     li.appendChild(name);
     li.appendChild(right);
     const detail = document.createElement('div'); detail.className = 'cast-detail receiver-detail';
@@ -1952,11 +1943,15 @@ function renderHomeDevices() {
         ? ' · last seen ' + new Date(r.lastSeen).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '') +
       (r.versionStatus === 'update' ? ' · older than this Spritz — reinstall the receiver from the same release' : '');
     left.appendChild(name); left.appendChild(meta);
-    const forget = document.createElement('span');
+    // A real button, so the keyboard reaches it, and a confirm first: there is no undo, and getting the TV back
+    // means walking to it for a new code.
+    const forget = document.createElement('button');
+    forget.type = 'button';
     forget.className = 'receiver-forget';
     forget.textContent = 'Forget';
     forget.title = 'Revoke this television\u2019s credential. It will have to be paired again.';
     forget.addEventListener('click', async () => {
+      if (!window.confirm('Forget ' + r.name + '? It will need a new pairing code.')) return;
       await soda.receiver.forget(r.id);
       await refreshReceiverState(false);
       renderHomeDevices(); renderReceivers();
