@@ -33,6 +33,8 @@ To be written after the hardware run of the packaged candidate.
 - **Reconnects in seconds** after the Mac app restarts (it took about 45).
 - **No accidental unpairing.** The ready screen no longer has a *Pair again* button that two stray remote presses
   could trigger. *Pair again* and *Change Mac* now appear only when the TV has refused a Mac.
+- **If you quit Spritz on the Mac mid-film**, the TV now says *Spritz stopped* and how to play it again,
+  instead of a *Playback error* that blamed the file. <!-- DRAFT: needs #92 merged. -->
 - **Back asks before stopping a film**, and the pairing and address boxes put the remote's focus where you need it.
 
 **Series and episodes**
@@ -72,8 +74,6 @@ To be written after the hardware run of the packaged candidate.
 - **Up Next and *Still watching?* do not appear for Spritz Receiver or Google Cast.** The next episode starts
   straight away on the same TV, and Spritz never stops to ask whether you are still watching. The Settings
   text says so.
-- **Quitting Spritz during a Spritz Receiver cast** ends the film on the TV with a *Can't play* message that
-  blames the file. Nothing is wrong with the file; play it again from Spritz.
 - Not notarized. YouTube formats may be missing (no JavaScript runtime bundled for `yt-dlp`).
 - **After Stop, the TV stays on its AirPlay screen** until you quit Spritz or leave AirPlay with the TV remote.
 - When casting starts or AirPlay hands over, the TV can start a few seconds before where you were.
