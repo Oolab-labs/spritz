@@ -21,7 +21,7 @@ const ROOT = path.join(__dirname, '..');
 function homebrewRefs(file) {
   try {
     const out = execFileSync('otool', ['-L', file], { encoding: 'utf8', timeout: 20000 });
-    return out.split('\n').slice(1).map((l) => l.trim().split(' ')[0]).filter((l) => l.startsWith('/opt/homebrew'));
+    return out.split('\n').slice(1).map((l) => l.trim().split(' ')[0]).filter((l) => /^\/opt\/(?:homebrew|local)(?:\/|$)/.test(l));
   } catch (e) {
     return []; // not Mach-O, or no otool — not this check's business to fail on
   }
@@ -40,7 +40,7 @@ function machineBoundScript(file) {
   } catch (e) { return null; }
   if (!head.startsWith('#!')) return null;              // not a script
   const shebang = head.split('\n')[0];
-  const m = /(\/opt\/homebrew\S*|\/usr\/local\/Cellar\S*)/.exec(shebang);
+  const m = /(\/opt\/(?:homebrew|local)\S*|\/usr\/local\/Cellar\S*)/.exec(shebang);
   return m ? m[1] : null;
 }
 
