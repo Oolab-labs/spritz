@@ -114,6 +114,7 @@ test('a second media error after the film is released keeps its name, and an emp
   // Measured on the LG 2026-12-08: the element fired `error` again after the handler had cleared
   // `media`, and the screen went from the film's name to "This film" and "Playback error 3 —".
   const p = player();
+  p.ctx.macLinked = true; // the Mac is still there: this is the file's error (audit #9 covers the Mac going away)
   p.ctx.showPlaybackError('Show.S01E02.mp4', { code: 3, message: '' });
   assert.equal(p.el('fail-title').textContent, 'Show.S01E02.mp4');
   assert.equal(p.el('fail-code').textContent, 'Playback error 3');

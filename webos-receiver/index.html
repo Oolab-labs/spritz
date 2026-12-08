@@ -141,6 +141,9 @@
   #fail { position: absolute; inset: 0; width: auto; padding: 380px var(--safe) 0; background: rgba(0,0,0,.62); z-index: 2; }
   #fail .eyebrow.fail { color: #ff6b6b; }
   .errcode { font: 24px/1.4 ui-monospace, Menlo, monospace; color: var(--ink3); margin-top: 18px; }
+  /* Not an error code: what happened and what to do (the Mac went away, rc.19 audit #9). */
+  .errcode.plain { font: 500 28px/1.4 inherit; color: var(--ink2); }
+  .failhint { font-size: 24px; color: var(--ink3); margin-top: 40px; }
   /* Audio & subtitles: one bottom sheet, both lists side by side (v5 "tracks"). */
   #track-panel.sheet { position: fixed; left: 0; right: 0; bottom: 0; top: 480px; padding: 70px var(--safe) 60px; box-sizing: border-box;
     background: rgba(22,22,28,.94); display: grid; grid-template-columns: 1fr 1fr; column-gap: 48px; z-index: 3; text-shadow: none; }
@@ -202,7 +205,7 @@
   <div id="bigstate" class="bigstate" hidden aria-hidden="true"><svg width="52" height="52" viewBox="0 0 22 22"><rect x="5" y="3.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="13" y="3.5" width="4" height="15" rx="1" fill="currentColor"/></svg></div>
   <!-- Notices: quiet cards top-right, never over the picture's centre. -->
   <div id="notices"><div id="badge"></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
-  <div id="fail" class="body" hidden><div class="eyebrow fail">Can’t play</div><h1 id="fail-title"></h1><div class="errcode" id="fail-code"></div></div>
+  <div id="fail" class="body" hidden><div class="eyebrow fail" id="fail-eyebrow">Can’t play</div><h1 id="fail-title"></h1><div class="errcode" id="fail-code"></div><div class="failhint">Press Back for home</div></div>
   <div id="ui">
     <div id="state-label" class="eyebrow"></div>
     <div id="title"></div>
@@ -832,10 +835,15 @@ function retry() {
  * time looks like a hang. */
 function say(msg) { try { el('conn').textContent = msg; } catch (e) {} }
 
+/* Whether the Mac is on the line now. A media error while it is not is the Mac going away, not the film. */
+var macLinked = false;
 function setConn(on, text) {
+  macLinked = !!on;
   el('dot').className = 'dot' + (on ? ' on' : (refusal ? '' : ' wait'));
   el('conn').textContent = on ? 'Connected' : (refusal || text || 'Disconnected');
-  el('badge').textContent = on ? '' : 'Spritz disconnected — playback continues';
+  /* Only while a film is held: after an error released it, the reconnect loop kept redrawing "playback continues"
+   * over the error screen (rc.19 audit #9). */
+  el('badge').textContent = on || !media.id ? '' : 'Spritz disconnected — playback continues';
   el('home').className = on || refusal ? '' : 'waiting';
   el('eyebrow').textContent = on ? 'Connected' : refusal ? 'Not connected' : 'Spritz Receiver';
   el('hint').textContent = on ? (media.id ? 'Playing' : 'Ready to play') : (refusal || 'Waiting for Spritz');
@@ -1575,9 +1583,13 @@ function seekBy(sec) {
 }
 
 /* A film this TV cannot play: say so on its own screen. Back leaves it for home. */
-function showFailure(title, code) {
+function showFailure(title, code, why) {
+  el('fail-eyebrow').textContent = why ? why.eyebrow : 'Can\u2019t play';
+  el('fail-eyebrow').className = 'eyebrow' + (why ? '' : ' fail');
   el('fail-title').textContent = title || 'This film';
   el('fail-code').textContent = code || '';
+  el('fail-code').className = 'errcode' + (why ? ' plain' : '');
+  el('badge').textContent = '';
   el('fail').hidden = false;
   el('loading').hidden = true;
   hideUi();
@@ -1586,6 +1598,9 @@ function showFailure(title, code) {
  * later report with no title must not rename a failure already on screen. No message, no dash. */
 function showPlaybackError(title, e) {
   if (!title && !el('fail').hidden) return;
+  /* Quitting Spritz takes its media server with it, and the TV's player reports that as a format error
+   * (MEDIA_ELEMENT_ERROR 4, measured on the LG). The film is fine; say what happened and what to do. */
+  if (!macLinked) return showFailure(title, 'Spritz on your Mac stopped. Play it again from Spritz.', { eyebrow: 'Spritz stopped' });
   showFailure(title, 'Playback error ' + (e.code || '?') + (e.message ? ' \u2014 ' + e.message : ''));
 }
 
