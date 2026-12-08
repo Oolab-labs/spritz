@@ -59,6 +59,9 @@ function setPlaybackEngine(value) { clearErrorStop(); ++playbackTargetIntent; en
 function subtitleOwner() { return { source: sourceIntent, target: playbackTargetIntent }; }
 function ownsSubtitle(owner) { return owner.source === sourceIntent && owner.target === playbackTargetIntent; }
 let currentKey = null, currentTitle = '', lastSaveT = 0, resumeTimer = null, resumeReady = false; // watch-history / resume
+// pendingResume: the source a Continue Watching card opened, resumed without asking.
+// resumeFloor: a resume offer's position; no history save goes below it until the user seeks.
+let pendingResume = null, resumeFloor = 0;
 let sourceIntent = 0, folderIntent = 0;
 let errorStopTimer = null, errorStopSerial = 0;
 function clearErrorStop() {
@@ -203,10 +206,7 @@ function dispatch(ev) {
         }
         // persist resume position every ~5s of local playback — but only AFTER the resume
         // offer has read the old position (else we'd clobber it with ~0s on reload)
-        if (resumeReady && currentKey && engine === 'mpv' && st.duration > 0 && value > 1 && Date.now() - lastSaveT > 5000) {
-          lastSaveT = Date.now();
-          soda.history.save(currentKey, value, st.duration, currentTitle);
-        }
+        saveProgress(value);
       }
       armBufferWatchdog();
       break;
@@ -267,6 +267,7 @@ function titleFromSrc(s) {
 }
 async function maybeOfferResume() {
   const owner = subtitleOwner(), key = currentKey;
+  const direct = pendingResume === key; pendingResume = null;
   if (!currentKey || engine !== 'mpv') { resumeReady = true; return; }
   let e = null; try { e = await soda.history.get(key); } catch (err) {}
   if (!ownsSubtitle(owner) || currentKey !== key || engine !== 'mpv') return;
@@ -274,7 +275,17 @@ async function maybeOfferResume() {
   if (!e || !e.pos) return;
   const dur = st.duration || e.dur || 0;
   if (e.pos < 30 || (dur && e.pos > dur - 20)) return; // skip if near the start or the end
+  if (direct) { soda.player.seek(e.pos); st.currentTime = e.pos; updateNowPlaying(); return; } // the card already said "Resume"
+  resumeFloor = e.pos; // until the user answers (or seeks), playing from 0 must not overwrite this place
   showResume(e.pos);
+}
+// persist the resume position every ~5s of local playback, but only AFTER the resume offer has read
+// the old position (else we'd clobber it with ~0s on reload), and never below an unanswered offer
+function saveProgress(value) {
+  if (!resumeReady || !currentKey || engine !== 'mpv' || !(st.duration > 0) || !(value > 1)) return;
+  if (value < resumeFloor || Date.now() - lastSaveT <= 5000) return;
+  lastSaveT = Date.now();
+  soda.history.save(currentKey, value, st.duration, currentTitle);
 }
 let resumeOwner = null;
 function showResume(pos) {
@@ -390,7 +401,7 @@ seek.addEventListener('change', () => {
   if (engine === 'airplay') { soda.airplay.seek(v); return; }
   if (engine === 'chromecast') { soda.cast.seek(v); return; }
   if (engine === 'dlna') { soda.dlna.seek(v); return; }
-  st.seeking = true; st.currentTime = v;
+  st.seeking = true; st.currentTime = v; resumeFloor = 0; // a deliberate seek answers the resume offer
   soda.player.seek(v); updateNowPlaying();
 });
 
@@ -1043,11 +1054,11 @@ async function renderContinueWatching() {
     prog.appendChild(bar); thumb.appendChild(glyph); thumb.appendChild(prog);
     const name = document.createElement('div'); name.className = 'cw-name'; name.textContent = e.title || titleFromSrc(e.src);
     card.appendChild(thumb); card.appendChild(name);
-    card.addEventListener('click', () => routeSource(e.src));
+    card.addEventListener('click', () => routeSource(e.src, false, { resume: true }));
     // Operable without a pointer: focusable, announced as a button with the title and progress.
     card.setAttribute('role', 'button'); card.tabIndex = 0;
     card.setAttribute('aria-label', (e.title || titleFromSrc(e.src)) + ', ' + Math.min(100, Math.round(e.pos / e.dur * 100)) + '% watched. Resume');
-    card.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); routeSource(e.src); } });
+    card.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); routeSource(e.src, false, { resume: true }); } });
     cwRow.appendChild(card);
     if (/^\//.test(e.src)) posterQueue = posterQueue.then(async () => {
       if (revision !== continueWatchingRevision || !card.isConnected) return;
@@ -1153,7 +1164,7 @@ function remoteSeek(t) {
   if (engine === 'airplay') soda.airplay.seek(t);
   else if (engine === 'chromecast') soda.cast.seek(t);
   else if (engine === 'dlna') soda.dlna.seek(t);
-  else { soda.player.seek(t); st.currentTime = t; updateNowPlaying(); }
+  else { soda.player.seek(t); st.currentTime = t; resumeFloor = 0; updateNowPlaying(); } // a deliberate seek answers the resume offer
 }
 soda.media.onCommand(({ cmd, value }) => {
   switch (cmd) {
@@ -1196,7 +1207,8 @@ function routeSource(src, fromQueue, opts) {
     if (!isTorrentSrc(s)) { torrentQueue = []; torrentIdx = -1; } // a new non-torrent open clears the torrent playlist (a new torrent repopulates via onMetadata)
   }
   currentLocalPath = /^\//.test(s) ? s : null; // folder auto-next only for local files
-  currentKey = s; currentTitle = titleFromSrc(s); lastSaveT = 0; resumeReady = false; // key resume/history by original source
+  currentKey = s; currentTitle = titleFromSrc(s); lastSaveT = 0; resumeReady = false; resumeFloor = 0; // key resume/history by original source
+  pendingResume = opts && opts.resume ? s : null; // a Continue Watching card: resume without asking
   playerTitle.textContent = currentTitle; // show the title in the control bar (centered; hidden bar = hidden title)
   hideResume();
   syncNavButtons(); // prev/next/playlist visibility — show for a real queue OR a multi-file torrent
