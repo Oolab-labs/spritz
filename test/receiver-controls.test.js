@@ -13,7 +13,7 @@ function fixture() {
       player: { pause: () => calls.push(['local', 'pause']), seek: t => calls.push(['local', 'seek', t]), play: () => calls.push(['local', 'play']) } },
     audioList: element, subList: element, document: { body: element, createElement: () => ({ classList: classes, dataset: {} }) }, castOverlay: element, castStop: {}, castBtn: element,
     btnAudio: element, btnSubs: element, controls: element, volSlider: {}, muteBtn: {}, seek: {},
-    hideSpinner() {}, showPicker() {}, refreshCast() {}, toast: t => calls.push(['toast', t]),
+    hideSpinner() {}, showPicker() {}, refreshCast() {}, toast: t => calls.push(['toast', t]), handBack: (byUser) => calls.push(['handBack', byUser]), noteRemoteTime() {},
     showIcon: icon => calls.push(['icon', icon]), updateRemoteTime: (t, d) => calls.push(['clock', t, d]),
     playpause: { addEventListener: (type, cb) => { handlers[type] = cb; } },
     icPlay: element, icReplay: element };
@@ -99,6 +99,7 @@ test('a stop on the television returns the window to the Mac, paused where the T
   assert.equal(f.ctx.engine, 'mpv');
   assert.equal(f.ctx.st.paused, true);
   assert.deepEqual(f.calls.filter(c => c[0] === 'local').slice(-2), [['local', 'pause'], ['local', 'seek', 1078]]);
+  assert.deepEqual(f.calls.filter(c => c[0] === 'handBack'), [['handBack', false]]); // and says the TV stopped
   // The TV has already stopped; telling it to stop again is noise, not recovery.
   assert.equal(f.calls.filter(c => c[0] === 'receiver' && c[2] === 'stop').length, 0);
 });

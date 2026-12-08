@@ -102,7 +102,7 @@ test('retired MKV menu cannot recast source audio, burn subtitles, or change sub
 test('Chromecast startup poll ladder cannot adopt a replacement target', () => {
   const timers = []; let target = 0, lookups = 0;
   const classes = { add() {}, remove() {} }, element = { classList: classes };
-  const ctx = { document: { body: { classList: classes, style: {} } }, castOverlay: { classList: classes, querySelector: () => ({}) },
+  const ctx = { castStarted() {}, document: { body: { classList: classes, style: {} } }, castOverlay: { classList: classes, querySelector: () => ({}) },
     castStop: {}, castBtn: element, btnAudio: element, btnSubs: element, controls: element, seek: {},
     soda: { airplay: { hideButton() {} } }, hideSpinner() {}, closeMenus() {}, showIcon() {},
     setPlaybackEngine: engine => { ctx.engine = engine; target++; },
