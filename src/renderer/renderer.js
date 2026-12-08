@@ -327,7 +327,7 @@ function stop() {
   soda.power.unblock();
   soda.media.clear(); // drop the Control Center Now Playing entry
   castDiscovering = false; // re-trigger discovery on the next load (cast.startDiscovery is idempotent)
-  castAdvanceHost = null; receiverAdvanceId = null; // returning home cancels any pending auto-next re-cast
+  castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; // returning home cancels any pending auto-next re-cast
   // reset UI back to the welcome screen
   st.loaded = st.ended = st.seeking = st.dragging = false;
   // Also reset paused. mpv emits `pause` only when it CHANGES, so a stale true here survives into
@@ -968,7 +968,7 @@ function activateQueueItem(index) {
   qIndex = index;
   routeSource(playQueue[index], true);
 }
-function enqueue(list, start = 0) { castAdvanceHost = null; receiverAdvanceId = null; playQueue = list.slice(); detachedQueueSource = null; qIndex = start; if (playQueue[qIndex]) routeSource(playQueue[qIndex], true); }
+function enqueue(list, start = 0) { castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; playQueue = list.slice(); detachedQueueSource = null; qIndex = start; if (playQueue[qIndex]) routeSource(playQueue[qIndex], true); }
 function playNext() {
   // Multi-file torrent: advance to the next episode via selectFile (honoring repeat/shuffle).
   if (torrentQueue.length > 1 && torrentIdx >= 0) {
@@ -1183,7 +1183,7 @@ function routeSource(src, fromQueue, opts) {
     playQueue = [s]; detachedQueueSource = null; qIndex = 0; advancing = false; // single-item queue
     // A manual open cancels any pending auto-next re-cast. The folder's next episode is not a manual open:
     // it must keep going on the TV that finished the last one (found on the LG over Spritz Receiver).
-    if (!(opts && opts.autoNext)) { castAdvanceHost = null; receiverAdvanceId = null; }
+    if (!(opts && opts.autoNext)) { castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; }
     if (!isTorrentSrc(s)) { torrentQueue = []; torrentIdx = -1; } // a new non-torrent open clears the torrent playlist (a new torrent repopulates via onMetadata)
   }
   currentLocalPath = /^\//.test(s) ? s : null; // folder auto-next only for local files
@@ -1393,6 +1393,8 @@ soda.airplay.onEvent((ev) => {
       // Auto-next while casting: the next episode just became castable → resume casting it to the same
       // TV without the user reopening the menu. Consumed once (cleared so a later load can't re-trigger).
       if (castable && castAdvanceHost) { const h = castAdvanceHost; castAdvanceHost = null; showSpinner(); soda.cast.load(h); }
+      if (castable && dlnaAdvanceRef) { const r = dlnaAdvanceRef; dlnaAdvanceRef = null; showSpinner(); soda.dlna.load(r); }
+      if (castable && airplayAdvance) { airplayAdvance = false; soda.airplay.rejoin(); }
       break;
     case 'external': ev.active ? enterCasting() : exitCasting(); break;
     // Sent before 'external' when the handoff has to wait for the remux, so enterCasting reads it.
@@ -1403,7 +1405,16 @@ soda.airplay.onEvent((ev) => {
       break;
     case 'time': if (engine === 'airplay') updateRemoteTime(ev.cur, ev.dur); break;
     case 'status': if (engine === 'airplay' && btnAudio.classList.contains('hidden') && btnSubs.classList.contains('hidden')) populateAirTracks(); break; // ready-to-play → groups likely arrived
-    case 'ended': if (engine === 'airplay') onEnded(); break;
+    case 'ended':
+      if (engine !== 'airplay') break;
+      if (currentKey) soda.history.remove(currentKey); // finished → no resume next time
+      // Continue on the TV: the next item loads here, then rejoins the route ('castable' above). Leave
+      // AirPlay now, so the route going quiet as the next file loads is not taken for the TV dropping out.
+      airplayAdvance = true;
+      if (playNext()) { exitCasting(); break; }
+      airplayAdvance = false;
+      onEnded(); // nothing next: Replay, still on the TV
+      break;
     case 'error':
       console.warn('[airplay]', ev.message);
       hideSpinner();
@@ -1447,6 +1458,8 @@ $('#cast-discovery-retry').addEventListener('click', retryTvDiscovery);
 renderDiscoveryStatus();
 let castHost = null;        // host of the active Chromecast session (for auto-next re-cast)
 let castAdvanceHost = null; // set when a cast finished and we're routing the next item to re-cast to this host
+let dlnaAdvanceRef = null;  // the same for DLNA: the TV's description URL
+let airplayAdvance = false; // the same for AirPlay: rejoin the route macOS still has selected
 let receiverAdvanceId = null; // the same for Spritz Receiver: the TV that finished, waiting for the next file to load
 // Eligibility: a TV-fetchable source + at least one discovered device (Chromecast OR DLNA).
 // The SAME TV often shows up as both a Cast target and a DLNA renderer. The DLNA route plays the ORIGINAL
@@ -2094,6 +2107,13 @@ soda.dlna.onEvent((ev) => {
         : 'DLNA: playing original quality — switch audio/subtitles from your TV’s own menu', 4600);
       break;
     case 'stopped': exitChromecast(); break;
+    case 'ended': // the TV finished the film (main tells this from a Stop by the last position): same as Cast
+      if (engine !== 'dlna') break;
+      if (currentKey) soda.history.remove(currentKey);
+      exitChromecast();
+      if (ev.location) { dlnaAdvanceRef = ev.location; if (playNext()) break; dlnaAdvanceRef = null; }
+      stop();
+      break;
     case 'status': if (engine === 'dlna') updateRemoteTime(ev.cur, ev.dur); break;
     case 'error':
       console.warn('[dlna]', ev.message);
