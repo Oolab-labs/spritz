@@ -43,10 +43,10 @@ test('remote journey opens visible choices and Back returns through list, contro
   ctx.trackInventory = { audio: [{ id: 'a', selected: true }, { id: 'b', selected: false }], subtitles: [{ id: 's', title: 'English', selected: false }] };
   const key = code => keydown({ keyCode: code, target: document.activeElement, preventDefault() {}, stopPropagation() {} });
   key(40); assert.equal(document.activeElement.id, 'tracks-choice');
-  key(13); assert.equal(element('track-panel').hidden, false); assert.equal(element('track-options').children.length, 2);
+  key(13); assert.equal(element('track-panel').hidden, false); assert.equal(element('track-audio-options').children.length, 2);
   key(40); assert.equal(selected.length, 0);
   key(461); assert.equal(element('track-panel').hidden, true); assert.equal(document.activeElement.id, 'tracks-choice');
-  key(13); key(39); assert.equal(element('track-options').children.length, 2);   // Right: the subtitle list
+  key(13); key(39); assert.equal(document.activeElement, element('track-subtitle-options').children[0]);   // Right: the subtitle column, on Off
   key(40); key(13); assert.deepEqual(selected, [{ kind: 'subtitle', id: 's' }]);
   assert.equal(document.activeElement.id, 'tracks-choice'); assert.equal(stopped, 0);
   key(461); assert.equal(document.activeElement, null); assert.equal(stopped, 0);
@@ -81,14 +81,13 @@ function paintFixture() {
 }
 test('actual focus determines which track OK will select', () => {
   const f = paintFixture();
-  f.el('track-options').children[1].focus();
+  f.el('track-audio-options').children[1].focus();
   assert.equal(menu.choice(f.ctx.trackMenu).id, 'b');
 });
-test('background track repaint does not steal Close or tab focus', () => {
-  for (const id of ['track-close', 'track-audio-tab', 'track-subtitle-tab']) {
-    const f = paintFixture();
-    f.el(id).focus();
-    f.ctx.paintTrackMenu(true);
-    assert.equal(f.document.activeElement.id, id);
-  }
+test('background track repaint keeps the remote on the row it was browsing', () => {
+  // v5 (T4): the sheet has no tabs or close button to protect; a repaint refocuses the browsed row.
+  const f = paintFixture();
+  f.el('track-audio-options').children[1].focus();
+  f.ctx.paintTrackMenu(true);
+  assert.equal(f.document.activeElement, f.el('track-audio-options').children[1]);
 });

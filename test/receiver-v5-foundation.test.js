@@ -27,9 +27,9 @@ test('no decoration bubbles and no glows', () => {
   assert.equal(rules.filter((r) => /box-shadow:[^;]*0 0 1\dpx/.test(r.body)).map((r) => r.sel).length, 0, 'glow shadows');
 });
 
-test('blue is only progress and the code timer', () => {
+test('blue is only progress, the code timer and the selected-track check', () => {
   const blue = rules.filter((r) => /var\(--blue\)|#0583ff|#2a96ff|#4da3ff/i.test(r.body) && !r.sel.startsWith(':root')).map((r) => r.sel);
-  assert.deepEqual(blue.filter((s) => !['#codebar i', '.play'].includes(s)), []);
+  assert.deepEqual(blue.filter((s) => !['#codebar i', '.play', '.sheet .check'].includes(s)), []);
   assert.ok(blue.includes('.play'), 'playback progress is blue');
 });
 
