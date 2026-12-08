@@ -68,6 +68,7 @@ contextBridge.exposeInMainWorld('soda', {
     seek: (t) => ipcRenderer.send('airplay:seek', { t }),
     setVolume: (f) => ipcRenderer.send('airplay:setVolume', { f }),
     stop: () => ipcRenderer.send('airplay:stop'),
+    rejoin: () => ipcRenderer.send('airplay:rejoin'), // the next episode follows the last one onto the TV
     mediaTracks: () => ipcRenderer.invoke('airplay:mediaTracks'), // {audio:[{name,selected}], subs:[...]}
     selectAudio: (i) => ipcRenderer.send('airplay:selectMedia', { kind: 'audio', index: i }),
     selectSubtitle: (i) => ipcRenderer.send('airplay:selectMedia', { kind: 'subs', index: i }), // -1 = off

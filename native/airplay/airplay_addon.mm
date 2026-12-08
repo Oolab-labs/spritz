@@ -98,6 +98,10 @@ static void routePickerDidEnd(void) {
   __weak AVPlayer* weakOwner = gPlayer; uint64_t gen = gRouteGen;
   RouteAfter(kRoutePollSec, ^{ routeCheck(weakOwner, gen, kRoutePollSec); });
 }
+// The next episode after one that ended on AirPlay. prepare() revoked external playback for the new
+// item; let it take the route macOS still has selected, exactly as if the picker had been opened and
+// closed on it: no TV within the grace and it is given up, and the Mac plays on.
+static void routeRejoin(void) { routePickerWillBegin(); routePickerDidEnd(); }
 // ROUTE-GRACE-END
 
 // Dump the item's HTTP-level error log. Must be callable from BOTH the status observer and the
@@ -389,6 +393,7 @@ Napi::Value SelectMedia(const Napi::CallbackInfo& info) {
 }
 
 // stopAirplay — tear down the AVPlayer (keep picker/detector for next time).
+Napi::Value RejoinRoute(const Napi::CallbackInfo& info) { RunOnMain(^{ routeRejoin(); }); return info.Env().Undefined(); }
 Napi::Value StopAirplay(const Napi::CallbackInfo& info) { RunOnMain(^{ teardownPlayer(); }); return info.Env().Undefined(); }
 
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
@@ -405,6 +410,7 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("mediaTracks", Napi::Function::New(env, MediaTracks));
   exports.Set("selectMedia", Napi::Function::New(env, SelectMedia));
   exports.Set("stopAirplay", Napi::Function::New(env, StopAirplay));
+  exports.Set("rejoinRoute", Napi::Function::New(env, RejoinRoute));
   return exports;
 }
 NODE_API_MODULE(airplay, Init)
