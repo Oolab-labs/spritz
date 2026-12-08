@@ -44,6 +44,53 @@ function machineBoundScript(file) {
   return m ? m[1] : null;
 }
 
+// Is each add-on built from the source next to it? A stale one passes every other check: it loads, it links
+// nothing from Homebrew, and it lacks whatever changed since — an AirPlay add-on without rejoinRoute nearly
+// shipped that way (F9). Two facts are checked, because each misses a case the other catches:
+//   - mtimes: a source or binding.gyp changed after the add-on was built;
+//   - exports: the add-on lacks a name the source registers with exports.Set("name", …). This catches an old
+//     add-on copied in after a checkout, which is newer than every source file. N-API registers exports at
+//     load time, so the names are strings in the binary, not symbols; an Electron-ABI add-on cannot be
+//     loaded by plain node to ask it.
+const SOURCE_EXT = /\.(mm|m|cc|cpp|c|h|hpp)$/;
+function staleAddons(root) {
+  const problems = [];
+  const nativeDir = path.join(root, 'native');
+  let mods; try { mods = fs.readdirSync(nativeDir); } catch (e) { return problems; }
+  for (const mod of mods) {
+    const dir = path.join(nativeDir, mod), gyp = path.join(dir, 'binding.gyp');
+    if (!fs.existsSync(gyp)) continue; // not an add-on module
+    const sources = [...fs.readdirSync(dir).filter((f) => SOURCE_EXT.test(f)).map((f) => path.join(dir, f)), gyp]; // code first: it is what to name
+    const rel = (p) => path.relative(root, p);
+    const release = path.join(dir, 'build', 'Release');
+    let nodes = [];
+    try { nodes = fs.readdirSync(release).filter((f) => f.endsWith('.node')).map((f) => path.join(release, f)); } catch (e) {}
+    if (!nodes.length) {
+      problems.push({ what: `native/${mod} has no compiled add-on — the package would ship without it`, fix: 'npm run rebuild' });
+      continue;
+    }
+    const exported = new Set();
+    for (const src of sources) {
+      if (src === gyp) continue;
+      const text = fs.readFileSync(src, 'utf8');
+      for (const m of text.matchAll(/exports\.Set\(\s*"([A-Za-z_$][\w$]*)"/g)) exported.add(m[1]);
+    }
+    for (const node of nodes) {
+      const builtAt = fs.statSync(node).mtimeMs;
+      const newer = sources.filter((s) => fs.statSync(s).mtimeMs > builtAt);
+      if (newer.length) {
+        problems.push({ what: `${rel(node)} is older than ${rel(newer[0])}${newer.length > 1 ? ` (and ${newer.length - 1} more)` : ''}`, fix: 'npm run rebuild' });
+      }
+      const bytes = fs.readFileSync(node);
+      const missing = [...exported].filter((name) => !bytes.includes(Buffer.from('\0' + name + '\0')));
+      if (missing.length) {
+        problems.push({ what: `${rel(node)} lacks ${missing.join(', ')}, which its source exports — it was built from older source`, fix: 'npm run rebuild' });
+      }
+    }
+  }
+  return problems;
+}
+
 // Returns a list of problems, each { what, fix }. Empty means ready to package.
 // `root` is injectable so this is testable against a fixture rather than only the real tree.
 function check(root) {
@@ -121,6 +168,8 @@ function check(root) {
     }
   }
 
+  problems.push(...staleAddons(root));
+
   // Signing inputs. Packaging without these produces something Gatekeeper will refuse.
   if (!exists(at('build', 'entitlements.mac.plist'))) {
     problems.push({ what: 'build/entitlements.mac.plist is missing', fix: 'restore it — hardened runtime needs it' });
@@ -129,7 +178,7 @@ function check(root) {
   return problems;
 }
 
-module.exports = { check, homebrewRefs };
+module.exports = { check, homebrewRefs, staleAddons };
 
 if (require.main === module) {
   const problems = check(ROOT);
