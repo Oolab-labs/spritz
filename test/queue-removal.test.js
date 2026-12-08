@@ -9,7 +9,7 @@ function fixture(queue, index) {
   const loads = [];
   const ctx = { sourceIntent: 0, folderIntent: 0, playQueue: queue.slice(), qIndex: index, detachedQueueSource: null,
     settings: { repeat: 'off', shuffle: false }, torrentQueue: [], torrentIdx: -1,
-    currentLocalPath: null, routeSource: (src) => loads.push(src), castAdvanceHost: null };
+    currentLocalPath: null, routeSource: (src) => loads.push(src), castAdvanceHost: null, titleFromSrc: (s) => s };
   vm.createContext(ctx);
   vm.runInContext(source.slice(source.indexOf('function removeQueueItem('), source.indexOf('// Prev/Next + playlist buttons')) + '\nthis.remove = removeQueueItem; this.next = playNext; this.prev = playPrev;', ctx);
   return { ctx, loads };

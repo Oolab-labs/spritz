@@ -64,6 +64,16 @@
     <div id="dragbar"></div>
     <div class="spinner hidden" id="spinner"><div class="ring"></div></div>
 
+    <div class="upnext hidden" id="upnext" role="dialog" aria-live="polite" aria-labelledby="upnext-name">
+      <div class="upnext-k" id="upnext-k">Up next</div>
+      <div class="upnext-n" id="upnext-name"></div>
+      <div class="upnext-s" id="upnext-s"></div>
+      <div class="upnext-acts">
+        <button class="upnext-b primary" id="upnext-go"><i class="upnext-fill" id="upnext-fill"></i><span id="upnext-go-label">Play now</span></button>
+        <button class="upnext-b" id="upnext-cancel">Cancel</button>
+        <span class="upnext-keys">Return · Esc</span>
+      </div>
+    </div>
     <div class="controls" id="controls">
       <div id="thumb-preview" class="hidden"><img id="thumb-img" alt="" /><span id="thumb-time">0:00</span></div>
       <div class="progressbar">
@@ -262,6 +272,11 @@
         <div class="setting-text"><div class="setting-name">Subtitle background</div>
           <div class="setting-desc">Draw a translucent box behind subtitles for readability.</div></div>
         <label class="switch"><input type="checkbox" id="set-subbg" aria-label="Subtitle background" /><span class="switch-track"></span></label>
+      </div>
+      <div class="setting-row">
+        <div class="setting-text"><div class="setting-name">Ask “Still watching?”</div>
+          <div class="setting-desc">After 3 episodes in a row with no key pressed for 90 minutes, wait before playing the next one.</div></div>
+        <label class="switch"><input type="checkbox" id="set-stillwatching" aria-label="Ask Still watching" /><span class="switch-track"></span></label>
       </div>
       <div class="setting-row">
         <div class="setting-text"><div class="setting-name">Only torrent over VPN</div>
