@@ -22,7 +22,7 @@ function harness({ external = true } = {}) {
     resumeLocalFromAirplay(skip) { resumes.push({ at: c.lastAvTime, skip }); c.castEngine = 'mpv'; },
     send(_ch, ev) { events.push(ev); }, lan: { noteAirplayPosition() {} },
     apAddon: { setEventListener(fn) { cb = fn; }, stopAirplay() {}, prepare() {}, seek() {}, play() {} },
-    mpvPos: () => 0, handOffToAirplay() {} });
+    mpvPos: () => 0, handOffToAirplay() {}, apRejoin: { ready: () => false, cancel() {} }, rejoinRoute() {} });
   vm.runInContext(timerCode + listener, c);
   const advance = (ms) => { now += ms; for (const [id, t] of [...timers]) if (t.at <= now) { timers.delete(id); t.fn(); } };
   return { c, emit: (ev) => cb(ev), advance, events, resumes };
