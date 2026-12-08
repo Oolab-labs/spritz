@@ -90,6 +90,5 @@ To be written after the hardware run of the packaged candidate.
 GPL-3.0-or-later. The bundled ffmpeg is a GPL build, so the app conveys GPL and LGPL code. The source of those
 components, at the exact versions inside this release, is attached here as
 `Spritz-2.0.0-rc.19-corresponding-source.tar`: the upstream archives, the Homebrew build recipe for each
-library, an index and checksums. <!-- DRAFT: confirm the bundled GPL/LGPL binaries are byte-identical to rc.18's
-before reusing its archive. --> Spritz's own source is this repository. The licence texts are inside the app
+library, an index and checksums. Spritz's own source is this repository. The licence texts are inside the app
 (Help → *Show Licenses in Finder*). See the README section *GPL binaries and corresponding source*.
