@@ -1398,9 +1398,19 @@ soda.airplay.onEvent((ev) => {
       if (engine === 'airplay') castOverlay.querySelector('.cast-text').textContent = airPreparing ? 'Getting the TV ready…' : 'Playing on AirPlay';
       if (!ev.active && ev.message) toast(ev.message, 6000);
       break;
-    case 'time': if (engine === 'airplay') updateRemoteTime(ev.cur, ev.dur); break;
+    case 'time':
+      if (engine !== 'airplay') break;
+      if (st.ended && ev.dur > 0 && ev.cur < ev.dur - 2) { // the TV is playing it again (Replay, or a seek back)
+        st.ended = false; castOverlay.querySelector('.cast-text').textContent = 'Playing on AirPlay';
+      }
+      updateRemoteTime(ev.cur, ev.dur);
+      break;
     case 'status': if (engine === 'airplay' && btnAudio.classList.contains('hidden') && btnSubs.classList.contains('hidden')) populateAirTracks(); break; // ready-to-play → groups likely arrived
-    case 'ended': if (engine === 'airplay') onEnded(); break;
+    case 'ended':
+      if (engine !== 'airplay') break;
+      onEnded();
+      castOverlay.querySelector('.cast-text').textContent = 'Finished on AirPlay'; // the TV holds the last frame; enterCasting resets it
+      break;
     case 'error':
       console.warn('[airplay]', ev.message);
       hideSpinner();
