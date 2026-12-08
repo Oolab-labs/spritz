@@ -97,3 +97,29 @@ test('AirPlay: the route is rejoined only once the next item has loaded here', (
   const failed = rejoinGate(); failed.prepared(); failed.request('http://mac/E03'); failed.cancel();
   assert.equal(failed.ready('http://mac/E03'), false);              // a failed item is not rejoined
 });
+
+test('AirPlay: a folder with nothing after the last episode lets the TV go, and leaves nothing waiting to rejoin it', () => {
+  // Seen on the LG 2026-12-08 with #62 alone: after Show.S01E03 (the last in the folder) ended on AirPlay,
+  // airplayAdvance stayed true. Here the TV is only rejoined if Up Next actually goes.
+  const calls = [];
+  let handler;
+  const ctx = { engine: 'airplay', advancing: false, airplayAdvance: false, dlnaAdvanceRef: null, tvAdvance: null, currentKey: '/Show/Show.S01E03.mp4',
+    castable: false, routesAvailable: true, castAdvanceHost: null, st: { fs: false }, console: { warn() {} },
+    castOverlay: { querySelector: () => ({}) }, btnAudio: { classList: { contains: () => false } }, btnSubs: { classList: { contains: () => false } },
+    controls: { classList: { remove() {} } }, document: { body: { style: {} } },
+    refreshAir() {}, populateAirTracks() {}, updateRemoteTime() {}, enterCasting() {}, hideSpinner() {}, showSpinner() {}, toast() {},
+    showIcon: (i) => calls.push('icon ' + i), exitCasting: () => calls.push('exit'),
+    nextTarget: () => 'folder', askFolderNext: (found, none) => none(), offerUpNext: () => calls.push('card'),
+    playNext: () => true, // the folder is still being asked: what playNext reported before #63
+    soda: { history: { remove() {} }, fullscreen: { toggle() {} }, airplay: { onEvent: (fn) => { handler = fn; }, rejoin: () => calls.push('rejoin') }, cast: { load() {} } } };
+  vm.createContext(ctx);
+  vm.runInContext(slice('function onEnded(genuine) {', 'function showEnded()') + slice('function showEnded()', '\n}\n') + '\n}\n'
+    + 'var tvAdvance = null;\n' + slice('soda.airplay.onEvent((ev) => {', 'castStop.addEventListener'), ctx);
+  handler({ type: 'ended' });
+  assert.equal(ctx.airplayAdvance, false);
+  assert.equal(vm.runInContext('tvAdvance', ctx), null);
+  assert.ok(calls.includes('icon replay'));
+  assert.ok(!calls.includes('card'));
+  handler({ type: 'castable', castable: true });
+  assert.ok(!calls.includes('rejoin'));
+});
