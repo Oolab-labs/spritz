@@ -8,7 +8,7 @@ function fixture() {
   const callbacks = {}, notice = { text: '' }; let stops = 0, delayed = 0;
   const status = { classList: { add() {}, remove() {} }, replaceChildren(...children) { this.textContent = children.filter(c => c && c.text).map(c => c.text).join(''); } };
   const modelPath = path.join(root, 'src/renderer/torrent-status.js');
-  const ctx = { console: { error() {} }, torrentActive: true, torrentStatus: status, st: { loaded: true }, paintBuffered() {}, prettyBytes: n => String(n),
+  const ctx = { console: { error() {} }, engine: 'mpv', controls: { classList: { contains: () => false } }, torrentActive: true, torrentStatus: status, st: { loaded: true }, paintBuffered() {}, prettyBytes: n => String(n),
     SpritzTorrentStatus: fs.existsSync(modelPath) ? require(modelPath) : {},
     document: { createElement: () => ({}), createTextNode: text => ({ text }) },
     soda: { torrent: { onProgress: fn => callbacks.progress = fn, onReady: fn => callbacks.ready = fn, onError: fn => callbacks.error = fn, onWarning: fn => callbacks.warning = fn }, player: { load() {} } },

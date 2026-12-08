@@ -9,7 +9,7 @@ function fixture(queue, index) {
   const loads = [];
   const ctx = { sourceIntent: 0, folderIntent: 0, playQueue: queue.slice(), qIndex: index, detachedQueueSource: null,
     settings: { repeat: 'off', shuffle: false }, torrentQueue: [], torrentIdx: -1,
-    currentLocalPath: null, routeSource: (src) => loads.push(src), castAdvanceHost: null };
+    currentLocalPath: null, routeSource: (src) => loads.push(src), castAdvanceHost: null, titleFromSrc: (s) => s };
   vm.createContext(ctx);
   vm.runInContext(source.slice(source.indexOf('function removeQueueItem('), source.indexOf('// Prev/Next + playlist buttons')) + '\nthis.remove = removeQueueItem; this.next = playNext; this.prev = playPrev;', ctx);
   return { ctx, loads };
@@ -69,4 +69,30 @@ test('latest folder-next request alone advances once', async () => {
   f.ctx.next(); f.ctx.next();
   pending[0]({ next: '/old.mp4' }); pending[1]({ next: '/B.mp4' });
   await Promise.resolve(); assert.deepEqual(f.loads, ['/B.mp4']);
+});
+
+// With no next episode in the folder, the film must end on Replay. playNext used to report "advanced"
+// before the folder lookup finished, so onEnded returned early and nothing ever set the ended state.
+for (const info of [{ next: null }, null]) {
+  test(`folder lookup with ${info ? 'no next file' : 'an error'} ends on Replay`, async () => {
+    const f = fixture([], -1); let ended = 0;
+    f.ctx.currentLocalPath = '/A.mp4'; f.ctx.showEnded = () => { ended++; }; f.ctx.advancing = true; // set by onEnded
+    f.ctx.soda = { fsSiblings: async () => info };
+    f.ctx.next(); await new Promise(setImmediate);
+    assert.deepEqual(f.loads, []); assert.equal(ended, 1);
+  });
+}
+test('a stale folder lookup does not end the new source', async () => {
+  const f = fixture([], -1); let ended = 0, finish;
+  f.ctx.currentLocalPath = '/A.mp4'; f.ctx.showEnded = () => { ended++; }; f.ctx.advancing = true;
+  f.ctx.soda = { fsSiblings: () => new Promise((resolve) => { finish = resolve; }) };
+  f.ctx.next(); f.ctx.sourceIntent++; finish({ next: null }); await new Promise(setImmediate);
+  assert.equal(ended, 0);
+});
+test('pressing Next mid-film with no next episode does not end the film', async () => {
+  const f = fixture([], -1); let ended = 0;
+  f.ctx.currentLocalPath = '/A.mp4'; f.ctx.showEnded = () => { ended++; }; f.ctx.advancing = false;
+  f.ctx.soda = { fsSiblings: async () => ({ next: null }) };
+  f.ctx.next(); await new Promise(setImmediate);
+  assert.equal(ended, 0);
 });
