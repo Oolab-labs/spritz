@@ -215,7 +215,23 @@
     </button>
 
     <div id="casting-overlay" class="hidden">
-      <svg viewBox="0 0 24 24" class="cast-glyph"><path d="M4 5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-5v-2h4V7H5v2H3V6a1 1 0 0 1 1-1zM3 13l5 5H3v-5z"/></svg>
+      <!-- One line glyph per route (data-route on the overlay picks it). The .sig parts move while the TV is
+           being reached (.connecting) and hold still once it plays. -->
+      <svg viewBox="0 0 24 24" class="cast-glyph" data-glyph="airplay" aria-hidden="true">
+        <path d="M8 17H5.5A2.5 2.5 0 0 1 3 14.5v-7A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5v7a2.5 2.5 0 0 1-2.5 2.5H16"/>
+        <path class="sig s1" d="M12 14.2l3.6 4.8H8.4z"/>
+      </svg>
+      <svg viewBox="0 0 24 24" class="cast-glyph" data-glyph="cast" aria-hidden="true">
+        <path d="M3 9V7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5v7a2.5 2.5 0 0 1-2.5 2.5H13.5"/>
+        <circle class="sig s0 dot" cx="3.6" cy="16.4" r="1"/>
+        <path class="sig s1" d="M3 13.8a3.2 3.2 0 0 1 3.2 3.2"/>
+        <path class="sig s2" d="M3 10.6a6.4 6.4 0 0 1 6.4 6.4"/>
+      </svg>
+      <svg viewBox="0 0 24 24" class="cast-glyph" data-glyph="tv" aria-hidden="true">
+        <rect x="3" y="4.5" width="18" height="12.5" rx="2.5"/>
+        <path d="M8.5 20h7"/>
+        <path class="sig s1" d="M10.6 8.6v4.8l4-2.4z"/>
+      </svg>
       <div class="cast-text">Playing on AirPlay</div>
       <button class="btn" id="cast-stop">Stop AirPlay</button>
     </div>

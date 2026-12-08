@@ -104,7 +104,7 @@ test('Chromecast startup poll ladder cannot adopt a replacement target', () => {
   const classes = { add() {}, remove() {} }, element = { classList: classes };
   const ctx = { castStarted() {}, document: { body: { classList: classes, style: {} } }, castOverlay: { classList: classes, querySelector: () => ({}) },
     castStop: {}, castBtn: element, btnAudio: element, btnSubs: element, controls: element, seek: {},
-    soda: { airplay: { hideButton() {} } }, hideSpinner() {}, closeMenus() {}, showIcon() {},
+    soda: { airplay: { hideButton() {} } }, hideSpinner() {}, closeMenus() {}, showIcon() {}, setCastRoute() {}, castReached() {},
     setPlaybackEngine: engine => { ctx.engine = engine; target++; },
     subtitleOwner: () => ({ target }), ownsSubtitle: o => o.target === target,
     populateCastTracks: () => lookups++, applyRouteHints() {}, setTimeout: cb => timers.push(cb), Date };

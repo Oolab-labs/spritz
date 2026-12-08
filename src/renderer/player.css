@@ -216,9 +216,20 @@ body.casting .controls { opacity: 1; pointer-events: none; }
 /* The bar's top padding is a transparent strip above the casting overlay (z 13 over 12); it swallowed
    clicks on "Return to Mac" in short windows. Only the bar's own controls take clicks. */
 body.casting .controls > * { pointer-events: auto; }
-#casting-overlay .cast-glyph { width: 74px; height: 74px; fill: var(--accent);
-  filter: drop-shadow(0 0 20px rgba(5,131,255,.45)); animation: castPulse 2.6s ease-in-out infinite; }
-@keyframes castPulse { 0%, 100% { opacity: .88; transform: scale(1); } 50% { opacity: 1; transform: scale(1.045); } }
+/* The route's glyph: a 24-grid line drawing, 1.6 stroke, round ends. Only the one for the live route shows. */
+#casting-overlay .cast-glyph { display: none; width: 78px; height: 78px; margin: 0 auto; color: var(--accent);
+  fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 0 18px rgba(5,131,255,.35)); }
+#casting-overlay .cast-glyph .dot { fill: currentColor; stroke: none; }
+#casting-overlay[data-route="airplay"] [data-glyph="airplay"],
+#casting-overlay[data-route="cast"] [data-glyph="cast"],
+#casting-overlay[data-route="tv"] [data-glyph="tv"] { display: block; }
+/* Reaching the TV: the signal ripples outward. Playing: it holds still. */
+#casting-overlay.connecting .sig { animation: castRipple 1.8s ease-out infinite; }
+#casting-overlay.connecting .s1 { animation-delay: .25s; }
+#casting-overlay.connecting .s2 { animation-delay: .5s; }
+@keyframes castRipple { 0% { opacity: .25; } 30% { opacity: 1; } 100% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { #casting-overlay.connecting .sig { animation: none; opacity: .6; } }
 #casting-overlay .cast-text { margin: 18px 0 22px; font-size: 17px; font-weight: 600; color: #ececf2; letter-spacing: .01em; }
 #cast-stop { padding: 9px 22px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); }
 #cast-stop:hover { background: rgba(255,76,76,.16); border-color: rgba(255,90,90,.55); color: #ffe0e0; }

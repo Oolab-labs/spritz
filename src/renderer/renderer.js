@@ -1467,9 +1467,16 @@ function showPicker(show) {
 }
 function refreshAir() { refreshCast(); } // the single button + picker are driven by refreshCast/the menu
 function repositionPicker() { placePicker(); }
+// The overlay's glyph names the route in use; its signal moves until the TV is playing (castReached).
+function setCastRoute(route) {
+  castOverlay.dataset.route = route; castOverlay.classList.add('connecting');
+}
+function castReached() {
+  castOverlay.classList.remove('connecting');
+}
 function enterCasting() {
   castStarted();
-  setPlaybackEngine('airplay'); document.body.classList.add('casting');
+  setPlaybackEngine('airplay'); document.body.classList.add('casting'); setCastRoute('airplay');
   castOverlay.querySelector('.cast-text').textContent = airPreparing ? 'Getting the TV ready…' : 'Playing on AirPlay';
   castStop.textContent = 'Stop AirPlay';
   castOverlay.classList.remove('hidden'); hideSpinner();
@@ -1537,6 +1544,7 @@ function exitCasting() {
 }
 function updateRemoteTime(cur, dur) {
   noteRemoteTime(cur);
+  if (cur > 0 && !airPreparing) castReached(); // the TV's clock moves: it is playing
   if (dur > 0) { seek.max = dur; totEl.textContent = toPlayerTime(dur); }
   if (!st.dragging) { seek.value = cur; paint(seek, dur ? cur / dur * 100 : 0); curEl.textContent = toPlayerTime(cur); }
   // Persist resume position during a cast too (was mpv-only) — otherwise time spent watching on a TV
@@ -1561,6 +1569,7 @@ soda.airplay.onEvent((ev) => {
     // Sent before 'external' when the handoff has to wait for the remux, so enterCasting reads it.
     case 'preparing':
       airPreparing = !!ev.active;
+      if (airPreparing && engine === 'airplay') castOverlay.classList.add('connecting');
       if (engine === 'airplay') castOverlay.querySelector('.cast-text').textContent = airPreparing ? 'Getting the TV ready…' : 'Playing on AirPlay';
       if (!ev.active && ev.message) toast(ev.message, 6000);
       break;
@@ -1675,7 +1684,7 @@ function enterReceiver(target, mediaId) {
   activeReceiver = { id: target.id, mediaId, source: sourceIntent, position: st.currentTime };
   setPlaybackEngine('receiver');
   soda.player.pause();
-  document.body.classList.add('casting');
+  document.body.classList.add('casting'); setCastRoute('tv');
   castOverlay.querySelector('.cast-text').textContent = 'Playing on ' + (target.name || 'TV');
   castStop.textContent = 'Return to Mac';
   castOverlay.classList.remove('hidden'); hideSpinner();
@@ -1735,6 +1744,7 @@ function syncReceiverPlayback() {
   activeReceiver.confirmed = true;
   if (p.state === 'ended') { if (!activeReceiver.finished) { activeReceiver.finished = true; receiverFinished(target); } return; }
   if (typeof receiverTrackMenus === 'function') receiverTrackMenus(p);
+  if (p.state === 'playing' || (Number.isFinite(p.currentTime) && p.currentTime > 0)) castReached();
   if (p.state === 'playing' || p.state === 'paused') st.paused = p.state === 'paused';
   else if (typeof p.paused === 'boolean') st.paused = p.paused;
   if (Number.isFinite(p.currentTime) && p.currentTime >= 0) { st.currentTime = p.currentTime; activeReceiver.position = p.currentTime; }
@@ -2091,7 +2101,7 @@ function applyRouteHints() {
 }
 function enterChromecast(eng, name) {
   castStarted();
-  setPlaybackEngine(eng); document.body.classList.add('casting');
+  setPlaybackEngine(eng); document.body.classList.add('casting'); setCastRoute(eng === 'dlna' ? 'tv' : 'cast');
   castOverlay.querySelector('.cast-text').textContent = 'Casting to ' + (name || 'TV');
   castStop.textContent = 'Stop Casting'; // DLNA/Chromecast — not AirPlay (the button text is otherwise stale)
   castOverlay.classList.remove('hidden'); hideSpinner();
