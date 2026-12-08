@@ -20,7 +20,10 @@ on:
 
 jobs:
   check:
-    runs-on: macos-15
+    # Intel macOS, not macos-15: on 2026-12-08 the arm64 pool ran out ("jobs targeting macOS arm64 runners
+    # may experience longer queue times") and every check job was cancelled unstarted after ~23 min. This job
+    # builds nothing for the app, so it needs macOS (see above), not Apple Silicon. `package` stays on arm64.
+    runs-on: macos-15-intel
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
