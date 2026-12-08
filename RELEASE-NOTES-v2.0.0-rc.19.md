@@ -68,8 +68,9 @@ To be written after the hardware run of the packaged candidate.
 - The torrent speed badge stays hidden when the controls are hidden.
 - **Easier-to-read blue buttons.** *Resume*, *Play now* and the other blue buttons use a deeper blue, so their
   white text stays readable, also on hover. Up Next counts down with a thin bar under *Play now* instead of
-  filling the button behind its label. <!-- DRAFT: needs #97 merged. -->
-- **Settings shows where you are when you use the keyboard:** Tab now rings each switch and menu. <!-- DRAFT: needs #98 merged. -->
+  filling the button behind its label.
+- **Settings shows where you are when you use the keyboard:** Tab now rings each switch and menu,
+  and stays inside Settings (and the other dialogs) until you close it.
 - The Playback and View menus follow normal Mac conventions.
 - Colours, greys, corners and text sizes are tidied into one consistent set (it looks the same, only more even).
 - **Under the hood:** the release build refuses to ship a built-in component that is out of date with its source,
