@@ -1682,6 +1682,7 @@ function dlnaRefForHost(host) {
 let receiverSelection = 0, activeReceiver = null;
 function enterReceiver(target, mediaId) {
   activeReceiver = { id: target.id, mediaId, source: sourceIntent, position: st.currentTime };
+  if (typeof castStarted === 'function') castStarted(); // playing on the TV is not ended: a mid-film stop there must come back paused (rc.19 audit #13)
   setPlaybackEngine('receiver');
   soda.player.pause();
   document.body.classList.add('casting'); setCastRoute('tv');
