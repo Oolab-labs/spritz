@@ -22,6 +22,7 @@ test('picker delegate, prepare and stop route through the generation-bound grace
   assert.doesNotMatch(delegate, /dispatch_after/, 'no ungated deferred work in the delegate');
   const teardown = mm.slice(mm.indexOf('static void teardownPlayer() {'), mm.indexOf('static NSView* viewFromHandle'));
   assert.match(teardown, /retireRouteWork\(\)/, 'prepare/stop must retire pending route work');
+  assert.match(mm, /exports\.Set\("rejoinRoute", Napi::Function::New\(env, RejoinRoute\)\)/, 'rejoinRoute is exported for the next episode');
 });
 
 const clang = (() => { try { return execFileSync('xcrun', ['--find', 'clang'], { encoding: 'utf8' }).trim(); } catch (e) { return null; } })();
@@ -67,6 +68,10 @@ int main(void) { @autoreleasepool {
   r[@"reopenedPickerNotRevoked"] = @(gPlayer.allowsExternalPlayback && !gPlayer.paused);
   reset(); routePickerWillBegin(); routePickerDidEnd(); runUntil(1); retireRouteWork(); gPlayer = nil; runUntil(30);
   r[@"stopLeavesNoWork"] = @(q.count);
+  reset(); routeRejoin(); runUntil(4); gPlayer.externalPlaybackActive = YES; runUntil(30);
+  r[@"rejoinKeptWhenTheTvConnects"] = @(gPlayer.allowsExternalPlayback && !gPlayer.paused);
+  reset(); routeRejoin(); runUntil(30);
+  r[@"rejoinRevokedWhenNoTv"] = @(!gPlayer.allowsExternalPlayback && gPlayer.paused);
   puts([[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:r options:0 error:nil] encoding:NSUTF8StringEncoding].UTF8String);
 } return 0; }
 `;
@@ -78,6 +83,8 @@ int main(void) { @autoreleasepool {
     assert.equal(Boolean(r.slowHandshakeKept), true, 'a route that connects within the grace must not be revoked');
     assert.equal(Boolean(r.cancelNotRevokedEarly), true, 'no revoke at 5s: still within the connection grace');
     assert.equal(Boolean(r.cancelRevokedAfterGrace), true, 'a picker closed with no route is revoked after the grace');
+    assert.equal(Boolean(r.rejoinKeptWhenTheTvConnects), true, 'the next episode rejoining a TV that connects keeps it');
+    assert.equal(Boolean(r.rejoinRevokedWhenNoTv), true, 'a rejoin no TV answers is given up after the same grace');
     assert.equal(r.pendingAfterGrace, 0, 'grace polling is bounded');
     assert.equal(Boolean(r.stalePickerCloseSparesNewPlayer), true, 'an old close must not pause a newly prepared player');
     assert.equal(Boolean(r.reopenedPickerNotRevoked), true, 'reopening the picker retires the previous close');

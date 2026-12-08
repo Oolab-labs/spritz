@@ -59,6 +59,9 @@ function setPlaybackEngine(value) { clearErrorStop(); ++playbackTargetIntent; en
 function subtitleOwner() { return { source: sourceIntent, target: playbackTargetIntent }; }
 function ownsSubtitle(owner) { return owner.source === sourceIntent && owner.target === playbackTargetIntent; }
 let currentKey = null, currentTitle = '', lastSaveT = 0, resumeTimer = null, resumeReady = false; // watch-history / resume
+// pendingResume: the source a Continue Watching card opened, resumed without asking.
+// resumeFloor: a resume offer's position; no history save goes below it until the user seeks.
+let pendingResume = null, resumeFloor = 0;
 let sourceIntent = 0, folderIntent = 0;
 let errorStopTimer = null, errorStopSerial = 0;
 function clearErrorStop() {
@@ -78,6 +81,8 @@ function scheduleErrorStop(delay) {
 let detachedQueueSource = null;
 let playQueue = [], qIndex = -1, currentLocalPath = null, advancing = false; // playlist / queue / next-episode
 let torrentQueue = [], torrentIdx = -1; // multi-file torrent (episodes) — playlist switches via selectFile
+// torrentBase: the magnet being played. pendingTorrentFile: the episode a Continue Watching card asked for.
+let torrentBase = null, pendingTorrentFile = null;
 let sponsorSegments = [], skipSponsors = true, sponsorToastT = null; // SponsorBlock (YouTube)
 
 const showSpinner = () => spinner.classList.remove('hidden');
@@ -144,6 +149,7 @@ function dispatch(ev) {
   if (engine === 'receiver') return; // local clock must not overwrite the TV remote
   if (ev.type === 'file-loaded') {
     st.loaded = true; st.ended = false; advancing = false; // next item is up; re-enable auto-advance
+    closeUpNext();
     // loadfile starts PLAYING, so playback is active by definition here. This used to pass
     // !st.paused, but st.paused starts true and is only ever written by mpv's `pause`
     // property-change — which fires solely on a CHANGE. On the normal autoplay path pause is
@@ -166,6 +172,7 @@ function dispatch(ev) {
     $('#sub-delay-val').textContent = fmtDelay(st.subDelay); $('#audio-delay-val').textContent = fmtDelay(st.audioDelay);
     hideSpinner(); armIdle(); refreshAir();
     maybeOfferResume(); updateNowPlaying();
+    if (receiverAdvanceId) continueOnReceiver(); // the next episode goes to the TV that finished the last
     return;
   }
   // end-file reason: 0=EOF (genuine finish) vs 2=STOP / 5=REDIRECT (replace/stop) — authoritative
@@ -203,10 +210,7 @@ function dispatch(ev) {
         }
         // persist resume position every ~5s of local playback — but only AFTER the resume
         // offer has read the old position (else we'd clobber it with ~0s on reload)
-        if (resumeReady && currentKey && engine === 'mpv' && st.duration > 0 && value > 1 && Date.now() - lastSaveT > 5000) {
-          lastSaveT = Date.now();
-          soda.history.save(currentKey, value, st.duration, currentTitle);
-        }
+        saveProgress(value);
       }
       armBufferWatchdog();
       break;
@@ -250,11 +254,94 @@ function onEnded(genuine) {
   // Only a genuine EOF (eof-reached property) clears resume + auto-advances; the end-file
   // EVENT also fires on stop/replace, which must not count as finishing the file.
   if (genuine && currentKey) soda.history.remove(currentKey); // finished → no resume next time
-  if (genuine && playNext()) { advancing = true; return; }    // auto-advance: next in queue / next episode
+  if (!genuine) { showEnded(); return; }
+  const t = nextTarget();
+  if (t === 'folder') { // ask the folder for the next episode, then offer it
+    advancing = true;
+    askFolderNext((next) => offerUpNext({ title: titleFromSrc(next), from: 'folder', go: () => routeSource(next, false, { autoNext: true }) }), () => showEnded());
+    return;
+  }
+  if (!t) { showEnded(); return; }
+  if (t.loop) { advancing = true; goNext(t); return; } // repeat-one: no card, it is the same file again
+  offerUpNext(t);
+}
+// The finished state: Replay, controls up. Also reached later when a folder lookup finds no next episode.
+function showEnded() {
+  advancing = false; tvAdvance = null; // not going on: a TV that finished the last file is let go
   st.ended = true; showIcon('replay'); hideSpinner();
   controls.classList.remove('idle'); document.body.style.cursor = 'default';
   if (st.fs) soda.fullscreen.toggle();
 }
+
+// ---- Up Next: a short countdown before an automatic next item ----
+// The end of a file used to roll straight into the next one. A card now names it and counts down, and Cancel
+// (or any key, or a click on the video) keeps you on Replay. After STILL_AFTER automatic advances with no input
+// for STILL_IDLE_MS it asks "Still watching?" instead and plays nothing until asked. That is on by default
+// (Settings can turn it off): otherwise a torrent season keeps downloading all night.
+const UPNEXT_SECONDS = 8, STILL_AFTER = 3, STILL_IDLE_MS = 90 * 60 * 1000;
+const UPNEXT_FROM = { torrent: 'Next in this torrent', queue: 'Next in your queue', folder: 'Next in this folder' };
+const upNextEl = $('#upnext'), upNextKicker = $('#upnext-k'), upNextName = $('#upnext-name'), upNextFrom = $('#upnext-s'),
+  upNextGo = $('#upnext-go'), upNextGoLabel = $('#upnext-go-label'), upNextFill = $('#upnext-fill'), upNextCancel = $('#upnext-cancel');
+let upNext = null, autoAdvances = 0, lastInputAt = Date.now();
+// A TV route (AirPlay, DLNA) finished the file: what keeps the next item on that TV. Run only when the next item
+// is actually taken (decided 2026-12-08: those routes show the card too), so Cancel leaves the TV alone.
+let tvAdvance = null;
+function goNext(t) { const tv = tvAdvance; tvAdvance = null; if (tv) tv(); t.go(); }
+function noteInput() { lastInputAt = Date.now(); autoAdvances = 0; }
+function idleText(ms) { const m = Math.floor(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min' : m + ' min'; }
+function offerUpNext(t) {
+  closeUpNext();
+  advancing = true; st.ended = true; showIcon('replay'); hideSpinner(); controls.classList.remove('idle');
+  const idle = Date.now() - lastInputAt;
+  const still = settings.stillWatching !== false && autoAdvances >= STILL_AFTER && idle >= STILL_IDLE_MS;
+  upNext = { t, still, left: UPNEXT_SECONDS, intent: sourceIntent, timer: null };
+  upNextEl.classList.toggle('still', still);
+  upNextKicker.textContent = still ? 'Up next · ' + t.title : 'Up next';
+  upNextName.textContent = still ? 'Still watching?' : t.title;
+  upNextFrom.textContent = still ? autoAdvances + ' episodes in a row, no key pressed for ' + idleText(idle) + '. Paused until you choose.' : (UPNEXT_FROM[t.from] || '');
+  upNextGoLabel.textContent = still ? 'Keep watching' : 'Play now · ' + UPNEXT_SECONDS;
+  upNextCancel.textContent = still ? 'Stop' : 'Cancel';
+  upNextFill.style.width = '0%';
+  upNextEl.classList.remove('hidden');
+  if (still) upNextGo.focus(); else upNext.timer = setInterval(tickUpNext, 1000);
+}
+function tickUpNext() {
+  if (!upNext) return;
+  if (upNext.intent !== sourceIntent) { closeUpNext(); tvAdvance = null; return; } // something else was opened meanwhile
+  upNext.left -= 1;
+  if (upNext.left <= 0) { acceptUpNext(true); return; }
+  upNextGoLabel.textContent = 'Play now · ' + upNext.left;
+  upNextFill.style.width = Math.round((UPNEXT_SECONDS - upNext.left) / UPNEXT_SECONDS * 100) + '%';
+}
+function closeUpNext() {
+  if (!upNext) return;
+  clearInterval(upNext.timer); upNext = null; upNextEl.classList.add('hidden');
+}
+function acceptUpNext(auto) {
+  if (!upNext) return;
+  const t = upNext.t; closeUpNext();
+  if (auto) autoAdvances++; else noteInput();
+  advancing = true; goNext(t);
+}
+function cancelUpNext() { if (!upNext) return; closeUpNext(); showEnded(); }
+function upNextKey(e) {
+  noteInput();
+  if (!upNext || (e.target && e.target.closest && e.target.closest('#upnext'))) return; // the card's own buttons
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (e.key === 'Enter') acceptUpNext(false);
+  else if (!upNext.still) cancelUpNext(); // "Still watching?" waits for a real answer
+}
+function upNextPointer(e) {
+  noteInput();
+  const inside = (sel) => e.target && e.target.closest && e.target.closest(sel);
+  if (!upNext || inside('#upnext')) return;
+  if (inside('.controls')) { closeUpNext(); advancing = false; tvAdvance = null; return; } // Replay / Next / Stop act on their own
+  if (!upNext.still) cancelUpNext();
+}
+// Capture phase, so the countdown sees input before the player's own shortcuts act on it.
+for (const [type, fn] of [['keydown', upNextKey], ['mousedown', upNextPointer]]) document.addEventListener(type, fn, true);
+upNextGo.addEventListener('click', () => acceptUpNext(false));
+upNextCancel.addEventListener('click', () => { if (upNext && upNext.still) { closeUpNext(); stop(); } else cancelUpNext(); });
 
 // ---- resume playback (per-source position, offered for a few seconds) ----
 const resumeBtn = $('#resume-btn'), resumeTime = $('#resume-time');
@@ -267,6 +354,7 @@ function titleFromSrc(s) {
 }
 async function maybeOfferResume() {
   const owner = subtitleOwner(), key = currentKey;
+  const direct = pendingResume === key; pendingResume = null;
   if (!currentKey || engine !== 'mpv') { resumeReady = true; return; }
   let e = null; try { e = await soda.history.get(key); } catch (err) {}
   if (!ownsSubtitle(owner) || currentKey !== key || engine !== 'mpv') return;
@@ -274,7 +362,17 @@ async function maybeOfferResume() {
   if (!e || !e.pos) return;
   const dur = st.duration || e.dur || 0;
   if (e.pos < 30 || (dur && e.pos > dur - 20)) return; // skip if near the start or the end
+  if (direct) { soda.player.seek(e.pos); st.currentTime = e.pos; updateNowPlaying(); return; } // the card already said "Resume"
+  resumeFloor = e.pos; // until the user answers (or seeks), playing from 0 must not overwrite this place
   showResume(e.pos);
+}
+// persist the resume position every ~5s of local playback, but only AFTER the resume offer has read
+// the old position (else we'd clobber it with ~0s on reload), and never below an unanswered offer
+function saveProgress(value) {
+  if (!resumeReady || !currentKey || engine !== 'mpv' || !(st.duration > 0) || !(value > 1)) return;
+  if (value < resumeFloor || Date.now() - lastSaveT <= 5000) return;
+  lastSaveT = Date.now();
+  soda.history.save(currentKey, value, st.duration, currentTitle);
 }
 let resumeOwner = null;
 function showResume(pos) {
@@ -315,6 +413,7 @@ async function openFileDialog() {
   }
 }
 function stop() {
+  closeUpNext();
   clearTorrentNotice();
   clearErrorStop(); hideResume();
   if (engine === 'receiver') leaveReceiver(false);
@@ -326,7 +425,7 @@ function stop() {
   soda.power.unblock();
   soda.media.clear(); // drop the Control Center Now Playing entry
   castDiscovering = false; // re-trigger discovery on the next load (cast.startDiscovery is idempotent)
-  castAdvanceHost = null;  // returning home cancels any pending auto-next re-cast
+  castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; tvAdvance = null; // returning home cancels any pending auto-next re-cast
   // reset UI back to the welcome screen
   st.loaded = st.ended = st.seeking = st.dragging = false;
   // Also reset paused. mpv emits `pause` only when it CHANGES, so a stale true here survives into
@@ -354,7 +453,10 @@ playpause.addEventListener('click', () => {
   if (engine === 'receiver') { receiverControl(st.paused ? 'play' : 'pause'); return; }
   if (engine !== 'mpv') {
     const r = engine === 'airplay' ? soda.airplay : engine === 'chromecast' ? soda.cast : soda.dlna;
-    if (!icPlay.classList.contains('hidden')) { r.play(); showIcon('pause'); }
+    // Ended on the TV (AirPlay keeps the route at the end) → replay there, like the Mac does. This branch used to
+    // treat Replay as Pause, so it took a second press.
+    if (!icReplay.classList.contains('hidden')) { st.ended = false; showIcon('pause'); remoteSeek(0); r.play(); }
+    else if (!icPlay.classList.contains('hidden')) { r.play(); showIcon('pause'); }
     else { r.pause(); showIcon('play'); }
     return;
   }
@@ -387,7 +489,7 @@ seek.addEventListener('change', () => {
   if (engine === 'airplay') { soda.airplay.seek(v); return; }
   if (engine === 'chromecast') { soda.cast.seek(v); return; }
   if (engine === 'dlna') { soda.dlna.seek(v); return; }
-  st.seeking = true; st.currentTime = v;
+  st.seeking = true; st.currentTime = v; resumeFloor = 0; // a deliberate seek answers the resume offer
   soda.player.seek(v); updateNowPlaying();
 });
 
@@ -489,7 +591,7 @@ document.addEventListener('keydown', (e) => {
     case 86: if (!typing && st.loaded && engine === 'mpv') soda.player.command('cycle', 'sub-visibility'); break; // v → subtitles on/off
     case 190: if (!typing && st.loaded && engine === 'mpv') soda.player.command('frame-step'); break; // . → step one frame forward
     case 27: if (!settingsModal.classList.contains('hidden')) closeSettings(); else if ([menuAudio, menuSubs, menuCast, menuPlayback, menuPlaylist].some((m) => !m.classList.contains('hidden'))) closeMenus(); else if (st.fs) soda.fullscreen.toggle(); break; // Esc
-    case 70: if (e.metaKey || !typing) { e.preventDefault(); soda.fullscreen.toggle(); } break;       // f / Cmd+F → fullscreen
+    case 70: if (!typing && !e.metaKey && !e.ctrlKey) { e.preventDefault(); soda.fullscreen.toggle(); } break; // f → fullscreen (Cmd+F is Find; Ctrl+Cmd+F is the menu's)
     case 72: if (e.ctrlKey && engine === 'mpv') { const m = st.hwdec === 'no' ? 'auto-copy' : 'no'; soda.player.setHwdec(m); st.hwdec = m; } break; // Ctrl+H
     case 68: if (e.ctrlKey) { debug.classList.toggle('hidden'); updateDebug(); } break;              // Ctrl+D
     case 221: if (!typing && st.loaded && engine === 'mpv') setSubDelay(st.subDelay + 0.1); break;   // ]
@@ -505,6 +607,15 @@ document.addEventListener('keydown', (e) => {
       break;
     case 188: if (e.metaKey) { e.preventDefault(); openSettings(); } else if (!typing && st.loaded && engine === 'mpv') soda.player.command('frame-back-step'); break; // Cmd+, Settings / , step one frame back
   }
+});
+
+// ---- control-bar focus after mouse clicks ----
+// A mouse click leaves focus on the clicked control-bar button, and the global shortcuts leave Space to a
+// focused button (see below), so Space then pressed Stop or reopened a menu instead of pausing. A mouse
+// click (detail > 0) gives focus back; Enter/Space on a button (detail 0) keeps it and its focus ring.
+document.addEventListener('click', (e) => {
+  const b = e.detail > 0 && e.target.closest ? e.target.closest('.controls button') : null;
+  if (b) b.blur();
 });
 
 // ---- stats overlay (codecs / bitrate / fps / dropped frames) ----
@@ -967,31 +1078,47 @@ function activateQueueItem(index) {
   qIndex = index;
   routeSource(playQueue[index], true);
 }
-function enqueue(list, start = 0) { castAdvanceHost = null; playQueue = list.slice(); detachedQueueSource = null; qIndex = start; if (playQueue[qIndex]) routeSource(playQueue[qIndex], true); }
-function playNext() {
-  // Multi-file torrent: advance to the next episode via selectFile (honoring repeat/shuffle).
+function enqueue(list, start = 0) { castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; playQueue = list.slice(); detachedQueueSource = null; qIndex = start; if (playQueue[qIndex]) routeSource(playQueue[qIndex], true); }
+// What would play next, without playing it: { title, from, go }, { loop, go } for repeat-one,
+// 'folder' when only the folder can say, or null.
+function nextTarget() {
+  // Multi-file torrent: the next episode via selectFile (honoring repeat/shuffle).
   if (torrentQueue.length > 1 && torrentIdx >= 0) {
-    if (settings.repeat === 'one') { selectTorrentFile(torrentQueue[torrentIdx].index); return true; }
-    let n = settings.shuffle ? Math.floor(Math.random() * torrentQueue.length)
+    if (settings.repeat === 'one') { const i = torrentQueue[torrentIdx].index; return { loop: true, go: () => selectTorrentFile(i) }; }
+    const n = settings.shuffle ? Math.floor(Math.random() * torrentQueue.length)
       : (torrentIdx < torrentQueue.length - 1 ? torrentIdx + 1 : (settings.repeat === 'all' ? 0 : -1));
-    if (n >= 0) { showSpinner(); selectTorrentFile(torrentQueue[n].index); return true; }
-    return false;
+    if (n < 0) return null;
+    const f = torrentQueue[n];
+    return { title: f.name.replace(/\.[^.]+$/, ''), from: 'torrent', go: () => { showSpinner(); selectTorrentFile(f.index); } };
   }
-  if (settings.repeat === 'one' && (detachedQueueSource !== null || qIndex >= 0)) { routeSource(detachedQueueSource !== null ? detachedQueueSource : playQueue[qIndex], true); return true; } // loop current
+  const item = (n) => ({ title: titleFromSrc(playQueue[n]), from: 'queue', go: () => activateQueueItem(n) });
+  if (settings.repeat === 'one' && (detachedQueueSource !== null || qIndex >= 0)) { // loop current
+    const s = detachedQueueSource !== null ? detachedQueueSource : playQueue[qIndex];
+    return { loop: true, go: () => routeSource(s, true) };
+  }
   if (settings.shuffle && playQueue.length > 1) { // random other item
-    let n = -1; while (n < 0 || detachedQueueSource === null && n === qIndex) n = Math.floor(Math.random() * playQueue.length); activateQueueItem(n); return true;
+    let n = -1; while (n < 0 || detachedQueueSource === null && n === qIndex) n = Math.floor(Math.random() * playQueue.length); return item(n);
   }
-  if (qIndex < playQueue.length - 1) { activateQueueItem(qIndex + 1); return true; }
-  if (settings.repeat === 'all' && (playQueue.length > 1 || detachedQueueSource !== null && playQueue.length > 0)) { activateQueueItem(0); return true; } // wrap to start
-  if (currentLocalPath) { // no queue left → try the next episode in the folder
-    const intent = sourceIntent, request = ++folderIntent, source = currentLocalPath;
-    soda.fsSiblings(source).then((info) => {
-      if (intent !== sourceIntent || request !== folderIntent || currentLocalPath !== source) return;
-      if (info && info.next) routeSource(info.next, false);
-    }).catch(() => {});
+  if (qIndex < playQueue.length - 1) return item(qIndex + 1);
+  if (settings.repeat === 'all' && (playQueue.length > 1 || detachedQueueSource !== null && playQueue.length > 0)) return item(0); // wrap to start
+  if (currentLocalPath) return 'folder'; // no queue left → the next episode in the folder, if any
+  return null;
+}
+function askFolderNext(found, none) {
+  const intent = sourceIntent, request = ++folderIntent, source = currentLocalPath;
+  const current = () => intent === sourceIntent && request === folderIntent && currentLocalPath === source;
+  soda.fsSiblings(source).then((info) => { if (!current()) return; if (info && info.next) found(info.next); else none(); })
+    .catch(() => { if (current()) none(); });
+}
+// The Next button (and other immediate advances): play what nextTarget names, now.
+function playNext() {
+  const t = nextTarget();
+  if (t === 'folder') {
+    askFolderNext((next) => routeSource(next, false, { autoNext: true }), () => { if (advancing) showEnded(); }); // a Next press mid-film just does nothing
     return true;
   }
-  return false;
+  if (!t) return false;
+  t.go(); return true;
 }
 function playPrev() {
   // Multi-file torrent: step back an episode (mirror playNext's torrent branch).
@@ -1019,6 +1146,8 @@ async function renderContinueWatching() {
   let items = []; try { items = await soda.history.recents(12); } catch (e) {}
   if (revision !== continueWatchingRevision) return;
   items = (items || []).slice(0, 12).filter((e) => e && e.pos > 5 && e.dur && e.pos < e.dur - 20); // in-progress only
+  const seenPacks = new Set(); // one card per season pack: its most recent episode (recents is newest first)
+  items = items.filter((e) => { const k = SpritzEpisodeKey.split(e.src); if (k.fileIndex === null) return true; if (seenPacks.has(k.src)) return false; seenPacks.add(k.src); return true; });
   if (!items.length) { continueWatching.classList.add('hidden'); return; }
   cwRow.innerHTML = '';
   let posterQueue = Promise.resolve();
@@ -1031,11 +1160,12 @@ async function renderContinueWatching() {
     prog.appendChild(bar); thumb.appendChild(glyph); thumb.appendChild(prog);
     const name = document.createElement('div'); name.className = 'cw-name'; name.textContent = e.title || titleFromSrc(e.src);
     card.appendChild(thumb); card.appendChild(name);
-    card.addEventListener('click', () => routeSource(e.src));
+    const ek = SpritzEpisodeKey.split(e.src), openOpts = ek.fileIndex !== null ? { resume: true, fileIndex: ek.fileIndex } : { resume: true };
+    card.addEventListener('click', () => routeSource(ek.src, false, openOpts));
     // Operable without a pointer: focusable, announced as a button with the title and progress.
     card.setAttribute('role', 'button'); card.tabIndex = 0;
     card.setAttribute('aria-label', (e.title || titleFromSrc(e.src)) + ', ' + Math.min(100, Math.round(e.pos / e.dur * 100)) + '% watched. Resume');
-    card.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); routeSource(e.src); } });
+    card.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); routeSource(ek.src, false, openOpts); } });
     cwRow.appendChild(card);
     if (/^\//.test(e.src)) posterQueue = posterQueue.then(async () => {
       if (revision !== continueWatchingRevision || !card.isConnected) return;
@@ -1071,7 +1201,7 @@ function showSponsorToast(cat) { toast('⏭ Skipped ' + (SPONSOR_LABEL[cat] || c
 // ---- Settings (persisted in localStorage; the single source of truth for video toggles) ----
 const settingsModal = $('#settings-modal');
 const settings = (() => {
-  const def = { interpolation: false, anime4k: '', skipSponsors: true, subSize: 46, subBg: false, requireVpn: false, repeat: 'off', shuffle: false };
+  const def = { interpolation: false, anime4k: '', skipSponsors: true, subSize: 46, subBg: false, requireVpn: false, repeat: 'off', shuffle: false, stillWatching: true };
   try { return Object.assign(def, JSON.parse(localStorage.getItem('spritz-settings') || '{}')); } catch (e) { return def; }
 })();
 function saveSettings() { try { localStorage.setItem('spritz-settings', JSON.stringify(settings)); } catch (e) {} }
@@ -1096,6 +1226,7 @@ function setSubBg(on) {
   soda.player.setProperty('sub-border-size', on ? 0 : 3);
   saveSettings();
 }
+function setStillWatching(on) { settings.stillWatching = !!on; $('#set-stillwatching').checked = !!on; saveSettings(); }
 function setRequireVpn(on) { settings.requireVpn = !!on; $('#set-requirevpn').checked = !!on; saveSettings(); refreshVpnState(); }
 async function refreshVpnState() {
   let v = { active: false }; try { v = await soda.vpnStatus(); } catch (e) {}
@@ -1116,6 +1247,7 @@ function applySettings() {
 function openSettings() {
   $('#set-interp').checked = settings.interpolation; $('#set-anime4k').value = settings.anime4k; $('#set-sponsors').checked = settings.skipSponsors;
   $('#set-subsize').value = String(settings.subSize); $('#set-subbg').checked = settings.subBg; $('#set-requirevpn').checked = settings.requireVpn;
+  $('#set-stillwatching').checked = settings.stillWatching !== false;
   $('#set-cast-hosts').value = settings.castHosts || '';
   refreshVpnState();
   settingsModal.classList.remove('hidden');
@@ -1127,6 +1259,7 @@ $('#set-anime4k').addEventListener('change', (e) => setAnime4k(e.target.value));
 $('#set-sponsors').addEventListener('change', (e) => setSkipSponsors(e.target.checked));
 $('#set-subsize').addEventListener('change', (e) => setSubSize(e.target.value));
 $('#set-subbg').addEventListener('change', (e) => setSubBg(e.target.checked));
+$('#set-stillwatching').addEventListener('change', (e) => setStillWatching(e.target.checked));
 $('#set-requirevpn').addEventListener('change', (e) => setRequireVpn(e.target.checked));
 $('#settings-close').addEventListener('click', closeSettings);
 settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeSettings(); });
@@ -1141,9 +1274,10 @@ function remoteSeek(t) {
   if (engine === 'airplay') soda.airplay.seek(t);
   else if (engine === 'chromecast') soda.cast.seek(t);
   else if (engine === 'dlna') soda.dlna.seek(t);
-  else { soda.player.seek(t); st.currentTime = t; updateNowPlaying(); }
+  else { soda.player.seek(t); st.currentTime = t; resumeFloor = 0; updateNowPlaying(); } // a deliberate seek answers the resume offer
 }
 soda.media.onCommand(({ cmd, value }) => {
+  noteInput(); // headphones and Control Center count as someone being there
   switch (cmd) {
     case 'play': if (st.paused) playpause.click(); break;
     case 'pause': if (!st.paused) playpause.click(); break;
@@ -1180,11 +1314,17 @@ function routeSource(src, fromQueue, opts) {
   if (!fromQueue) { // user-initiated open
     if (isPlaylistFile(s)) { soda.parsePlaylist(s).then((items) => { if (intent === sourceIntent && items && items.length) enqueue(items.map((i) => i.url)); }).catch(() => {}); return; }
     playQueue = [s]; detachedQueueSource = null; qIndex = 0; advancing = false; // single-item queue
-    castAdvanceHost = null; // a manual open cancels any pending auto-next re-cast
+    // A manual open cancels any pending auto-next re-cast. The folder's next episode is not a manual open:
+    // it must keep going on the TV that finished the last one (found on the LG over Spritz Receiver).
+    if (!(opts && opts.autoNext)) { castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; tvAdvance = null; }
     if (!isTorrentSrc(s)) { torrentQueue = []; torrentIdx = -1; } // a new non-torrent open clears the torrent playlist (a new torrent repopulates via onMetadata)
   }
   currentLocalPath = /^\//.test(s) ? s : null; // folder auto-next only for local files
-  currentKey = s; currentTitle = titleFromSrc(s); lastSaveT = 0; resumeReady = false; // key resume/history by original source
+  currentKey = s; currentTitle = titleFromSrc(s); lastSaveT = 0; resumeReady = false; resumeFloor = 0; // key resume/history by original source
+  // A Continue Watching card resumes without asking; for an episode of a pack, that episode's own key.
+  const cardFile = opts && Number.isInteger(opts.fileIndex) ? opts.fileIndex : null;
+  pendingResume = opts && opts.resume ? (cardFile !== null ? SpritzEpisodeKey.make(s, cardFile) : s) : null;
+  torrentBase = isTorrentSrc(s) ? s : null; pendingTorrentFile = torrentBase ? cardFile : null;
   playerTitle.textContent = currentTitle; // show the title in the control bar (centered; hidden bar = hidden title)
   hideResume();
   syncNavButtons(); // prev/next/playlist visibility — show for a real queue OR a multi-file torrent
@@ -1223,6 +1363,8 @@ soda.torrent.onMetadata((m) => {
   // Remember all episodes as a torrent playlist so the user can switch/auto-advance between them.
   torrentQueue = playable.map((f) => ({ index: f.index, name: f.name }));
   torrentIdx = -1;
+  const wanted = pendingTorrentFile; pendingTorrentFile = null;
+  if (playable.length > 1 && wanted !== null && playable.some((f) => f.index === wanted)) { showSpinner(); selectTorrentFile(wanted); return; } // a card: straight to its episode
   if (playable.length > 1) {
     torrentFileList.innerHTML = '';
     playable.forEach((f) => {
@@ -1241,6 +1383,16 @@ function selectTorrentFile(index) {
   clearTorrentNotice();
   torrentIdx = torrentQueue.findIndex((t) => t.index === index);
   syncNavButtons();
+  // In a pack each episode is its own entry: own key, title and resume point. The pack-wide entry that
+  // older versions saved meant nothing (it applied one time to any episode), so it goes on first use.
+  if (torrentQueue.length > 1 && torrentBase) {
+    if (currentKey === torrentBase) soda.history.remove(torrentBase);
+    const t = torrentQueue[torrentIdx];
+    currentKey = SpritzEpisodeKey.make(torrentBase, index);
+    if (t) currentTitle = t.name.replace(/\.[^.]+$/, '');
+    playerTitle.textContent = currentTitle;
+    lastSaveT = 0; resumeReady = false; resumeFloor = 0; hideResume(); // read this episode's own place first
+  }
   soda.torrent.selectFile(index);
 }
 const seekBuffered = $('#seek-buffered');
@@ -1256,7 +1408,11 @@ soda.torrent.onProgress((p) => {
   paintBuffered(p.buffered);
   const model = SpritzTorrentStatus.model(p, { loaded: st.loaded, paused: st.paused, prettyBytes });
   if (model.complete) { torrentStatus.classList.add('hidden'); return; }
-  torrentStatus.classList.remove('hidden', 'controls-hidden');
+  torrentStatus.classList.remove('hidden');
+  // stay in step with the control bar: a tick must not bring the pill back over a clean picture.
+  // While casting the bar is a remote that never auto-hides, so the pill always shows.
+  if (engine === 'mpv' && controls.classList.contains('idle')) torrentStatus.classList.add('controls-hidden');
+  else torrentStatus.classList.remove('controls-hidden');
   const dot = document.createElement('span'); dot.className = 'dot ' + model.dot;
   torrentStatus.replaceChildren(dot, document.createTextNode(model.text));
   torrentStatus.title = 'Torrent stream: ' + model.text;
@@ -1390,6 +1546,8 @@ soda.airplay.onEvent((ev) => {
       // Auto-next while casting: the next episode just became castable → resume casting it to the same
       // TV without the user reopening the menu. Consumed once (cleared so a later load can't re-trigger).
       if (castable && castAdvanceHost) { const h = castAdvanceHost; castAdvanceHost = null; showSpinner(); soda.cast.load(h); }
+      if (castable && dlnaAdvanceRef) { const r = dlnaAdvanceRef; dlnaAdvanceRef = null; showSpinner(); soda.dlna.load(r); }
+      if (castable && airplayAdvance) { airplayAdvance = false; soda.airplay.rejoin(); }
       break;
     case 'external': ev.active ? enterCasting() : exitCasting(); break;
     // Sent before 'external' when the handoff has to wait for the remux, so enterCasting reads it.
@@ -1408,7 +1566,11 @@ soda.airplay.onEvent((ev) => {
     case 'status': if (engine === 'airplay' && btnAudio.classList.contains('hidden') && btnSubs.classList.contains('hidden')) populateAirTracks(); break; // ready-to-play → groups likely arrived
     case 'ended':
       if (engine !== 'airplay') break;
-      onEnded();
+      // Up Next on the Mac while the TV holds the last frame. If the next item is taken: leave AirPlay first (so
+      // the route going quiet as the next file loads is not taken for the TV dropping out), then the next item
+      // loads here and rejoins the route ('castable' above). Cancel or nothing next: Replay, still on the TV.
+      tvAdvance = () => { airplayAdvance = true; exitCasting(); };
+      onEnded(true);
       castOverlay.querySelector('.cast-text').textContent = 'Finished on AirPlay'; // the TV holds the last frame; enterCasting resets it
       break;
     case 'error':
@@ -1454,6 +1616,9 @@ $('#cast-discovery-retry').addEventListener('click', retryTvDiscovery);
 renderDiscoveryStatus();
 let castHost = null;        // host of the active Chromecast session (for auto-next re-cast)
 let castAdvanceHost = null; // set when a cast finished and we're routing the next item to re-cast to this host
+let dlnaAdvanceRef = null;  // the same for DLNA: the TV's description URL
+let airplayAdvance = false; // the same for AirPlay: rejoin the route macOS still has selected
+let receiverAdvanceId = null; // the same for Spritz Receiver: the TV that finished, waiting for the next file to load
 // Eligibility: a TV-fetchable source + at least one discovered device (Chromecast OR DLNA).
 // The SAME TV often shows up as both a Cast target and a DLNA renderer. The DLNA route plays the ORIGINAL
 // file natively — full 4K HEVC / HDR / Dolby Vision, surround audio, the TV's own subtitle/language menus,
@@ -1559,6 +1724,7 @@ function syncReceiverPlayback() {
   if (p && activeReceiver.confirmed && p.state === 'idle' && p.mediaId === null) { releaseFromReceiver(); return; }
   if (!p || p.mediaId !== activeReceiver.mediaId) return;
   activeReceiver.confirmed = true;
+  if (p.state === 'ended') { if (!activeReceiver.finished) { activeReceiver.finished = true; receiverFinished(target); } return; }
   if (typeof receiverTrackMenus === 'function') receiverTrackMenus(p);
   if (p.state === 'playing' || p.state === 'paused') st.paused = p.state === 'paused';
   else if (typeof p.paused === 'boolean') st.paused = p.paused;
@@ -1605,6 +1771,32 @@ function releaseFromReceiver() {
     if (typeof restoreLocalTrackMenus === 'function') restoreLocalTrackMenus();
     restoreReceiverPosition(owner.position);
   }
+}
+// The TV finished this film. As over Google Cast, continue the series on the same TV: release the
+// finished session, route to the next item, and send that to the TV once it has loaded here
+// (continueOnReceiver, from file-loaded). Nothing next → home.
+function receiverFinished(target) {
+  if (currentKey) soda.history.remove(currentKey); // finished → no resume next time
+  leaveReceiver(false);
+  receiverAdvanceId = target.id;
+  if (playNext()) { advancing = true; return; } // automatic, as onEnded marks it: a folder with nothing next then ends on Replay
+  receiverAdvanceId = null;
+  stop();
+}
+async function continueOnReceiver() {
+  const id = receiverAdvanceId; receiverAdvanceId = null;
+  if (!id) return;
+  const r = receiverTargets.find((t) => t.id === id);
+  if (!r || r.status !== 'online') { toast('The TV is no longer connected, so the next episode is playing here', 4000); return; }
+  soda.player.pause(); // it plays on the TV, not here
+  await playOnReceiver(r);
+}
+async function playOnReceiver(r) {
+  const owner = subtitleOwner(), request = ++receiverSelection;
+  const res = await soda.receiver.play(r.id);
+  if (!ownsSubtitle(owner) || request !== receiverSelection) return;
+  if (!res || !res.ok) toast((res && res.why) || 'Could not send to that receiver', 3500);
+  else enterReceiver(r, res.mediaId);
 }
 function restoreReceiverPosition(position) {
   soda.player.pause(); soda.player.seek(position); st.paused = true; showIcon('play');
@@ -1670,14 +1862,7 @@ function renderReceivers() {
     li.appendChild(detail);
     li.title = SpritzRouteHints.routeTooltip('receiver');
     if (r.status === 'online') {
-      li.addEventListener('click', async () => {
-        closeMenus();
-        const owner = subtitleOwner(), request = ++receiverSelection;
-        const res = await soda.receiver.play(r.id);
-        if (!ownsSubtitle(owner) || request !== receiverSelection) return;
-        if (!res || !res.ok) toast((res && res.why) || 'Could not send to that receiver', 3500);
-        else enterReceiver(r, res.mediaId);
-      });
+      li.addEventListener('click', () => { closeMenus(); receiverAdvanceId = null; playOnReceiver(r); });
     } else {
       li.style.opacity = '.5';
       li.title = 'This television is not connected to Spritz right now.';
@@ -2080,6 +2265,12 @@ soda.dlna.onEvent((ev) => {
         : 'DLNA: playing original quality — switch audio/subtitles from your TV’s own menu', 4600);
       break;
     case 'stopped': exitChromecast(); break;
+    case 'ended': // the TV finished the film (main tells this from a Stop by the last position): same as Cast
+      if (engine !== 'dlna') break;
+      exitChromecast(); // main has already left DLNA; Up Next shows here, and the TV gets the next item if it is taken
+      tvAdvance = ev.location ? () => { dlnaAdvanceRef = ev.location; } : null;
+      onEnded(true);
+      break;
     case 'status': if (engine === 'dlna') updateRemoteTime(ev.cur, ev.dur); break;
     case 'error':
       console.warn('[dlna]', ev.message);

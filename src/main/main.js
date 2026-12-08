@@ -12,6 +12,7 @@
 try { require('module').enableCompileCache?.(); } catch (e) {}
 
 const { app, BrowserWindow, ipcMain, dialog, powerSaveBlocker, Menu, shell, screen, clipboard } = require('electron');
+const { nextInSeries } = require('./series-next');
 const { readClipboardText } = require('./clipboard-text');
 const path = require('path');
 const fs = require('fs');
@@ -21,6 +22,7 @@ const mpvGuard = require('./mpv-guard'); // allow lists for renderer-driven mpv 
 const { presentTargets } = require('./receiver-presentation');
 const { runtimeIdentity } = require('./runtime-identity');
 const { localMediaPath, readTextCapped, httpUrl } = require('./ipc-validate'); // renderer-supplied values
+const { finishedOnTv } = require('./dlna-end'); // a DLNA TV stopping at the end is the film finishing, not Stop
 const { isAllowedNavigation } = require('./nav-guard'); // window navigation policy
 
 // Safety net: the main process continuously parses UNTRUSTED LAN input (mDNS/SSDP/DLNA/cast
@@ -133,6 +135,7 @@ if (!gotLock) {
   // later seek/play on it is silently discarded. Remember that so an engage can rebuild it instead
   // of handing the TV a corpse.
   let avItemFailed = false;
+  const apRejoin = require('./airplay-rejoin').rejoinGate(); // next episode after an AirPlay end: wait for the item
   let castSubs = [];        // sideloaded WebVTT text tracks for the current castUrl (HLS casts)
   let externalSubs = [];    // user-added external .srt/.ass files for the current source (carried into casts)
   let mpvTrackList = [];    // last non-empty mpv track-list: maps an AirPlay subtitle choice back to a local sid
@@ -361,6 +364,7 @@ if (!gotLock) {
     try {
       if (apAddon && pickerAttached && castUrl && changed && castEngine === 'mpv') {
         avItemFailed = false;
+        apRejoin.prepared();
         apAddon.prepare(castUrl, mpvPos()); console.log('[airplay] prepared AVPlayer with', String(castUrl).slice(0, 70));
         // Give the new item a moment to load before driving it, then take over a route that is still
         // engaged from the previous file.
@@ -513,8 +517,8 @@ if (!gotLock) {
 
     // OS fullscreen → renderer (KEEP these channel names; the renderer swaps the
     // fullscreen icon + re-arms control auto-hide on them).
-    mainWindow.on('enter-full-screen', () => send('enter-full-screen'));
-    mainWindow.on('leave-full-screen', () => send('leave-full-screen'));
+    mainWindow.on('enter-full-screen', () => { send('enter-full-screen'); buildMenu(); }); // menu reads Exit Full Screen
+    mainWindow.on('leave-full-screen', () => { send('leave-full-screen'); buildMenu(); });
 
     mainWindow.on('closed', () => {
       try { if (mpvAddon && mpvAddon.detach) mpvAddon.detach(); } catch (e) {}
@@ -649,12 +653,13 @@ if (!gotLock) {
     // start. Many webOS firmwares briefly report STOPPED / NO_MEDIA_PRESENT in the second or two right
     // after Play while the item loads — resuming local mpv during that window makes the file play on BOTH
     // the TV and the computer (the double-playback bug). Only resume after a real PLAYING→STOPPED.
-    let sawPlaying = false;
+    let sawPlaying = false, dur = 0;
     dlnaPoll = setInterval(() => {
       try {
         dlna.position((p) => {
           if (!p || castEngine !== 'dlna') return;
           lastAvTime = p.cur || lastAvTime;
+          dur = p.dur || dur;
           // The LG reading a still-downloading torrent through the DLNA proxy is exactly the case
           // the critical window exists for, and it was the one case never wired to it. RelTime is a
           // position in the ORIGINAL file (the proxy serves it untouched), so it maps to the same
@@ -666,11 +671,18 @@ if (!gotLock) {
         dlna.transportState((s) => {
           if (!s || castEngine !== 'dlna') return;
           if (s !== 'STOPPED' && s !== 'NO_MEDIA_PRESENT') sawPlaying = true; // PLAYING / TRANSITIONING / PAUSED_PLAYBACK
+          // The TV finished the film: don't reload it on the Mac at its last frame. The renderer moves on to
+          // the next episode and sends it to the same TV (dlnaLocation), or goes home.
+          else if (sawPlaying && finishedOnTv(lastAvTime, dur)) {
+            setEngine('mpv'); stopDlnaPoll();
+            send('dlna-event', { type: 'ended', location: dlnaLocation });
+          }
           else if (s === 'STOPPED' && sawPlaying) { resumeLocalFromDlna(); send('dlna-event', { type: 'stopped' }); }
         });
       } catch (e) {}
     }, 1000);
   }
+  let dlnaLocation = null; // the TV the current DLNA cast went to, so the next episode can follow it
   function resumeLocalFromDlna() {
     setEngine('mpv'); stopDlnaPoll();
     try { dlna.stop(); } catch (e) {}
@@ -763,7 +775,7 @@ if (!gotLock) {
         dlna.load(location, { url: durl, title: lastCastTitle, contentType: dlnaContentType(durl), subtitleUrl: subUrl, size: mediaSize, duration: mediaDur }, (err) => {
           if (gen !== loadGen) { try { dlna.stop(); } catch (e) {} setEngine('mpv'); return; } // superseded during load
           if (err) { resumeLocalFromDlna(); send('dlna-event', { type: 'error', message: err.message }); }
-          else { send('dlna-event', { type: 'started', location, withSub: !!subUrl }); startDlnaPoll(); }
+          else { dlnaLocation = location; send('dlna-event', { type: 'started', location, withSub: !!subUrl }); startDlnaPoll(); }
         });
       };
       const sub = externalSubs[0];
@@ -1421,37 +1433,8 @@ if (!gotLock) {
         ]
       },
       { role: 'editMenu' }, // undo/cut/copy/PASTE/selectAll — needed for Cmd+V in text fields
-      {
-        label: 'Playback',
-        submenu: [
-          { label: 'Play/Pause', accelerator: 'CmdOrCtrl+P', click: act('playpause') },
-          { label: 'Stop', accelerator: 'CmdOrCtrl+.', click: act('stop') }
-        ]
-      },
-      {
-        label: 'View',
-        submenu: [
-          { label: 'Toggle Full Screen', accelerator: isMac ? 'Ctrl+Cmd+F' : 'F11', click: act('fullscreen') },
-          { label: 'Toggle Stats Overlay', accelerator: 'I', click: act('stats') },
-          { type: 'separator' },
-          { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: act('settings') },
-          { type: 'separator' },
-          { label: 'Float on Top', accelerator: 'CmdOrCtrl+Shift+T', click: act('float') },
-          { label: 'Mini Player', accelerator: 'CmdOrCtrl+Shift+M', click: act('mini') },
-          { type: 'separator' },
-          {
-            label: 'Anime4K Upscale',
-            submenu: [
-              { label: 'Off', accelerator: 'Ctrl+0', click: act('shader-off') },
-              { label: 'Mode A (1080p source)', accelerator: 'Ctrl+1', click: act('shader-A') },
-              { label: 'Mode B (720p source)', accelerator: 'Ctrl+2', click: act('shader-B') },
-              { label: 'Mode C (480p source)', accelerator: 'Ctrl+3', click: act('shader-C') }
-            ]
-          },
-          { type: 'separator' },
-          { role: 'toggleDevTools' }
-        ]
-      },
+      ...require('./app-menu').playbackAndViewMenus({ isMac, act, fullScreen: !!(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()),
+        showDevTools: !app.isPackaged || !!process.env.SPRITZ_DEBUG }),
       { role: 'windowMenu' },
       require('./help-menu').helpMenu({
         checkForUpdates, shell, userDataDir: app.getPath('userData'), logsDir: path.join(app.getPath('home'), 'Library', 'Logs', 'DiagnosticReports'),
@@ -1586,7 +1569,9 @@ if (!gotLock) {
           // AVPlayer failure (bad codec, network, ATS). A transient error can also fire during the
           // handshake, so debounce it the same way — a real failure stays errored and resumes after
           // the grace; a spurious one is cancelled by the next 'external active' / 'time' event.
+          if (ev.type === 'status' && ev.value === 1 && apRejoin.ready(castUrl)) rejoinRoute();
           if (ev.type === 'error' || (ev.type === 'status' && ev.value === 2)) {
+            apRejoin.cancel();
             avItemFailed = true;
             console.error('[airplay] native FAIL event:', ev.type, '·', ev.message || ('status=' + ev.value), '· engine=' + castEngine + ' (if this fires after route-engage, the LG/AVFoundation rejected our HLS — not a castUrl problem)');
             if (castEngine === 'airplay') scheduleDrop(true, ev.message || 'AirPlay playback failed');
@@ -2073,7 +2058,8 @@ if (!gotLock) {
       const list = fs.readdirSync(dir).filter((f) => VID.test(f))
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
       const i = list.indexOf(base);
-      return { dir, files: list, index: i, next: i >= 0 && i < list.length - 1 ? path.join(dir, list[i + 1]) : null };
+      const next = i >= 0 ? nextInSeries(list, base) : null; // only the same series continues (see series-next.js)
+      return { dir, files: list, index: i, next: next ? path.join(dir, next) : null };
     } catch (e) { return null; }
   });
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createMainWindow(); });
@@ -2267,6 +2253,18 @@ if (!gotLock) {
     try { if (apAddon) apAddon.seek(t); } catch (e) {}
   });
   ipcMain.on('airplay:setVolume', (_e, { f } = {}) => { try { if (apAddon) apAddon.setVolume(f); } catch (e) {} });
+  // The next episode after one that ended on AirPlay: let the new item take the route macOS still has
+  // selected. If no TV answers within the picker's grace, the native side gives it up and the Mac plays on.
+  function rejoinRoute() {
+    if (!apAddon || !pickerAttached || !castUrl || castEngine !== 'mpv') return;
+    console.log('[airplay] next episode: rejoining the route the last one played on');
+    try { apAddon.rejoinRoute(); } catch (e) { console.error('[airplay] rejoin err', e.message); }
+  }
+  ipcMain.on('airplay:rejoin', () => {
+    if (!castUrl || castEngine !== 'mpv') return;
+    if (apRejoin.request(castUrl)) rejoinRoute();
+    else console.log('[airplay] next episode: will rejoin the route once the item has loaded');
+  });
   ipcMain.on('airplay:stop', () => {
     try { if (apAddon) apAddon.stopAirplay(); } catch (e) {}
     // skipRearm: do NOT re-prepare immediately. Re-binding the picker to a fresh AVPlayer in the
