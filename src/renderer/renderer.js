@@ -1797,16 +1797,13 @@ function releaseFromReceiver() {
 function receiverClosed(id) {
   if (activeReceiver && activeReceiver.id === id && activeReceiver.confirmed) releaseFromReceiver();
 }
-// The TV finished this film. As over Google Cast, continue the series on the same TV: release the
-// finished session, route to the next item, and send that to the TV once it has loaded here
-// (continueOnReceiver, from file-loaded). Nothing next → home.
+// The TV finished this film. As DLNA and Google Cast (F3 part A, rc.19): release the finished session, then Up
+// Next on the Mac. If the next item is taken, it is sent to the same TV once it has loaded here
+// (continueOnReceiver, from file-loaded). Nothing next, or Cancel → Replay.
 function receiverFinished(target) {
-  if (currentKey) soda.history.remove(currentKey); // finished → no resume next time
   leaveReceiver(false);
-  receiverAdvanceId = target.id;
-  if (playNext()) { advancing = true; return; } // automatic, as onEnded marks it: a folder with nothing next then ends on Replay
-  receiverAdvanceId = null;
-  stop();
+  tvAdvance = () => { receiverAdvanceId = target.id; };
+  onEnded(true); // forgets the resume point, and counts toward "Still watching?" if the card plays on
 }
 async function continueOnReceiver() {
   const id = receiverAdvanceId; receiverAdvanceId = null;
@@ -2267,16 +2264,14 @@ soda.cast.onEvent((ev) => {
       else enterChromecast('chromecast', (castDevices.find((d) => d.host === ev.host) || {}).name);
       break;
     case 'stopped': if (engine === 'chromecast') handBack(false); exitChromecast(); break;
-    case 'ended': // receiver finished the media → clear resume. (main already tore the session down, so
-      // exitChromecast FIRST → stop() won't re-send cast:stop / reload mpv.) (Audit M5)
+    case 'ended': // the TV finished the film. Main already tore the session down, so exitChromecast first.
+      // As DLNA (F3 part A, rc.19): Up Next on the Mac, and the next item is re-cast to the same host only if it
+      // is taken (the 'castable' handler consumes castAdvanceHost). Nothing next, or Cancel → Replay.
       if (engine === 'chromecast') {
-        if (currentKey) soda.history.remove(currentKey);
         const host = castHost;
         exitChromecast();
-        // Continue the binge ON THE TV: route to the next queue item / next episode and re-cast to the
-        // same host once it resolves (the 'castable' handler consumes castAdvanceHost). Nothing next → home.
-        if (host) { castAdvanceHost = host; if (playNext()) break; castAdvanceHost = null; }
-        stop();
+        tvAdvance = host ? () => { castAdvanceHost = host; } : null;
+        onEnded(true);
       }
       break;
     case 'status':
