@@ -17,6 +17,14 @@ const path = require('path');
 const { fakeRenderer } = require('./fake-devices');
 const X = require('../src/main/xml-scan');
 
+// What the scanners were handed during discovery. dlna.js takes tag/blocks from this module when it is first
+// required, so they are wrapped here, before any test requires it.
+let largestScanned = 0;
+for (const fn of ['tag', 'blocks']) {
+  const real = X[fn];
+  X[fn] = (xml, name) => { largestScanned = Math.max(largestScanned, String(xml).length); return real(xml, name); };
+}
+
 const CACHE = path.join(os.tmpdir(), 'spritz-test-cache-linear.json');
 process.env.SPRITZ_DLNA_CACHE = CACHE;
 let saved = null;
@@ -50,8 +58,13 @@ test('a hostile description cannot stall the main process', async (t) => {
   seed(r.location);
   const dlna = require('../src/main/dlna.js')();
   try {
+    largestScanned = 0;
     const { worst, list } = await discoverWatchingTheLoop(dlna, 3000);
-    assert.ok(worst < 250, 'the event loop was blocked for ' + worst + ' ms parsing one description');
+    // The judgement that does not depend on the machine: the 400 KB body never reaches a scanner.
+    assert.ok(largestScanned <= 64 * 1024, 'a ' + largestScanned + '-character description was parsed');
+    // A backstop against the freeze itself, sized to it (1.5 s for this body before the fix). A tighter
+    // wall-clock limit failed on a busy CI runner at 365 ms with nothing being parsed at all (2026-12-08).
+    assert.ok(worst < 1000, 'the event loop was blocked for ' + worst + ' ms during discovery');
     assert.ok(!list.find((d) => d.location === r.location), 'a non-description must not register');
   } finally { dlna.teardown(); r.srv.close(); restore(); }
 });
