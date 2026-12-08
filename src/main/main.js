@@ -12,6 +12,7 @@
 try { require('module').enableCompileCache?.(); } catch (e) {}
 
 const { app, BrowserWindow, ipcMain, dialog, powerSaveBlocker, Menu, shell, screen, clipboard } = require('electron');
+const { nextInSeries } = require('./series-next');
 const { readClipboardText } = require('./clipboard-text');
 const path = require('path');
 const fs = require('fs');
@@ -2086,7 +2087,8 @@ if (!gotLock) {
       const list = fs.readdirSync(dir).filter((f) => VID.test(f))
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
       const i = list.indexOf(base);
-      return { dir, files: list, index: i, next: i >= 0 && i < list.length - 1 ? path.join(dir, list[i + 1]) : null };
+      const next = i >= 0 ? nextInSeries(list, base) : null; // only the same series continues (see series-next.js)
+      return { dir, files: list, index: i, next: next ? path.join(dir, next) : null };
     } catch (e) { return null; }
   });
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createMainWindow(); });

@@ -144,6 +144,7 @@ function dispatch(ev) {
   if (engine === 'receiver') return; // local clock must not overwrite the TV remote
   if (ev.type === 'file-loaded') {
     st.loaded = true; st.ended = false; advancing = false; // next item is up; re-enable auto-advance
+    closeUpNext();
     // loadfile starts PLAYING, so playback is active by definition here. This used to pass
     // !st.paused, but st.paused starts true and is only ever written by mpv's `pause`
     // property-change — which fires solely on a CHANGE. On the normal autoplay path pause is
@@ -251,11 +252,90 @@ function onEnded(genuine) {
   // Only a genuine EOF (eof-reached property) clears resume + auto-advances; the end-file
   // EVENT also fires on stop/replace, which must not count as finishing the file.
   if (genuine && currentKey) soda.history.remove(currentKey); // finished → no resume next time
-  if (genuine && playNext()) { advancing = true; return; }    // auto-advance: next in queue / next episode
+  if (!genuine) { showEnded(); return; }
+  const t = nextTarget();
+  if (t === 'folder') { // ask the folder for the next episode, then offer it
+    advancing = true;
+    askFolderNext((next) => offerUpNext({ title: titleFromSrc(next), from: 'folder', go: () => routeSource(next, false, { autoNext: true }) }), () => showEnded());
+    return;
+  }
+  if (!t) { showEnded(); return; }
+  if (t.loop) { advancing = true; t.go(); return; } // repeat-one: no card, it is the same file again
+  offerUpNext(t);
+}
+// The finished state: Replay, controls up. Also reached later when a folder lookup finds no next episode.
+function showEnded() {
+  advancing = false;
   st.ended = true; showIcon('replay'); hideSpinner();
   controls.classList.remove('idle'); document.body.style.cursor = 'default';
   if (st.fs) soda.fullscreen.toggle();
 }
+
+// ---- Up Next: a short countdown before an automatic next item ----
+// The end of a file used to roll straight into the next one. A card now names it and counts down, and Cancel
+// (or any key, or a click on the video) keeps you on Replay. After STILL_AFTER automatic advances with no input
+// for STILL_IDLE_MS it asks "Still watching?" instead and plays nothing until asked. That is on by default
+// (Settings can turn it off): otherwise a torrent season keeps downloading all night.
+const UPNEXT_SECONDS = 8, STILL_AFTER = 3, STILL_IDLE_MS = 90 * 60 * 1000;
+const UPNEXT_FROM = { torrent: 'Next in this torrent', queue: 'Next in your queue', folder: 'Next in this folder' };
+const upNextEl = $('#upnext'), upNextKicker = $('#upnext-k'), upNextName = $('#upnext-name'), upNextFrom = $('#upnext-s'),
+  upNextGo = $('#upnext-go'), upNextGoLabel = $('#upnext-go-label'), upNextFill = $('#upnext-fill'), upNextCancel = $('#upnext-cancel');
+let upNext = null, autoAdvances = 0, lastInputAt = Date.now();
+function noteInput() { lastInputAt = Date.now(); autoAdvances = 0; }
+function idleText(ms) { const m = Math.floor(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min' : m + ' min'; }
+function offerUpNext(t) {
+  closeUpNext();
+  advancing = true; st.ended = true; showIcon('replay'); hideSpinner(); controls.classList.remove('idle');
+  const idle = Date.now() - lastInputAt;
+  const still = settings.stillWatching !== false && autoAdvances >= STILL_AFTER && idle >= STILL_IDLE_MS;
+  upNext = { t, still, left: UPNEXT_SECONDS, intent: sourceIntent, timer: null };
+  upNextEl.classList.toggle('still', still);
+  upNextKicker.textContent = still ? 'Up next · ' + t.title : 'Up next';
+  upNextName.textContent = still ? 'Still watching?' : t.title;
+  upNextFrom.textContent = still ? autoAdvances + ' episodes in a row, no key pressed for ' + idleText(idle) + '. Paused until you choose.' : (UPNEXT_FROM[t.from] || '');
+  upNextGoLabel.textContent = still ? 'Keep watching' : 'Play now · ' + UPNEXT_SECONDS;
+  upNextCancel.textContent = still ? 'Stop' : 'Cancel';
+  upNextFill.style.width = '0%';
+  upNextEl.classList.remove('hidden');
+  if (still) upNextGo.focus(); else upNext.timer = setInterval(tickUpNext, 1000);
+}
+function tickUpNext() {
+  if (!upNext) return;
+  if (upNext.intent !== sourceIntent) { closeUpNext(); return; } // something else was opened meanwhile
+  upNext.left -= 1;
+  if (upNext.left <= 0) { acceptUpNext(true); return; }
+  upNextGoLabel.textContent = 'Play now · ' + upNext.left;
+  upNextFill.style.width = Math.round((UPNEXT_SECONDS - upNext.left) / UPNEXT_SECONDS * 100) + '%';
+}
+function closeUpNext() {
+  if (!upNext) return;
+  clearInterval(upNext.timer); upNext = null; upNextEl.classList.add('hidden');
+}
+function acceptUpNext(auto) {
+  if (!upNext) return;
+  const t = upNext.t; closeUpNext();
+  if (auto) autoAdvances++; else noteInput();
+  advancing = true; t.go();
+}
+function cancelUpNext() { if (!upNext) return; closeUpNext(); showEnded(); }
+function upNextKey(e) {
+  noteInput();
+  if (!upNext || (e.target && e.target.closest && e.target.closest('#upnext'))) return; // the card's own buttons
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (e.key === 'Enter') acceptUpNext(false);
+  else if (!upNext.still) cancelUpNext(); // "Still watching?" waits for a real answer
+}
+function upNextPointer(e) {
+  noteInput();
+  const inside = (sel) => e.target && e.target.closest && e.target.closest(sel);
+  if (!upNext || inside('#upnext')) return;
+  if (inside('.controls')) { closeUpNext(); advancing = false; return; } // Replay / Next / Stop act on their own
+  if (!upNext.still) cancelUpNext();
+}
+// Capture phase, so the countdown sees input before the player's own shortcuts act on it.
+for (const [type, fn] of [['keydown', upNextKey], ['mousedown', upNextPointer]]) document.addEventListener(type, fn, true);
+upNextGo.addEventListener('click', () => acceptUpNext(false));
+upNextCancel.addEventListener('click', () => { if (upNext && upNext.still) { closeUpNext(); stop(); } else cancelUpNext(); });
 
 // ---- resume playback (per-source position, offered for a few seconds) ----
 const resumeBtn = $('#resume-btn'), resumeTime = $('#resume-time');
@@ -316,6 +396,7 @@ async function openFileDialog() {
   }
 }
 function stop() {
+  closeUpNext();
   clearTorrentNotice();
   clearErrorStop(); hideResume();
   if (engine === 'receiver') leaveReceiver(false);
@@ -969,30 +1050,46 @@ function activateQueueItem(index) {
   routeSource(playQueue[index], true);
 }
 function enqueue(list, start = 0) { castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; playQueue = list.slice(); detachedQueueSource = null; qIndex = start; if (playQueue[qIndex]) routeSource(playQueue[qIndex], true); }
-function playNext() {
-  // Multi-file torrent: advance to the next episode via selectFile (honoring repeat/shuffle).
+// What would play next, without playing it: { title, from, go }, { loop, go } for repeat-one,
+// 'folder' when only the folder can say, or null.
+function nextTarget() {
+  // Multi-file torrent: the next episode via selectFile (honoring repeat/shuffle).
   if (torrentQueue.length > 1 && torrentIdx >= 0) {
-    if (settings.repeat === 'one') { selectTorrentFile(torrentQueue[torrentIdx].index); return true; }
-    let n = settings.shuffle ? Math.floor(Math.random() * torrentQueue.length)
+    if (settings.repeat === 'one') { const i = torrentQueue[torrentIdx].index; return { loop: true, go: () => selectTorrentFile(i) }; }
+    const n = settings.shuffle ? Math.floor(Math.random() * torrentQueue.length)
       : (torrentIdx < torrentQueue.length - 1 ? torrentIdx + 1 : (settings.repeat === 'all' ? 0 : -1));
-    if (n >= 0) { showSpinner(); selectTorrentFile(torrentQueue[n].index); return true; }
-    return false;
+    if (n < 0) return null;
+    const f = torrentQueue[n];
+    return { title: f.name.replace(/\.[^.]+$/, ''), from: 'torrent', go: () => { showSpinner(); selectTorrentFile(f.index); } };
   }
-  if (settings.repeat === 'one' && (detachedQueueSource !== null || qIndex >= 0)) { routeSource(detachedQueueSource !== null ? detachedQueueSource : playQueue[qIndex], true); return true; } // loop current
+  const item = (n) => ({ title: titleFromSrc(playQueue[n]), from: 'queue', go: () => activateQueueItem(n) });
+  if (settings.repeat === 'one' && (detachedQueueSource !== null || qIndex >= 0)) { // loop current
+    const s = detachedQueueSource !== null ? detachedQueueSource : playQueue[qIndex];
+    return { loop: true, go: () => routeSource(s, true) };
+  }
   if (settings.shuffle && playQueue.length > 1) { // random other item
-    let n = -1; while (n < 0 || detachedQueueSource === null && n === qIndex) n = Math.floor(Math.random() * playQueue.length); activateQueueItem(n); return true;
+    let n = -1; while (n < 0 || detachedQueueSource === null && n === qIndex) n = Math.floor(Math.random() * playQueue.length); return item(n);
   }
-  if (qIndex < playQueue.length - 1) { activateQueueItem(qIndex + 1); return true; }
-  if (settings.repeat === 'all' && (playQueue.length > 1 || detachedQueueSource !== null && playQueue.length > 0)) { activateQueueItem(0); return true; } // wrap to start
-  if (currentLocalPath) { // no queue left → try the next episode in the folder
-    const intent = sourceIntent, request = ++folderIntent, source = currentLocalPath;
-    soda.fsSiblings(source).then((info) => {
-      if (intent !== sourceIntent || request !== folderIntent || currentLocalPath !== source) return;
-      if (info && info.next) routeSource(info.next, false, { autoNext: true });
-    }).catch(() => {});
+  if (qIndex < playQueue.length - 1) return item(qIndex + 1);
+  if (settings.repeat === 'all' && (playQueue.length > 1 || detachedQueueSource !== null && playQueue.length > 0)) return item(0); // wrap to start
+  if (currentLocalPath) return 'folder'; // no queue left → the next episode in the folder, if any
+  return null;
+}
+function askFolderNext(found, none) {
+  const intent = sourceIntent, request = ++folderIntent, source = currentLocalPath;
+  const current = () => intent === sourceIntent && request === folderIntent && currentLocalPath === source;
+  soda.fsSiblings(source).then((info) => { if (!current()) return; if (info && info.next) found(info.next); else none(); })
+    .catch(() => { if (current()) none(); });
+}
+// The Next button (and other immediate advances): play what nextTarget names, now.
+function playNext() {
+  const t = nextTarget();
+  if (t === 'folder') {
+    askFolderNext((next) => routeSource(next, false, { autoNext: true }), () => { if (advancing) showEnded(); }); // a Next press mid-film just does nothing
     return true;
   }
-  return false;
+  if (!t) return false;
+  t.go(); return true;
 }
 function playPrev() {
   // Multi-file torrent: step back an episode (mirror playNext's torrent branch).
@@ -1072,7 +1169,7 @@ function showSponsorToast(cat) { toast('⏭ Skipped ' + (SPONSOR_LABEL[cat] || c
 // ---- Settings (persisted in localStorage; the single source of truth for video toggles) ----
 const settingsModal = $('#settings-modal');
 const settings = (() => {
-  const def = { interpolation: false, anime4k: '', skipSponsors: true, subSize: 46, subBg: false, requireVpn: false, repeat: 'off', shuffle: false };
+  const def = { interpolation: false, anime4k: '', skipSponsors: true, subSize: 46, subBg: false, requireVpn: false, repeat: 'off', shuffle: false, stillWatching: true };
   try { return Object.assign(def, JSON.parse(localStorage.getItem('spritz-settings') || '{}')); } catch (e) { return def; }
 })();
 function saveSettings() { try { localStorage.setItem('spritz-settings', JSON.stringify(settings)); } catch (e) {} }
@@ -1097,6 +1194,7 @@ function setSubBg(on) {
   soda.player.setProperty('sub-border-size', on ? 0 : 3);
   saveSettings();
 }
+function setStillWatching(on) { settings.stillWatching = !!on; $('#set-stillwatching').checked = !!on; saveSettings(); }
 function setRequireVpn(on) { settings.requireVpn = !!on; $('#set-requirevpn').checked = !!on; saveSettings(); refreshVpnState(); }
 async function refreshVpnState() {
   let v = { active: false }; try { v = await soda.vpnStatus(); } catch (e) {}
@@ -1117,6 +1215,7 @@ function applySettings() {
 function openSettings() {
   $('#set-interp').checked = settings.interpolation; $('#set-anime4k').value = settings.anime4k; $('#set-sponsors').checked = settings.skipSponsors;
   $('#set-subsize').value = String(settings.subSize); $('#set-subbg').checked = settings.subBg; $('#set-requirevpn').checked = settings.requireVpn;
+  $('#set-stillwatching').checked = settings.stillWatching !== false;
   $('#set-cast-hosts').value = settings.castHosts || '';
   refreshVpnState();
   settingsModal.classList.remove('hidden');
@@ -1128,6 +1227,7 @@ $('#set-anime4k').addEventListener('change', (e) => setAnime4k(e.target.value));
 $('#set-sponsors').addEventListener('change', (e) => setSkipSponsors(e.target.checked));
 $('#set-subsize').addEventListener('change', (e) => setSubSize(e.target.value));
 $('#set-subbg').addEventListener('change', (e) => setSubBg(e.target.checked));
+$('#set-stillwatching').addEventListener('change', (e) => setStillWatching(e.target.checked));
 $('#set-requirevpn').addEventListener('change', (e) => setRequireVpn(e.target.checked));
 $('#settings-close').addEventListener('click', closeSettings);
 settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeSettings(); });
@@ -1145,6 +1245,7 @@ function remoteSeek(t) {
   else { soda.player.seek(t); st.currentTime = t; updateNowPlaying(); }
 }
 soda.media.onCommand(({ cmd, value }) => {
+  noteInput(); // headphones and Control Center count as someone being there
   switch (cmd) {
     case 'play': if (st.paused) playpause.click(); break;
     case 'pause': if (!st.paused) playpause.click(); break;
