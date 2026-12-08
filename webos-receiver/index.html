@@ -417,6 +417,15 @@ function timelineOrigin() { return Number(media.timelineOrigin) || 0; }
 function filmTime(nativeTime) { return typeof nativeTime === 'number' && isFinite(nativeTime) && nativeTime >= 0 ? nativeTime + timelineOrigin() : null; }
 function nativeTime(film) { return film - timelineOrigin(); }
 function filmDuration() { return media.timelineOrigin !== undefined ? media.sourceDuration : (isFinite(video.duration) ? video.duration : null); }
+/* The end of an HLS film. Measured on the LG 2026-12-08: at the end of an EVENT playlist (duration Infinity) the
+ * player sets currentTime to Infinity and never fires `ended`, even once the playlist has #EXT-X-ENDLIST. Without
+ * this the Mac never heard the film was over: no Up Next, no next episode, a blank "playing" film. filmEnded()
+ * (with the overlay code) is the end the screen and the greeting use. */
+function checkRanOut() {
+  if (!media.id || media.ranOut || !startSawPlaying || video.paused || video.seeking || video.currentTime !== Infinity) return;
+  media.ranOut = true;
+  report('ended'); sendPosition(); paint();
+}
 function shiftSubtitleCues(node, origin) {
   if (!origin || !node || !node.track || node.spritzTimelineShifted) return;
   var liveCues = node.track.cues;
@@ -877,7 +886,7 @@ function onMessage(m) {
         mediaId: media.id,
         epoch: media.epoch,
         currentTime: filmTime(video.currentTime),
-        state: video.ended ? 'ended' : (video.paused ? 'paused' : lastState)
+        state: filmEnded() ? 'ended' : (video.paused ? 'paused' : lastState)
       } : null });
     /* Authenticate BEFORE saying anything else. The Mac refuses playback traffic from an
      * unauthenticated socket, so reporting state here would simply be dropped — and asking to pair
@@ -1496,6 +1505,7 @@ function seekTo(t) {
       return;
     }
     if (name === 'seeked' && subtitleLoader) subtitleLoader.tick(Math.max(0, filmTime(video.currentTime) || 0), true);
+    if (name === 'seeking') media.ranOut = false; // a seek back from the end plays again
     if (name === 'seeking' || name === 'seeked') { sendPosition(); showUi(); }
     var reportedState = st === 'playing' && media.autoplay === false ? 'paused' : st;
     if (reportedState) report(reportedState);
@@ -1509,7 +1519,8 @@ function seekTo(t) {
 posTimer = setInterval(function () {
   reportMediaTracks();
   if (media.id && startWanted !== null && (startSawPlaying || media.autoplay === false)) checkPendingStart();
-  if (media.id && !video.paused) {
+  checkRanOut();
+  if (media.id && !video.paused && !media.ranOut) {
     sendPosition(); paint();
   }
 }, 1000);
@@ -1528,6 +1539,8 @@ var GLYPH_PLAY = '<svg width="26" height="26" viewBox="0 0 22 22"><path d="M6 3.
 var GLYPH_PAUSE = '<svg width="26" height="26" viewBox="0 0 22 22"><rect x="5" y="3.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="13" y="3.5" width="4" height="15" rx="1" fill="currentColor"/></svg>';
 /* The viewer's intent, not the element's momentary state: before metadata the element is paused
    whatever LOAD asked for. */
+/* Ended natively, or an HLS clock that ran out (checkRanOut). */
+function filmEnded() { return !!(media.id && (video.ended || media.ranOut)); }
 function playingIntent() { return pendingMetadataLoad ? media.autoplay : !video.paused; }
 
 var uiShown = false, pointerMode = false, seekTipUntil = 0;
@@ -1537,7 +1550,7 @@ function paintUiClass() {
   if (pointerMode) c.push('pointer');
   if (trackMenu) c.push('sheet');
   if (Date.now() < seekTipUntil) c.push('seeking');
-  if (media.id && !playingIntent() && !video.ended) c.push('paused');
+  if (media.id && !playingIntent() && !filmEnded()) c.push('paused');
   el('ui').className = c.join(' ');
   /* With the pointer out, its own play button says the state: one glyph, not two. Under the sheet, none. */
   el('bigstate').style.visibility = pointerMode || trackMenu ? 'hidden' : '';
@@ -1547,13 +1560,13 @@ function paint() {
   var d = filmDuration() || 0, t = filmTime(video.currentTime);
   el('cur').textContent = hhmmss(t);
   el('dur').textContent = d ? '\u2212' + hhmmss(Math.max(0, d - (t || 0))) : '—';
-  el('play-pause').innerHTML = playingIntent() && !video.ended ? GLYPH_PAUSE : GLYPH_PLAY;
+  el('play-pause').innerHTML = playingIntent() && !filmEnded() ? GLYPH_PAUSE : GLYPH_PLAY;
   var b = bufferedUntil(), at = d ? (100 * t / d) + '%' : '0';
   el('pos').style.width = at;
   el('knob').style.left = at;
   el('buf').style.width = (d && b) ? (100 * b / d) + '%' : '0';
-  el('bigstate').hidden = !(media.id && !playingIntent() && !video.ended);
-  el('state-label').textContent = video.ended ? 'Finished' : '';
+  el('bigstate').hidden = !(media.id && !playingIntent() && !filmEnded());
+  el('state-label').textContent = filmEnded() ? 'Finished' : '';
   paintUiClass();
 }
 
@@ -1700,7 +1713,7 @@ var loadingSince = 0;
 setInterval(function () {
   var now = Date.now();
   if (startCovered && startCheckSince !== null && now - startCheckSince > START_COVER_MAX_MS) coverStart(false);
-  var s = { wantPlay: !!media.id && playingIntent(), readyState: video.readyState, ended: video.ended, starting: startCovered };
+  var s = { wantPlay: !!media.id && playingIntent(), readyState: video.readyState, ended: filmEnded(), starting: startCovered };
   if (!SpritzLoading.loading(s)) loadingSince = 0;
   else if (!loadingSince) loadingSince = now;
   var v = loadingSince ? SpritzLoading.view(s, loadingSince, now) : 'none';
