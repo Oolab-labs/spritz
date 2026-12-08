@@ -8,7 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js
 for (const change of ['none', 'same-source-replacement', 'stop', 'target-roundtrip']) {
   test(`resume result with ${change} respects its owner`, async () => {
     let finish; const offers = [];
-    const ctx = { currentKey: '/A.mp4', sourceIntent: 1, playbackTargetIntent: 1, engine: 'mpv', resumeReady: false,
+    const ctx = { currentKey: '/A.mp4', sourceIntent: 1, playbackTargetIntent: 1, engine: 'mpv', resumeReady: false, pendingResume: null, resumeFloor: 0,
       st: { duration: 100 }, showResume: (pos) => offers.push(pos),
       soda: { history: { get: () => new Promise((resolve) => { finish = resolve; }) } } };
     ctx.subtitleOwner = () => ({ source: ctx.sourceIntent, target: ctx.playbackTargetIntent });
