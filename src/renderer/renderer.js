@@ -253,6 +253,11 @@ function onEnded(genuine) {
   // EVENT also fires on stop/replace, which must not count as finishing the file.
   if (genuine && currentKey) soda.history.remove(currentKey); // finished → no resume next time
   if (genuine && playNext()) { advancing = true; return; }    // auto-advance: next in queue / next episode
+  showEnded();
+}
+// The finished state: Replay, controls up. Also reached later when a folder lookup finds no next episode.
+function showEnded() {
+  advancing = false;
   st.ended = true; showIcon('replay'); hideSpinner();
   controls.classList.remove('idle'); document.body.style.cursor = 'default';
   if (st.fs) soda.fullscreen.toggle();
@@ -1013,7 +1018,8 @@ function playNext() {
     soda.fsSiblings(source).then((info) => {
       if (intent !== sourceIntent || request !== folderIntent || currentLocalPath !== source) return;
       if (info && info.next) routeSource(info.next, false);
-    }).catch(() => {});
+      else if (advancing) showEnded(); // the film finished and nothing follows it (a Next press mid-film just does nothing)
+    }).catch(() => { if (advancing && intent === sourceIntent && request === folderIntent && currentLocalPath === source) showEnded(); });
     return true;
   }
   return false;
