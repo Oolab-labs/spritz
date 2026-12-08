@@ -149,12 +149,12 @@ test('a TV route: the TV\'s part runs just before the next item plays, and not a
   assert.equal(steps.at(-1), 'loop'); assert.deepEqual(r.loads, ['/A.mp4']); // repeat-one goes at once, on the TV
 });
 
-// rc.19 audit #10: the Settings text promised "Still watching?" on every route. On the Spritz TV app and
-// Google Cast the next episode starts with no prompt (deferred, BUILD-SCOPE F3), and only keys pressed on
-// the Mac count as activity. Say so, until those routes get the prompt.
-test('the Still watching setting says where it works, and where it does not yet', () => {
+// rc.19 audit #10: the Settings text promised "Still watching?" on every route, while the Spritz TV app and
+// Google Cast skipped it; #86 said so. F3 part A gives every route the card, so the caveat goes. Only keys
+// pressed on the Mac count as activity (F3 part B), and the text still says so.
+test('the Still watching setting says only Mac keys count, and no longer excludes any route', () => {
   const html = fs.readFileSync(path.join(__dirname, '../src/renderer/index.html'), 'utf8');
   const row = html.slice(html.indexOf('Ask “Still watching?”'), html.indexOf('id="set-stillwatching"'));
   assert.match(row, /on this Mac/, 'only Mac key presses count');
-  assert.match(row, /Not yet on the Spritz TV app or Google Cast/);
+  assert.doesNotMatch(row, /Not yet on/);
 });

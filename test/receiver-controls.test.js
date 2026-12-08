@@ -143,12 +143,12 @@ test('leaving the TV for the same film rebuilds the local track menus', async ()
 
 // Watching a series on Spritz Receiver: when the TV finishes an episode, the next one plays on the same
 // TV, as it already did over Google Cast. Before, nothing handled the receiver's 'ended' report, so the
-// binge stopped dead on the app's own TV app.
-function endedFixture({ next = true } = {}) {
+// binge stopped dead on the app's own TV app. Since F3 part A (rc.19) the Mac shows Up Next first, as for
+// DLNA: onEnded offers the card, and tvAdvance keeps the TV only if the next episode is taken.
+function endedFixture() {
   const f = fixture(), log = [];
-  Object.assign(f.ctx, { currentKey: 'magnet:?xt=ep1', receiverAdvanceId: null,
-    playNext: () => { log.push('next'); return next; }, stop: () => log.push('stop') });
-  f.ctx.soda.history = { remove: (k) => log.push(['forget', k]) };
+  Object.assign(f.ctx, { currentKey: 'magnet:?xt=ep1', receiverAdvanceId: null, tvAdvance: null,
+    onEnded: (genuine) => log.push(genuine ? 'up next' : 'replay'), stop: () => log.push('stop') });
   f.ctx.enter({ id: 'lg', name: 'LG' }, 'film');
   f.ctx.targets([{ id: 'lg', status: 'online', playback: { mediaId: 'film', state: 'playing', currentTime: 1300, durationSec: 1320 } }]);
   f.ctx.sync();
@@ -156,22 +156,21 @@ function endedFixture({ next = true } = {}) {
 }
 const ended = { id: 'lg', status: 'online', playback: { mediaId: 'film', state: 'ended', currentTime: 1320, durationSec: 1320 } };
 
-test('the TV finishing an episode plays the next one on the same TV', () => {
+test('the TV finishing an episode offers Up Next, and the next one goes to the same TV if taken', () => {
   const { f, log } = endedFixture();
   f.ctx.targets([ended]); f.ctx.sync();
-  assert.deepEqual(log, [['forget', 'magnet:?xt=ep1'], 'next']);
-  assert.equal(f.ctx.receiverAdvanceId, 'lg');
+  assert.deepEqual(log, ['up next']);
   assert.equal(f.ctx.engine, 'mpv'); // the finished session is released; the next file reloads it
-  // An automatic advance, like a local end of file: a folder lookup that finds nothing then ends on Replay
-  // (found on the LG: the last file of a folder left the Mac paused on its final frame instead).
-  assert.equal(f.ctx.advancing, true);
+  assert.equal(f.ctx.receiverAdvanceId, null, 'nothing is sent to the TV during the countdown');
+  f.ctx.tvAdvance();
+  assert.equal(f.ctx.receiverAdvanceId, 'lg');
 });
 
-test('the TV finishing the last episode goes home', () => {
-  const { f, log } = endedFixture({ next: false });
+test('the TV finishing the last episode does not go home', () => {
+  // With nothing next, onEnded ends on Replay (rc.19 audit #12); it used to call stop().
+  const { f, log } = endedFixture();
   f.ctx.targets([ended]); f.ctx.sync();
-  assert.deepEqual(log, [['forget', 'magnet:?xt=ep1'], 'next', 'stop']);
-  assert.equal(f.ctx.receiverAdvanceId, null);
+  assert.ok(!log.includes('stop'));
 });
 
 test('an ended report for another film, or repeated, advances at most once', () => {
@@ -179,7 +178,7 @@ test('an ended report for another film, or repeated, advances at most once', () 
   f.ctx.targets([{ ...ended, playback: { ...ended.playback, mediaId: 'other' } }]); f.ctx.sync();
   assert.deepEqual(log, []);
   f.ctx.targets([ended]); f.ctx.sync(); f.ctx.sync();
-  assert.equal(log.filter((x) => x === 'next').length, 1);
+  assert.equal(log.filter((x) => x === 'up next').length, 1);
 });
 
 test('the next file, once loaded, is sent to the TV that finished the last one', async () => {

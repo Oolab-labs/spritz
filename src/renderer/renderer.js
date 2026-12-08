@@ -303,20 +303,23 @@ function offerUpNext(t) {
   upNextEl.classList.toggle('still', still);
   upNextKicker.textContent = still ? 'Up next · ' + t.title : 'Up next';
   upNextName.textContent = still ? 'Still watching?' : t.title;
+  upNextName.title = still ? '' : t.title;
   upNextFrom.textContent = still ? autoAdvances + ' episodes in a row, no key pressed for ' + idleText(idle) + '. Paused until you choose.' : (UPNEXT_FROM[t.from] || '');
   upNextGoLabel.textContent = still ? 'Keep watching' : 'Play now · ' + UPNEXT_SECONDS;
   upNextCancel.textContent = still ? 'Stop' : 'Cancel';
-  upNextFill.style.width = '0%';
+  upNextFill.style.width = still ? '0%' : countdownWidth(UPNEXT_SECONDS);
   upNextEl.classList.remove('hidden');
   if (still) upNextGo.focus(); else upNext.timer = setInterval(tickUpNext, 1000);
 }
+// The bar shows the seconds already counted, including the one on the label: 1/8 at 8, full at 1.
+function countdownWidth(left) { return ((UPNEXT_SECONDS - left + 1) / UPNEXT_SECONDS * 100) + '%'; }
 function tickUpNext() {
   if (!upNext) return;
   if (upNext.intent !== sourceIntent) { closeUpNext(); tvAdvance = null; return; } // something else was opened meanwhile
   upNext.left -= 1;
   if (upNext.left <= 0) { acceptUpNext(true); return; }
   upNextGoLabel.textContent = 'Play now · ' + upNext.left;
-  upNextFill.style.width = Math.round((UPNEXT_SECONDS - upNext.left) / UPNEXT_SECONDS * 100) + '%';
+  upNextFill.style.width = countdownWidth(upNext.left);
 }
 function closeUpNext() {
   if (!upNext) return;
@@ -580,6 +583,22 @@ function seekBy(d) {
   seek.value = t; paint(seek, st.duration ? t / st.duration * 100 : 0); curEl.textContent = toPlayerTime(t);
   remoteSeek(t);
 }
+// The dialogs are aria-modal: Tab and Shift-Tab wrap inside the open one, so the page behind it (window buttons,
+// home screen) is not reachable by keyboard.
+function modalFocusables(m) {
+  return [...m.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')]
+    .filter((el) => !el.disabled && el.getClientRects().length > 0);
+}
+function trapModalTab(e) {
+  if (e.key !== 'Tab') return;
+  const m = [...document.querySelectorAll('.modal[aria-modal="true"]')].find((d) => !d.classList.contains('hidden'));
+  if (!m) return;
+  const f = modalFocusables(m);
+  if (!f.length) return;
+  const i = f.indexOf(document.activeElement);
+  if (i === -1 || (e.shiftKey ? i === 0 : i === f.length - 1)) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
+}
+document.addEventListener('keydown', trapModalTab, true);
 document.addEventListener('keydown', (e) => {
   // A focused button or role=button handles Space/Enter itself; the global shortcuts must not ALSO fire
   // (Space on a focused "Stop" would otherwise toggle play/pause and press Stop).
@@ -1047,7 +1066,7 @@ function renderPlaylistMenu() {
   if (!playQueue.length) { const li = document.createElement('li'); li.className = 'cast-empty'; li.textContent = 'Queue is empty'; list.appendChild(li); }
   playQueue.forEach((src, i) => {
     const li = document.createElement('li'); li.className = 'pl-item';
-    const name = document.createElement('span'); name.textContent = titleFromSrc(src); name.className = 'pl-name';
+    const name = document.createElement('span'); name.textContent = titleFromSrc(src); name.className = 'pl-name'; name.title = name.textContent;
     li.classList.toggle('active', detachedQueueSource === null && i === qIndex);
     li.appendChild(name);
     const x = document.createElement('span'); x.textContent = '✕'; x.className = 'pl-remove'; x.title = 'Remove';
@@ -1256,9 +1275,15 @@ function openSettings() {
   $('#set-stillwatching').checked = settings.stillWatching !== false;
   $('#set-cast-hosts').value = settings.castHosts || '';
   refreshVpnState();
+  settingsReturn = document.activeElement;
   settingsModal.classList.remove('hidden');
 }
-function closeSettings() { settingsModal.classList.add('hidden'); }
+let settingsReturn = null;
+function closeSettings() {
+  settingsModal.classList.add('hidden');
+  const back = settingsReturn; settingsReturn = null;
+  if (back && back.isConnected && back.focus) back.focus();
+}
 $('#set-cast-hosts').addEventListener('change', applyCastHosts);
 $('#set-interp').addEventListener('change', (e) => setInterpolation(e.target.checked));
 $('#set-anime4k').addEventListener('change', (e) => setAnime4k(e.target.value));
@@ -1682,6 +1707,7 @@ function dlnaRefForHost(host) {
 let receiverSelection = 0, activeReceiver = null;
 function enterReceiver(target, mediaId) {
   activeReceiver = { id: target.id, mediaId, source: sourceIntent, position: st.currentTime };
+  if (typeof castStarted === 'function') castStarted(); // playing on the TV is not ended: a mid-film stop there must come back paused (rc.19 audit #13)
   setPlaybackEngine('receiver');
   soda.player.pause();
   document.body.classList.add('casting'); setCastRoute('tv');
@@ -1796,16 +1822,13 @@ function releaseFromReceiver() {
 function receiverClosed(id) {
   if (activeReceiver && activeReceiver.id === id && activeReceiver.confirmed) releaseFromReceiver();
 }
-// The TV finished this film. As over Google Cast, continue the series on the same TV: release the
-// finished session, route to the next item, and send that to the TV once it has loaded here
-// (continueOnReceiver, from file-loaded). Nothing next → home.
+// The TV finished this film. As DLNA and Google Cast (F3 part A, rc.19): release the finished session, then Up
+// Next on the Mac. If the next item is taken, it is sent to the same TV once it has loaded here
+// (continueOnReceiver, from file-loaded). Nothing next, or Cancel → Replay.
 function receiverFinished(target) {
-  if (currentKey) soda.history.remove(currentKey); // finished → no resume next time
   leaveReceiver(false);
-  receiverAdvanceId = target.id;
-  if (playNext()) { advancing = true; return; } // automatic, as onEnded marks it: a folder with nothing next then ends on Replay
-  receiverAdvanceId = null;
-  stop();
+  tvAdvance = () => { receiverAdvanceId = target.id; };
+  onEnded(true); // forgets the resume point, and counts toward "Still watching?" if the card plays on
 }
 async function continueOnReceiver() {
   const id = receiverAdvanceId; receiverAdvanceId = null;
@@ -2266,16 +2289,14 @@ soda.cast.onEvent((ev) => {
       else enterChromecast('chromecast', (castDevices.find((d) => d.host === ev.host) || {}).name);
       break;
     case 'stopped': if (engine === 'chromecast') handBack(false); exitChromecast(); break;
-    case 'ended': // receiver finished the media → clear resume. (main already tore the session down, so
-      // exitChromecast FIRST → stop() won't re-send cast:stop / reload mpv.) (Audit M5)
+    case 'ended': // the TV finished the film. Main already tore the session down, so exitChromecast first.
+      // As DLNA (F3 part A, rc.19): Up Next on the Mac, and the next item is re-cast to the same host only if it
+      // is taken (the 'castable' handler consumes castAdvanceHost). Nothing next, or Cancel → Replay.
       if (engine === 'chromecast') {
-        if (currentKey) soda.history.remove(currentKey);
         const host = castHost;
         exitChromecast();
-        // Continue the binge ON THE TV: route to the next queue item / next episode and re-cast to the
-        // same host once it resolves (the 'castable' handler consumes castAdvanceHost). Nothing next → home.
-        if (host) { castAdvanceHost = host; if (playNext()) break; castAdvanceHost = null; }
-        stop();
+        tvAdvance = host ? () => { castAdvanceHost = host; } : null;
+        onEnded(true);
       }
       break;
     case 'status':

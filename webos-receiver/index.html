@@ -141,6 +141,9 @@
   #fail { position: absolute; inset: 0; width: auto; padding: 380px var(--safe) 0; background: rgba(0,0,0,.62); z-index: 2; }
   #fail .eyebrow.fail { color: #ff6b6b; }
   .errcode { font: 24px/1.4 ui-monospace, Menlo, monospace; color: var(--ink3); margin-top: 18px; }
+  /* Not an error code: what happened and what to do (the Mac went away, rc.19 audit #9). */
+  .errcode.plain { font-family: inherit; font-size: 28px; font-weight: 500; color: var(--ink2); }
+  .failhint { font-size: 24px; color: var(--ink3); margin-top: 40px; }
   /* Audio & subtitles: one bottom sheet, both lists side by side (v5 "tracks"). */
   #track-panel.sheet { position: fixed; left: 0; right: 0; bottom: 0; top: 480px; padding: 70px var(--safe) 60px; box-sizing: border-box;
     background: rgba(22,22,28,.94); display: grid; grid-template-columns: 1fr 1fr; column-gap: 48px; z-index: 3; text-shadow: none; }
@@ -202,7 +205,7 @@
   <div id="bigstate" class="bigstate" hidden aria-hidden="true"><svg width="52" height="52" viewBox="0 0 22 22"><rect x="5" y="3.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="13" y="3.5" width="4" height="15" rx="1" fill="currentColor"/></svg></div>
   <!-- Notices: quiet cards top-right, never over the picture's centre. -->
   <div id="notices"><div id="badge"></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
-  <div id="fail" class="body" hidden><div class="eyebrow fail">Can’t play</div><h1 id="fail-title"></h1><div class="errcode" id="fail-code"></div></div>
+  <div id="fail" class="body" hidden><div class="eyebrow fail" id="fail-eyebrow">Can’t play</div><h1 id="fail-title"></h1><div class="errcode" id="fail-code"></div><div class="failhint">Press Back for home</div></div>
   <div id="ui">
     <div id="state-label" class="eyebrow"></div>
     <div id="title"></div>
@@ -414,6 +417,15 @@ function timelineOrigin() { return Number(media.timelineOrigin) || 0; }
 function filmTime(nativeTime) { return typeof nativeTime === 'number' && isFinite(nativeTime) && nativeTime >= 0 ? nativeTime + timelineOrigin() : null; }
 function nativeTime(film) { return film - timelineOrigin(); }
 function filmDuration() { return media.timelineOrigin !== undefined ? media.sourceDuration : (isFinite(video.duration) ? video.duration : null); }
+/* The end of an HLS film. Measured on the LG 2026-12-08: at the end of an EVENT playlist (duration Infinity) the
+ * player sets currentTime to Infinity and never fires `ended`, even once the playlist has #EXT-X-ENDLIST. Without
+ * this the Mac never heard the film was over: no Up Next, no next episode, a blank "playing" film. filmEnded()
+ * (with the overlay code) is the end the screen and the greeting use. */
+function checkRanOut() {
+  if (!media.id || media.ranOut || !startSawPlaying || video.paused || video.seeking || video.currentTime !== Infinity) return;
+  media.ranOut = true;
+  report('ended'); sendPosition(); paint();
+}
 function shiftSubtitleCues(node, origin) {
   if (!origin || !node || !node.track || node.spritzTimelineShifted) return;
   var liveCues = node.track.cues;
@@ -832,10 +844,15 @@ function retry() {
  * time looks like a hang. */
 function say(msg) { try { el('conn').textContent = msg; } catch (e) {} }
 
+/* Whether the Mac is on the line now. A media error while it is not is the Mac going away, not the film. */
+var macLinked = false;
 function setConn(on, text) {
+  macLinked = !!on;
   el('dot').className = 'dot' + (on ? ' on' : (refusal ? '' : ' wait'));
   el('conn').textContent = on ? 'Connected' : (refusal || text || 'Disconnected');
-  el('badge').textContent = on ? '' : 'Spritz disconnected — playback continues';
+  /* Only while a film is held: after an error released it, the reconnect loop kept redrawing "playback continues"
+   * over the error screen (rc.19 audit #9). */
+  el('badge').textContent = on || !media.id ? '' : 'Spritz disconnected — playback continues';
   el('home').className = on || refusal ? '' : 'waiting';
   el('eyebrow').textContent = on ? 'Connected' : refusal ? 'Not connected' : 'Spritz Receiver';
   el('hint').textContent = on ? (media.id ? 'Playing' : 'Ready to play') : (refusal || 'Waiting for Spritz');
@@ -869,7 +886,7 @@ function onMessage(m) {
         mediaId: media.id,
         epoch: media.epoch,
         currentTime: filmTime(video.currentTime),
-        state: video.ended ? 'ended' : (video.paused ? 'paused' : lastState)
+        state: filmEnded() ? 'ended' : (video.paused ? 'paused' : lastState)
       } : null });
     /* Authenticate BEFORE saying anything else. The Mac refuses playback traffic from an
      * unauthenticated socket, so reporting state here would simply be dropped — and asking to pair
@@ -1216,6 +1233,31 @@ function coverStart(on) {
   try { video.classList[startCovered ? 'add' : 'remove']('starting'); } catch (e) {}
 }
 
+/* A start that settles and then never moves. Measured on the LG 2026-12-08: Show.S01E02.mp4 opens on an
+ * I-frame that is not an IDR frame (first IDR at 1.37 s). Corrected to 0 from the live edge, the player froze
+ * for good: "playing", 37 s buffered, the clock at 0:00; no seek freed it, while a fresh load at 1.4 or 2.27 s
+ * played. So a clock that has not moved for START_STALL_MS with START_STALL_BUFFER s in hand (a stuck decoder,
+ * not a slow network) reloads the film START_STALL_STEPS later, under the cover, at most that many times. */
+var START_STALL_MS = 3000, START_STALL_BUFFER = 5, START_STALL_STEPS = [2, 5];
+var startWatch = null;
+function checkStartStall() {
+  if (!startWatch || !media.id) return;
+  var t = filmTime(video.currentTime);
+  if (video.paused || video.seeking || media.autoplay === false) { startWatch = null; return; }
+  if (t !== null && t - startWatch.at > 0.5) { startWatch = null; return; }
+  if (Date.now() - startWatch.since < START_STALL_MS) return;
+  if ((bufferedUntil() || 0) - (t || 0) < START_STALL_BUFFER) return;
+  var retries = media.startRetries || 0;
+  startWatch = null;
+  if (retries >= START_STALL_STEPS.length || !media.loadMsg) return;
+  var m = {};
+  for (var k in media.loadMsg) if (Object.prototype.hasOwnProperty.call(media.loadMsg, k)) m[k] = media.loadMsg[k];
+  m.startSec = (Number(m.startSec) || 0) + START_STALL_STEPS[retries];
+  startDiagnostic('stalled', video.currentTime, 'clock stuck with buffer in hand; reloading at ' + m.startSec);
+  load(m);
+  media.startRetries = retries + 1;
+}
+
 function cancelPendingStart(reason) {
   startResumeCheck = null;
   if (startWanted !== null) startDiagnostic('cancelled', video.currentTime, reason);
@@ -1264,6 +1306,7 @@ function checkPendingStart() {
   if (plan.action === 'settled') {
     startDiagnostic('settled', current, plan.why);
     if (media.autoplay === false && !startSawPlaying) startResumeCheck = startWanted;
+    startWatch = media.autoplay === false ? null : { since: Date.now(), at: typeof filmTime === 'function' ? filmTime(current) : current };
     startWanted = null;
     coverStart(false);
     return;
@@ -1347,6 +1390,8 @@ function load(m) {
   media.subtitleBindings = [];
   media.audioCatalog = m.audioCatalog || null;
   media.autoplay = m.autoplay !== false;
+  media.loadMsg = m; // what checkStartStall reloads, a little later, if the start freezes
+  startWatch = null;
   var owner = media;
   flags = {};
   el('home').style.display = 'none';
@@ -1488,6 +1533,7 @@ function seekTo(t) {
       return;
     }
     if (name === 'seeked' && subtitleLoader) subtitleLoader.tick(Math.max(0, filmTime(video.currentTime) || 0), true);
+    if (name === 'seeking') media.ranOut = false; // a seek back from the end plays again
     if (name === 'seeking' || name === 'seeked') { sendPosition(); showUi(); }
     var reportedState = st === 'playing' && media.autoplay === false ? 'paused' : st;
     if (reportedState) report(reportedState);
@@ -1501,7 +1547,9 @@ function seekTo(t) {
 posTimer = setInterval(function () {
   reportMediaTracks();
   if (media.id && startWanted !== null && (startSawPlaying || media.autoplay === false)) checkPendingStart();
-  if (media.id && !video.paused) {
+  checkRanOut();
+  checkStartStall();
+  if (media.id && !video.paused && !media.ranOut) {
     sendPosition(); paint();
   }
 }, 1000);
@@ -1520,6 +1568,8 @@ var GLYPH_PLAY = '<svg width="26" height="26" viewBox="0 0 22 22"><path d="M6 3.
 var GLYPH_PAUSE = '<svg width="26" height="26" viewBox="0 0 22 22"><rect x="5" y="3.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="13" y="3.5" width="4" height="15" rx="1" fill="currentColor"/></svg>';
 /* The viewer's intent, not the element's momentary state: before metadata the element is paused
    whatever LOAD asked for. */
+/* Ended natively, or an HLS clock that ran out (checkRanOut). */
+function filmEnded() { return !!(media.id && (video.ended || media.ranOut)); }
 function playingIntent() { return pendingMetadataLoad ? media.autoplay : !video.paused; }
 
 var uiShown = false, pointerMode = false, seekTipUntil = 0;
@@ -1529,7 +1579,7 @@ function paintUiClass() {
   if (pointerMode) c.push('pointer');
   if (trackMenu) c.push('sheet');
   if (Date.now() < seekTipUntil) c.push('seeking');
-  if (media.id && !playingIntent() && !video.ended) c.push('paused');
+  if (media.id && !playingIntent() && !filmEnded()) c.push('paused');
   el('ui').className = c.join(' ');
   /* With the pointer out, its own play button says the state: one glyph, not two. Under the sheet, none. */
   el('bigstate').style.visibility = pointerMode || trackMenu ? 'hidden' : '';
@@ -1539,13 +1589,13 @@ function paint() {
   var d = filmDuration() || 0, t = filmTime(video.currentTime);
   el('cur').textContent = hhmmss(t);
   el('dur').textContent = d ? '\u2212' + hhmmss(Math.max(0, d - (t || 0))) : '—';
-  el('play-pause').innerHTML = playingIntent() && !video.ended ? GLYPH_PAUSE : GLYPH_PLAY;
+  el('play-pause').innerHTML = playingIntent() && !filmEnded() ? GLYPH_PAUSE : GLYPH_PLAY;
   var b = bufferedUntil(), at = d ? (100 * t / d) + '%' : '0';
   el('pos').style.width = at;
   el('knob').style.left = at;
   el('buf').style.width = (d && b) ? (100 * b / d) + '%' : '0';
-  el('bigstate').hidden = !(media.id && !playingIntent() && !video.ended);
-  el('state-label').textContent = video.ended ? 'Finished' : '';
+  el('bigstate').hidden = !(media.id && !playingIntent() && !filmEnded());
+  el('state-label').textContent = filmEnded() ? 'Finished' : '';
   paintUiClass();
 }
 
@@ -1575,9 +1625,13 @@ function seekBy(sec) {
 }
 
 /* A film this TV cannot play: say so on its own screen. Back leaves it for home. */
-function showFailure(title, code) {
+function showFailure(title, code, why) {
+  el('fail-eyebrow').textContent = why ? why.eyebrow : 'Can\u2019t play';
+  el('fail-eyebrow').className = 'eyebrow' + (why ? '' : ' fail');
   el('fail-title').textContent = title || 'This film';
   el('fail-code').textContent = code || '';
+  el('fail-code').className = 'errcode' + (why ? ' plain' : '');
+  el('badge').textContent = '';
   el('fail').hidden = false;
   el('loading').hidden = true;
   hideUi();
@@ -1586,6 +1640,9 @@ function showFailure(title, code) {
  * later report with no title must not rename a failure already on screen. No message, no dash. */
 function showPlaybackError(title, e) {
   if (!title && !el('fail').hidden) return;
+  /* Quitting Spritz takes its media server with it, and the TV's player reports that as a format error
+   * (MEDIA_ELEMENT_ERROR 4, measured on the LG). The film is fine; say what happened and what to do. */
+  if (!macLinked) return showFailure(title, 'Spritz on your Mac stopped. Play it again from Spritz.', { eyebrow: 'Spritz stopped' });
   showFailure(title, 'Playback error ' + (e.code || '?') + (e.message ? ' \u2014 ' + e.message : ''));
 }
 
@@ -1685,7 +1742,7 @@ var loadingSince = 0;
 setInterval(function () {
   var now = Date.now();
   if (startCovered && startCheckSince !== null && now - startCheckSince > START_COVER_MAX_MS) coverStart(false);
-  var s = { wantPlay: !!media.id && playingIntent(), readyState: video.readyState, ended: video.ended, starting: startCovered };
+  var s = { wantPlay: !!media.id && playingIntent(), readyState: video.readyState, ended: filmEnded(), starting: startCovered };
   if (!SpritzLoading.loading(s)) loadingSince = 0;
   else if (!loadingSince) loadingSince = now;
   var v = loadingSince ? SpritzLoading.view(s, loadingSince, now) : 'none';
