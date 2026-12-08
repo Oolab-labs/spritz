@@ -354,7 +354,10 @@ playpause.addEventListener('click', () => {
   if (engine === 'receiver') { receiverControl(st.paused ? 'play' : 'pause'); return; }
   if (engine !== 'mpv') {
     const r = engine === 'airplay' ? soda.airplay : engine === 'chromecast' ? soda.cast : soda.dlna;
-    if (!icPlay.classList.contains('hidden')) { r.play(); showIcon('pause'); }
+    // Ended on the TV (AirPlay keeps the route at the end) → replay there, like the Mac does. This branch used to
+    // treat Replay as Pause, so it took a second press.
+    if (!icReplay.classList.contains('hidden')) { st.ended = false; showIcon('pause'); remoteSeek(0); r.play(); }
+    else if (!icPlay.classList.contains('hidden')) { r.play(); showIcon('pause'); }
     else { r.pause(); showIcon('play'); }
     return;
   }
