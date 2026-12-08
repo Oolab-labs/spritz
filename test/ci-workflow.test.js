@@ -45,3 +45,13 @@ test('the package job fetches the Electron distribution before it collects licen
   assert.ok(install > 0, 'the Electron distribution is fetched');
   assert.ok(install < step.indexOf('node build/collect-licenses.js'), 'before collect-licenses');
 });
+
+// 2026-12-08: a morning of merges queued ~14 CI runs, each needing macOS runners, while GitHub's arm64 pool was
+// short. Runs for commits that a newer push had already replaced sat in the queue ahead of the one that mattered,
+// and the newest main commit waited over an hour. A newer push to the same PR or branch now cancels the older run.
+test('a newer push cancels the older run for the same PR or branch', () => {
+  const top = yml.slice(0, yml.indexOf('\njobs:'));
+  assert.ok(/\nconcurrency:\s*\n/.test(top), 'workflow-level concurrency');
+  assert.ok(/group:.*github\.event\.pull_request\.number\s*\|\|\s*github\.ref/.test(top), 'grouped per PR, else per branch');
+  assert.ok(/cancel-in-progress:\s*true/.test(top), 'older runs are cancelled');
+});
