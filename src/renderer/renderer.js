@@ -1905,6 +1905,8 @@ function renderReceivers() {
   }
 }
 
+let homePairFocusedFor = null; // the pairing request whose code field has already been given focus
+
 // The home-screen Devices block. The cast menu is for CHOOSING where to play; this is for pairing,
 // status and forgetting — which must work with nothing open, because a television asking to pair
 // does not wait for you to start a film.
@@ -1969,7 +1971,16 @@ function renderHomeDevices() {
   if (pending) {
     const n = document.getElementById('home-pair-name');
     if (n) n.textContent = pending.name || 'Spritz Receiver';
-  }
+    // Focus the field when the request appears, once. Every receiver event re-renders this block, and pulling
+    // focus back each time would fight a person who has clicked elsewhere. A field that could not take focus
+    // (the home screen hidden behind the player) gets another try on the next render.
+    const input = document.getElementById('home-code');
+    const key = pending.receiverId || pending.name || 'pending';
+    if (input && homePairFocusedFor !== key && typeof input.focus === 'function') {
+      input.focus();
+      if (document.activeElement === input) homePairFocusedFor = key;
+    }
+  } else homePairFocusedFor = null;
 }
 
 function fmtTime(sec) {

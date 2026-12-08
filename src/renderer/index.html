@@ -41,17 +41,19 @@
          already paired. Pairing has to be reachable with NO media open — found on hardware, where
          the cast menu lives in the player controls and is therefore unreachable from this screen. -->
     <div id="devices">
+      <!-- A TV asking to pair comes first: it is the one thing on this screen waiting on the person. -->
+      <div id="home-pair" class="hidden" role="group" aria-labelledby="home-pair-title">
+        <h2 class="pair-title" id="home-pair-title"><span id="home-pair-name">Spritz Receiver</span> wants to pair</h2>
+        <label class="pair-hint" for="home-code">Type the 4-digit code shown on the TV</label>
+        <input id="home-code" class="pair-input" inputmode="numeric" maxlength="4" placeholder="Code" autocomplete="off">
+        <div class="pair-error hidden" id="home-pair-error" role="alert"></div>
+      </div>
       <div class="cw-title">Devices</div>
       <div id="devices-list"></div>
-      <div class="device-meta" id="devices-empty">Open Spritz Receiver on your LG TV, then type its code here. <a href="#" id="devices-installer">Show the TV installer in Finder</a></div>
+      <div class="device-meta" id="devices-empty">Open Spritz Receiver on your LG TV. When it shows a code, a field to type it appears here. <a href="#" id="devices-installer">Show the TV installer in Finder</a></div>
       <div class="discovery-summary" id="home-discovery" role="status" aria-live="polite"></div>
       <button type="button" class="btn discovery-retry" id="home-discovery-retry">Retry discovery</button>
       <div class="device-meta" id="devices-address"></div>
-      <div id="home-pair" class="hidden">
-        <label class="pair-name" id="home-pair-name" for="home-code">Spritz Receiver</label>
-        <input id="home-code" aria-label="Pairing code shown on your television" class="pair-input" inputmode="numeric" maxlength="4" placeholder="Code" autocomplete="off">
-        <div class="pair-error hidden" id="home-pair-error" role="alert"></div>
-      </div>
     </div>
     <div id="continue-watching" class="hidden">
       <div class="cw-title">Continue Watching</div>
