@@ -303,20 +303,23 @@ function offerUpNext(t) {
   upNextEl.classList.toggle('still', still);
   upNextKicker.textContent = still ? 'Up next · ' + t.title : 'Up next';
   upNextName.textContent = still ? 'Still watching?' : t.title;
+  upNextName.title = still ? '' : t.title;
   upNextFrom.textContent = still ? autoAdvances + ' episodes in a row, no key pressed for ' + idleText(idle) + '. Paused until you choose.' : (UPNEXT_FROM[t.from] || '');
   upNextGoLabel.textContent = still ? 'Keep watching' : 'Play now · ' + UPNEXT_SECONDS;
   upNextCancel.textContent = still ? 'Stop' : 'Cancel';
-  upNextFill.style.width = '0%';
+  upNextFill.style.width = still ? '0%' : countdownWidth(UPNEXT_SECONDS);
   upNextEl.classList.remove('hidden');
   if (still) upNextGo.focus(); else upNext.timer = setInterval(tickUpNext, 1000);
 }
+// The bar shows the seconds already counted, including the one on the label: 1/8 at 8, full at 1.
+function countdownWidth(left) { return ((UPNEXT_SECONDS - left + 1) / UPNEXT_SECONDS * 100) + '%'; }
 function tickUpNext() {
   if (!upNext) return;
   if (upNext.intent !== sourceIntent) { closeUpNext(); tvAdvance = null; return; } // something else was opened meanwhile
   upNext.left -= 1;
   if (upNext.left <= 0) { acceptUpNext(true); return; }
   upNextGoLabel.textContent = 'Play now · ' + upNext.left;
-  upNextFill.style.width = Math.round((UPNEXT_SECONDS - upNext.left) / UPNEXT_SECONDS * 100) + '%';
+  upNextFill.style.width = countdownWidth(upNext.left);
 }
 function closeUpNext() {
   if (!upNext) return;
@@ -1063,7 +1066,7 @@ function renderPlaylistMenu() {
   if (!playQueue.length) { const li = document.createElement('li'); li.className = 'cast-empty'; li.textContent = 'Queue is empty'; list.appendChild(li); }
   playQueue.forEach((src, i) => {
     const li = document.createElement('li'); li.className = 'pl-item';
-    const name = document.createElement('span'); name.textContent = titleFromSrc(src); name.className = 'pl-name';
+    const name = document.createElement('span'); name.textContent = titleFromSrc(src); name.className = 'pl-name'; name.title = name.textContent;
     li.classList.toggle('active', detachedQueueSource === null && i === qIndex);
     li.appendChild(name);
     const x = document.createElement('span'); x.textContent = '✕'; x.className = 'pl-remove'; x.title = 'Remove';

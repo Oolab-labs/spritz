@@ -468,7 +468,8 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 /* Up Next: glass card above the control bar, bottom-right. Solid when the system asks for less transparency. */
 .upnext { position: fixed; right: 24px; bottom: 86px; z-index: 13; width: 340px; padding: 16px 16px 14px; border-radius: var(--r-10); }
 .upnext-k { font-size: var(--fs-12); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.upnext-n { margin-top: 4px; font-size: var(--fs-15); font-weight: 600; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upnext-n { margin-top: 4px; font-size: var(--fs-15); font-weight: 600; color: var(--text-strong);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .upnext-s { margin-top: 2px; font-size: var(--fs-12); color: var(--text-muted); line-height: 1.35; }
 .upnext-acts { display: flex; gap: 8px; margin-top: 14px; align-items: center; }
 .upnext-b { position: relative; overflow: hidden; height: 30px; padding: 0 14px; border-radius: var(--r-6); border: 0;
