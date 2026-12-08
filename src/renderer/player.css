@@ -396,7 +396,9 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
   padding: 9px 12px; border-radius: var(--r-6); background: var(--white-04); font-size: var(--fs-13); }
 .device-name { font-weight: 500; }
 .device-meta { font-size: var(--fs-12); color: var(--text-muted); }
-#home-pair { margin-top: 10px; justify-content: center; }
+#home-pair { margin-bottom: 18px; padding: 12px; border-radius: var(--r-6); background: var(--white-04); justify-content: center; text-align: center; }
+#home-pair .pair-title { flex-basis: 100%; margin: 0; font-size: var(--fs-15); font-weight: 650; color: var(--text); }
+#home-pair .pair-hint { font-size: var(--fs-12); color: var(--text-muted); }
 
 /* Devices with nothing paired and nothing asking: two quiet lines, not a card. */
 #devices.compact { margin-top: 18px; text-align: center; }
