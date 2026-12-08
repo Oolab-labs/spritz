@@ -35,6 +35,8 @@ To be written after the hardware run of the packaged candidate.
   could trigger. *Pair again* and *Change Mac* now appear only when the TV has refused a Mac.
 - **The TV notices when a film ends**, so the next episode starts. Films the Mac converts as they play used
   to sit on a blank screen at the end, and the series stopped there.
+- **Some films no longer freeze at 0:00 on the TV.** A film that does not open on a full picture could freeze
+  when played from the beginning; the TV now notices and starts it two seconds in. <!-- DRAFT: needs #95 merged. -->
 - **If you quit Spritz on the Mac mid-film**, the TV now says *Spritz stopped* and how to play it again,
   instead of a *Playback error* that blamed the file.
 - **Back asks before stopping a film**, and the pairing and address boxes put the remote's focus where you need it.
