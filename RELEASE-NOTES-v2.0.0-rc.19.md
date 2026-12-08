@@ -34,7 +34,7 @@ To be written after the hardware run of the packaged candidate.
 - **No accidental unpairing.** The ready screen no longer has a *Pair again* button that two stray remote presses
   could trigger. *Pair again* and *Change Mac* now appear only when the TV has refused a Mac.
 - **The TV notices when a film ends**, so the next episode starts. Films the Mac converts as they play used
-  to sit on a blank screen at the end, and the series stopped there. <!-- DRAFT: needs #94 merged. -->
+  to sit on a blank screen at the end, and the series stopped there.
 - **If you quit Spritz on the Mac mid-film**, the TV now says *Spritz stopped* and how to play it again,
   instead of a *Playback error* that blamed the file.
 - **Back asks before stopping a film**, and the pairing and address boxes put the remote's focus where you need it.
