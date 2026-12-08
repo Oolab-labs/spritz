@@ -67,10 +67,44 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run audit:gate
 
+  # Does this PR touch anything a package contains? The package job is the only one that needs an Apple Silicon
+  # runner, and on 2026-12-08 that pool was short all day: renderer, TV-app and test-only PRs waited on a build they
+  # could not change. `src/` is not listed: it is copied in whole, and nothing in it can break this job except a
+  # dependency change, which shows in package.json. Pushes to main and manual runs always build (this job is skipped).
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      package: ${{ steps.check.outputs.package }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: check
+        # The branch name comes in through env, never pasted into the script: a PR's branch name is chosen by
+        # whoever opens it.
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          if [[ "$HEAD_REF" == release/* ]]; then echo "package=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          changed=$(git diff --name-only "$BASE_SHA"...HEAD)
+          echo "$changed"
+          if echo "$changed" | grep -qE '^(native/|build/|vendor/|\.github/workflows/|package(-lock)?\.json$|webos-receiver/appinfo\.json$|THIRD_PARTY_NOTICES\.md$|LICENSE)'; then
+            echo "package=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "package=false" >> "$GITHUB_OUTPUT"
+          fi
+
   # Compile the addons and check what a package would actually contain. Slower and needs Homebrew's
   # mpv for libmpv and its headers, so it does not gate the fast feedback above — but it is the only
   # thing that can catch a build that succeeds and produces something unusable.
   package:
+    needs: changes
+    # !cancelled(): on a push `changes` is skipped, and a skipped need would otherwise skip this job too.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.package == 'true') }}
     runs-on: macos-15
     timeout-minutes: 30
     steps:

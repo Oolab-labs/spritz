@@ -45,3 +45,26 @@ test('the package job fetches the Electron distribution before it collects licen
   assert.ok(install > 0, 'the Electron distribution is fetched');
   assert.ok(install < step.indexOf('node build/collect-licenses.js'), 'before collect-licenses');
 });
+
+// 2026-12-08: the package job is the only one that needs an Apple Silicon runner, and GitHub's arm64 pool was short
+// all day, so every PR waited on it, including renderer, TV-app and test-only PRs that cannot change what a package
+// contains. It now runs on PRs only when they touch something that can (and always on main, release branches and
+// manual runs).
+
+test('the package job runs on a PR only when the PR touches what a package contains', () => {
+  const pkg = yml.slice(yml.indexOf('\n  package:'));
+  assert.ok(/needs:\s*changes/.test(pkg), 'package waits for the change check');
+  assert.ok(/if:.*github\.event_name != 'pull_request' \|\| needs\.changes\.outputs\.package == 'true'/.test(pkg), 'skipped on unrelated PRs, always run otherwise');
+  assert.ok(/!cancelled\(\)/.test(pkg.slice(0, pkg.indexOf('steps:'))), 'still runs on pushes, where the change check is skipped');
+  const changes = yml.slice(yml.indexOf('\n  changes:'), yml.indexOf('\n  package:'));
+  for (const p of ['native/', 'build/', 'vendor/', '\\.github/workflows/', 'package(-lock)?\\.json', 'webos-receiver/appinfo\\.json', 'THIRD_PARTY_NOTICES\\.md', 'LICENSE'])
+    assert.ok(changes.includes(p), 'the change check covers ' + p);
+  assert.ok(/release\/\*/.test(changes), 'release branches always build the package');
+});
+
+test('the change check does not paste a PR branch name into a shell script', () => {
+  const changes = yml.slice(yml.indexOf('\n  changes:'), yml.indexOf('\n  package:'));
+  const runs = [...changes.matchAll(/run: \|([\s\S]*?)(?=\n {6}- |\n {2}\S|$)/g)].map((m) => m[1]).join('\n');
+  assert.ok(runs.length > 0, 'the check has a script');
+  assert.ok(!/\$\{\{\s*github\.(head_ref|event\.pull_request\.(head|title))/.test(runs), 'branch names reach the script only through env');
+});
