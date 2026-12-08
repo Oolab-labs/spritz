@@ -20,11 +20,11 @@ test('DLNA: the TV stopping in the last seconds is the end of the film; earlier 
 function handlers(next) {
   const calls = [];
   const on = {};
-  const ctx = { engine: '', castHost: null, castAdvanceHost: null, dlnaAdvanceRef: null, airplayAdvance: false, currentKey: '/Show/Show.S01E02.mp4',
+  const ctx = { engine: '', castHost: null, castAdvanceHost: null, dlnaAdvanceRef: null, airplayAdvance: false, tvAdvance: null, currentKey: '/Show/Show.S01E02.mp4',
     castable: false, routesAvailable: true, console: { warn() {} }, castOverlay: { querySelector: () => ({}) }, btnAudio: { classList: { contains: () => false } }, btnSubs: { classList: { contains: () => false } },
     refreshAir() {}, populateAirTracks() {}, updateRemoteTime() {}, renderDiscoveryStatus() {}, renderCastMenu() {}, refreshCast() {}, enterChromecast() {}, enterCasting() {},
     hideSpinner() {}, showSpinner() {}, toast() {}, dlnaDevices: [],
-    exitChromecast: () => calls.push('exit'), exitCasting: () => calls.push('exit'), onEnded: () => calls.push('replay'), stop: () => calls.push('stop'),
+    exitChromecast: () => calls.push('exit'), exitCasting: () => calls.push('exit'), onEnded: (g) => calls.push(g ? 'up next' : 'replay'), stop: () => calls.push('stop'),
     playNext: () => { calls.push('next'); return next; },
     soda: { history: { remove: (k) => calls.push('forget ' + k) }, cast: { load: (h) => calls.push('cast ' + h) },
       dlna: { onEvent: (fn) => { on.dlna = fn; }, load: (r) => calls.push('dlna ' + r) },
@@ -35,13 +35,14 @@ function handlers(next) {
   return { ctx, calls, fire };
 }
 
-test('DLNA: the end of the film moves on and remembers the TV; nothing next goes home', () => {
+// Decided 2026-12-08: AirPlay and DLNA show the Up Next card (C02) on the Mac before moving on. The TV's part
+// (remember the DLNA TV, leave and later rejoin the AirPlay route) runs only if the next item is taken.
+test('DLNA: the end of the film offers Up Next; taking it keeps the TV', () => {
   const h = handlers(true);
-  assert.deepEqual(h.fire('dlna', { type: 'ended', location: 'http://192.168.1.5:1234/desc.xml' }, 'dlna'), ['forget /Show/Show.S01E02.mp4', 'exit', 'next']);
+  assert.deepEqual(h.fire('dlna', { type: 'ended', location: 'http://192.168.1.5:1234/desc.xml' }, 'dlna'), ['exit', 'up next']);
+  assert.equal(h.ctx.dlnaAdvanceRef, null); // nothing is sent to the TV while the card counts down
+  h.ctx.tvAdvance();
   assert.equal(h.ctx.dlnaAdvanceRef, 'http://192.168.1.5:1234/desc.xml');
-  const none = handlers(false);
-  assert.deepEqual(none.fire('dlna', { type: 'ended', location: 'x' }, 'dlna'), ['forget /Show/Show.S01E02.mp4', 'exit', 'next', 'stop']);
-  assert.equal(none.ctx.dlnaAdvanceRef, null);
 });
 
 test('DLNA: once the next episode can be cast, it goes to the same TV, once', () => {
@@ -50,22 +51,21 @@ test('DLNA: once the next episode can be cast, it goes to the same TV, once', ()
   assert.deepEqual(h.fire('airplay', { type: 'castable', castable: true }, 'mpv'), []);
 });
 
-test('AirPlay: the end of the film moves on and asks to rejoin the route; nothing next keeps Replay', () => {
+test('AirPlay: the end of the film offers Up Next on AirPlay; taking it leaves the route and asks to rejoin', () => {
   const h = handlers(true);
-  assert.deepEqual(h.fire('airplay', { type: 'ended' }, 'airplay'), ['forget /Show/Show.S01E02.mp4', 'next', 'exit']);
-  assert.equal(h.ctx.airplayAdvance, true);
+  assert.deepEqual(h.fire('airplay', { type: 'ended' }, 'airplay'), ['up next']); // still on the TV during the card
+  assert.equal(h.ctx.airplayAdvance, false);
+  h.calls.length = 0; h.ctx.tvAdvance();
+  assert.deepEqual(h.calls, ['exit']); assert.equal(h.ctx.airplayAdvance, true);
   assert.deepEqual(h.fire('airplay', { type: 'castable', castable: true }, 'mpv'), ['rejoin']);
   assert.equal(h.ctx.airplayAdvance, false);
-  const none = handlers(false);
-  assert.deepEqual(none.fire('airplay', { type: 'ended' }, 'airplay'), ['forget /Show/Show.S01E02.mp4', 'next', 'replay']);
-  assert.equal(none.ctx.airplayAdvance, false);
   assert.deepEqual(handlers(true).fire('airplay', { type: 'ended' }, 'mpv'), []); // not ours
 });
 
 function route(opts) {
   const ctx = { engine: 'mpv', clearErrorStop() {}, clearTorrentNotice() {}, applyRouteHints() {}, sourceIntent: 0, folderIntent: 0,
     st: {}, paintBuffered() {}, updateQuality() {}, isPlaylistFile: () => false, isTorrentSrc: () => false,
-    playQueue: [], receiverAdvanceId: 'lg', castAdvanceHost: '192.168.1.5', dlnaAdvanceRef: 'loc', airplayAdvance: true };
+    playQueue: [], receiverAdvanceId: 'lg', castAdvanceHost: '192.168.1.5', dlnaAdvanceRef: 'loc', airplayAdvance: true, tvAdvance: () => {} };
   vm.createContext(ctx);
   vm.runInContext(slice('function routeSource(', 'soda.player.onNotice(') + '\nthis.route = routeSource;', ctx);
   try { ctx.route('/Show/Show.S01E03.mp4', false, opts); } catch (e) { /* the rest of the load needs the whole app */ }
@@ -77,9 +77,11 @@ test('the folder\'s next episode keeps the AirPlay and DLNA TV; a manual open ca
   assert.equal(auto.dlnaAdvanceRef, 'loc'); assert.equal(auto.airplayAdvance, true);
   const manual = route(undefined);
   assert.equal(manual.dlnaAdvanceRef, null); assert.equal(manual.airplayAdvance, false);
+  assert.equal(manual.tvAdvance, null); // something else opened during the card: the TV's part must not run later
   for (const [from, to] of [['function stop() {', '// reset UI back to the welcome screen'], ['function enqueue(', '\n']]) {
     assert.match(slice(from, to), /dlnaAdvanceRef = null; airplayAdvance = false;/, from);
   }
+  assert.match(slice('function stop() {', '// reset UI back to the welcome screen'), /tvAdvance = null/);
 });
 
 test('AirPlay: the route is rejoined only once the next item has loaded here', () => {
