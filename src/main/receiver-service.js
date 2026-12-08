@@ -463,6 +463,14 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       const s = sessions.get(sessionId);
       sessions.delete(sessionId);
       if (s && s.receiverId) log(R.short(s.receiverId) + ' disconnected — ' + why);
+      // A clean close is the receiver app going away (quit on the TV): the film went with it. The app closes its
+      // socket itself only on its find/pair screens or after a socket error, never while playing, so this is
+      // not the outage the hub keeps playback alive through. Forget the film, as Stop on the remote does, so the
+      // app opened again later is not sent it, and tell the Mac. A dropped socket still waits for a reconnect.
+      if (s && s.receiverId && why === 'closed by receiver' && desired.has(s.receiverId)) {
+        clearPlayback(s); desired.delete(s.receiverId);
+        ev.emit('playback-stopped', { receiverId: s.receiverId, closed: true });
+      }
       emitTargets();
     });
   }

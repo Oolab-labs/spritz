@@ -218,7 +218,7 @@ live. That responsibility is not transferred by this notice — see
 - **Closing the window without quitting disconnects Spritz Receiver** until you quit and reopen Spritz; the TV may then need *Search again*. Quit Spritz rather than closing its window while you use the receiver.
 
 **AirPlay Stop**
-- After you stop an AirPlay cast, the TV stays on its AirPlay screen until you quit Spritz or leave AirPlay with the TV's remote. macOS ends the playback but keeps the connection to the TV; playback on the Mac resumes where the TV was.
+- After you stop an AirPlay cast, the TV stays on its AirPlay screen until you quit Spritz or leave AirPlay with the TV's remote. macOS ends the playback but keeps the connection to the TV. The film comes back to the Mac paused where the TV was, with a note saying so; press Space or Play to carry on. This is the same for every kind of TV when a cast ends.
 
 **4K / HDR casting**
 - **DLNA is the reliable 4K path** — the original file is streamed untouched and the TV decodes it natively (4K HEVC / HDR10 / HDR10+).

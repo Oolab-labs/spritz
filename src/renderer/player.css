@@ -357,6 +357,17 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 
 .cast-airplay:focus-visible { outline: 2px solid #65a9ff; outline-offset: -2px; }
 
+/* Hand-back note: a film back from a TV is paused here, and this says why. Glass; solid under Reduce Transparency. */
+.handback { position: fixed; top: 46px; left: 50%; transform: translateX(-50%); z-index: 13; display: flex; align-items: center; gap: 12px;
+  padding: 9px 10px 9px 16px; border-radius: 12px; font-size: 13px; color: #e7e7ea; white-space: nowrap;
+  background: rgba(28,28,36,.55); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5);
+  border: 1px solid rgba(255,255,255,.12); box-shadow: 0 12px 40px rgba(0,0,0,.45); }
+@media (prefers-reduced-transparency: reduce) { .handback { background: #16161c; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.handback-b { height: 26px; padding: 0 12px; border-radius: 8px; border: 0; font: 500 13px -apple-system, system-ui, sans-serif;
+  color: #fff; background: rgba(255,255,255,.12); cursor: pointer; }
+.handback-b:hover { background: rgba(255,255,255,.18); }
+.handback-b:focus-visible { outline: none; box-shadow: 0 0 0 2px #16161c, 0 0 0 4px var(--accent); }
+
 /* Up Next: glass card above the control bar, bottom-right. Solid when the system asks for less transparency. */
 .upnext { position: fixed; right: 24px; bottom: 86px; z-index: 13; width: 340px; padding: 16px 16px 14px; border-radius: 14px;
   background: rgba(28,28,36,.55); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5);

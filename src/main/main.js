@@ -1602,15 +1602,7 @@ if (!gotLock) {
       savedSid = (s.sid != null && s.sid !== '' && s.sid !== 'auto') ? s.sid : null;
     } catch (e) {}
   }
-  function loadOpts(start, restore) {
-    // First load: aid=1 + sid=no (default audio, subs off). Cast-return (restore): re-apply the
-    // captured aid/sid so the user's language/subtitle choice survives the reload.
-    const aid = restore && savedAid ? savedAid : '1';
-    const sid = restore && savedSid ? savedSid : 'no';
-    const opts = ['vid=1', 'aid=' + aid, 'sid=' + sid, 'pause=no'];
-    if (typeof start === 'number' && start > 0) opts.push('start=+' + start);
-    return opts.join(',');
-  }
+  function loadOpts(start, restore) { return require('./load-opts').loadOpts({ start, restore, savedAid, savedSid }); }
 
   // Send whatever is currently open to a Spritz Receiver.
   //
@@ -1973,7 +1965,10 @@ if (!gotLock) {
     });
     // The renderer is told about targets and pending pairings; it is never told a credential.
     receivers.on('targets', (list) => send('receiver-event', { type: 'targets', targets: presentTargets(list, receiverTimelineTransport().vodLogical, receiverTimelineTransport().vodSourceDuration) }));
-    receivers.on('playback-stopped', ({ receiverId }) => retireReceiverRequest(receiverId));
+    receivers.on('playback-stopped', ({ receiverId, closed }) => {
+      retireReceiverRequest(receiverId);
+      if (closed) send('receiver-event', { type: 'closed', receiverId }); // the app quit on the TV: no idle report will come
+    });
     receivers.on('track-request-error', (e) => send('receiver-event', { type: 'track-error', ...e }));
     receivers.on('pairing', (pending) => send('receiver-event', { type: 'pairing', pending }));
     // A position is EPOCH-LOCAL as the television counts it. Translate to logical film time before

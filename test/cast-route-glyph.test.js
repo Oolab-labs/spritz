@@ -31,7 +31,7 @@ function overlay() {
 
 test('the signal moves until the TV reports playback, then holds still', () => {
   const ctx = { castOverlay: overlay(), airPreparing: false, engine: 'chromecast', st: {}, resumeReady: false, currentKey: null,
-    seek: {}, totEl: {}, curEl: {}, paint() {}, toPlayerTime: (t) => String(t), Date };
+    seek: {}, totEl: {}, curEl: {}, paint() {}, noteRemoteTime() {}, toPlayerTime: (t) => String(t), Date };
   vm.createContext(ctx);
   vm.runInContext(slice('function setCastRoute(', '\n}\n') + '\n}\n' + slice('function castReached(', '\n}\n') + '\n}\n'
     + slice('function updateRemoteTime(', '\n}\n') + '\n}\n', ctx);
