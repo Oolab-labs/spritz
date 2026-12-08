@@ -36,7 +36,7 @@ To be written after the hardware run of the packaged candidate.
 - **The TV notices when a film ends**, so the next episode starts. Films the Mac converts as they play used
   to sit on a blank screen at the end, and the series stopped there. <!-- DRAFT: needs #94 merged. -->
 - **If you quit Spritz on the Mac mid-film**, the TV now says *Spritz stopped* and how to play it again,
-  instead of a *Playback error* that blamed the file. <!-- DRAFT: needs #92 merged. -->
+  instead of a *Playback error* that blamed the file.
 - **Back asks before stopping a film**, and the pairing and address boxes put the remote's focus where you need it.
 
 **Series and episodes**
