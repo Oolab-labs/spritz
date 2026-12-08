@@ -2318,7 +2318,10 @@ let handBackNote = null; // { source, at, byUser, loaded }
 // A TV that stops sends one last report of 0, measured on the LG over DLNA; the note must not say 0:00.
 let lastRemoteAt = 0;
 function noteRemoteTime(cur) { if (cur > 0) lastRemoteAt = cur; }
-function castStarted() { lastRemoteAt = 0; } // a new cast must not inherit the previous film's place
+// A new cast must not inherit the previous film's place, nor an ended state: starting a cast stops mpv, and that
+// stop's end-file can land before the engine switches (then showEnded() marks the film ended), which made a
+// mid-film Stop read as a film that had finished on the TV — Replay, no note (regression from #68, LG 2026-12-08).
+function castStarted() { lastRemoteAt = 0; st.ended = false; }
 function handBack(byUser, reloads = true) { // reloads: main reloads the film (every cast type but Spritz Receiver)
   // A film that already finished on the TV (Replay here, the TV holding the last frame) comes back finished:
   // Replay, no note. It was coming back paused at its last second with a Play button that only ran into the end (F10a).
