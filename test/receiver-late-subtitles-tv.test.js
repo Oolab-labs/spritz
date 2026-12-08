@@ -21,6 +21,7 @@ class FakeElement {
   removeEventListener() {}
   dispatch(type) { for (const fn of this.listeners.get(type) || []) fn({ type }); }
   focus() {}
+  appendChild(node) { (this.children || (this.children = [])).push(node); }
 }
 class FakeVideo extends FakeElement {
   constructor() {

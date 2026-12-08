@@ -148,29 +148,34 @@
   #fail { position: absolute; inset: 0; width: auto; padding: 380px var(--safe) 0; background: rgba(0,0,0,.62); z-index: 2; }
   #fail .eyebrow.fail { color: #ff6b6b; }
   .errcode { font: 24px/1.4 ui-monospace, Menlo, monospace; color: var(--ink3); margin-top: 18px; }
-  #track-panel { position: fixed; top: auto; right: 88px; bottom: 250px; height: auto; max-height: 65vh; width: 510px;
-    padding: 18px; box-sizing: border-box; background: rgba(14,15,18,.94); border: 1px solid rgba(255,255,255,.06); text-shadow: none;
-    border-radius: 12px; display: flex; flex-direction: column; }
+  /* Audio & subtitles: one bottom sheet, both lists side by side (v5 "tracks"). */
+  #track-panel.sheet { position: fixed; left: 0; right: 0; bottom: 0; top: 480px; padding: 70px var(--safe) 60px; box-sizing: border-box;
+    background: rgba(22,22,28,.94); display: grid; grid-template-columns: 1fr 1fr; column-gap: 48px; z-index: 3; text-shadow: none; }
   #track-panel[hidden] { display: none; }
-  .panel-header { position: absolute; right: 12px; top: 14px; z-index: 1; }
-  #track-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); } #track-close { background: transparent; border-radius: 4px; padding: 3px 10px; font-size: 25px; }
-  .panel-tabs { display: flex; gap: 24px; margin: 0 46px 18px 8px; }
-  .panel-tabs button { flex: none; padding: 8px 14px; border-radius: 6px; background: transparent; font-size: 22px; color: var(--ink2); }
-  .panel-tabs button.active { color: var(--ink); }
-  .panel-tabs button.active { color: #fff; border-bottom-color: #e5e7ec; }
-  #track-options { flex: 1; min-height: 0; max-height: 450px; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 12px; }
-  #track-options button { flex-shrink: 0; width: 100%; text-align: left; background: transparent; border-radius: 4px; min-height: 60px; padding: 9px 12px; scroll-margin: 10px; }
-  #track-options button.selected { color: #fff; }
-  #track-options button:focus { background: var(--ink); color: var(--on-ink); }
-  .track-name { display: block; font-size: 23px; overflow-wrap: anywhere; }
-  .track-detail { display: block; font-size: 17px; opacity: .62; margin-top: 3px; }
-  #track-help { display: none; }
+  #track-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+  .sheet h3 { margin: 0 0 34px; font-size: 26px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: var(--ink3); }
+  .sheet .list { display: flex; flex-direction: column; max-height: 432px; overflow-y: auto; font-size: 28px; color: var(--ink3); }
+  .sheet .list button { position: relative; flex-shrink: 0; display: flex; align-items: baseline; gap: 32px; width: 100%; height: 72px; padding: 0 30px 0 72px;
+    border-radius: 16px; background: transparent; color: var(--ink2); font-size: 32px; font-weight: 500; text-align: left; scroll-margin: 10px; }
+  .sheet .list button.selected { color: var(--ink); }
+  #track-panel .list button:focus { outline: none; background: var(--ink); color: var(--on-ink); }
+  .sheet .check { position: absolute; left: 24px; font-weight: 700; color: var(--blue); }
+  .track-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .track-detail { font-size: 24px; font-weight: 400; color: inherit; opacity: .6; white-space: nowrap; }
   .track-detail:empty { display: none; }
+  #ui.sheet > :not(#track-panel) { visibility: hidden; }
   #ui { z-index: 1; }
   /* Notices: cards top-right, stacked, never over the picture's centre. */
   #notices { position: absolute; right: var(--safe); top: 80px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 16px; }
   #badge:not(:empty), #err:not(:empty), #notice-back { max-width: 640px; padding: 22px 30px; border-radius: 20px; font-size: 26px; font-weight: 600;
     color: var(--ink); background: rgba(22,22,28,.92); border: 1.5px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  /* A subtitle notice: an icon, a title, one line under it (v5 subsloading / subserror). */
+  #err.wait:not(:empty), #err.warn:not(:empty) { display: grid; grid-template-columns: auto 1fr; column-gap: 26px; align-items: center; font-size: 30px; }
+  #err.wait::before, #err.warn::before { content: ""; grid-row: 1 / span 2; width: 40px; height: 40px; box-sizing: border-box; border-radius: 50%; }
+  #err.wait::before { border: 3px solid rgba(255,255,255,.18); border-top-color: var(--ink2); animation: spin 1s linear infinite; }
+  #err.warn::before { content: "!"; display: grid; place-items: center; background: rgba(255,184,77,.18); color: #ffb84d; font-weight: 700; font-size: 24px; }
+  #err:empty::before { content: none; }
+  #err .notice-line { font-size: 26px; font-weight: 400; color: var(--ink2); }
   #home button:focus, #pairbox button:focus, #ui button:focus { outline: none; background: var(--ink); color: var(--on-ink); text-shadow: none; }
 
 </style>
@@ -219,10 +224,10 @@
       <span class="spacer"></span>
       <button id="tracks-choice" type="button">Audio &amp; subtitles</button>
     </div>
-    <div id="track-panel" hidden role="dialog" aria-labelledby="track-heading">
-      <div class="panel-header"><h2 id="track-heading">Audio &amp; subtitles</h2><button id="track-close" type="button" aria-label="Close track menu">×</button></div>
-      <div class="panel-tabs"><button id="track-audio-tab" type="button">Audio</button><button id="track-subtitle-tab" type="button">Subtitles</button></div>
-      <div id="track-options"></div><div id="track-help">↑ ↓ Browse · ← → Switch tab · OK Select · Back Close</div>
+    <div id="track-panel" class="sheet" hidden role="dialog" aria-labelledby="track-heading">
+      <h2 id="track-heading">Audio &amp; subtitles</h2>
+      <div class="col"><h3>Audio</h3><div id="track-audio-options" class="list"></div></div>
+      <div class="col"><h3>Subtitles</h3><div id="track-subtitle-options" class="list"></div></div>
     </div>
   </div>
 </div>
@@ -996,7 +1001,7 @@ var subtitleLoader = window.SpritzSubtitleLoader ? SpritzSubtitleLoader.create({
   commit: function () { SpritzMediaTracks.selectBoundSubtitle(video, media.subtitleBindings || [], media.subtitleTrackId); },
   state: function (binding, state) {
     if (!media.id || media.subtitleTrackId !== binding.id) return;
-    el('err').textContent = state === 'loading' ? 'Preparing subtitles…' : state === 'retrying' ? 'Subtitles waiting for download — retrying…' : state === 'unavailable' ? 'Subtitles unavailable. Select the track again to retry.' : '';
+    subtitleNotice(state, SpritzTrackMenu.label(binding));
     lastTrackSnapshot = null; reportMediaTracks();
   }
 }) : null;
@@ -1028,41 +1033,63 @@ var trackInventory = { audio: [], subtitles: [] }, trackMenu = null;
 function closeTrackMenu() {
   var kind = trackMenu && trackMenu.kind;
   trackMenu = null; el('track-panel').hidden = true;
-  if (kind) el('tracks-choice').focus();
+  /* Repaint first: until #ui loses `sheet`, the control is visibility:hidden and the TV refuses it focus. */
   showUi();
+  if (kind) el('tracks-choice').focus();
 }
-function paintTrackMenu(preserveFocus) {
-  var active = document.activeElement;
-  var keepHeader = preserveFocus && active && ['track-close', 'track-audio-tab', 'track-subtitle-tab'].indexOf(active.id) !== -1;
-  var menu = trackMenu, list = el('track-options'), scroll = list.scrollTop; list.innerHTML = '';
-  if (!menu.items.length) { list.textContent = 'No audio tracks available'; return; }
+function trackList(kind) { return el(kind === 'audio' ? 'track-audio-options' : 'track-subtitle-options'); }
+/* Both columns are painted every time; `trackMenu` is the column the remote is in. A row in the other
+ * column is still a target for the Magic Remote pointer. */
+function paintTrackColumn(kind, menu) {
+  var list = trackList(kind); list.innerHTML = ''; list.textContent = '';
+  if (!menu.items.length) { list.textContent = kind === 'audio' ? 'No audio tracks available' : 'No subtitles'; return list; }
   menu.items.forEach(function (item, index) {
     var button = document.createElement('button'); button.type = 'button';
     button.className = item.selected ? 'selected' : '';
     button.setAttribute('aria-pressed', item.selected ? 'true' : 'false');
     button.onfocus = function () { if (trackMenu === menu) menu.index = index; };
-    var name = document.createElement('span'); name.className = 'track-name';
-    name.textContent = (item.selected ? '✓  ' : '') + SpritzTrackMenu.label(item);
-    var detail = document.createElement('span'); detail.className = 'track-detail';
-    detail.textContent = SpritzTrackMenu.detail(item, menu.kind);
-    button.appendChild(name); button.appendChild(detail);
+    var check = document.createElement('span'); check.className = 'check'; check.textContent = item.selected ? '\u2713' : '';
+    var name = document.createElement('span'); name.className = 'track-name'; name.textContent = SpritzTrackMenu.label(item);
+    var detail = document.createElement('span'); detail.className = 'track-detail'; detail.textContent = SpritzTrackMenu.detail(item, kind);
+    button.appendChild(check); button.appendChild(name); button.appendChild(detail);
     button.onclick = function () {
-      if (trackMenu !== menu) return;
-      selectMediaTrack(menu.kind, item.id); closeTrackMenu();
+      if (!trackMenu) return;
+      selectMediaTrack(kind, item.id); closeTrackMenu();
     };
     list.appendChild(button);
   });
+  return list;
+}
+function paintTrackMenu() {
+  var menu = trackMenu, other = menu.kind === 'audio' ? 'subtitle' : 'audio';
+  var scroll = trackList(menu.kind).scrollTop;
+  paintTrackColumn(other, SpritzTrackMenu.open(other, other === 'audio' ? trackInventory.audio : trackInventory.subtitles));
+  var list = paintTrackColumn(menu.kind, menu);
   var focused = list.children[menu.index];
-  if (keepHeader) { list.scrollTop = scroll; return; }
+  list.scrollTop = scroll;
   if (focused) { focused.focus(); if (focused.scrollIntoView) focused.scrollIntoView({ block: 'nearest' }); }
 }
 
 function openTrackMenu(kind) {
   trackMenu = SpritzTrackMenu.open(kind, kind === 'audio' ? trackInventory.audio : trackInventory.subtitles);
-  el('track-heading').textContent = 'Audio & subtitles';
-  el('track-audio-tab').className = kind === 'audio' ? 'active' : '';
-  el('track-subtitle-tab').className = kind === 'subtitle' ? 'active' : '';
   el('track-panel').hidden = false; showUi(); paintTrackMenu();
+}
+/* Subtitle progress and failure: a notice card, a title and one line under it. The receiver's own words. */
+var SUBTITLE_NOTICES = {
+  loading: ['Preparing subtitles\u2026', '', 'wait'],
+  fetching: ['Loading subtitles\u2026', '', 'wait'],
+  retrying: ['Subtitles waiting for download', 'Retrying\u2026', 'wait'],
+  unavailable: ['Subtitles unavailable', 'Select the track again to retry.', 'warn'],
+  empty: ['No subtitle cues available', 'This track has no lines to show.', 'warn']
+};
+function subtitleNotice(state, name) {
+  var box = el('err'), notice = SUBTITLE_NOTICES[state];
+  box.innerHTML = ''; box.textContent = ''; box.className = '';
+  if (!notice) return;
+  box.className = notice[2];
+  var title = document.createElement('div'); title.textContent = notice[0];
+  var line = document.createElement('div'); line.className = 'notice-line'; line.textContent = notice[1] || name || '';
+  box.appendChild(title); box.appendChild(line);
 }
 function backFromTrackControls() {
   if (trackMenu) { closeTrackMenu(); return true; }
@@ -1090,24 +1117,21 @@ function selectMediaTrack(kind, id, localIntent) {
     var node = binding && binding.node;
     if (id === 'off' || binding && binding.prepare) {
       if (subtitleLoader) subtitleLoader.select(id === 'off' ? null : binding, Math.max(0, filmTime(video.currentTime) || 0));
-      if (id === 'off') el('err').textContent = '';
+      if (id === 'off') subtitleNotice('');
     } else if (id !== 'off' && node && node.getAttribute('data-source-url')) {
       if (subtitleLoader) subtitleLoader.stop();
       if (previouslySelected === id && (node.readyState === 1 || node.readyState === 2)) return;
-      el('err').textContent = 'Loading subtitles…';
+      subtitleNotice('fetching', SpritzTrackMenu.label(binding));
       var sourceUrl = node.getAttribute('data-source-url');
       node.spritzTimelineShifted = false;
       node.src = sourceUrl + (sourceUrl.indexOf('?') === -1 ? '?' : '&') + 'spritzSubPosition=' + Math.max(0, filmTime(video.currentTime) || 0) + '&selection=' + Date.now();
-    } else if (id === 'off') el('err').textContent = '';
+    } else if (id === 'off') subtitleNotice('');
   }
   if (kind === 'subtitle' && media.subtitleBindings && media.subtitleBindings.length) {
     if (!SpritzMediaTracks.selectBoundSubtitle(video, media.subtitleBindings, id)) return;
   } else if (!window.SpritzMediaTracks || !SpritzMediaTracks.select(video, kind, id)) return;
   lastTrackSnapshot = null; reportMediaTracks(); showUi();
 }
-el('track-audio-tab').onclick = function () { openTrackMenu('audio'); };
-el('track-subtitle-tab').onclick = function () { openTrackMenu('subtitle'); };
-el('track-close').onclick = closeTrackMenu;
 function togglePlayback() {
   var playing = pendingMetadataLoad ? media.autoplay : !video.paused;
   requestPlayback(!playing); showUi();
@@ -1243,11 +1267,11 @@ function bindSubtitles(list, startSec, owner) {
       if (media !== owner) return;
       shiftSubtitleCues(track, Number(owner.timelineOrigin) || 0);
       if (media.subtitleTrackId !== id) return;
-      el('err').textContent = track.track && track.track.cues && track.track.cues.length ? '' : 'No subtitle cues available';
+      subtitleNotice(track.track && track.track.cues && track.track.cues.length ? '' : 'empty');
     });
     track.addEventListener('error', function () {
       if (media !== owner || media.subtitleTrackId !== id) return;
-      el('err').textContent = 'Subtitles unavailable. Select the track again to retry.';
+      subtitleNotice('unavailable');
     });
     media.subtitleBindings.push({ id: id, node: track, title: sub.name || sub.lang || 'Subtitle', lang: sub.lang || 'und' });
     video.appendChild(track);
@@ -1449,11 +1473,12 @@ function paintUiClass() {
   var c = [];
   if (uiShown) c.push('show');
   if (pointerMode) c.push('pointer');
+  if (trackMenu) c.push('sheet');
   if (Date.now() < seekTipUntil) c.push('seeking');
   if (media.id && !playingIntent() && !video.ended) c.push('paused');
   el('ui').className = c.join(' ');
-  /* With the pointer out, its own play button says the state: one glyph, not two. */
-  el('bigstate').style.visibility = pointerMode ? 'hidden' : '';
+  /* With the pointer out, its own play button says the state: one glyph, not two. Under the sheet, none. */
+  el('bigstate').style.visibility = pointerMode || trackMenu ? 'hidden' : '';
 }
 
 function paint() {
@@ -1575,10 +1600,7 @@ document.addEventListener('keydown', function (e) {
   if (trackMenu) {
     if (k === KEY.UP || k === KEY.DOWN) { SpritzTrackMenu.move(trackMenu, k === KEY.UP ? -1 : 1); paintTrackMenu(); }
     else if (k === KEY.LEFT || k === KEY.RIGHT) openTrackMenu(k === KEY.LEFT ? 'audio' : 'subtitle');
-    else if (k === KEY.OK) {
-      if (e.target && ['track-close', 'track-audio-tab', 'track-subtitle-tab'].indexOf(e.target.id) !== -1) e.target.click();
-      else { var item = SpritzTrackMenu.choice(trackMenu); if (item) selectMediaTrack(trackMenu.kind, item.id); closeTrackMenu(); }
-    }
+    else if (k === KEY.OK) { var item = SpritzTrackMenu.choice(trackMenu); if (item) selectMediaTrack(trackMenu.kind, item.id); closeTrackMenu(); }
     else if (k === KEY.BACK || k === 27) closeTrackMenu();
     else return;
     showUi(); e.preventDefault(); e.stopPropagation(); return;

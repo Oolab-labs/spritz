@@ -13,7 +13,7 @@ test('receiver CSS has no literal backslash-n sequences', () => {
   assert.deepEqual(lines.map(([i, l]) => `${i}: ${l.trim().slice(0, 60)}`), []);
 });
 
-for (const rule of ['#track-options button:focus {', '.track-detail:empty {', '#ui { z-index']) {
+for (const rule of ['#track-panel .list button:focus {', '.track-detail:empty {', '#ui { z-index']) {
   test(`"${rule}" starts on its own line`, () => {
     assert.ok(css.split('\n').some((l) => l.trim().startsWith(rule)), `no line starts with ${rule}`);
   });
