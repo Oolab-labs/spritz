@@ -27,18 +27,9 @@
     background: radial-gradient(1400px 900px at 18% 10%, rgba(5,131,255,.10), transparent 60%),
       radial-gradient(1200px 800px at 100% 100%, rgba(255,255,255,.035), transparent 60%), var(--ground); }
   .brand { position: absolute; left: var(--safe); top: 88px; display: flex; align-items: center; gap: 18px; }
-  /* Drawn in CSS (conic rim, radial glass), so it is sharp at 1080p and 4K; the PNG was 130px stretched. */
-  .mark { position: relative; width: var(--m, 132px); height: var(--m, 132px); flex: none; }
-  .mark i { position: absolute; border-radius: 50%;
-    background: radial-gradient(circle at 45% 40%, #2a3a50 0, #22324a 50%, #3b5674 85%, #5d7fa3 100%); }
-  .mark i::before { content: ""; position: absolute; inset: 0; border-radius: 50%;
-    background: conic-gradient(from 200deg, #7fd3ff, #a0b8f5, #ff8fb8, #ffaac8, #a9dcff, #bebaff, #ff8cc4, #f6def6, #bee8ff, #7fd3ff);
-    -webkit-mask: radial-gradient(circle, transparent 0 60%, #000 70% 100%); mask: radial-gradient(circle, transparent 0 60%, #000 70% 100%); }
-  .mark i::after { content: ""; position: absolute; left: 22%; top: 16%; width: 30%; height: 16%; border-radius: 50%;
-    transform: rotate(-35deg); background: radial-gradient(closest-side, rgba(255,255,255,.95), rgba(255,255,255,0)); }
-  .mark i:nth-child(1) { left: 0; top: 30%; width: 64%; height: 64%; }
-  .mark i:nth-child(2) { left: 60%; top: 4%; width: 34%; height: 34%; }
-  .mark i:nth-child(3) { left: 58%; top: 52%; width: 42%; height: 42%; }
+  /* The mark is drawn by bubbles.js, the same master as the Mac app's icon and the launcher art, at
+   * twice its CSS size so it stays sharp on a 4K panel. */
+  .mark { width: var(--m, 132px); height: var(--m, 132px); flex: none; }
   .wordmark { font-size: 30px; font-weight: 600; letter-spacing: .2px; color: var(--ink); }
 
   .body { position: absolute; left: var(--safe); top: 260px; width: 1200px; }
@@ -181,7 +172,7 @@
 </style>
 
 <div id="home" class="waiting">
-  <div class="brand"><div class="mark" style="--m:56px" aria-hidden="true"><i></i><i></i><i></i></div><div class="wordmark">Spritz</div></div>
+  <div class="brand"><canvas id="mark" class="mark" style="--m:56px" aria-hidden="true"></canvas><div class="wordmark">Spritz</div></div>
   <div id="findbox" class="body" hidden>
     <h1>Can’t find Spritz</h1>
     <ol class="steps">
@@ -244,6 +235,7 @@
   <div class="btnrow"><button id="new-code" type="button">Get a new code</button></div>
 </div>
 
+<script src="bubbles.js"></script>
 <script src="hmac.js"></script>
 <script src="start-seek.js"></script>
 <script src="media-tracks.js"></script>
@@ -283,6 +275,15 @@ var PORT = BEACON_PORT;          // replaced by the control port the beacon repo
 var RECONNECT_MIN = 1000, RECONNECT_MAX = 15000;
 
 var el = function (id) { return document.getElementById(id); };
+/* The home-screen mark: the crisp drawing, as on the launcher icon (the soft glass reads as blurry from
+ * the sofa), on the page's own ground. */
+(function drawMark() {
+  var c = el('mark');
+  if (!c || !c.getContext || !window.SpritzBubbles) return;
+  var size = 2 * (parseInt(c.style.getPropertyValue('--m'), 10) || 56);
+  c.width = c.height = size;
+  try { SpritzBubbles.mark(c.getContext('2d'), size, 0, 0, { crisp: true, noField: true }); } catch (e) {}
+})();
 var video = el('v');
 var ws = null, sid = null, backoff = RECONNECT_MIN, posTimer = null, uiTimer = null;
 var media = { id: null, url: null, title: null };

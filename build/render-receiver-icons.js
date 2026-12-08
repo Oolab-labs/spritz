@@ -1,6 +1,6 @@
 'use strict';
 
-// Renders the Spritz Receiver's webOS artwork from build/receiver-art/bubbles.js.
+// Renders the Spritz Receiver's webOS artwork from webos-receiver/bubbles.js.
 //   electron build/render-receiver-icons.js
 // webOS wants: icon 80x80, largeIcon 130x130 (launcher), and a 1920x1080 splash. The drawing is the
 // single master; these PNGs are generated, committed, and checked by test/receiver-art.test.js.
@@ -11,7 +11,7 @@ const os = require('os');
 const path = require('path');
 
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
-const BUBBLES = fs.readFileSync(path.join(__dirname, 'receiver-art', 'bubbles.js'), 'utf8');
+const BUBBLES = fs.readFileSync(path.join(__dirname, '..', 'webos-receiver', 'bubbles.js'), 'utf8');
 const OUT = path.join(__dirname, '..', 'webos-receiver');
 
 const draw = `
