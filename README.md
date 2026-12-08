@@ -218,7 +218,7 @@ live. That responsibility is not transferred by this notice — see
 - **AirPlay** reported "Cannot Decode" once, the first time it was started partway through a film; starting it again worked. Not understood.
 
 - **Closing the window without quitting disconnects Spritz Receiver** until you quit and reopen Spritz; the TV may then need *Search again*. Quit Spritz rather than closing its window while you use the receiver.
-- **Up Next and *Still watching?* do not appear when a series plays through Spritz Receiver or Google Cast.** The next episode starts straight away on the same TV, with no countdown or Cancel, and Spritz never stops to ask whether you are still watching. They do appear for playback on the Mac, over AirPlay and over DLNA.
+- **Up Next and *Still watching?* show on the Mac only.** On Spritz Receiver and Google Cast the countdown card is on the Mac screen, and the TV shows its home screen until the next episode starts. Only keys pressed on the Mac count as activity for *Still watching?*, not the TV remote. <!-- DRAFT: needs #93 merged. -->
 
 **AirPlay Stop**
 - After you stop an AirPlay cast, the TV stays on its AirPlay screen until you quit Spritz or leave AirPlay with the TV's remote. macOS ends the playback but keeps the connection to the TV. The film comes back to the Mac paused where the TV was, with a note saying so; press Space or Play to carry on. This is the same for every kind of TV when a cast ends.

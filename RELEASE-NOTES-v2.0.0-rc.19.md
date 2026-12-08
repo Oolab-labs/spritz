@@ -40,8 +40,8 @@ To be written after the hardware run of the packaged candidate.
 **Series and episodes**
 - **Up Next:** before the next episode starts, a card names it and counts down, with *Play now* and *Cancel*.
   After three episodes in a row and 90 minutes with no key pressed on the Mac, it asks *Still watching?* and
-  waits (Settings can turn that off). This works for playback on the Mac, over AirPlay and over DLNA; see
-  *Known problems* for Spritz Receiver and Google Cast.
+  waits (Settings can turn that off). This works everywhere you play: on the Mac, Spritz Receiver, Google Cast,
+  AirPlay and DLNA. When a TV is playing, the card is on the Mac. <!-- DRAFT: needs #93 merged. -->
 - **The next episode stays on the TV** you were watching on: Spritz Receiver, Google Cast, AirPlay and DLNA.
 - **Continue Watching** now really continues where you stopped, and each episode of a season pack keeps its own
   title, place and card.
@@ -71,9 +71,8 @@ To be written after the hardware run of the packaged candidate.
 <!-- DRAFT: keep the private-torrent line unless #44 (necronehru) is merged with its guard and a test. -->
 - **Private torrents are also announced to Spritz's own list of public trackers**, not only to the trackers
   inside the torrent. Don't use Spritz for private-tracker torrents until this is fixed.
-- **Up Next and *Still watching?* do not appear for Spritz Receiver or Google Cast.** The next episode starts
-  straight away on the same TV, and Spritz never stops to ask whether you are still watching. The Settings
-  text says so.
+- **Up Next and *Still watching?* show on the Mac, not on the TV.** While the card counts down, the TV shows its
+  home screen. Keys pressed on the TV remote don't count as activity for *Still watching?*.
 - Not notarized. YouTube formats may be missing (no JavaScript runtime bundled for `yt-dlp`).
 - **After Stop, the TV stays on its AirPlay screen** until you quit Spritz or leave AirPlay with the TV remote.
 - When casting starts or AirPlay hands over, the TV can start a few seconds before where you were.
