@@ -320,3 +320,52 @@ test('Electron\'s own libraries (Chromium, covered by its licence page) are not 
   finally { if (saved !== undefined) process.env.CI = saved; }
   cleanup(root);
 });
+
+// F9. A release built from a tree whose add-on was older than its source would have shipped an AirPlay
+// add-on without rejoinRoute, and the next episode would never have gone back to the TV. Nothing in the
+// preflight compared an add-on with the source it should have been built from.
+function nativeModule(root, { name = 'airplay', exports = ['play', 'rejoinRoute'], built = ['play', 'rejoinRoute'], node = true } = {}) {
+  const dir = path.join(root, 'native', name);
+  fs.mkdirSync(path.join(dir, 'build', 'Release'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'binding.gyp'), '{ "targets": [] }');
+  fs.writeFileSync(path.join(dir, name + '_addon.mm'), exports.map((e) => `  exports.Set("${e}", Napi::Function::New(env, X));`).join('\n'));
+  const file = path.join(dir, 'build', 'Release', name + '.node');
+  if (node) fs.writeFileSync(file, Buffer.from('\0' + built.join('\0') + '\0'));
+  return { dir, file };
+}
+const age = (p, secondsAgo) => { const t = new Date(Date.now() - secondsAgo * 1000); fs.utimesSync(p, t, t); };
+
+test('an add-on built after its source, with every export, passes', () => {
+  const root = fixture();
+  const m = nativeModule(root);
+  for (const f of fs.readdirSync(m.dir)) if (!fs.statSync(path.join(m.dir, f)).isDirectory()) age(path.join(m.dir, f), 60);
+  assert.deepEqual(check(root), []);
+  cleanup(root);
+});
+
+test('an add-on older than its source is refused', () => {
+  const root = fixture();
+  const m = nativeModule(root);
+  age(m.file, 60); // the source was edited after the last build
+  const problems = check(root);
+  assert.ok(mentions(problems, /native\/airplay\/build\/Release\/airplay\.node is older than native\/airplay\/airplay_addon\.mm/), JSON.stringify(problems));
+  assert.ok(problems.every((p) => !/is older/.test(p.what) || /npm run rebuild/.test(p.fix)));
+  cleanup(root);
+});
+
+test('an add-on missing a function its source exports is refused, even when it is newer than the source', () => {
+  // The case mtimes miss: an old add-on copied in after a checkout is "newer" than everything.
+  const root = fixture();
+  const m = nativeModule(root, { built: ['play'] });
+  for (const f of fs.readdirSync(m.dir)) if (!fs.statSync(path.join(m.dir, f)).isDirectory()) age(path.join(m.dir, f), 60);
+  const problems = check(root);
+  assert.ok(mentions(problems, /native\/airplay\/build\/Release\/airplay\.node lacks rejoinRoute/), JSON.stringify(problems));
+  cleanup(root);
+});
+
+test('a module with source but no add-on is refused', () => {
+  const root = fixture();
+  nativeModule(root, { node: false });
+  assert.ok(mentions(check(root), /native\/airplay has no compiled add-on/));
+  cleanup(root);
+});
