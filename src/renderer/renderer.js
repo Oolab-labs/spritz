@@ -580,6 +580,22 @@ function seekBy(d) {
   seek.value = t; paint(seek, st.duration ? t / st.duration * 100 : 0); curEl.textContent = toPlayerTime(t);
   remoteSeek(t);
 }
+// The dialogs are aria-modal: Tab and Shift-Tab wrap inside the open one, so the page behind it (window buttons,
+// home screen) is not reachable by keyboard.
+function modalFocusables(m) {
+  return [...m.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')]
+    .filter((el) => !el.disabled && el.getClientRects().length > 0);
+}
+function trapModalTab(e) {
+  if (e.key !== 'Tab') return;
+  const m = [...document.querySelectorAll('.modal[aria-modal="true"]')].find((d) => !d.classList.contains('hidden'));
+  if (!m) return;
+  const f = modalFocusables(m);
+  if (!f.length) return;
+  const i = f.indexOf(document.activeElement);
+  if (i === -1 || (e.shiftKey ? i === 0 : i === f.length - 1)) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
+}
+document.addEventListener('keydown', trapModalTab, true);
 document.addEventListener('keydown', (e) => {
   // A focused button or role=button handles Space/Enter itself; the global shortcuts must not ALSO fire
   // (Space on a focused "Stop" would otherwise toggle play/pause and press Stop).
@@ -1256,9 +1272,15 @@ function openSettings() {
   $('#set-stillwatching').checked = settings.stillWatching !== false;
   $('#set-cast-hosts').value = settings.castHosts || '';
   refreshVpnState();
+  settingsReturn = document.activeElement;
   settingsModal.classList.remove('hidden');
 }
-function closeSettings() { settingsModal.classList.add('hidden'); }
+let settingsReturn = null;
+function closeSettings() {
+  settingsModal.classList.add('hidden');
+  const back = settingsReturn; settingsReturn = null;
+  if (back && back.isConnected && back.focus) back.focus();
+}
 $('#set-cast-hosts').addEventListener('change', applyCastHosts);
 $('#set-interp').addEventListener('change', (e) => setInterpolation(e.target.checked));
 $('#set-anime4k').addEventListener('change', (e) => setAnime4k(e.target.value));
