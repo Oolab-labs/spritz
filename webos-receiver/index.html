@@ -971,6 +971,18 @@ function reportedCapabilities() {
   };
 }
 
+/* webOS keeps the last cue painted when a SHOWING track is removed: it stayed over the next films and
+ * the "Can't play" screen until a relaunch (rc.19 audit #2). Switch a track off before it goes. */
+function dropSubtitleTrack(node) {
+  try { if (node.track) node.track.mode = 'disabled'; } catch (e) {}
+  node.remove();
+}
+function clearSubtitles() {
+  var ours = video.querySelectorAll('track[data-spritz]');
+  for (var i = 0; i < ours.length; i++) dropSubtitleTrack(ours[i]);
+  var all = video.textTracks || [];
+  for (var j = 0; j < all.length; j++) { try { all[j].mode = 'disabled'; } catch (e) {} }
+}
 var subtitleLoader = window.SpritzSubtitleLoader ? SpritzSubtitleLoader.create({
   position: function () { return Math.max(0, filmTime(video.currentTime) || 0); },
   prepare: function (binding, position, owner, callback) {
@@ -989,15 +1001,15 @@ var subtitleLoader = window.SpritzSubtitleLoader ? SpritzSubtitleLoader.create({
   load: function (binding, url, callback) {
     var node = document.createElement('track'), done = false, origin = timelineOrigin();
     node.setAttribute('data-spritz', '1'); node.kind = 'subtitles'; node.label = binding.title; node.srclang = binding.lang;
-    function finish(error) { if (done) return; done = true; clearTimeout(deadline); if (binding.loadingNode === node) binding.loadingNode = null; callback(error, error ? null : node); if (error) node.remove(); }
+    function finish(error) { if (done) return; done = true; clearTimeout(deadline); if (binding.loadingNode === node) binding.loadingNode = null; callback(error, error ? null : node); if (error) dropSubtitleTrack(node); }
     node.addEventListener('load', function () { shiftSubtitleCues(node, origin); finish(null); });
     node.addEventListener('error', function () { finish(new Error('subtitle load')); });
     var deadline = setTimeout(function () { finish(new Error('subtitle timeout')); }, 10000);
     binding.loadingNode = node; node.src = url; video.appendChild(node); if (node.track) node.track.mode = 'hidden';
-    return function () { done = true; clearTimeout(deadline); if (binding.loadingNode === node) binding.loadingNode = null; node.remove(); };
+    return function () { done = true; clearTimeout(deadline); if (binding.loadingNode === node) binding.loadingNode = null; dropSubtitleTrack(node); };
   },
   preserve: function (oldNode, newNode) { SpritzMediaTracks.carryActiveCues(video, oldNode, newNode, window.VTTCue); },
-  remove: function (node) { node.remove(); },
+  remove: function (node) { dropSubtitleTrack(node); },
   commit: function () { SpritzMediaTracks.selectBoundSubtitle(video, media.subtitleBindings || [], media.subtitleTrackId); },
   state: function (binding, state) {
     if (!media.id || media.subtitleTrackId !== binding.id) return;
@@ -1304,7 +1316,7 @@ function load(m) {
   el('fail').hidden = true;
   pointerMode = false; backArmedUntil = 0; el('notice-back').hidden = true;
   report('loading');
-  video.querySelectorAll('track[data-spritz]').forEach(function (track) { track.remove(); });
+  clearSubtitles();
   video.src = media.url;
   bindSubtitles(m.subtitles, Number(m.startSec), owner);
   var rawStart = Number(m.startSec);
@@ -1333,6 +1345,7 @@ function load(m) {
 
 function stop() {
   if (subtitleLoader) subtitleLoader.stop();
+  clearSubtitles();
   clearMetadataLoad();
   cancelPendingStart('stop');
   try { video.pause(); } catch (e) {}
@@ -1429,6 +1442,7 @@ function seekTo(t) {
       clearMetadataLoad();
       cancelPendingStart('media error');
       if (subtitleLoader) subtitleLoader.stop();
+      clearSubtitles();
       media = { id: null, url: null, title: null };
       report('idle');
       return;
