@@ -28,12 +28,13 @@ test('seek completion preserves pause while normal playing seek remains playing'
 });
 test('exhausted startup correction leaves playback and user controls available', () => {
   const video = { seekable: { length: 1, start() { return 0; }, end() { return 1000; } }, currentTime: 900, seeking: false, paused: false, pause() { this.paused = true; } };
-  const errors = [];
+  const errors = [], covers = [];
   const ctx = { video, media: { id: 'film', autoplay: true }, startWanted: 106.6, startAttempts: 2, startCheckSince: null,
-    SpritzStartSeek: require('../webos-receiver/start-seek'), startDiagnostic() {}, send: (type, data) => errors.push({ type, data }) };
+    coverStart: on => covers.push(on), SpritzStartSeek: require('../webos-receiver/start-seek'), startDiagnostic() {}, send: (type, data) => errors.push({ type, data }) };
   const begin = source.indexOf('function checkPendingStart()');
   vm.runInNewContext(source.slice(begin, source.indexOf('function requestPlayback', begin)), ctx);
   ctx.checkPendingStart();
   assert.equal(ctx.startWanted, null); assert.equal(video.paused, false);
   assert.equal(errors[0].data.code, 'startup-position');
+  assert.deepEqual(covers, [false], 'giving up must uncover the film (rc.19 audit #1)');
 });

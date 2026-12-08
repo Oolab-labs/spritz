@@ -19,6 +19,8 @@
     font: 400 28px/1.4 var(--f); overflow: hidden; }
   #stage { position: fixed; inset: 0; display: none; background: #000; }
   video { width: 100%; height: 100%; background: #000; }
+  /* Until start-seek settles (rc.19 audit #1). Opacity, not display: display would reset the player. */
+  video.starting { opacity: 0; }
 
   /* v5 idle screens: the mark top-left, one idea per screen in a left column inside the safe area,
      and one status line along the bottom that every idle screen shares. */
@@ -1203,12 +1205,24 @@ function startDiagnostic(action, current, reason) {
   } catch (e) {}
 }
 
+/* An HLS remux starts at the live edge of its growing playlist and plays 7–8 s of the wrong scene
+ * before start-seek moves it (rc.19 audit #1, 3 of 3 loads on the LG). Mute and hide the film from
+ * the load until the start position is settled or given up; the loading ring shows meanwhile. */
+var startCovered = false;
+var START_COVER_MAX_MS = 15000;   // a clock that never becomes usable must not leave a black, silent film
+function coverStart(on) {
+  startCovered = !!on;
+  try { video.muted = startCovered; } catch (e) {}
+  try { video.classList[startCovered ? 'add' : 'remove']('starting'); } catch (e) {}
+}
+
 function cancelPendingStart(reason) {
   startResumeCheck = null;
   if (startWanted !== null) startDiagnostic('cancelled', video.currentTime, reason);
   startWanted = null;
   startSawPlaying = false;
   startLastAction = null;
+  coverStart(false);
 }
 
 function beginPendingStart(start) {
@@ -1220,6 +1234,7 @@ function beginPendingStart(start) {
   startSawPlaying = false;
   startLastAction = null;
   startDiagnostic('pending', video.currentTime, 'load');
+  coverStart(true);
 }
 
 /* Called by media events AND the existing one-second position check. An unusable clock remains
@@ -1250,10 +1265,12 @@ function checkPendingStart() {
     startDiagnostic('settled', current, plan.why);
     if (media.autoplay === false && !startSawPlaying) startResumeCheck = startWanted;
     startWanted = null;
+    coverStart(false);
     return;
   }
   startDiagnostic(plan.action === 'exhausted' ? 'exhausted' : 'cancelled', current, plan.why);
   startWanted = null;
+  coverStart(false);
   send('error', { mediaId: media.id, epoch: media.epoch, code: 'startup-position', message: 'Could not restore playback position', fatal: false });
 }
 
@@ -1666,8 +1683,9 @@ document.addEventListener('keydown', function (e) {
 video.addEventListener('click', function () { showUi(); });
 var loadingSince = 0;
 setInterval(function () {
-  var s = { wantPlay: !!media.id && playingIntent(), readyState: video.readyState, ended: video.ended };
   var now = Date.now();
+  if (startCovered && startCheckSince !== null && now - startCheckSince > START_COVER_MAX_MS) coverStart(false);
+  var s = { wantPlay: !!media.id && playingIntent(), readyState: video.readyState, ended: video.ended, starting: startCovered };
   if (!SpritzLoading.loading(s)) loadingSince = 0;
   else if (!loadingSince) loadingSince = now;
   var v = loadingSince ? SpritzLoading.view(s, loadingSince, now) : 'none';

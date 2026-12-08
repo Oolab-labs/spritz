@@ -11,8 +11,10 @@
    * seek or start never flashes a spinner. */
   var RING_AFTER_MS = 700, LINE_AFTER_MS = 5000;
 
+  /* `starting`: the film is hidden while start-seek moves it off the live edge (rc.19 audit #1), so
+   * the viewer is waiting even when data is buffered. */
   function loading(s) {
-    return !!(s && s.wantPlay && !s.ended && s.readyState < 3);
+    return !!(s && s.wantPlay && !s.ended && (s.readyState < 3 || s.starting));
   }
   /* `since` is when loading() last became true. */
   function view(s, since, now) {
