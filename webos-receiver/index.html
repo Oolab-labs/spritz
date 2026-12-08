@@ -20,13 +20,13 @@
   #stage { position: fixed; inset: 0; display: none; background: #000; }
   video { width: 100%; height: 100%; background: #000; }
 
-  #home { position: fixed; inset: 0; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 28px;
+  /* v5 idle screens: the mark top-left, one idea per screen in a left column inside the safe area,
+     and one status line along the bottom that every idle screen shares. */
+  #home { position: fixed; inset: 0;
     /* one soft light from the top-left, so a flat colour does not band on a TV panel */
     background: radial-gradient(1400px 900px at 18% 10%, rgba(5,131,255,.10), transparent 60%),
       radial-gradient(1200px 800px at 100% 100%, rgba(255,255,255,.035), transparent 60%), var(--ground); }
-  /* The mark, then the name: the same bubbles as the app icon, so launch, home and icon read as one thing. */
-  .brand { display: flex; flex-direction: column; align-items: center; gap: 22px; margin-bottom: 8px; }
+  .brand { position: absolute; left: var(--safe); top: 88px; display: flex; align-items: center; gap: 18px; }
   /* Drawn in CSS (conic rim, radial glass), so it is sharp at 1080p and 4K; the PNG was 130px stretched. */
   .mark { position: relative; width: var(--m, 132px); height: var(--m, 132px); flex: none; }
   .mark i { position: absolute; border-radius: 50%;
@@ -39,53 +39,61 @@
   .mark i:nth-child(1) { left: 0; top: 30%; width: 64%; height: 64%; }
   .mark i:nth-child(2) { left: 60%; top: 4%; width: 34%; height: 34%; }
   .mark i:nth-child(3) { left: 58%; top: 52%; width: 42%; height: 42%; }
-  .wordmark { font-size: 44px; font-weight: 650; letter-spacing: .5px; color: var(--ink); }
+  .wordmark { font-size: 30px; font-weight: 600; letter-spacing: .2px; color: var(--ink); }
+
+  .body { position: absolute; left: var(--safe); top: 260px; width: 1200px; }
   @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
   #pairbox, #statusbox, #findbox { animation: rise .35s ease-out both; }
-  .rows { display: grid; grid-template-columns: auto auto; gap: 14px 26px; font-size: 30px; justify-content: center;
-    padding: 28px 52px; border-radius: 22px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
-  #hint { margin-top: 18px; }
-  #statusactions { margin-top: 30px; }
-  #pairbox .btnrow { margin-top: 28px; }
-  .k { color: #8b8b93; text-align: right; }
-  .v { color: #f2f2f4; }
-  .dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%;
-    background: #d9534f; margin-right: 12px; vertical-align: -1px; }
-  .dot.on { background: #3ddc84; box-shadow: 0 0 0 6px rgba(61,220,132,.14); }
-  .hint { color: #9a9aa4; font-size: 24px; }
-  /* Idle-screen actions. Large, few, and reachable with arrows + OK: the person is on a sofa with a remote. */
-  .btnrow { display: flex; gap: 20px; justify-content: center; margin-top: 8px; }
-  .btnrow[hidden], #findbox[hidden] { display: none; }
-  #home button { font-size: 26px; font-weight: 600; padding: 12px 34px; border-radius: 999px; background: rgba(255,255,255,.08); color: var(--ink); min-height: 60px; border: 2px solid transparent; }
-  #findbox { text-align: center; max-width: 1100px; }
-  #findbox ol { text-align: left; display: inline-block; list-style: none; counter-reset: step; font-size: 28px; line-height: 1.4; color: #c9c9d1; margin: 8px 0 26px; padding: 0; }
-  #findbox li { counter-increment: step; display: flex; align-items: center; gap: 20px; margin: 14px 0; }
-  #findbox li::before { content: counter(step); flex: none; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    border: 2px solid var(--line); color: var(--ink); font-size: 24px; font-weight: 500; }
-  #addr { font-size: 38px; width: 560px; padding: 14px 22px; border-radius: 16px; border: 2px solid rgba(255,255,255,.22); background: #15171c; color: #fff; text-align: center; }
-  #addr:focus { outline: none; border-color: var(--ink); }
-  .err-line { color: #ffb3ae; font-size: 26px; min-height: 34px; margin: 16px 0 26px; }
+  #findbox[hidden], .btnrow[hidden] { display: none; }
+  .eyebrow { font-size: 24px; font-weight: 600; letter-spacing: 2.4px; text-transform: uppercase; color: var(--ink3); margin-bottom: 28px; }
+  h1 { margin: 0; font-size: 64px; line-height: 1.1; font-weight: 650; letter-spacing: -1px; color: var(--ink); max-width: 1200px; }
+  .hint { color: var(--ink3); font-size: 24px; }
+  /* Few, large actions, reachable with arrows + OK: the person is on a sofa with a remote. */
+  .btnrow { display: flex; gap: 20px; margin-top: 56px; }
+  #home button, #pairbox button { height: 76px; padding: 0 40px; border-radius: 38px; font-size: 28px; font-weight: 600;
+    background: rgba(255,255,255,.08); color: var(--ink); border: 2px solid transparent; }
 
-  /* The code is the one thing a person is trying to read from a sofa, so it is the biggest thing
-     on the screen by a wide margin and spaced so digits cannot run together at distance. */
-  /* An OVERLAY, not a panel on the home screen. Found on hardware: revoking a paired television
-     mid-film left the new pairing code rendering on #home, which is display:none behind the video —
-     the viewer was told nothing and had no way to re-pair without leaving playback. */
-  #pairbox { text-align: center; }
-  #pairbox.over { position: fixed; inset: 0; z-index: 50; display: flex !important;
-    flex-direction: column; align-items: center; justify-content: center;
-    background: rgba(11,11,13,.94); }
-  .pairlead { font-size: 34px; color: #c9c9d1; margin-bottom: 26px; }
-  /* The plain-text code stays in the page (for assistive tech and tests); the tiles are what is seen. */
+  /* The one moving thing on a waiting screen. Transform-only, so it stays smooth on the TV's engine. */
+  .seek { display: none; width: 420px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.10); margin-top: 56px; overflow: hidden; position: relative; }
+  #home.waiting .seek { display: block; }
+  .seek::after { content: ""; position: absolute; top: 0; left: 0; width: 40%; height: 100%; border-radius: 2px;
+    background: rgba(255,255,255,.55); animation: sweep 1.4s cubic-bezier(.45,.05,.55,.95) infinite; }
+  @keyframes sweep { 0% { transform: translateX(-70%) scaleX(.6); } 50% { transform: translateX(75%) scaleX(1); } 100% { transform: translateX(220%) scaleX(.6); } }
+  @media (prefers-reduced-motion: reduce) { .seek::after { left: 30%; transform: none; animation: breathe 2.4s ease-in-out infinite; } }
+  @keyframes breathe { 50% { opacity: .35; } }
+
+  #statusline { position: absolute; left: var(--safe); right: var(--safe); bottom: 80px; display: flex; align-items: center; gap: 40px;
+    font-size: 24px; color: var(--ink3); }
+  #statusline .right { margin-left: auto; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--ink3); margin-right: 14px; vertical-align: 1px; }
+  .dot.on { background: #3ddc84; box-shadow: 0 0 0 6px rgba(61,220,132,.14); }
+  .dot.wait { background: #ffb547; }
+
+  /* Not found */
+  .steps { margin: 44px 0 0; padding: 0; display: grid; gap: 20px; counter-reset: s; }
+  .steps li { list-style: none; counter-increment: s; display: flex; gap: 24px; align-items: baseline; font-size: 30px; color: var(--ink2); }
+  .steps li::before { content: counter(s); flex: none; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--line);
+    display: grid; place-items: center; font-size: 22px; font-weight: 600; color: var(--ink); transform: translateY(-4px); }
+  #addr { margin-top: 48px; width: 760px; height: 96px; border-radius: 20px; background: rgba(255,255,255,.06); border: 2px solid var(--line);
+    padding: 0 32px; font: inherit; font-size: 40px; font-variant-numeric: tabular-nums; letter-spacing: 1px; color: var(--ink); }
+  #addr:focus { outline: none; border-color: var(--ink); }
+  .err-line { color: #ff6b6b; font-size: 26px; min-height: 34px; margin-top: 18px; }
+  .err-line + .btnrow { margin-top: 30px; }
+
+  /* The pairing code: the one thing read from the sofa, so the biggest thing on the screen. The plain-text
+     code stays in the page (for assistive tech and tests); the tiles are what is seen. */
   .code { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .tiles { display: flex; gap: 22px; justify-content: center; margin: 4px 0 30px; }
-  .tiles .d { width: 128px; height: 168px; border-radius: 22px; display: flex; align-items: center; justify-content: center;
-    font-size: 112px; font-weight: 300; font-variant-numeric: tabular-nums; color: #fff;
-    background: rgba(255,255,255,.06); border: 1px solid var(--line); }
-  /* Time left on the code, as well as in words: a bar is readable from across the room. */
-  #codebar { width: 560px; height: 6px; margin: 28px auto 22px; border-radius: 3px; background: rgba(255,255,255,.10); overflow: hidden; }
+  .tiles { display: flex; gap: 28px; margin-top: 56px; }
+  .tiles .d { width: 150px; height: 190px; border-radius: 28px; display: grid; place-items: center;
+    font-size: 132px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink);
+    background: rgba(255,255,255,.06); border: 1.5px solid var(--line); }
+  #codebar { width: 684px; height: 6px; margin-top: 30px; border-radius: 3px; background: rgba(255,255,255,.10); overflow: hidden; }
   #codebar i { display: block; height: 100%; width: 100%; background: var(--blue); border-radius: 3px; transition: width 1s linear; }
-  #statusbox { text-align: center; }
+  #paircount { margin-top: 14px; font-variant-numeric: tabular-nums; }
+  /* Its own position, not .body: showPairing() owns this element's className ('over' or ''). */
+  #pairbox { position: fixed; z-index: 5; left: var(--safe); top: 260px; width: 1200px; }
+  /* Over a film: the picture dimmed behind it, same column. */
+  #pairbox.over { z-index: 50; inset: 0; left: 0; top: 0; width: auto; padding: 260px var(--safe) 0; background: rgba(0,0,0,.72); }
 
   /* Compact control surface with a separate track drawer. */
   /* Full-width box with a bottom-up scrim so the times stay legible over bright scenes; padding keeps
@@ -135,40 +143,30 @@
   #err { position: absolute; top: 54px; left: 64px; max-width: 930px; color: #ffb3ae; font-size: 26px; background: #151820dd; border-radius: 12px; }
   #err:not(:empty) { padding: 16px 24px; }
   #badge { position: absolute; top: 54px; right: 64px; font-size: 24px; color: #b2bac8; }
-  #home button:focus, #ui button:focus { outline: none; background: var(--ink); color: var(--on-ink); text-shadow: none; }
+  #home button:focus, #pairbox button:focus, #ui button:focus { outline: none; background: var(--ink); color: var(--on-ink); text-shadow: none; }
 
 </style>
 
-<div id="home">
-  <div class="brand"><div class="mark" aria-hidden="true"><i></i><i></i><i></i></div><div class="wordmark">Spritz</div></div>
-  <div id="pairbox" style="display:none">
-    <div class="pairlead">Pair this TV with Spritz</div>
-    <div class="code" id="code">----</div>
-    <div class="tiles" id="codetiles" aria-hidden="true"></div>
-    <div id="codebar"><i id="barfill"></i></div>
-    <div class="hint" id="pairhint">Enter this code in Spritz on your Mac</div>
-    <div class="hint" id="paircount"></div>
-    <div class="btnrow"><button id="new-code" type="button">Get a new code</button></div>
-  </div>
-  <div id="findbox" hidden>
-    <div class="pairlead">Can’t find Spritz</div>
-    <ol>
+<div id="home" class="waiting">
+  <div class="brand"><div class="mark" style="--m:56px" aria-hidden="true"><i></i><i></i><i></i></div><div class="wordmark">Spritz</div></div>
+  <div id="findbox" class="body" hidden>
+    <h1>Can’t find Spritz</h1>
+    <ol class="steps">
       <li>Open Spritz on your Mac.</li>
       <li>Check the Mac and this TV are on the same network.</li>
       <li>Still stuck? Type the Mac’s address below. Spritz shows it under Devices.</li>
     </ol>
     <div><input id="addr" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.1.20" aria-label="Mac address"></div>
     <div class="err-line" id="addr-msg" role="status"></div>
-    <div class="btnrow"><button id="addr-go" class="primary" type="button">Connect</button><button id="find-again" type="button">Search again</button></div>
+    <div class="btnrow"><button id="addr-go" type="button">Connect</button><button id="find-again" type="button">Search again</button></div>
   </div>
-  <div id="statusbox">
-    <div class="rows">
-      <div class="k">Mac</div><div class="v"><span id="dot" class="dot"></span><span id="conn">Connecting…</span></div>
-      <div class="k">This screen</div><div class="v" id="who">—</div>
-    </div>
-    <div class="hint" id="hint">Waiting for Spritz</div>
+  <div id="statusbox" class="body">
+    <div class="eyebrow" id="eyebrow">Spritz Receiver</div>
+    <h1 id="hint">Waiting for Spritz</h1>
+    <div class="seek" aria-hidden="true"></div>
     <div class="btnrow" id="statusactions" hidden><button id="pair-again" type="button">Pair again</button><button id="change-mac" type="button">Change Mac</button></div>
   </div>
+  <div id="statusline"><span><span id="dot" class="dot wait"></span><span id="conn">Connecting…</span></span><span class="right" id="who">—</span></div>
 </div>
 
 <div id="stage">
@@ -196,6 +194,18 @@
       <div id="track-options"></div><div id="track-help">↑ ↓ Browse · ← → Switch tab · OK Select · Back Close</div>
     </div>
   </div>
+</div>
+
+<!-- Outside #home on purpose: #home is hidden while a film plays, and a TV revoked mid-film must still
+     show its new code over the picture (ui-ux-review #5). -->
+<div id="pairbox" style="display:none">
+  <div class="eyebrow">Pair this TV with Spritz</div>
+  <h1 id="pairhint">Enter this code in Spritz on your Mac</h1>
+  <div class="code" id="code">----</div>
+  <div class="tiles" id="codetiles" aria-hidden="true"></div>
+  <div id="codebar"><i id="barfill"></i></div>
+  <div class="hint" id="paircount"></div>
+  <div class="btnrow"><button id="new-code" type="button">Get a new code</button></div>
 </div>
 
 <script src="hmac.js"></script>
@@ -268,13 +278,24 @@ function announce() {
 
 function showPairing(message, code) {
   var box = document.getElementById('pairbox');
+  var appearing = box.style.display === 'none';
   box.style.display = 'block';
   // Over the picture when a film is up, in the page when it is not.
   box.className = media.id ? 'over' : '';
   document.getElementById('statusbox').style.display = 'none';
   if (code) { document.getElementById('code').textContent = code; paintCodeTiles(code); }
+  else {
+    /* No code yet (requesting one, or the Mac refused this TV): no tiles and no timer, only the words. */
+    stopPairCountdown();
+    document.getElementById('codetiles').innerHTML = '';
+    document.getElementById('paircount').textContent = '';
+  }
+  document.getElementById('codebar').style.display = code ? '' : 'none';
   if (message) document.getElementById('pairhint').textContent = message;
   else document.getElementById('pairhint').textContent = 'Enter this code in Spritz on your Mac';
+  /* Focus once, when the box appears: the first OK must do something, and a code refresh must not
+     pull focus around. */
+  if (appearing) document.getElementById('new-code').focus();
 }
 function paintCodeTiles(code) {
   try {
@@ -578,17 +599,21 @@ function startPairCountdown(localExpiry) {
 }
 
 function showFind(message) {
+  var appearing = el('findbox').hidden;
   el('pairbox').style.display = 'none';
   el('statusbox').style.display = 'none';
   el('findbox').hidden = false;
-  el('addr-msg').textContent = message || '';
+  /* A background retry calls this with no message; it must not wipe the reason a typed address
+     failed, nor move focus out of the field someone is typing in (ui-ux-review #11). */
+  if (message !== undefined) el('addr-msg').textContent = message;
+  if (appearing) el(el('addr').value ? 'addr-go' : 'find-again').focus();
 }
 function hideFind() {
   el('findbox').hidden = true;
   el('statusbox').style.display = 'block';
 }
 function refreshIdleActions() {
-  el('statusactions').hidden = !(authed && !media.id);
+  el('statusactions').hidden = !(!media.id && (authed || refusal));
 }
 /* Typed address -> probe it -> remember it -> connect. A refused or silent address keeps the person
  * on this screen with the reason; it must NOT fall back to the network sweep, which would hide the
@@ -717,7 +742,9 @@ function connect() {
       pairRequested = false;
       CHALLENGE = null;
       hideFind();
-      setConn(true, h);
+      /* Not "Connected" yet: only a Mac that proves itself (auth.ok, pair.accepted) is. Saying it here
+         flashed green, "Connected" and "Ready to play" before every refusal (ui-ux-review #11). */
+      setConn(false, 'Connecting to ' + h + '\u2026');
     };
     sock.onmessage = function (ev) {
       var m = null;
@@ -744,10 +771,12 @@ function retry() {
 function say(msg) { try { el('conn').textContent = msg; } catch (e) {} }
 
 function setConn(on, text) {
-  el('dot').className = 'dot' + (on ? ' on' : '');
+  el('dot').className = 'dot' + (on ? ' on' : (refusal ? '' : ' wait'));
   el('conn').textContent = on ? 'Connected' : (refusal || text || 'Disconnected');
   el('badge').textContent = on ? '' : 'Spritz disconnected — playback continues';
-  if (on) el('hint').textContent = media.id ? 'Playing' : 'Ready to play';
+  el('home').className = on || refusal ? '' : 'waiting';
+  el('eyebrow').textContent = on ? 'Connected' : refusal ? 'Not connected' : 'Spritz Receiver';
+  el('hint').textContent = on ? (media.id ? 'Playing' : 'Ready to play') : (refusal || 'Waiting for Spritz');
 }
 
 function onMessage(m) {
@@ -825,9 +854,9 @@ function onMessage(m) {
     authed = false;
     pairRequested = false;
     if (readToken()) {
-      showPairing('Spritz on this Mac did not accept this TV (' + (m.reason || 'not authorised') + '). Choose \u201cGet a new code\u201d to pair again.');
+      showPairing('Spritz on this Mac did not accept this TV. Choose \u201cGet a new code\u201d to pair again.');
     } else {
-      showPairing('Pairing needed (' + (m.reason || 'not authorised') + ')');
+      showPairing('Pairing needed');
       requestPairingCode();
     }
     return;
@@ -855,7 +884,7 @@ function onMessage(m) {
     return;
   }
   if (m.type === 'pair.declined') {
-    showPairing('Pairing declined: ' + (m.reason || 'unknown'));
+    showPairing('Pairing declined');
     return;
   }
 
@@ -1411,6 +1440,15 @@ var KEY = { OK: 13, LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, BACK: 461,
 
 document.addEventListener('keydown', function (e) {
   var k = e.keyCode;
+  /* Mid-film pairing overlay: it owns the remote while it is up. OK asks for a code, Back dismisses it
+     and leaves the film playing; nothing reaches the film behind it (ui-ux-review #5). */
+  var pb = el('pairbox');
+  if (media.id && pb.className === 'over' && pb.style.display !== 'none') {
+    if (k === KEY.BACK || k === 27) hidePairing();
+    else if (k === KEY.OK) el('new-code').click();
+    else el('new-code').focus();
+    e.preventDefault(); return;
+  }
   if (!media.id) {
     if (idleNav(e)) return;
     if (k === KEY.BACK) {
