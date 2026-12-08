@@ -23,7 +23,7 @@ test('remote journey opens visible choices and Back returns through list, contro
   const html = fs.readFileSync(path.join(__dirname, '../webos-receiver/index.html'), 'utf8');
   const elements = {}, selected = [], document = { activeElement: null };
   function element(id) {
-    return elements[id] || (elements[id] = { id, children: [], hidden: true,
+    return elements[id] || (elements[id] = { id, children: [], hidden: true, style: {},
       focus() { document.activeElement = this; }, blur() { document.activeElement = null; },
       appendChild(child) { this.children.push(child); },
       click() { if (this.onclick) this.onclick(); }, setAttribute() {},
@@ -32,26 +32,25 @@ test('remote journey opens visible choices and Back returns through list, contro
   document.createElement = () => ({ children: [], appendChild(child) { this.children.push(child); }, setAttribute() {}, focus() { document.activeElement = this; } });
   let keydown, stopped = 0;
   document.addEventListener = (_, fn) => { keydown = fn; };
-  const ctx = { SpritzTrackMenu: menu, document, el: element, media: { id: 'film' },
-    showUi() {}, clearTimeout() {}, uiTimer: null, selectMediaTrack: (kind, id) => selected.push({ kind, id }),
+  // v5 (T3): one "Audio & subtitles" control in remote mode, and Back asks before it stops the film.
+  const ctx = { SpritzTrackMenu: menu, document, el: element, media: { id: 'film' }, window: {},
+    video: { paused: false, ended: false }, pendingMetadataLoad: null, filmDuration: () => 0, filmTime: (t) => t, bufferedUntil: () => 0,
+    setTimeout: () => 0, clearTimeout() {}, uiTimer: null, selectMediaTrack: (kind, id) => selected.push({ kind, id }),
     requestPlayback() { assert.fail('menu navigation changed playback'); }, stop() { stopped++; } };
   vm.createContext(ctx);
   vm.runInContext(html.slice(html.indexOf('var trackInventory ='), html.indexOf('\nfunction selectMediaTrack')) +
-    html.slice(html.indexOf('var controlIds ='), html.indexOf('/* appinfo disables')), ctx);
+    html.slice(html.indexOf('/* ---- overlay'), html.indexOf('/* appinfo disables')), ctx);
   ctx.trackInventory = { audio: [{ id: 'a', selected: true }, { id: 'b', selected: false }], subtitles: [{ id: 's', title: 'English', selected: false }] };
   const key = code => keydown({ keyCode: code, target: document.activeElement, preventDefault() {}, stopPropagation() {} });
-  element('audio-choice').onclick = () => ctx.openTrackMenu('audio');
-  element('subtitle-choice').onclick = () => ctx.openTrackMenu('subtitle');
-  key(40); assert.equal(document.activeElement.id, 'play-pause');
-  key(39); key(39); assert.equal(document.activeElement.id, 'audio-choice');
+  key(40); assert.equal(document.activeElement.id, 'tracks-choice');
   key(13); assert.equal(element('track-panel').hidden, false); assert.equal(element('track-options').children.length, 2);
   key(40); assert.equal(selected.length, 0);
-  key(461); assert.equal(element('track-panel').hidden, true); assert.equal(document.activeElement.id, 'audio-choice');
-  key(39); assert.equal(document.activeElement.id, 'subtitle-choice');
-  key(13); assert.equal(element('track-options').children.length, 2);
+  key(461); assert.equal(element('track-panel').hidden, true); assert.equal(document.activeElement.id, 'tracks-choice');
+  key(13); key(39); assert.equal(element('track-options').children.length, 2);   // Right: the subtitle list
   key(40); key(13); assert.deepEqual(selected, [{ kind: 'subtitle', id: 's' }]);
-  assert.equal(document.activeElement.id, 'subtitle-choice'); assert.equal(stopped, 0);
+  assert.equal(document.activeElement.id, 'tracks-choice'); assert.equal(stopped, 0);
   key(461); assert.equal(document.activeElement, null); assert.equal(stopped, 0);
+  key(461); assert.equal(stopped, 0, 'one Back from playback must not stop the film');
   key(461); assert.equal(stopped, 1);
 });
 

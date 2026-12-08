@@ -95,32 +95,59 @@
   /* Over a film: the picture dimmed behind it, same column. */
   #pairbox.over { z-index: 50; inset: 0; left: 0; top: 0; width: auto; padding: 260px var(--safe) 0; background: rgba(0,0,0,.72); }
 
-  /* Compact control surface with a separate track drawer. */
-  /* Full-width box with a bottom-up scrim so the times stay legible over bright scenes; padding keeps
-   * the controls at their old 88px/58px insets. */
-  #ui { position: absolute; left: 0; right: 0; bottom: 0; padding: 120px 88px 58px;
-    border: 0; background: linear-gradient(to top, rgba(0,0,0,.72), rgba(0,0,0,.45) 55%, rgba(0,0,0,0)); text-shadow: 0 1px 6px rgba(0,0,0,.8);
+  /* v5 player. Remote mode has no on-screen transport: OK plays and pauses, Left/Right seek 30 s, Down
+     reaches the one "Audio & subtitles" control. The bottom-up scrim keeps the times legible over bright
+     scenes; the controls sit inside the 128px title-safe area. */
+  #ui { position: absolute; left: 0; right: 0; bottom: 0; padding: 260px var(--safe) 88px;
+    border: 0; background: linear-gradient(to top, rgba(0,0,0,.88), rgba(0,0,0,.55) 45%, rgba(0,0,0,0)); text-shadow: 0 1px 6px rgba(0,0,0,.8);
     opacity: 0; transition: opacity .2s ease; pointer-events: none; }
   #ui.show { opacity: 1; pointer-events: auto; }
-  #title { font-size: 23px; font-weight: 400; margin-bottom: 18px; color: #d9dce2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .bar { display: flex; align-items: center; gap: 20px; font-size: 20px; color: #b8bcc4; font-variant-numeric: tabular-nums; }
+  #state-label:empty { display: none; }
+  #state-label { margin-bottom: 14px; }
+  #title { font-size: 52px; font-weight: 650; letter-spacing: -.5px; margin-bottom: 36px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Read from the sofa: 20px grey was reported unreadable on the 1920x1080 surface. */
-  .time { font-size: 30px; font-weight: 500; color: #ffffff; font-variant-numeric: tabular-nums; letter-spacing: .02em;
+  .times { display: flex; justify-content: space-between; margin-top: 18px; }
+  .time { font-size: 28px; font-weight: 500; color: #ffffff; font-variant-numeric: tabular-nums; letter-spacing: .02em;
     text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 8px rgba(0,0,0,.7); }
-  .track { position: relative; flex: 1; height: 2px; background: rgba(255,255,255,.22); border-radius: 3px; overflow: hidden; }
-  .buf, .play { position: absolute; inset: 0 auto 0 0; border-radius: 3px; width: 0; }
-  .buf { background: #777e8c; }
+  .track { position: relative; height: 8px; background: rgba(255,255,255,.22); border-radius: 4px; }
+  .buf, .play { position: absolute; inset: 0 auto 0 0; border-radius: 4px; width: 0; }
+  .buf { background: rgba(255,255,255,.28); }
   .play { background: var(--blue); }
+  /* The knob shows where a seek or a pause left the film; the tip carries the target time while seeking. */
+  .knob { display: none; position: absolute; left: 0; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
+    background: #fff; box-shadow: 0 0 0 8px rgba(255,255,255,.18); }
+  #ui.seeking .knob, #ui.paused .knob { display: block; }
+  #tip { display: none; position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); font-size: 26px; font-weight: 600;
+    font-variant-numeric: tabular-nums; background: #fff; color: #111; padding: 6px 14px; border-radius: 10px; text-shadow: none; white-space: nowrap; }
+  #ui.seeking #tip { display: block; }
   button { font: inherit; color: inherit; cursor: pointer; border: 2px solid transparent; }
-  .tabs { margin-top: 18px; display: flex; align-items: center; gap: 14px; }
-  .tabs button { border-radius: 6px; background: transparent; min-height: 48px; padding: 7px 14px; font-size: 22px; }
-  .tabs #play-pause { min-width: 112px; font-weight: 400; }
-  .tabs #audio-choice { margin-left: auto; }
-  .tabs .track-control { max-width: 310px; width: auto; text-align: left; white-space: nowrap; }
-  .control-label { display: inline; font-size: 20px; opacity: .62; margin-right: 10px; }
-  .control-value { display: inline-block; max-width: 180px; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tabs { margin-top: 34px; display: flex; align-items: center; gap: 20px; }
+  .tabs .spacer { flex: 1; }
+  .tabs button { height: 64px; padding: 0 30px; border-radius: 32px; font-size: 24px; font-weight: 600; background: rgba(255,255,255,.12);
+    display: inline-flex; align-items: center; gap: 12px; }
+  .tabs button svg { flex: none; }
+  .tabs .pp { width: 64px; padding: 0; justify-content: center; }
+  .pointer-only { display: none !important; }
+  #ui.pointer .pointer-only { display: inline-flex !important; }
   button:hover { background-color: rgba(255,255,255,.07); }
-  #control-help { display: none; }
+
+  /* Paused: one glyph in the middle of the picture, quiet. */
+  .bigstate { position: absolute; left: 50%; top: 44%; transform: translate(-50%,-50%); width: 132px; height: 132px; border-radius: 50%;
+    background: rgba(0,0,0,.45); display: grid; place-items: center; color: #fff; z-index: 1; }
+  .bigstate[hidden], #loading[hidden], #loading-line[hidden], #fail[hidden], #notice-back[hidden] { display: none; }
+  /* Loading: a plain ring arc, the only motion on a waiting film. Transform-only. */
+  .center { position: absolute; inset: 0; display: grid; place-items: center; z-index: 1; }
+  /* Dim the picture under the ring so the line reads on any frame (v5 buffering). */
+  #loading { background: rgba(0,0,0,.45); }
+  .center .stack { display: grid; justify-items: center; gap: 30px; text-align: center; }
+  .ring { width: 88px; height: 88px; border-radius: 50%; border: 6px solid rgba(255,255,255,.14); border-top-color: #fff; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .ring { animation-duration: 3s; } }
+  .center .cap { font-size: 28px; color: var(--ink2); text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+  /* A film the TV cannot play: its own screen over the dimmed picture. */
+  #fail { position: absolute; inset: 0; width: auto; padding: 380px var(--safe) 0; background: rgba(0,0,0,.62); z-index: 2; }
+  #fail .eyebrow.fail { color: #ff6b6b; }
+  .errcode { font: 24px/1.4 ui-monospace, Menlo, monospace; color: var(--ink3); margin-top: 18px; }
   #track-panel { position: fixed; top: auto; right: 88px; bottom: 250px; height: auto; max-height: 65vh; width: 510px;
     padding: 18px; box-sizing: border-box; background: rgba(14,15,18,.94); border: 1px solid rgba(255,255,255,.06); text-shadow: none;
     border-radius: 12px; display: flex; flex-direction: column; }
@@ -140,9 +167,10 @@
   #track-help { display: none; }
   .track-detail:empty { display: none; }
   #ui { z-index: 1; }
-  #err { position: absolute; top: 54px; left: 64px; max-width: 930px; color: #ffb3ae; font-size: 26px; background: #151820dd; border-radius: 12px; }
-  #err:not(:empty) { padding: 16px 24px; }
-  #badge { position: absolute; top: 54px; right: 64px; font-size: 24px; color: #b2bac8; }
+  /* Notices: cards top-right, stacked, never over the picture's centre. */
+  #notices { position: absolute; right: var(--safe); top: 80px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 16px; }
+  #badge:not(:empty), #err:not(:empty), #notice-back { max-width: 640px; padding: 22px 30px; border-radius: 20px; font-size: 26px; font-weight: 600;
+    color: var(--ink); background: rgba(22,22,28,.92); border: 1.5px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
   #home button:focus, #pairbox button:focus, #ui button:focus { outline: none; background: var(--ink); color: var(--on-ink); text-shadow: none; }
 
 </style>
@@ -171,23 +199,26 @@
 
 <div id="stage">
   <video id="v" playsinline crossorigin="anonymous"></video>
-  <div id="badge"></div>
-  <div id="err"></div>
+  <!-- Loading (D5): a ring after 0.7 s, one line under it after 5 s. See loading.js. -->
+  <div id="loading" class="center" hidden><div class="stack"><div class="ring"></div><div class="cap" id="loading-line" hidden></div></div></div>
+  <div id="bigstate" class="bigstate" hidden aria-hidden="true"><svg width="52" height="52" viewBox="0 0 22 22"><rect x="5" y="3.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="13" y="3.5" width="4" height="15" rx="1" fill="currentColor"/></svg></div>
+  <!-- Notices: quiet cards top-right, never over the picture's centre. -->
+  <div id="notices"><div id="badge"></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
+  <div id="fail" class="body" hidden><div class="eyebrow fail">Can’t play</div><h1 id="fail-title"></h1><div class="errcode" id="fail-code"></div></div>
   <div id="ui">
+    <div id="state-label" class="eyebrow"></div>
     <div id="title"></div>
-    <div class="bar">
-      <span id="cur" class="time">00:00</span>
-      <div class="track"><div class="buf" id="buf"></div><div class="play" id="pos"></div></div>
-      <span id="dur" class="time">00:00</span>
-    </div>
+    <div class="track"><div class="buf" id="buf"></div><div class="play" id="pos"></div><div class="knob" id="knob"><span id="tip"></span></div></div>
+    <div class="times"><span id="cur" class="time">00:00</span><span id="dur" class="time">00:00</span></div>
+    <!-- No transport in remote mode: OK plays and pauses, Left/Right seek 30 s. The three transport
+         buttons appear only while the Magic Remote pointer is moving (LG requires pointer support). -->
     <div class="tabs" role="toolbar" aria-label="Playback controls">
-      <button id="seek-back" type="button" aria-label="Back 30 seconds">-30s</button>
-      <button id="play-pause" type="button">Play</button>
-      <button id="seek-forward" type="button" aria-label="Forward 30 seconds">+30s</button>
-      <button id="audio-choice" class="track-control" type="button"><span class="control-label">Audio</span><span id="audio-value" class="control-value">Default</span></button>
-      <button id="subtitle-choice" class="track-control" type="button"><span class="control-label">Subtitles</span><span id="subtitle-value" class="control-value">Off</span></button>
+      <button id="seek-back" type="button" class="pointer-only" aria-label="Back 30 seconds"><svg width="26" height="26" viewBox="0 0 22 22"><path d="M11 4a7 7 0 1 1-7 7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 1v6L7 4z" fill="currentColor"/></svg>30</button>
+      <button id="play-pause" type="button" class="pointer-only pp" aria-label="Play or pause"></button>
+      <button id="seek-forward" type="button" class="pointer-only" aria-label="Forward 30 seconds">30<svg width="26" height="26" viewBox="0 0 22 22"><path d="M11 4a7 7 0 1 0 7 7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 1v6l4-3z" fill="currentColor"/></svg></button>
+      <span class="spacer"></span>
+      <button id="tracks-choice" type="button">Audio &amp; subtitles</button>
     </div>
-    <div id="control-help">← → Navigate · OK Select · Back Picture</div>
     <div id="track-panel" hidden role="dialog" aria-labelledby="track-heading">
       <div class="panel-header"><h2 id="track-heading">Audio &amp; subtitles</h2><button id="track-close" type="button" aria-label="Close track menu">×</button></div>
       <div class="panel-tabs"><button id="track-audio-tab" type="button">Audio</button><button id="track-subtitle-tab" type="button">Subtitles</button></div>
@@ -214,6 +245,7 @@
 <script src="subtitle-loader.js"></script>
 <script src="track-menu.js"></script>
 <script src="home-flow.js"></script>
+<script src="loading.js"></script>
 <script src="receiver-trust.js"></script>
 <script>
 /* Spritz Receiver — a THIN playback endpoint.
@@ -987,10 +1019,6 @@ function reportMediaTracks() {
   lastTrackSnapshot = serialized;
   send('tracks', { mediaId: media.id, epoch: media.epoch, tracks: tracks });
   trackInventory = tracks;
-  [['audio-value', tracks.audio, 'Audio'], ['subtitle-value', tracks.subtitles, 'Subtitles']].forEach(function (entry) {
-    var selected = entry[1].find(function (t) { return t.selected; });
-    el(entry[0]).textContent = selected ? SpritzTrackMenu.label(selected) : entry[2] === 'Subtitles' ? 'Off' : 'Default';
-  });
   if (trackMenu) {
     trackMenu = SpritzTrackMenu.refresh(trackMenu, trackMenu.kind === 'audio' ? tracks.audio : tracks.subtitles);
     paintTrackMenu(true);
@@ -1000,7 +1028,7 @@ var trackInventory = { audio: [], subtitles: [] }, trackMenu = null;
 function closeTrackMenu() {
   var kind = trackMenu && trackMenu.kind;
   trackMenu = null; el('track-panel').hidden = true;
-  if (kind) el(kind === 'audio' ? 'audio-choice' : 'subtitle-choice').focus();
+  if (kind) el('tracks-choice').focus();
   showUi();
 }
 function paintTrackMenu(preserveFocus) {
@@ -1040,7 +1068,7 @@ function backFromTrackControls() {
   if (trackMenu) { closeTrackMenu(); return true; }
   var active = document.activeElement;
   if (active && controlIds.indexOf(active.id) !== -1) {
-    active.blur(); clearTimeout(uiTimer); el('ui').className = ''; return true;
+    hideUi(); return true;
   }
   return false;
 }
@@ -1077,15 +1105,9 @@ function selectMediaTrack(kind, id, localIntent) {
   } else if (!window.SpritzMediaTracks || !SpritzMediaTracks.select(video, kind, id)) return;
   lastTrackSnapshot = null; reportMediaTracks(); showUi();
 }
-el('audio-choice').onclick = function () { openTrackMenu('audio'); };
-el('subtitle-choice').onclick = function () { openTrackMenu('subtitle'); };
 el('track-audio-tab').onclick = function () { openTrackMenu('audio'); };
 el('track-subtitle-tab').onclick = function () { openTrackMenu('subtitle'); };
 el('track-close').onclick = closeTrackMenu;
-el('play-pause').onclick = function () { togglePlayback(); };
-el('seek-back').onclick = function () { seekTo(relativeSeekBase() - 30); };
-el('seek-forward').onclick = function () { seekTo(relativeSeekBase() + 30); };
-video.addEventListener('click', function () { showUi(); el('play-pause').focus(); });
 function togglePlayback() {
   var playing = pendingMetadataLoad ? media.autoplay : !video.paused;
   requestPlayback(!playing); showUi();
@@ -1255,6 +1277,8 @@ function load(m) {
   el('stage').style.display = 'block';
   el('title').textContent = media.title || '';
   el('err').textContent = '';
+  el('fail').hidden = true;
+  pointerMode = false; backArmedUntil = 0; el('notice-back').hidden = true;
   report('loading');
   video.querySelectorAll('track[data-spritz]').forEach(function (track) { track.remove(); });
   video.src = media.url;
@@ -1291,6 +1315,7 @@ function stop() {
   try { video.removeAttribute('src'); video.load(); } catch (e) {}
   media = { id: null, url: null, title: null };
   el('stage').style.display = 'none';
+  el('fail').hidden = true;
   el('home').style.display = 'flex';
   el('hint').textContent = 'Ready to play';
   report('idle');
@@ -1360,7 +1385,7 @@ function seekTo(t) {
     }
     if (name === 'error') {
       var e = video.error || {};
-      el('err').textContent = 'Playback error ' + (e.code || '?') + ' — ' + (e.message || '');
+      showPlaybackError(media.title, e);
       send('error', { mediaId: media.id, epoch: media.epoch, code: String(e.code || ''), message: String(e.message || ''), fatal: true });
       /* STOP CLAIMING TO HOLD IT.
        *
@@ -1413,28 +1438,106 @@ function hhmmss(s) {
   return (h ? h + ':' : '') + p(m) + ':' + p(x);
 }
 
-function paint() {
-  var d = filmDuration() || 0;
-  el('cur').textContent = hhmmss(filmTime(video.currentTime));
-  el('dur').textContent = d ? hhmmss(d) : '—';
-  el('play-pause').textContent = video.ended ? 'Replay' : (pendingMetadataLoad ? media.autoplay : !video.paused) ? 'Pause' : '▶ Play';
-  var b = bufferedUntil();
-  el('pos').style.width = d ? (100 * filmTime(video.currentTime) / d) + '%' : '0';
-  el('buf').style.width = (d && b) ? (100 * b / d) + '%' : '0';
+var GLYPH_PLAY = '<svg width="26" height="26" viewBox="0 0 22 22"><path d="M6 3.5v15l13-7.5z" fill="currentColor"/></svg>';
+var GLYPH_PAUSE = '<svg width="26" height="26" viewBox="0 0 22 22"><rect x="5" y="3.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="13" y="3.5" width="4" height="15" rx="1" fill="currentColor"/></svg>';
+/* The viewer's intent, not the element's momentary state: before metadata the element is paused
+   whatever LOAD asked for. */
+function playingIntent() { return pendingMetadataLoad ? media.autoplay : !video.paused; }
+
+var uiShown = false, pointerMode = false, seekTipUntil = 0;
+function paintUiClass() {
+  var c = [];
+  if (uiShown) c.push('show');
+  if (pointerMode) c.push('pointer');
+  if (Date.now() < seekTipUntil) c.push('seeking');
+  if (media.id && !playingIntent() && !video.ended) c.push('paused');
+  el('ui').className = c.join(' ');
+  /* With the pointer out, its own play button says the state: one glyph, not two. */
+  el('bigstate').style.visibility = pointerMode ? 'hidden' : '';
 }
 
-function showUi() {
-  paint();
-  el('ui').className = 'show';
-  clearTimeout(uiTimer);
-  uiTimer = setTimeout(function () { if (!trackMenu && (!document.activeElement || controlIds.indexOf(document.activeElement.id) === -1)) { el('ui').className = ''; } }, 4000);
+function paint() {
+  var d = filmDuration() || 0, t = filmTime(video.currentTime);
+  el('cur').textContent = hhmmss(t);
+  el('dur').textContent = d ? '\u2212' + hhmmss(Math.max(0, d - (t || 0))) : '—';
+  el('play-pause').innerHTML = playingIntent() && !video.ended ? GLYPH_PAUSE : GLYPH_PLAY;
+  var b = bufferedUntil(), at = d ? (100 * t / d) + '%' : '0';
+  el('pos').style.width = at;
+  el('knob').style.left = at;
+  el('buf').style.width = (d && b) ? (100 * b / d) + '%' : '0';
+  el('bigstate').hidden = !(media.id && !playingIntent() && !video.ended);
+  el('state-label').textContent = video.ended ? 'Finished' : '';
+  paintUiClass();
 }
+
+/* Up for 5 s after any press. While a film plays it then hides even with a control focused, and lets
+   go of the focus, so the next OK plays/pauses instead of pressing a control nobody can see
+   (ui-ux-review #10). Paused, or in the track menu, it stays. */
+function showUi() {
+  uiShown = true;
+  paint();
+  clearTimeout(uiTimer);
+  uiTimer = setTimeout(function () { if (trackMenu || !playingIntent()) return; hideUi(); }, 5000);
+}
+function hideUi() {
+  uiShown = false; pointerMode = false;
+  clearTimeout(uiTimer);
+  var a = document.activeElement;
+  if (a && a.blur && (controlIds.indexOf(a.id) !== -1 || pointerIds.indexOf(a.id) !== -1)) a.blur();
+  paintUiClass();
+}
+function seekBy(sec) {
+  var to = relativeSeekBase() + sec;
+  seekTo(to);
+  seekTipUntil = Date.now() + 1500;
+  el('tip').textContent = hhmmss(Math.max(0, to));
+  showUi();
+  setTimeout(paintUiClass, 1600);
+}
+
+/* A film this TV cannot play: say so on its own screen. Back leaves it for home. */
+function showFailure(title, code) {
+  el('fail-title').textContent = title || 'This film';
+  el('fail-code').textContent = code || '';
+  el('fail').hidden = false;
+  el('loading').hidden = true;
+  hideUi();
+}
+/* The element can fire `error` again after the handler has released the film (seen on the LG): a
+ * later report with no title must not rename a failure already on screen. No message, no dash. */
+function showPlaybackError(title, e) {
+  if (!title && !el('fail').hidden) return;
+  showFailure(title, 'Playback error ' + (e.code || '?') + (e.message ? ' \u2014 ' + e.message : ''));
+}
+
+/* Back asks before stopping: one press says how, a second within 3 s stops (ui-ux-review, TV lens). */
+var backArmedUntil = 0, backTimer = null;
+function backFromPlayback() {
+  if (Date.now() < backArmedUntil) { backArmedUntil = 0; clearTimeout(backTimer); el('notice-back').hidden = true; stop(); return; }
+  backArmedUntil = Date.now() + 3000;
+  el('notice-back').textContent = 'Press Back again to stop';
+  el('notice-back').hidden = false;
+  clearTimeout(backTimer);
+  backTimer = setTimeout(function () { backArmedUntil = 0; el('notice-back').hidden = true; }, 3000);
+}
+
+/* The Magic Remote: moving the pointer shows back-30 / play-pause / forward-30 (LG requires pointer
+   support); an arrow key, or the pointer going away, hides them again. */
+var pointerIds = ['seek-back', 'play-pause', 'seek-forward'];
+document.addEventListener('mousemove', function () { if (!media.id) return; pointerMode = true; showUi(); });
+document.addEventListener('cursorStateChange', function (e) {
+  if (e && e.detail && e.detail.visibility === false && pointerMode) { pointerMode = false; paintUiClass(); }
+});
+el('play-pause').onclick = function () { togglePlayback(); };
+el('seek-back').onclick = function () { seekBy(-30); };
+el('seek-forward').onclick = function () { seekBy(30); };
+el('tracks-choice').onclick = function () { openTrackMenu('audio'); };
 
 /* ---- remote --------------------------------------------------------------------------------- */
 
-/* Ordinary 5-way navigation only. No pointer, no motion gestures: the application has to be
- * completely usable with the buttons every LG remote has. */
-var controlIds = ['seek-back', 'play-pause', 'seek-forward', 'audio-choice', 'subtitle-choice'];
+/* Everything works with the 5-way buttons every LG remote has. In remote mode there is one control to
+ * reach; the transport is for the pointer (above). */
+var controlIds = ['tracks-choice'];
 var KEY = { OK: 13, LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, BACK: 461,
   PLAY: 415, PAUSE: 19, PLAYPAUSE: 179, STOP: 413, FF: 417, RW: 412 };
 
@@ -1451,6 +1554,8 @@ document.addEventListener('keydown', function (e) {
   }
   if (!media.id) {
     if (idleNav(e)) return;
+    /* After a playback error the stage is still up with the reason; Back goes home, not out of the app. */
+    if (k === KEY.BACK && el('stage').style.display === 'block') { stop(); e.preventDefault(); return; }
     if (k === KEY.BACK) {
       if (window.webOS && typeof window.webOS.platformBack === 'function') window.webOS.platformBack();
       else window.close();
@@ -1458,12 +1563,13 @@ document.addEventListener('keydown', function (e) {
     }
     return;
   }
+  if (pointerMode && (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN)) { pointerMode = false; paintUiClass(); }
   // Dedicated media keys always work, including inside a track drawer.
   if (k === KEY.PLAY || k === KEY.PAUSE || k === KEY.PLAYPAUSE || k === KEY.STOP || k === KEY.FF || k === KEY.RW) {
     if (k === KEY.PLAYPAUSE) togglePlayback();
     else if (k === KEY.PLAY || k === KEY.PAUSE) requestPlayback(k === KEY.PLAY);
     else if (k === KEY.STOP) stop();
-    else seekTo(relativeSeekBase() + (k === KEY.FF ? 30 : -30));
+    else { seekBy(k === KEY.FF ? 30 : -30); e.preventDefault(); return; }
     showUi(); e.preventDefault(); return;
   }
   if (trackMenu) {
@@ -1486,16 +1592,30 @@ document.addEventListener('keydown', function (e) {
     showUi(); e.preventDefault(); e.stopPropagation(); return;
   }
   if (k === KEY.OK) { togglePlayback(); e.preventDefault(); return; }
-  if (k === KEY.LEFT || k === KEY.RIGHT) { seekTo(relativeSeekBase() + (k === KEY.RIGHT ? 30 : -30)); e.preventDefault(); return; }
-  if (k === KEY.UP || k === KEY.DOWN) { showUi(); el('play-pause').focus(); e.preventDefault(); return; }
+  if (k === KEY.LEFT || k === KEY.RIGHT) { seekBy(k === KEY.RIGHT ? 30 : -30); e.preventDefault(); return; }
+  if (k === KEY.UP || k === KEY.DOWN) { showUi(); el('tracks-choice').focus(); e.preventDefault(); return; }
   if (k === KEY.BACK || k === 27) {
-    if (el('ui').className === 'show') { el('ui').className = ''; clearTimeout(uiTimer); }
-    else stop();
+    if (uiShown) hideUi();
+    else backFromPlayback();
     e.preventDefault(); return;
   }
 });
 
 /* appinfo disables platform Back history; key 461 follows the explicit menu/control stack. */
+
+/* Loading (D5): polled, because no single media event says "the viewer is waiting". See loading.js. */
+video.addEventListener('click', function () { showUi(); });
+var loadingSince = 0;
+setInterval(function () {
+  var s = { wantPlay: !!media.id && playingIntent(), readyState: video.readyState, ended: video.ended };
+  var now = Date.now();
+  if (!SpritzLoading.loading(s)) loadingSince = 0;
+  else if (!loadingSince) loadingSince = now;
+  var v = loadingSince ? SpritzLoading.view(s, loadingSince, now) : 'none';
+  el('loading').hidden = v === 'none';
+  el('loading-line').hidden = v !== 'ring+line';
+  if (v === 'ring+line') el('loading-line').textContent = (startSawPlaying ? 'Loading ' : 'Starting ') + (media.title || '');
+}, 250);
 
 /* The version comes from appinfo.json (one source of truth). Best effort: if it cannot be read the
  * receiver still starts and simply announces no version, which the Mac shows as "unknown". */

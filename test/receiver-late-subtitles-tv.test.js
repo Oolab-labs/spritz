@@ -77,7 +77,7 @@ const LATE = [
 const lastTracks = (sent) => sent.filter((m) => m.type === 'tracks').at(-1);
 
 test('subtitles sent after the load fill the menu of the film already playing', () => {
-  const { context, sent, element } = harness();
+  const { context, sent } = harness();
   context.onMessage({ v: 1, type: 'load', mediaId: 'film', url: 'http://mac:1/dlna/t/film.mp4', startSec: 0 });
   assert.equal(context.media.subtitleBindings.length, 0, 'the load carried no subtitles, as a torrent MP4 load does');
   context.onMessage({ v: 1, type: 'subtitles', mediaId: 'film', epoch: null, subtitles: LATE });
@@ -86,7 +86,8 @@ test('subtitles sent after the load fill the menu of the film already playing', 
   const report = lastTracks(sent);
   assert.ok(report, 'the TV told the Mac its tracks changed');
   assert.deepEqual(report.tracks.subtitles.map((t) => t.id), ['source-subtitle-0', 'source-subtitle-1']);
-  assert.equal(element('subtitle-value').textContent, 'Off', 'nothing is switched on for the viewer');
+  // v5 (T3) shows no track value on the control; the reported list is what the menu reads.
+  assert.ok(report.tracks.subtitles.every((t) => !t.selected), 'nothing is switched on for the viewer');
 });
 
 test('a late subtitle list for another film, or a second list, changes nothing', () => {
