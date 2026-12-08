@@ -70,7 +70,7 @@ To be written after the hardware run of the packaged candidate.
   white text stays readable, also on hover. Up Next counts down with a thin bar under *Play now* instead of
   filling the button behind its label.
 - **Up Next shows long episode names on two lines**, so the episode number is no longer cut off, and its bar
-  fills in step with the count, ending full. <!-- DRAFT: needs #101 merged. -->
+  fills in step with the count, ending full.
 - **Settings shows where you are when you use the keyboard:** Tab now rings each switch and menu,
   and stays inside Settings (and the other dialogs) until you close it.
 - The Playback and View menus follow normal Mac conventions.
