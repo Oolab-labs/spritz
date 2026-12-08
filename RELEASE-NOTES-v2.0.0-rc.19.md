@@ -43,7 +43,7 @@ To be written after the hardware run of the packaged candidate.
 - **Up Next:** before the next episode starts, a card names it and counts down, with *Play now* and *Cancel*.
   After three episodes in a row and 90 minutes with no key pressed on the Mac, it asks *Still watching?* and
   waits (Settings can turn that off). This works everywhere you play: on the Mac, Spritz Receiver, Google Cast,
-  AirPlay and DLNA. When a TV is playing, the card is on the Mac. <!-- DRAFT: needs #93 merged. -->
+  AirPlay and DLNA. When a TV is playing, the card is on the Mac.
 - **The next episode stays on the TV** you were watching on: Spritz Receiver, Google Cast, AirPlay and DLNA.
 - **Continue Watching** now really continues where you stopped, and each episode of a season pack keeps its own
   title, place and card.
