@@ -1982,7 +1982,7 @@ async function initReceivers() {
   if (!window.soda || !soda.receiver) return;
   soda.receiver.onEvent((ev) => {
     if (!ev) return;
-    if (ev.type === 'targets') { ++receiverTargetRevision; receiverTargets = ev.targets || []; renderReceivers(); renderHomeDevices(); refreshCast(); if (typeof syncReceiverPlayback === 'function') syncReceiverPlayback(); }
+    if (ev.type === 'targets') { ++receiverTargetRevision; receiverTargets = ev.targets || []; renderReceivers(); renderHomeDevices(); if (typeof renderCastMenu === 'function') renderCastMenu(); refreshCast(); if (typeof syncReceiverPlayback === 'function') syncReceiverPlayback(); }
     else if (ev.type === 'track-load' && activeReceiver && activeReceiver.id === ev.receiverId && activeReceiver.mediaId === ev.previousMediaId) {
       activeReceiver.mediaId = ev.mediaId; activeReceiver.trackSignature = null;
     } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500);
@@ -2076,11 +2076,23 @@ function renderCastMenu() {
     });
     castList.appendChild(li);
   });
-  if (!allDevices().length) {
+  // A listed Spritz Receiver is a receiver. Counting only Cast and DLNA routes put "No video receivers found"
+  // straight under a TV that said "ready" (rc.19 audit #6).
+  const nothingListed = !allDevices().length && !receiverTargets.length;
+  if (nothingListed) {
     const li = document.createElement('li'); li.className = 'cast-empty';
     li.textContent = castDiscovery.phase === 'searching' || dlnaDiscovery.phase === 'searching'
       ? 'Searching for TVs…' : 'No video receivers found';
     castList.appendChild(li);
+  }
+  // The per-protocol discovery lines and Retry are for when a TV is missing. With nothing listed they are the
+  // whole story and stay in view; once something is listed they fold behind "Don't see your TV?". Close it only
+  // on the way from nothing to something, so a re-render does not shut a disclosure the person opened.
+  const help = document.getElementById('cast-help');
+  if (help) {
+    if (nothingListed) help.open = true;
+    else if (help.classList.contains('nothing-listed')) help.open = false;
+    help.classList.toggle('nothing-listed', nothingListed);
   }
   if (pickerShown) requestAnimationFrame(placePicker); // keep the picker over the AirPlay row after a rebuild
 }

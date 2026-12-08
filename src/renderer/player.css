@@ -435,6 +435,10 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 .discovery-retry { font-size: var(--fs-12); padding: 6px 10px; margin-bottom: 8px; }
 #menu-cast .discovery-retry { margin-left: 10px; }
 .discovery-retry:disabled { opacity: .5; cursor: default; }
+#cast-help > summary { margin: 6px 10px 2px; font-size: var(--fs-12); color: var(--text-muted); cursor: pointer; }
+#cast-help > summary:hover { color: var(--text-strong); }
+#cast-help > summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+#cast-help.nothing-listed > summary { display: none; } /* nothing listed: the lines are the whole story, no disclosure */
 
 .torrent-notice { position: fixed; z-index: 30; left: 50%; top: 54px; transform: translateX(-50%); width: min(700px, 90vw); padding: 12px 14px; border: 1px solid var(--notice-line); border-radius: var(--r-10); background: var(--notice-bg); color: var(--notice-text); display: flex; align-items: center; gap: 14px; font-size: var(--fs-13); line-height: 1.4; }
 .torrent-notice.error { border-color: var(--notice-error-line); background: var(--notice-error-bg); color: var(--notice-error-text); }
