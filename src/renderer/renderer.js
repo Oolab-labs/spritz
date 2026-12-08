@@ -2301,7 +2301,11 @@ let lastRemoteAt = 0;
 function noteRemoteTime(cur) { if (cur > 0) lastRemoteAt = cur; }
 function castStarted() { lastRemoteAt = 0; } // a new cast must not inherit the previous film's place
 function handBack(byUser, reloads = true) { // reloads: main reloads the film (every cast type but Spritz Receiver)
-  handBackNote = { source: sourceIntent, at: lastRemoteAt, byUser: !!byUser, loaded: !reloads };
+  // A film that already finished on the TV (Replay here, the TV holding the last frame) comes back finished:
+  // Replay, no note. It was coming back paused at its last second with a Play button that only ran into the end (F10a).
+  const finished = !!st.ended;
+  handBackNote = { source: sourceIntent, at: lastRemoteAt, byUser: !!byUser, loaded: !reloads, finished };
+  if (finished) { if (!reloads) { clearHandBack(); showEnded(); } return; }
   showHandBack();
 }
 function showHandBack() {
@@ -2314,6 +2318,7 @@ function showHandBack() {
 function handBackAfterLoad() {
   if (!handBackNote) return;
   if (handBackNote.source !== sourceIntent) { clearHandBack(); return; } // something else was opened
+  if (handBackNote.finished) { clearHandBack(); showEnded(); return; }
   handBackNote.loaded = true; handBackNote.awaitTime = true; showHandBack();
 }
 // The first real position after the reload is where the Mac actually is. The TV's last report can run a few
