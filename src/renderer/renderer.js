@@ -256,6 +256,9 @@ function onEnded(genuine) {
   // Only a genuine EOF (eof-reached property) clears resume + auto-advances; the end-file
   // EVENT also fires on stop/replace, which must not count as finishing the file.
   if (genuine && currentKey) soda.history.remove(currentKey); // finished → no resume next time
+  // Handing the film to a TV stops mpv, and that stop can land after the overlay is up: the film moved, it did
+  // not end, so the controls stay as the TV route set them (it was showing Replay over AirPlay playback).
+  if (!genuine && engine !== 'mpv') return;
   if (!genuine) { showEnded(); return; }
   const t = nextTarget();
   if (t === 'folder') { // ask the folder for the next episode, then offer it
