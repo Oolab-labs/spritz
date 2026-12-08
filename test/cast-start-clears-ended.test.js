@@ -33,3 +33,18 @@ test('every cast that stops mpv starts through castStarted', () => {
   assert.match(slice('function enterCasting() {', '\n}'), /castStarted\(\)/);
   assert.match(slice('function enterChromecast(', '\n}'), /castStarted\(\)/);
 });
+
+// rc.19 audit #13: the Spritz TV app route had the same gap. A film that had ended on the Mac (Replay), then
+// played on the TV and stopped there mid-film, came back through restoreReceiverPosition -> handBack(byUser,
+// false) with st.ended still true: Replay and no "Paused here" note, as if it had finished on the TV.
+test('the Spritz TV app route starts through castStarted too', () => {
+  assert.match(slice('function enterReceiver(', '\n}'), /castStarted\(\)/);
+});
+
+test('a mid-film stop on the TV app after an earlier end on the Mac comes back paused with the note', () => {
+  const h = harness();                    // st.ended: true, as after a film that finished on the Mac
+  vm.runInContext('castStarted(); lastRemoteAt = 74; handBack(true, false)', h.ctx);
+  assert.equal(h.ctx.st.ended, false);
+  assert.ok(!h.calls.includes('ended'), 'came back as finished');
+  assert.match(h.el.textContent, /Paused here at 74\./);
+});
