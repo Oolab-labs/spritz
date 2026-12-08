@@ -30,7 +30,7 @@ test('icon and largeIcon are different files (the 80px placeholder was used for 
 });
 
 test('the drawing the PNGs are generated from is in the repo', () => {
-  assert.ok(fs.existsSync(path.join(__dirname, '..', 'build', 'receiver-art', 'bubbles.js')));
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'webos-receiver', 'bubbles.js')));
 });
 
 // A missing icon is not a build error: electron-builder falls back to Electron's stock icon, which is

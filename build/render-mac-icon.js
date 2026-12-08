@@ -1,6 +1,6 @@
 'use strict';
 
-// Renders the macOS app icon set from build/receiver-art/bubbles.js (the same mark as the TV receiver).
+// Renders the macOS app icon set from webos-receiver/bubbles.js (the same mark as the TV receiver).
 //   electron build/render-mac-icon.js && iconutil -c icns build/Spritz.iconset -o build/icon.icns
 // macOS does not mask icons, so the tile and the transparent margin are drawn here: the artwork is an
 // 824/1024 tile centred on Apple's app-icon grid, with Apple's continuous-corner (superellipse) shape,
@@ -12,7 +12,7 @@ const os = require('os');
 const path = require('path');
 
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
-const BUBBLES = fs.readFileSync(path.join(__dirname, 'receiver-art', 'bubbles.js'), 'utf8');
+const BUBBLES = fs.readFileSync(path.join(__dirname, '..', 'webos-receiver', 'bubbles.js'), 'utf8');
 const OUT = path.join(__dirname, 'Spritz.iconset');
 const NAMES = { 16: ['icon_16x16.png'], 32: ['icon_16x16@2x.png', 'icon_32x32.png'], 64: ['icon_32x32@2x.png'],
   128: ['icon_128x128.png'], 256: ['icon_128x128@2x.png', 'icon_256x256.png'], 512: ['icon_256x256@2x.png', 'icon_512x512.png'],

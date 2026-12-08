@@ -17,9 +17,10 @@ test('the v5 palette lives in :root, on the app ground', () => {
   assert.ok(rules.some((r) => /^html, body$/.test(r.sel) && /background:\s*var\(--ground\)/.test(r.body)));
 });
 
-test('the mark is drawn in CSS, not the 130px launcher PNG stretched', () => {
+test('the mark is drawn at size, not the 130px launcher PNG stretched', () => {
+  // T1 drew it in CSS; it is now drawn by bubbles.js like the Mac icon (see receiver-mark.test.js).
   assert.doesNotMatch(html, /<img[^>]+largeIcon\.png/);
-  assert.match(html, /<div class="mark"[^>]*><i><\/i><i><\/i><i><\/i><\/div>/);
+  assert.match(html, /<canvas id="mark" class="mark"/);
 });
 
 test('no decoration bubbles and no glows', () => {
