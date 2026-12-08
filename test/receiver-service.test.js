@@ -80,7 +80,9 @@ function client(port, initialMessage) {
         });
       },
       quiet(type, ms) { return new Promise((res) => setTimeout(() => res(!msgs.some((m) => m.type === type)), ms || 350)); },
-      close() { try { socket.destroy(); } catch (e) {} }
+      close() { try { socket.destroy(); } catch (e) {} },
+      // What a browser sends when the page goes away (the app quit): a masked close frame, then the end.
+      closeClean() { try { socket.end(Buffer.concat([Buffer.from([0x88, 0x80]), crypto.randomBytes(4)])); } catch (e) {} }
     };
     socket.on('data', (chunk) => {
       if (!up) {
@@ -1275,4 +1277,52 @@ test('a receiver that reconnects holding the film is sent its late subtitles aga
     assert.equal(await again.c.quiet('load'), true, 'the reconnect restarted the film');
     again.c.close();
   }, { seed: 'lg-1' });
+});
+
+// Seen on the LG 2026-12-08: the Receiver app was closed on the TV mid-film. Its socket closed cleanly, the Mac
+// kept showing "Playing on webOS TV" with nothing playing, and a reconnect would have loaded the film again.
+// A clean close from the app is the app going away, like Stop on its remote; a dropped socket is not.
+test('the receiver app closing its session while holding the film counts as stopped on the TV', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const first = await authed(port, token, 'lg-1', null);
+    svc.play('lg-1', { mediaId: 'm1', url: 'http://mac/a.m3u8' });
+    await first.c.next('load');
+    const stopped = [];
+    svc.on('playback-stopped', (e) => stopped.push(e));
+    const gone = new Promise((res) => svc.once('targets', res));
+    first.c.closeClean();
+    await gone;
+    assert.deepEqual(stopped, [{ receiverId: 'lg-1', closed: true }]);
+    const again = await authed(port, token, 'lg-1', null); // the app is opened again later
+    assert.equal(await again.c.quiet('load'), true, 'a closed app was sent the film again');
+    again.c.close();
+  }, { seed: 'lg-1' });
+});
+
+test('a dropped socket is still an outage, not a stop', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const first = await authed(port, token, 'lg-1', null);
+    svc.play('lg-1', { mediaId: 'm1', url: 'http://mac/a.m3u8' });
+    await first.c.next('load');
+    const stopped = [];
+    svc.on('playback-stopped', (e) => stopped.push(e));
+    const gone = new Promise((res) => svc.once('targets', res));
+    first.c.close();
+    await gone;
+    assert.deepEqual(stopped, []);
+  }, { seed: 'lg-1' });
+});
+
+test('the Mac lets go when the receiver app closes, once the TV had this film', () => {
+  const fs = require('fs'), vm = require('vm');
+  const src = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
+  const a = src.indexOf('function receiverClosed('), b = src.indexOf('\n}\n', a);
+  assert.ok(a >= 0 && b > a);
+  assert.match(src, /ev\.type === 'closed'\) receiverClosed\(ev\.receiverId\)/);
+  const run = (active) => { let released = 0; const ctx = { activeReceiver: active, releaseFromReceiver: () => released++ };
+    vm.createContext(ctx); vm.runInContext(src.slice(a, b + 2) + "receiverClosed('lg-1')", ctx); return released; };
+  assert.equal(run({ id: 'lg-1', confirmed: true }), 1);
+  assert.equal(run({ id: 'lg-1', confirmed: false }), 0, 'not before the TV reported holding it');
+  assert.equal(run({ id: 'lg-2', confirmed: true }), 0, 'another TV closing is not this one');
+  assert.equal(run(null), 0);
 });

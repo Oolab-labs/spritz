@@ -1965,7 +1965,10 @@ if (!gotLock) {
     });
     // The renderer is told about targets and pending pairings; it is never told a credential.
     receivers.on('targets', (list) => send('receiver-event', { type: 'targets', targets: presentTargets(list, receiverTimelineTransport().vodLogical, receiverTimelineTransport().vodSourceDuration) }));
-    receivers.on('playback-stopped', ({ receiverId }) => retireReceiverRequest(receiverId));
+    receivers.on('playback-stopped', ({ receiverId, closed }) => {
+      retireReceiverRequest(receiverId);
+      if (closed) send('receiver-event', { type: 'closed', receiverId }); // the app quit on the TV: no idle report will come
+    });
     receivers.on('track-request-error', (e) => send('receiver-event', { type: 'track-error', ...e }));
     receivers.on('pairing', (pending) => send('receiver-event', { type: 'pairing', pending }));
     // A position is EPOCH-LOCAL as the television counts it. Translate to logical film time before
