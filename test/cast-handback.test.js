@@ -85,7 +85,7 @@ function castHandlers(from, to) {
   let handler;
   const ctx = { engine: '', castHost: null, castAdvanceHost: null, currentKey: null, console: { warn() {} },
     handBack: (byUser) => calls.push(['handBack', byUser]), exitChromecast: () => calls.push('exit'), exitCasting: () => calls.push('exit'),
-    enterCasting() {}, hideSpinner() {}, toast() {}, playNext: () => false, stop: () => calls.push('stop'),
+    enterCasting() {}, hideSpinner() {}, toast() {}, playNext: () => false, stop: () => calls.push('stop'), onEnded: () => calls.push('up next'), tvAdvance: null,
     SpritzCastRoutes: { isConnectFailure: () => false }, soda: { history: { remove() {} },
       cast: { onEvent: (fn) => { handler = fn; } }, dlna: { onEvent: (fn) => { handler = fn; } }, airplay: { onEvent: (fn) => { handler = fn; } } } };
   vm.createContext(ctx);
@@ -97,7 +97,7 @@ test('Chromecast: stopped and lost connections hand back; the end of the film do
   const c = castHandlers('soda.cast.onEvent((ev) => {', 'soda.dlna.onEvent((ev) => {');
   assert.deepEqual(c.fire({ type: 'stopped' }, 'chromecast'), [['handBack', false], 'exit']);
   assert.deepEqual(c.fire({ type: 'error', message: 'The TV closed the cast.' }, 'chromecast'), [['handBack', false], 'exit']);
-  assert.deepEqual(c.fire({ type: 'ended' }, 'chromecast'), ['exit', 'stop']);
+  assert.deepEqual(c.fire({ type: 'ended' }, 'chromecast'), ['exit', 'up next']); // F3 part A: the Up Next card, not home
   assert.deepEqual(c.fire({ type: 'stopped' }, 'mpv'), ['exit']); // already back (Stop on the Mac handed back itself)
 });
 
