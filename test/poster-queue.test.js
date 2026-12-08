@@ -6,7 +6,7 @@ const source = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js
 test('poster queue serializes requests and skips retired queued cards', async () => {
   const pending = [], calls = [], nodes = [];
   const element = () => ({ style: {}, isConnected: true, classList: { add() {}, remove() {} }, appendChild() {}, setAttribute() {}, addEventListener() {}, replaceChild() {} });
-  const ctx = { continueWatching: element(), cwRow: element(), titleFromSrc: s => s, routeSource() {},
+  const ctx = { SpritzEpisodeKey: require('../src/renderer/episode-key'), continueWatching: element(), cwRow: element(), titleFromSrc: s => s, routeSource() {},
     document: { createElement: () => { const n = element(); nodes.push(n); return n; } },
     soda: { history: { recents: async () => [{ src: '/a', pos: 10, dur: 100 }, { src: '/b', pos: 10, dur: 100 }, { src: '/c', pos: 10, dur: 100 }] },
       thumbAt: src => { calls.push(src); return new Promise(r => pending.push(r)); } } };
@@ -23,7 +23,7 @@ test('failed poster request does not stall remaining cards', async () => {
   const calls = [], appended = [];
   const element = () => ({ style: {}, isConnected: true, classList: { add() {}, remove() {} }, appendChild() {}, setAttribute() {}, addEventListener() {}, replaceChild() {} });
   const row = element(); row.appendChild = card => appended.push(card);
-  const ctx = { continueWatching: element(), cwRow: row, titleFromSrc: s => s, routeSource() {},
+  const ctx = { SpritzEpisodeKey: require('../src/renderer/episode-key'), continueWatching: element(), cwRow: row, titleFromSrc: s => s, routeSource() {},
     document: { createElement: element }, soda: {
       history: { recents: async () => [{ src: '/a', pos: 10, dur: 100 }, { src: '/b', pos: 10, dur: 100 }] },
       thumbAt: async src => { calls.push(src); if (src === '/a') throw new Error('controlled'); return null; } } };
@@ -37,7 +37,7 @@ test('older history response cannot replace newer Continue Watching cards', asyn
   const pending = [], cards = [];
   const element = () => ({ style: {}, isConnected: true, classList: { add() {}, remove() {} }, appendChild() {}, setAttribute() {}, addEventListener() {} });
   const row = element(); row.appendChild = card => cards.push(card);
-  const ctx = { continueWatching: element(), cwRow: row, titleFromSrc: s => s, routeSource() {},
+  const ctx = { SpritzEpisodeKey: require('../src/renderer/episode-key'), continueWatching: element(), cwRow: row, titleFromSrc: s => s, routeSource() {},
     document: { createElement: element }, soda: { history: { recents: () => new Promise(resolve => pending.push(resolve)) } } };
   vm.createContext(ctx);
   vm.runInContext(source.slice(source.indexOf('let continueWatchingRevision ='), source.indexOf('// ---- SponsorBlock')) + '\nthis.render = renderContinueWatching;', ctx);
