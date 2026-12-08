@@ -367,7 +367,10 @@ playpause.addEventListener('click', () => {
   if (engine === 'receiver') { receiverControl(st.paused ? 'play' : 'pause'); return; }
   if (engine !== 'mpv') {
     const r = engine === 'airplay' ? soda.airplay : engine === 'chromecast' ? soda.cast : soda.dlna;
-    if (!icPlay.classList.contains('hidden')) { r.play(); showIcon('pause'); }
+    // Ended on the TV (AirPlay keeps the route at the end) → replay there, like the Mac does. This branch used to
+    // treat Replay as Pause, so it took a second press.
+    if (!icReplay.classList.contains('hidden')) { st.ended = false; showIcon('pause'); remoteSeek(0); r.play(); }
+    else if (!icPlay.classList.contains('hidden')) { r.play(); showIcon('pause'); }
     else { r.pause(); showIcon('play'); }
     return;
   }
@@ -502,7 +505,7 @@ document.addEventListener('keydown', (e) => {
     case 86: if (!typing && st.loaded && engine === 'mpv') soda.player.command('cycle', 'sub-visibility'); break; // v → subtitles on/off
     case 190: if (!typing && st.loaded && engine === 'mpv') soda.player.command('frame-step'); break; // . → step one frame forward
     case 27: if (!settingsModal.classList.contains('hidden')) closeSettings(); else if ([menuAudio, menuSubs, menuCast, menuPlayback, menuPlaylist].some((m) => !m.classList.contains('hidden'))) closeMenus(); else if (st.fs) soda.fullscreen.toggle(); break; // Esc
-    case 70: if (e.metaKey || !typing) { e.preventDefault(); soda.fullscreen.toggle(); } break;       // f / Cmd+F → fullscreen
+    case 70: if (!typing && !e.metaKey && !e.ctrlKey) { e.preventDefault(); soda.fullscreen.toggle(); } break; // f → fullscreen (Cmd+F is Find; Ctrl+Cmd+F is the menu's)
     case 72: if (e.ctrlKey && engine === 'mpv') { const m = st.hwdec === 'no' ? 'auto-copy' : 'no'; soda.player.setHwdec(m); st.hwdec = m; } break; // Ctrl+H
     case 68: if (e.ctrlKey) { debug.classList.toggle('hidden'); updateDebug(); } break;              // Ctrl+D
     case 221: if (!typing && st.loaded && engine === 'mpv') setSubDelay(st.subDelay + 0.1); break;   // ]
@@ -518,6 +521,15 @@ document.addEventListener('keydown', (e) => {
       break;
     case 188: if (e.metaKey) { e.preventDefault(); openSettings(); } else if (!typing && st.loaded && engine === 'mpv') soda.player.command('frame-back-step'); break; // Cmd+, Settings / , step one frame back
   }
+});
+
+// ---- control-bar focus after mouse clicks ----
+// A mouse click leaves focus on the clicked control-bar button, and the global shortcuts leave Space to a
+// focused button (see below), so Space then pressed Stop or reopened a menu instead of pausing. A mouse
+// click (detail > 0) gives focus back; Enter/Space on a button (detail 0) keeps it and its focus ring.
+document.addEventListener('click', (e) => {
+  const b = e.detail > 0 && e.target.closest ? e.target.closest('.controls button') : null;
+  if (b) b.blur();
 });
 
 // ---- stats overlay (codecs / bitrate / fps / dropped frames) ----
@@ -1288,7 +1300,11 @@ soda.torrent.onProgress((p) => {
   paintBuffered(p.buffered);
   const model = SpritzTorrentStatus.model(p, { loaded: st.loaded, paused: st.paused, prettyBytes });
   if (model.complete) { torrentStatus.classList.add('hidden'); return; }
-  torrentStatus.classList.remove('hidden', 'controls-hidden');
+  torrentStatus.classList.remove('hidden');
+  // stay in step with the control bar: a tick must not bring the pill back over a clean picture.
+  // While casting the bar is a remote that never auto-hides, so the pill always shows.
+  if (engine === 'mpv' && controls.classList.contains('idle')) torrentStatus.classList.add('controls-hidden');
+  else torrentStatus.classList.remove('controls-hidden');
   const dot = document.createElement('span'); dot.className = 'dot ' + model.dot;
   torrentStatus.replaceChildren(dot, document.createTextNode(model.text));
   torrentStatus.title = 'Torrent stream: ' + model.text;
