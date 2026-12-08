@@ -262,12 +262,12 @@ function onEnded(genuine) {
     return;
   }
   if (!t) { showEnded(); return; }
-  if (t.loop) { advancing = true; t.go(); return; } // repeat-one: no card, it is the same file again
+  if (t.loop) { advancing = true; goNext(t); return; } // repeat-one: no card, it is the same file again
   offerUpNext(t);
 }
 // The finished state: Replay, controls up. Also reached later when a folder lookup finds no next episode.
 function showEnded() {
-  advancing = false;
+  advancing = false; tvAdvance = null; // not going on: a TV that finished the last file is let go
   st.ended = true; showIcon('replay'); hideSpinner();
   controls.classList.remove('idle'); document.body.style.cursor = 'default';
   if (st.fs) soda.fullscreen.toggle();
@@ -283,6 +283,10 @@ const UPNEXT_FROM = { torrent: 'Next in this torrent', queue: 'Next in your queu
 const upNextEl = $('#upnext'), upNextKicker = $('#upnext-k'), upNextName = $('#upnext-name'), upNextFrom = $('#upnext-s'),
   upNextGo = $('#upnext-go'), upNextGoLabel = $('#upnext-go-label'), upNextFill = $('#upnext-fill'), upNextCancel = $('#upnext-cancel');
 let upNext = null, autoAdvances = 0, lastInputAt = Date.now();
+// A TV route (AirPlay, DLNA) finished the file: what keeps the next item on that TV. Run only when the next item
+// is actually taken (decided 2026-12-08: those routes show the card too), so Cancel leaves the TV alone.
+let tvAdvance = null;
+function goNext(t) { const tv = tvAdvance; tvAdvance = null; if (tv) tv(); t.go(); }
 function noteInput() { lastInputAt = Date.now(); autoAdvances = 0; }
 function idleText(ms) { const m = Math.floor(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min' : m + ' min'; }
 function offerUpNext(t) {
@@ -303,7 +307,7 @@ function offerUpNext(t) {
 }
 function tickUpNext() {
   if (!upNext) return;
-  if (upNext.intent !== sourceIntent) { closeUpNext(); return; } // something else was opened meanwhile
+  if (upNext.intent !== sourceIntent) { closeUpNext(); tvAdvance = null; return; } // something else was opened meanwhile
   upNext.left -= 1;
   if (upNext.left <= 0) { acceptUpNext(true); return; }
   upNextGoLabel.textContent = 'Play now · ' + upNext.left;
@@ -317,7 +321,7 @@ function acceptUpNext(auto) {
   if (!upNext) return;
   const t = upNext.t; closeUpNext();
   if (auto) autoAdvances++; else noteInput();
-  advancing = true; t.go();
+  advancing = true; goNext(t);
 }
 function cancelUpNext() { if (!upNext) return; closeUpNext(); showEnded(); }
 function upNextKey(e) {
@@ -331,7 +335,7 @@ function upNextPointer(e) {
   noteInput();
   const inside = (sel) => e.target && e.target.closest && e.target.closest(sel);
   if (!upNext || inside('#upnext')) return;
-  if (inside('.controls')) { closeUpNext(); advancing = false; return; } // Replay / Next / Stop act on their own
+  if (inside('.controls')) { closeUpNext(); advancing = false; tvAdvance = null; return; } // Replay / Next / Stop act on their own
   if (!upNext.still) cancelUpNext();
 }
 // Capture phase, so the countdown sees input before the player's own shortcuts act on it.
@@ -421,7 +425,7 @@ function stop() {
   soda.power.unblock();
   soda.media.clear(); // drop the Control Center Now Playing entry
   castDiscovering = false; // re-trigger discovery on the next load (cast.startDiscovery is idempotent)
-  castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; // returning home cancels any pending auto-next re-cast
+  castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; tvAdvance = null; // returning home cancels any pending auto-next re-cast
   // reset UI back to the welcome screen
   st.loaded = st.ended = st.seeking = st.dragging = false;
   // Also reset paused. mpv emits `pause` only when it CHANGES, so a stale true here survives into
@@ -1312,7 +1316,7 @@ function routeSource(src, fromQueue, opts) {
     playQueue = [s]; detachedQueueSource = null; qIndex = 0; advancing = false; // single-item queue
     // A manual open cancels any pending auto-next re-cast. The folder's next episode is not a manual open:
     // it must keep going on the TV that finished the last one (found on the LG over Spritz Receiver).
-    if (!(opts && opts.autoNext)) { castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; }
+    if (!(opts && opts.autoNext)) { castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; tvAdvance = null; }
     if (!isTorrentSrc(s)) { torrentQueue = []; torrentIdx = -1; } // a new non-torrent open clears the torrent playlist (a new torrent repopulates via onMetadata)
   }
   currentLocalPath = /^\//.test(s) ? s : null; // folder auto-next only for local files
@@ -1556,13 +1560,11 @@ soda.airplay.onEvent((ev) => {
     case 'status': if (engine === 'airplay' && btnAudio.classList.contains('hidden') && btnSubs.classList.contains('hidden')) populateAirTracks(); break; // ready-to-play → groups likely arrived
     case 'ended':
       if (engine !== 'airplay') break;
-      if (currentKey) soda.history.remove(currentKey); // finished → no resume next time
-      // Continue on the TV: the next item loads here, then rejoins the route ('castable' above). Leave
-      // AirPlay now, so the route going quiet as the next file loads is not taken for the TV dropping out.
-      airplayAdvance = true;
-      if (playNext()) { exitCasting(); break; }
-      airplayAdvance = false;
-      onEnded(); // nothing next: Replay, still on the TV
+      // Up Next on the Mac while the TV holds the last frame. If the next item is taken: leave AirPlay first (so
+      // the route going quiet as the next file loads is not taken for the TV dropping out), then the next item
+      // loads here and rejoins the route ('castable' above). Cancel or nothing next: Replay, still on the TV.
+      tvAdvance = () => { airplayAdvance = true; exitCasting(); };
+      onEnded(true);
       break;
     case 'error':
       console.warn('[airplay]', ev.message);
@@ -2258,10 +2260,9 @@ soda.dlna.onEvent((ev) => {
     case 'stopped': exitChromecast(); break;
     case 'ended': // the TV finished the film (main tells this from a Stop by the last position): same as Cast
       if (engine !== 'dlna') break;
-      if (currentKey) soda.history.remove(currentKey);
-      exitChromecast();
-      if (ev.location) { dlnaAdvanceRef = ev.location; if (playNext()) break; dlnaAdvanceRef = null; }
-      stop();
+      exitChromecast(); // main has already left DLNA; Up Next shows here, and the TV gets the next item if it is taken
+      tvAdvance = ev.location ? () => { dlnaAdvanceRef = ev.location; } : null;
+      onEnded(true);
       break;
     case 'status': if (engine === 'dlna') updateRemoteTime(ev.cur, ev.dur); break;
     case 'error':

@@ -35,6 +35,7 @@ function harness({ queue = ['/A.mp4', '/B.mp4'], index = 0, settings = {}, folde
   vm.runInContext(slice('function onEnded(', '// ---- resume playback') +
     slice('function removeQueueItem(', '// Prev/Next + playlist buttons') +
     '\nthis.onEnded = onEnded; this.cancel = cancelUpNext; this.accept = acceptUpNext; this.playNext = playNext;' +
+    'this.setTv = (fn) => { tvAdvance = fn; }; this.tv = () => tvAdvance;' +
     '', ctx);
   const card = () => els.upnext;
   return {
@@ -133,4 +134,17 @@ test('input resets the run, and the setting turns the question off', () => {
   assert.equal(recent.text()[1], 'B'); // under 90 min idle
   const off = harness({ settings: { stillWatching: false } }); off.advanceClock(91 * 60e3); binge(off, 3);
   off.ctx.qIndex = 0; off.ctx.onEnded(true); assert.equal(off.text()[1], 'B');
+});
+
+test('a TV route: the TV\'s part runs just before the next item plays, and not at all if it is cancelled', () => {
+  const steps = [];
+  const a = harness(); a.ctx.setTv(() => steps.push('tv')); a.ctx.onEnded(true);
+  assert.deepEqual(steps, []); a.tick(8);
+  assert.deepEqual(steps, ['tv']); assert.deepEqual(a.loads, ['/B.mp4']); assert.equal(a.ctx.tv(), null);
+  const c = harness(); c.ctx.setTv(() => steps.push('cancelled tv')); c.ctx.onEnded(true); c.ctx.cancel(); c.tick(10);
+  assert.equal(steps.includes('cancelled tv'), false); assert.equal(c.ctx.tv(), null);
+  const n = harness({ queue: ['/A.mp4'] }); n.ctx.setTv(() => steps.push('none')); n.ctx.onEnded(true);
+  assert.equal(steps.includes('none'), false); assert.equal(n.ctx.tv(), null); // nothing next: Replay, the TV is let go
+  const r = harness({ queue: ['/A.mp4'], settings: { repeat: 'one' } }); r.ctx.setTv(() => steps.push('loop')); r.ctx.onEnded(true);
+  assert.equal(steps.at(-1), 'loop'); assert.deepEqual(r.loads, ['/A.mp4']); // repeat-one goes at once, on the TV
 });
