@@ -551,7 +551,7 @@ function ownAddress(done) {
  * takes minutes and looks like a hang. If Spritz is somewhere else, the human can still be asked. */
 var COMMON_SUBNETS = ['192.168.1.', '192.168.0.', '10.0.0.', '10.0.1.'];
 
-function sweep(selfIp, done) {
+function sweep(selfIp, done, stopped) {
   var m = /^(\d+\.\d+\.\d+)\.(\d+)$/.exec(String(selfIp || ''));
   if (!m) return done(null);
   var base = m[1] + '.';
@@ -562,14 +562,14 @@ function sweep(selfIp, done) {
 
   var next = 0, active = 0, found = false;
   function pump() {
-    if (found) return;
+    if (found || (stopped && stopped())) return;
     if (next >= candidates.length && active === 0) return done(null);
     while (active < PROBE_CONCURRENCY && next < candidates.length && !found) {
       var ip = candidates[next++];
       active++;
       /* eslint-disable no-loop-func */
       probe(ip, function (good, port) {
-        if (found) return;
+        if (found || (stopped && stopped())) return;
         found = true; active--;
         done(good, port);
       }, function () { active--; pump(); });
@@ -578,27 +578,47 @@ function sweep(selfIp, done) {
   pump();
 }
 
+/* The remembered Mac is usually just restarting. While the sweep runs, ask it again every few seconds:
+ * one failed probe used to commit the TV to the whole sweep, about 45 s on the LG (rc.19 audit #5). */
+var RECHECK_MS = 3000;
+
 function host(done) {
   var remembered = null;
   try { remembered = localStorage.getItem(HOST_KEY); } catch (e) {}
+  var settled = false, recheck = null, ownBase = null;
+  function finish(h, port) {
+    if (settled) return;
+    settled = true;
+    if (recheck) clearInterval(recheck);
+    done(h, port);
+  }
+  function isSettled() { return settled; }
   if (remembered) {
     say('Reconnecting to ' + remembered + '…');
-    return probe(remembered, done, function () { fromSweep(); });
+    return probe(remembered, finish, function () {
+      recheck = setInterval(function () { probe(remembered, finish, function () {}); }, RECHECK_MS);
+      fromSweep();
+    });
   }
   fromSweep();
 
   function fromSweep() {
     ownAddress(function (ip) {
-      if (ip) return sweep(ip, function (h, port) { if (h) return done(h, port); commonSweep(0); });
+      if (settled) return;
+      var m = /^(\d+\.\d+\.\d+\.)\d+$/.exec(String(ip || ''));
+      ownBase = m && m[1];
+      if (ip) return sweep(ip, function (h, port) { if (h) return finish(h, port); commonSweep(0); }, isSettled);
       commonSweep(0);
     });
   }
   function commonSweep(i) {
-    if (i >= COMMON_SUBNETS.length) return done(null);
+    if (settled) return;
+    if (i >= COMMON_SUBNETS.length) return finish(null);
+    if (COMMON_SUBNETS[i] === ownBase) return commonSweep(i + 1);   // already swept as our own /24
     sweep(COMMON_SUBNETS[i] + '0', function (h, port) {
-      if (h) return done(h, port);
+      if (h) return finish(h, port);
       commonSweep(i + 1);
-    });
+    }, isSettled);
   }
 }
 
