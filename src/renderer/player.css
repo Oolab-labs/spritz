@@ -4,27 +4,16 @@
   --focus-ring: 2px solid var(--accent);
   /* Text */
   --text: #e7e7ea;
-  --text-2: #d9d9e2;
   --text-3: #cfcfd6;
-  --text-action: #9ab;
-  --text-action-hover: #cde;
-  --text-card: #c7c7d0;
-  --text-cast: #ececf2;
   --text-debug: #9ad;
-  --text-desc: #8b8b96;
-  --text-faint: #7c7c88;
+  --text-faint: #83838f;
   --text-muted: #9a9aa6;
-  --text-muted-2: #9c9ca8;
-  --text-placeholder: #6f6f7a;
-  --text-remove: #889;
   --text-remove-hover: #f66;
-  --text-sep: #6a6a76;
   --text-stats: #cfe3ff;
   --text-strong: #fff;
   --text-torrent: #aeb6c2;
   /* Surfaces */
-  --card-bottom: #131319;
-  --card-top: #1d1d27;
+  --card: #18181f;
   --menu: rgba(22,22,28,.97);
   --overlay-centre: #16161f;
   --overlay-edge: #0a0a0e;
@@ -34,8 +23,6 @@
   /* Accent and buttons */
   --accent-glow: rgba(5,131,255,.35);
   --accent-hover: #2a93ff;
-  --focus-airplay: #65a9ff;
-  --focus-pair: #8ab4ff;
   --primary: #0a66d6;
   --primary-hover: #1a78ec;
   /* Status and notices */
@@ -88,27 +75,16 @@
   /* Type */
   --font-ui: -apple-system, system-ui, sans-serif;
   --font-mono: ui-monospace, monospace;
-  --fs-10: 10px;
   --fs-11: 11px;
   --fs-12: 12px;
   --fs-13: 13px;
   --fs-15: 15px;
-  --fs-16: 16px;
-  --fs-17: 17px;
+  --fs-20: 20px;
   --fs-26: 26px;
-  --fs-30: 30px;
   --fs-56: 56px;
   /* Radii */
-  --r-2: 2px;
-  --r-4: 4px;
   --r-6: 6px;
-  --r-7: 7px;
-  --r-8: 8px;
-  --r-9: 9px;
   --r-10: 10px;
-  --r-11: 11px;
-  --r-12: 12px;
-  --r-14: 14px;
   --r-pill: 999px;
 }
 * { box-sizing: border-box; }
@@ -161,7 +137,7 @@ body:has(.controls.idle) #winctl { opacity: 0; pointer-events: none; transition:
 #home h1 { margin: 6px 0 2px; font-size: var(--fs-26); font-weight: 650; }
 .drop-hint { margin-top: 16px; color: var(--text-muted); }
 .btn {
-  font: inherit; border: 0; border-radius: var(--r-9); padding: 10px 22px; cursor: pointer;
+  font: inherit; border: 0; border-radius: var(--r-10); padding: 10px 22px; cursor: pointer;
   background: var(--white-08); color: var(--text); transition: background .15s;
 }
 .btn:hover { background: var(--white-14); }
@@ -174,14 +150,14 @@ body.dragging #home { outline: 2px dashed var(--accent); outline-offset: -10px; 
 .cw-title { font-size: var(--fs-13); font-weight: 650; color: var(--text-3); margin-bottom: 10px; }
 .cw-row { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; }
 .cw-card { flex: 0 0 auto; width: 168px; cursor: pointer; }
-.cw-thumb { position: relative; width: 168px; height: 94px; border-radius: var(--r-8); overflow: hidden;
-  background: linear-gradient(135deg, var(--card-top) 0%, var(--card-bottom) 100%); border: 1px solid var(--white-08);
+.cw-thumb { position: relative; width: 168px; height: 94px; border-radius: var(--r-10); overflow: hidden;
+  background: var(--card); border: 1px solid var(--white-08);
   display: grid; place-items: center; transition: border-color .15s, transform .15s, box-shadow .15s; }
 .cw-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.cw-thumb .cw-glyph { font-size: var(--fs-30); opacity: .7; }
+.cw-thumb .cw-glyph { font-size: var(--fs-26); opacity: .7; }
 .cw-prog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--white-20); }
 .cw-prog > span { display: block; height: 100%; background: var(--accent); }
-.cw-name { margin-top: 7px; font-size: var(--fs-11); color: var(--text-card); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .15s; }
+.cw-name { margin-top: 7px; font-size: var(--fs-11); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .15s; }
 .cw-card:hover .cw-thumb { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 8px 22px var(--black-45); }
 .cw-card:hover .cw-name { color: var(--text-strong); }
 
@@ -203,11 +179,11 @@ body.dragging #home { outline: 2px dashed var(--accent); outline-offset: -10px; 
 
 .progressbar { padding: 0 4px 8px; position: relative; }
 /* downloaded torrent ranges, painted behind the scrubber (transparent track lets it show through) */
-.buffered { position: absolute; left: 4px; right: 4px; top: 0; height: 4px; border-radius: var(--r-2);
+.buffered { position: absolute; left: 4px; right: 4px; top: 0; height: 4px; border-radius: var(--r-pill);
   background: var(--white-18); overflow: hidden; pointer-events: none; }
 .buffered .seg { position: absolute; top: 0; bottom: 0; background: var(--white-42); }
 input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 4px;
-  border-radius: var(--r-2); background: var(--white-20); cursor: pointer; outline: none; }
+  border-radius: var(--r-pill); background: var(--white-20); cursor: pointer; outline: none; }
 input[type=range].slider {
   position: relative; display: block; margin: 0; background: transparent;
   background-image: linear-gradient(to right, var(--accent) var(--p,0%), transparent var(--p,0%));
@@ -218,8 +194,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 13px;
 input[type=range]:disabled::-webkit-slider-thumb { background: var(--white-05); }
 
 .controlbar { display: flex; align-items: center; gap: 12px; padding: 0 4px; }
-.button { width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--r-8);
-  color: var(--text-2); cursor: pointer; transition: background .12s, color .12s; }
+.button { width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--r-6);
+  color: var(--text); cursor: pointer; transition: background .12s, color .12s; }
 button.button { appearance: none; border: 0; padding: 0; background: transparent; }
 button.button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .button .ic { pointer-events: none; }
@@ -227,7 +203,7 @@ button.button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .ic { width: 22px; height: 22px; fill: currentColor; }
 
 .timestamp { font-variant-numeric: tabular-nums; color: var(--text-3); margin-left: 4px; white-space: nowrap; }
-.timestamp .sep { margin: 0 5px; color: var(--text-sep); }
+.timestamp .sep { margin: 0 5px; color: var(--text-faint); }
 .spacer { flex: 1; }
 /* Playing-title in the middle of the control bar (doubles as the flexible spacer when empty). */
 .title { min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -240,8 +216,8 @@ button.button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
   background: linear-gradient(to right, var(--text-3) var(--p,100%), var(--white-20) var(--p,100%)); }
 .volume-slider::-webkit-slider-thumb { width: 11px; height: 11px; }
 
-.quality { font-size: var(--fs-10); font-weight: 700; letter-spacing: .04em; padding: 2px 6px;
-  border-radius: var(--r-4); background: var(--white-14); color: var(--text-strong); }
+.quality { font-size: var(--fs-11); font-weight: 700; letter-spacing: .04em; padding: 2px 6px;
+  border-radius: var(--r-6); background: var(--white-14); color: var(--text-strong); }
 
 /* track/subtitle popups */
 .menu { position: fixed; bottom: 64px; right: 16px; z-index: 15; min-width: 180px;
@@ -249,10 +225,10 @@ button.button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
   background: var(--menu); border: 1px solid var(--white-10);
   box-shadow: 0 10px 30px var(--black-50); backdrop-filter: blur(10px); }
 #menu-audio { right: 56px; }
-.menu-title { font-size: var(--fs-10); letter-spacing: .12em; text-transform: uppercase;
+.menu-title { font-size: var(--fs-11); letter-spacing: .12em; text-transform: uppercase;
   color: var(--text-faint); padding: 4px 10px 6px; }
 .menu .list { list-style: none; margin: 0; padding: 0; }
-.menu li { padding: 7px 10px; border-radius: var(--r-6); cursor: pointer; color: var(--text-2); }
+.menu li { padding: 7px 10px; border-radius: var(--r-6); cursor: pointer; color: var(--text); }
 .menu li:hover { background: var(--white-08); }
 /* AirPlay row: the native AVRoutePickerView is overlaid here and draws its glyph at the left;
    pad to leave room for it so the "AirPlay" label sits to its right. */
@@ -260,8 +236,8 @@ button.button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .menu li.active { color: var(--text-strong); }
 .menu li.active::after { content: '✓'; float: right; color: var(--accent); }
 .menu-sep { height: 1px; margin: 6px 4px; background: var(--white-08); }
-.menu-action { padding: 7px 10px; border-radius: var(--r-6); cursor: pointer; color: var(--text-action); }
-.menu-action:hover { background: var(--white-08); color: var(--text-action-hover); }
+.menu-action { padding: 7px 10px; border-radius: var(--r-6); cursor: pointer; color: var(--text-muted); }
+.menu-action:hover { background: var(--white-08); color: var(--text); }
 .delay-row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; color: var(--text-3); font-size: var(--fs-12); }
 .delay-row span:first-child { flex: 1; }
 .delay-val { font-variant-numeric: tabular-nums; min-width: 38px; text-align: center; color: var(--text-strong); }
@@ -272,7 +248,7 @@ button.button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 #menu-playlist .list { max-height: 240px; overflow-y: auto; }
 .pl-item { display: flex; align-items: center; gap: 8px; }
 .pl-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pl-remove { color: var(--text-remove); opacity: 0; font-size: var(--fs-11); }
+.pl-remove { color: var(--text-faint); opacity: 0; font-size: var(--fs-11); }
 .pl-item:hover .pl-remove { opacity: 1; }
 .pl-remove:hover { color: var(--text-remove-hover); }
 .menu-row { display: flex; gap: 6px; padding: 4px 6px; }
@@ -284,17 +260,17 @@ button.button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 
 /* Open URL modal */
 .modal { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: var(--black-50); }
-.modal-box { width: 460px; max-width: 90vw; padding: 18px; border-radius: var(--r-12); box-sizing: border-box;
+.modal-box { width: 460px; max-width: 90vw; padding: 18px; border-radius: var(--r-10); box-sizing: border-box;
   max-height: calc(100vh - 32px); overflow-y: auto;
   background: var(--surface); border: 1px solid var(--white-10); box-shadow: 0 20px 60px var(--black-60); }
 .modal-title { font-size: var(--fs-15); font-weight: 650; margin-bottom: 12px; }
-#url-input, .url-extra { width: 100%; padding: 10px 12px; border-radius: var(--r-8); border: 1px solid var(--white-14);
+#url-input, .url-extra { width: 100%; padding: 10px 12px; border-radius: var(--r-6); border: 1px solid var(--white-14);
   background: var(--white-04); color: var(--text); font: inherit; outline: none; }
 #url-input:focus, .url-extra:focus { border-color: var(--accent); }
 .url-extra { margin-top: 8px; font-size: var(--fs-12); }
 /* Sticky: in a short window the box scrolls, but Done / Cancel stay on screen. */
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin: 14px -18px -18px; padding: 12px 18px 18px;
-  position: sticky; bottom: -18px; background: var(--surface); border-radius: 0 0 var(--r-12) var(--r-12); }
+  position: sticky; bottom: -18px; background: var(--surface); border-radius: 0 0 var(--r-10) var(--r-10); }
 
 /* Settings panel */
 #settings-modal .modal-box { width: 480px; }
@@ -302,9 +278,9 @@ button.button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .setting-row:last-of-type { border-bottom: 0; }
 .setting-text { flex: 1; }
 .setting-name { font-size: var(--fs-13); font-weight: 600; color: var(--text); }
-.setting-desc { font-size: var(--fs-11); color: var(--text-desc); margin-top: 3px; line-height: 1.35; }
+.setting-desc { font-size: var(--fs-11); color: var(--text-muted); margin-top: 3px; line-height: 1.35; }
 #settings-modal select { background: var(--white-06); color: var(--text); border: 1px solid var(--white-14);
-  border-radius: var(--r-7); padding: 6px 8px; font: inherit; outline: none; }
+  border-radius: var(--r-6); padding: 6px 8px; font: inherit; outline: none; }
 .switch { position: relative; display: inline-block; width: 42px; height: 24px; flex: 0 0 auto; }
 .switch input { opacity: 0; width: 0; height: 0; }
 .switch-track { position: absolute; inset: 0; cursor: pointer; border-radius: var(--r-pill); background: var(--white-18); transition: background .15s; }
@@ -339,13 +315,13 @@ body.casting .controls > * { pointer-events: auto; }
 #casting-overlay.connecting .s2 { animation-delay: .5s; }
 @keyframes castRipple { 0% { opacity: .25; } 30% { opacity: 1; } 100% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { #casting-overlay.connecting .sig { animation: none; opacity: .6; } }
-#casting-overlay .cast-text { margin: 18px 0 22px; font-size: var(--fs-17); font-weight: 600; color: var(--text-cast); letter-spacing: .01em; }
+#casting-overlay .cast-text { margin: 18px 0 22px; font-size: var(--fs-20); font-weight: 600; color: var(--text); letter-spacing: .01em; }
 #cast-stop { padding: 9px 22px; background: var(--white-07); border: 1px solid var(--white-14); }
 #cast-stop:hover { background: var(--danger-fill); border-color: var(--danger-line); color: var(--danger-text); }
 
 #torrent-status { position: fixed; left: 14px; bottom: 70px; z-index: 16; padding: 4px 10px;
   border-radius: var(--r-pill); background: var(--black-50);
-  font: var(--fs-10) var(--font-mono); color: var(--text-torrent); pointer-events: none;
+  font: var(--fs-11) var(--font-mono); color: var(--text-torrent); pointer-events: none;
   transition: opacity .25s; opacity: 1; display: inline-flex; align-items: center; gap: 6px; }
 #torrent-status.controls-hidden { opacity: 0; } /* auto-hides with the control bar */
 /* Seeding-health "light" (ported from the old app): green = excellent, orange = good, red = poor.
@@ -357,13 +333,13 @@ body.casting .controls > * { pointer-events: auto; }
 
 /* resume-playback prompt (shown for a few seconds on load) */
 #resume-btn { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 18;
-  display: flex; align-items: center; gap: 8px; padding: 11px 18px; border: 0; border-radius: var(--r-11);
+  display: flex; align-items: center; gap: 8px; padding: 11px 18px; border: 0; border-radius: var(--r-10);
   background: var(--accent); color: var(--text-strong); font: inherit; font-weight: 600; cursor: pointer;
   box-shadow: 0 8px 26px var(--black-55); transition: opacity .3s, transform .3s; }
 #resume-btn:hover { background: var(--accent-hover); }
 #resume-btn svg { width: 17px; height: 17px; fill: currentColor; }
 #resume-btn.hidden { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(8px); }
-.setting-input { width: 190px; padding: 6px 9px; border-radius: var(--r-7); border: 1px solid var(--white-16);
+.setting-input { width: 190px; padding: 6px 9px; border-radius: var(--r-6); border: 1px solid var(--white-16);
   background: var(--white-05); color: var(--text); font: var(--fs-12) var(--font-mono); }
 .setting-input:focus { outline: none; border-color: var(--accent); }
 
@@ -374,17 +350,17 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 /* scrubber thumbnail preview */
 #thumb-preview { position: fixed; bottom: 80px; z-index: 19; transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px;
-  background: var(--black-85); border: 1px solid var(--white-15); border-radius: var(--r-8);
+  background: var(--black-85); border: 1px solid var(--white-15); border-radius: var(--r-10);
   box-shadow: 0 6px 20px var(--black-50); pointer-events: none; }
-#thumb-img { width: 160px; min-height: 90px; height: auto; display: block; border-radius: var(--r-4); background: var(--surface-black); }
+#thumb-img { width: 160px; min-height: 90px; height: auto; display: block; border-radius: var(--r-6); background: var(--surface-black); }
 #thumb-time { font: var(--fs-11) var(--font-mono); color: var(--text-strong); }
 
 #stats-panel { position: fixed; top: 12px; right: 12px; z-index: 22; min-width: 230px; padding: 10px 13px;
-  background: var(--black-74); border: 1px solid var(--white-12); border-radius: var(--r-9);
+  background: var(--black-74); border: 1px solid var(--white-12); border-radius: var(--r-10);
   font: var(--fs-11) var(--font-mono); color: var(--text-stats); white-space: pre; pointer-events: none; line-height: 1.55; }
 
 .debug { position: fixed; top: 10px; left: 10px; z-index: 20; padding: 8px 12px;
-  background: var(--black-60); border: 1px solid var(--white-10); border-radius: var(--r-8);
+  background: var(--black-60); border: 1px solid var(--white-10); border-radius: var(--r-10);
   font: var(--fs-11) var(--font-mono); color: var(--text-debug); white-space: pre; pointer-events: none; }
 
 /* Spritz Receiver rows in the cast menu, and the pairing prompt.
@@ -403,11 +379,11 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 /* Wide letter-spacing and a tabular face: this is read off a television across a room and typed
    here, so the digits must not run together. */
 .pair-input { width: 76px; padding: 3px 0; border: 0; border-bottom: 1px solid var(--white-30); border-radius: 0;
-  background: transparent; color: inherit; font: inherit; font-size: var(--fs-16); text-align: center;
+  background: transparent; color: inherit; font: inherit; font-size: var(--fs-15); text-align: center;
   letter-spacing: .3em; text-indent: .3em; font-variant-numeric: tabular-nums; }
-.pair-input::placeholder { letter-spacing: 0; text-indent: 0; font-size: var(--fs-12); color: var(--text-placeholder); }
+.pair-input::placeholder { letter-spacing: 0; text-indent: 0; font-size: var(--fs-12); color: var(--text-faint); }
 .pair-input:focus { outline: none; border-bottom-color: var(--text-strong); }
-.pair-input:focus-visible { outline: 2px solid var(--focus-pair); outline-offset: 2px; }
+.pair-input:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .pair-error { flex-basis: 100%; font-size: var(--fs-11); color: var(--error-text); }
 
 /* Home-screen Devices block. Same restraint as Continue Watching: it is information the viewer may
@@ -415,7 +391,7 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 #devices { width: min(900px, 92vw); margin: 26px auto 0; }
 #devices-list { display: flex; flex-direction: column; gap: 6px; }
 .device-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-  padding: 9px 12px; border-radius: var(--r-8); background: var(--white-04); font-size: var(--fs-13); }
+  padding: 9px 12px; border-radius: var(--r-6); background: var(--white-04); font-size: var(--fs-13); }
 .device-name { font-weight: 500; }
 .device-meta { font-size: var(--fs-12); color: var(--text-muted); }
 #home-pair { margin-top: 10px; justify-content: center; }
@@ -426,7 +402,7 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 #devices.compact .device-meta { font-size: var(--fs-12); opacity: 1; color: var(--text-muted); }
 
 /* Cards and buttons made keyboard-operable need a visible focus ring. */
-.cw-card:focus-visible { outline: var(--focus-ring); outline-offset: 4px; border-radius: var(--r-8); }
+.cw-card:focus-visible { outline: var(--focus-ring); outline-offset: 4px; border-radius: var(--r-10); }
 .cw-name { font-size: var(--fs-12); }
 
 /* People who ask the OS to cut motion get none from us. */
@@ -464,7 +440,7 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 .torrent-notice.error { border-color: var(--notice-error-line); background: var(--notice-error-bg); color: var(--notice-error-text); }
 .torrent-notice .btn { flex: none; }
 
-.cast-airplay:focus-visible { outline: 2px solid var(--focus-airplay); outline-offset: -2px; }
+.cast-airplay:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 
 /* The glass material: one recipe for every glass surface (hand-back note, Up Next), solid under Reduce Transparency. */
 .handback, .upnext {
@@ -474,19 +450,19 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 
 /* Hand-back note: a film back from a TV is paused here, and this says why. Glass; solid under Reduce Transparency. */
 .handback { position: fixed; top: 46px; left: 50%; transform: translateX(-50%); z-index: 13; display: flex; align-items: center; gap: 12px;
-  padding: 9px 10px 9px 16px; border-radius: var(--r-12); font-size: var(--fs-13); color: var(--text); white-space: nowrap; }
-.handback-b { height: 26px; padding: 0 12px; border-radius: var(--r-8); border: 0; font: 500 var(--fs-13) var(--font-ui);
+  padding: 9px 10px 9px 16px; border-radius: var(--r-10); font-size: var(--fs-13); color: var(--text); white-space: nowrap; }
+.handback-b { height: 26px; padding: 0 12px; border-radius: var(--r-6); border: 0; font: 500 var(--fs-13) var(--font-ui);
   color: var(--text-strong); background: var(--white-12); cursor: pointer; }
 .handback-b:hover { background: var(--white-18); }
 .handback-b:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
 
 /* Up Next: glass card above the control bar, bottom-right. Solid when the system asks for less transparency. */
-.upnext { position: fixed; right: 24px; bottom: 86px; z-index: 13; width: 340px; padding: 16px 16px 14px; border-radius: var(--r-14); }
-.upnext-k { font-size: var(--fs-12); color: var(--text-muted-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upnext { position: fixed; right: 24px; bottom: 86px; z-index: 13; width: 340px; padding: 16px 16px 14px; border-radius: var(--r-10); }
+.upnext-k { font-size: var(--fs-12); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .upnext-n { margin-top: 4px; font-size: var(--fs-15); font-weight: 600; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.upnext-s { margin-top: 2px; font-size: var(--fs-12); color: var(--text-muted-2); line-height: 1.35; }
+.upnext-s { margin-top: 2px; font-size: var(--fs-12); color: var(--text-muted); line-height: 1.35; }
 .upnext-acts { display: flex; gap: 8px; margin-top: 14px; align-items: center; }
-.upnext-b { position: relative; overflow: hidden; height: 30px; padding: 0 14px; border-radius: var(--r-8); border: 0;
+.upnext-b { position: relative; overflow: hidden; height: 30px; padding: 0 14px; border-radius: var(--r-6); border: 0;
   font: 500 var(--fs-13) var(--font-ui); color: var(--text-strong); background: var(--white-12); cursor: pointer; }
 .upnext-b:hover { background: var(--white-18); }
 .upnext-b.primary { background: var(--primary); font-weight: 600; }
