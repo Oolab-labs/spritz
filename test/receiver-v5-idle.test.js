@@ -95,6 +95,17 @@ test('a refused Mac leaves Pair again and Change Mac on screen, with the reason 
   assert.equal(p.els.hint.textContent, p.ctx.refusal);
 });
 
+// rc.19 audit #3 (LG, 2026-12-08): on Ready nothing had focus, so Down then OK hit "Pair again" and cleared
+// the credential with no confirmation. The buttons exist for a refused Mac (PR #75), not for a healthy one.
+test('a connected, trusted Mac on Ready shows no Pair again or Change Mac', () => {
+  const p = idlePage();
+  cut(p.ctx, 'function refreshIdleActions()', '/* Typed address');
+  p.ctx.authed = true; p.ctx.refusal = null; p.ctx.media = { id: null };
+  p.el('statusactions').hidden = false;
+  p.ctx.refreshIdleActions();
+  assert.equal(p.el('statusactions').hidden, true, 'Ready offered a one-press unpair');
+});
+
 test('no raw reason codes on screen', () => {
   for (const s of ["'Spritz on this Mac did not accept this TV (' + (m.reason", "'Pairing needed (' + (m.reason", "'Pairing declined: ' + (m.reason"])
     assert.equal(source.includes(s), false, s);
