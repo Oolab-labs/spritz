@@ -1781,6 +1781,11 @@ function releaseFromReceiver() {
     restoreReceiverPosition(owner.position, false);
   }
 }
+// The receiver app was quit on the TV mid-film: it closed its session, so no idle report will come. Same as
+// Stop on its remote, once it had reported holding this film.
+function receiverClosed(id) {
+  if (activeReceiver && activeReceiver.id === id && activeReceiver.confirmed) releaseFromReceiver();
+}
 // The TV finished this film. As over Google Cast, continue the series on the same TV: release the
 // finished session, route to the next item, and send that to the TV once it has loaded here
 // (continueOnReceiver, from file-loaded). Nothing next → home.
@@ -1972,6 +1977,7 @@ async function initReceivers() {
       activeReceiver.mediaId = ev.mediaId; activeReceiver.trackSignature = null;
     } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500);
     else if (ev.type === 'track-error') toast(ev.why || 'Track selection failed', 3500);
+    else if (ev.type === 'closed') receiverClosed(ev.receiverId);
     else if (ev.type === 'pairing') { ++receiverPairingRevision; receiverPending = ev.pending || []; renderReceivers(); renderHomeDevices(); refreshCast(); }
     else if (ev.type === 'position') {
       if (!ev.position || !Number.isFinite(ev.position.currentTime) || ev.position.currentTime < 0) return;
