@@ -86,11 +86,17 @@ const AUDIO_OK = new Set(['aac', 'mp3', 'alac']);
 // One-time probe of what the BUNDLED ffmpeg can actually do — gates burn-in / tonemap code paths so
 // they light up automatically if the binary is ever rebuilt with libass / zscale, and stay disabled
 // (graceful) otherwise. Synchronous, runs once at module load; failure → assume the feature is absent.
+// ONE ffmpeg run, shared by every filter check: main.js requires this module before the window is
+// created, so each run is launch latency — and it used to run once per filter, fetching the same
+// list twice back to back (more on a cold first launch, when Gatekeeper checks the binary).
+let ffmpegFilters = null;
 function ffmpegHasFilter(name) {
-  try {
-    const out = require('child_process').execFileSync(FFMPEG, ['-hide_banner', '-filters'], { encoding: 'utf8', timeout: 8000 });
-    return new RegExp('(^|\\n)\\s*[.TSC]{1,3}\\s+' + name + '\\s', 'm').test(out);
-  } catch (e) { return false; }
+  if (ffmpegFilters === null) {
+    try {
+      ffmpegFilters = require('child_process').execFileSync(FFMPEG, ['-hide_banner', '-filters'], { encoding: 'utf8', timeout: 8000 });
+    } catch (e) { ffmpegFilters = ''; } // no list → every filter reads as absent, as before
+  }
+  return new RegExp('(^|\\n)\\s*[.TSC]{1,3}\\s+' + name + '\\s', 'm').test(ffmpegFilters);
 }
 // (Bundled ffmpeg has no `subtitles`/libass filter → no burn-in; PGS/VOBSUB bitmap subs are skipped
 // and steered to the DLNA route, where the TV renders them. No `zscale` either → tonemap is gated.)
