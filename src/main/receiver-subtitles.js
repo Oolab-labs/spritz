@@ -6,6 +6,11 @@ const { spawn } = require('child_process');
 const { trimToCompleteCues, coverageEnd } = require('./vtt-window');
 const { createDiagnostics } = require('./subtitle-extraction-diagnostics');
 
+// A cue ffmpeg cannot decode (measured on 8.1: a subrip cue that is not valid UTF-8) is skipped and the
+// run carries on to exit 0. These are the only stderr lines it prints for that at -loglevel error, so
+// they alone must not mark the run unclean; any other line still does (demux I/O errors exit 0 too).
+const SKIPPED_CUE = /Invalid UTF-8 in decoded subtitles text|Error decoding subtitles:/;
+
 // Receiver-only preparation. Legacy AirPlay rendition publication is intentionally separate.
 function createReceiverSubtitles({ input, tracks, dir, baseUrl, ffmpeg, duration = 0,
   acquireInput = null, spawnProcess = spawn, budgetMs = 25000, sampleMs = 500, retryMs = 5000, sniffCharenc = () => 'UTF-8', log = () => {} }) {
@@ -67,16 +72,23 @@ function createReceiverSubtitles({ input, tracks, dir, baseUrl, ffmpeg, duration
       source = acquireInput(input);
       if (!source) { task.failedAt = Date.now(); log('receiver subtitle source ownership unavailable'); return; }
     }
-    const args = ['-loglevel', 'error', '-xerror', '-y', '-rw_timeout', '5000000',
+    // No -xerror: it made one undecodable cue fatal, and every relaunch from position-15 met the same
+    // cue again, so coverage never moved past it and the TV gave the track up for the rest of the film.
+    const args = ['-loglevel', 'error', '-y', '-rw_timeout', '5000000',
       ...(task.track.path ? ['-sub_charenc', sniffCharenc(task.track.path), '-i', task.track.path] : [...(start > 0 ? ['-ss', String(start), '-copyts'] : []), '-i', source ? source.url : input, '-map', '0:s:' + task.track.idx]),
       '-c:s', 'webvtt', '-flush_packets', '1', '-f', 'webvtt', file];
     let child;
     try { child = spawnProcess(ffmpeg, args); }
     catch (error) { if (source) source.dispose(); task.failedAt = Date.now(); log('receiver subtitle spawn: ' + error.message); return; }
-    const worker = { child, source, file, start, lastBody: null, timedOut: false, sawError: false, diagnostics: createDiagnostics([input, task.track.path, dir]) };
+    const worker = { child, source, file, start, lastBody: null, timedOut: false, sawError: false, stderrLine: '', diagnostics: createDiagnostics([input, task.track.path, dir]) };
     task.worker = worker; activeWorkers.add(worker);
     if (source) source.setActive(true);
-    child.stderr.on('data', chunk => { if (String(chunk).trim()) worker.sawError = true; worker.diagnostics.capture(chunk); });
+    // Judge whole lines: a chunk boundary inside a skipped-cue line must not read as an unknown error.
+    const judge = line => { if (line.trim() && !SKIPPED_CUE.test(line)) worker.sawError = true; };
+    child.stderr.on('data', chunk => {
+      const lines = (worker.stderrLine + String(chunk)).split('\n');
+      worker.stderrLine = lines.pop(); lines.forEach(judge); worker.diagnostics.capture(chunk);
+    });
     worker.sample = setInterval(() => { if (!disposed && task.worker === worker) publish(task, worker, false); }, sampleMs);
     worker.budget = setTimeout(() => {
       worker.timedOut = true;
@@ -85,7 +97,7 @@ function createReceiverSubtitles({ input, tracks, dir, baseUrl, ffmpeg, duration
     }, budgetMs);
     child.once('error', error => { task.failedAt = Date.now(); log('receiver subtitle process: ' + error.message); });
     child.once('close', (code, signal) => {
-      retire(worker); activeWorkers.delete(worker);
+      retire(worker); activeWorkers.delete(worker); judge(worker.stderrLine);
       const owned = !disposed && task.worker === worker;
       const cleanEof = code === 0 && !signal && !worker.timedOut && !worker.sawError;
       if (owned) publish(task, worker, cleanEof, true);
