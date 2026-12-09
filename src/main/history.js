@@ -90,7 +90,10 @@ module.exports = function createHistory() {
     const entry = preferenceEntry(partial);
     if (!key || !entry || !Object.keys(entry).some((k) => k !== 'ts')) return;
     const k = keyOf(key);
-    prefs[k] = Object.assign({}, prefs[k], entry, { ts: Date.now() });
+    // Store in preferenceEntry's canonical key order. A plain merge kept the old
+    // entry's order, so a newly added kind landed after ts; store() then judged the
+    // valid file invalid on the next launch and left another .invalid-* copy each time.
+    prefs[k] = preferenceEntry(Object.assign({}, prefs[k], entry, { ts: Date.now() }));
     trim(prefs, 300); preferences.changed();
   }
   function flush() {
