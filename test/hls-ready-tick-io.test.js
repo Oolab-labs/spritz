@@ -23,7 +23,7 @@ function fixture(startSec) {
   setText(file.text);
   let segs = 0, tickFn = null, succeeded = 0;
   const ctx = {
-    myDir: '/hls', m3u8: '/hls/index.m3u8', timelineOrigin: 0, settled: false, hlsToken: 't', tok: 't',
+    myDir: '/hls', m3u8: '/hls/index.m3u8', timelineOrigin: 0, settled: false, hlsToken: 't', tok: 't', hlsSuspended: false,
     hlsStartedAt: Date.now(), firstSegmentMs: null, lastSegs: 0, lastProgressAt: Date.now(),
     opts: { receiverStartSec: () => startSec },
     countSegs: () => { counts.walks++; return segs; },

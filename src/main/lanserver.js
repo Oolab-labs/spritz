@@ -707,6 +707,7 @@ module.exports = function createLanServer(opts) {
   let hlsProducer = null;
   let hlsProc = null, hlsDir = null, hlsToken = null; // current live HLS remux
   let subProcs = []; // background WebVTT sidecar-extraction ffmpegs (one per text sub track)
+  let hlsSuspended = false; // a Chromecast/DLNA cast owns the machine: see suspendAirplayPrep
   let mkvProc = null, mkvEntry = null, mkvRes = null; // current single-stream cast (Chromecast transport)
   let mkvSubProcs = [];  // on-demand WebVTT extractions for that cast — tracked so they can be killed
   const newToken = () => crypto.randomBytes(16).toString('hex'); // unguessable (LAN-exposed)
@@ -1152,6 +1153,7 @@ module.exports = function createLanServer(opts) {
     if (hlsProc) { try { hlsProc.kill('SIGKILL'); } catch (e) {} hlsProc = null; }
     for (const p of subProcs) { try { p.kill('SIGKILL'); } catch (e) {} }
     subProcs = [];
+    hlsSuspended = false; // the suspension belonged to this session; the next serveHls (a receiver cast, a new source) must run
     if (hlsWatch) { clearInterval(hlsWatch); hlsWatch = null; } hlsWarned = false;
     if (hlsDir) { discardDir(hlsDir); hlsDir = null; }
     hlsSubTasks = new Map(); startSubExtract = () => {}; // a dead session must not start extractors
@@ -1178,8 +1180,16 @@ module.exports = function createLanServer(opts) {
   // in that window produced the OS "Could not connect" dialog. SIGSTOP costs the CPU and the reads
   // while keeping the token, the directory and every segment already written, so the item stays
   // valid and this is reversible by definition.
+  //
+  // The flag covers what SIGSTOP alone cannot. An UNANNOUNCED preparation still has launch()'s
+  // startup watchdog ticking on main: 25 s after the stop it read "no segment progress", SIGKILLed the
+  // stopped hw ffmpeg and launched the software fallback, which nothing suspended — a full libx264
+  // transcode pulling the same torrent through the whole cast. And a preparation still probing when
+  // the cast began had no process to stop at all, so launch() later spawned one running. While the
+  // flag is set the watchdog does not count time, and anything spawned for the session starts stopped.
   function suspendAirplayPrep() {
     let n = 0;
+    hlsSuspended = true;
     if (hlsProc) { try { process.kill(hlsProc.pid, 'SIGSTOP'); n++; } catch (e) {} }
     for (const p of subProcs) { try { process.kill(p.pid, 'SIGSTOP'); n++; } catch (e) {} }
     if (n) clog('suspended ' + n + ' AirPlay preparation process(es) for the duration of this cast');
@@ -1187,6 +1197,7 @@ module.exports = function createLanServer(opts) {
   }
   function resumeAirplayPrep() {
     let n = 0;
+    hlsSuspended = false;
     if (hlsProc) { try { process.kill(hlsProc.pid, 'SIGCONT'); n++; } catch (e) {} }
     for (const p of subProcs) { try { process.kill(p.pid, 'SIGCONT'); n++; } catch (e) {} }
     if (n) clog('resumed ' + n + ' AirPlay preparation process(es)');
@@ -1886,6 +1897,7 @@ module.exports = function createLanServer(opts) {
         // Every failure/wedge path routes through fail() so the caller ALWAYS gets a cb (never hangs).
         function launch(mode) {
           const ff = hlsProc = spawn(FFMPEG, buildArgs(mode));
+          if (hlsSuspended) { try { process.kill(ff.pid, 'SIGSTOP'); } catch (e) {} } // see suspendAirplayPrep
           if (typeof hlsProducer !== 'undefined' && hlsProducer) hlsProducer.setActive(true);
           const producerStartedMs = Date.now() - hlsStartedAt;
           let firstSegmentMs = null;
@@ -1956,6 +1968,8 @@ module.exports = function createLanServer(opts) {
             if (segs > 0 && firstSegmentMs === null) firstSegmentMs = Date.now() - hlsStartedAt;
             if (segs > lastSegs) { lastSegs = segs; lastProgressAt = Date.now(); }
             if (ready(segs)) succeed();
+            // Stopped on purpose, not stalled: keep the clock moving so resume gets a full window.
+            else if (hlsSuspended) lastProgressAt = Date.now();
             else if (Date.now() - lastProgressAt > 25000) {
               const diagnostics = preparationDiagnostics.summarize({ bytes: 0 });
               let sourceWaiting = false;
