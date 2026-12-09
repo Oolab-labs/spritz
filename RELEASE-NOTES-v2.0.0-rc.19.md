@@ -130,7 +130,6 @@ tested* were also checked on the Mac and the TV, the rest were not.
 - **Mini Player** returns to a screen that still exists, and keeps *Float on Top* as you had it.
 
 ### Known problems (full list in the README)
-<!-- DRAFT: keep the private-torrent line unless #44 (necronehru) is merged with its guard and a test. -->
 - **Private torrents are also announced to Spritz's own list of public trackers**, not only to the trackers
   inside the torrent. Don't use Spritz for private-tracker torrents until this is fixed.
 - **On Google Cast, AirPlay and DLNA, Up Next and *Still watching?* show on the Mac only.** On the Spritz TV app
@@ -142,10 +141,13 @@ tested* were also checked on the Mac and the TV, the rest were not.
 - **Google Cast:** the LG sometimes closes Spritz's Cast connection mid-film. Spritz reconnects, which can
   restart the picture once or twice at the same spot.
 - **DLNA** casts can start from the beginning rather than where you were.
+- **Holding an arrow key on the TV remote** jumps once when you let go, but on a busy TV it can jump once or twice
+  more on the way.
 - **A Mac on Wi-Fi and Ethernet at once** can hand a TV an address it cannot reach. Use one connection.
 - **A season pack larger than your free disk space** can stop partway: episodes already watched stay on disk
   until you close the torrent.
-- **Not yet verified:** the first-launch steps on a Mac that has never run Spritz, a very large remux from a cold
+- **Not yet verified:** the first-launch steps on a Mac that has never run Spritz (a fresh profile and the
+  quarantined-download steps were checked, on a Mac that had run it), a very large remux from a cold
   start, an HDMI freeze seen once during development, and picture and sound staying aligned by eye over a whole film.
 - Receiver and casting were tested on one TV only; other Chromecasts and AirPlay receivers were not.
 

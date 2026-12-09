@@ -214,11 +214,15 @@ live. That responsibility is not transferred by this notice — see
 - Playback from a **cold, very large remux** (a long delay before the first frame is expected).
 - **A video freeze that needed a TV reboot** (HDMI) was seen once during development and is not understood.
 - That picture, sound and subtitles stay **aligned by eye** over a full film. Automated checks read the TV's own player state; they cannot see or hear.
-- The **first-launch steps** above, on a Mac that has never run Spritz.
+- The **first-launch steps** above, on a Mac that has never run Spritz. (A fresh profile and the steps for a quarantined download were checked for rc.19, but on a Mac that had run Spritz before.)
 - **AirPlay** reported "Cannot Decode" once, the first time it was started partway through a film; starting it again worked. Not understood.
 
-- **Closing the window without quitting disconnects Spritz Receiver** until you quit and reopen Spritz; the TV may then need *Search again*. Quit Spritz rather than closing its window while you use the receiver.
-- **Up Next and *Still watching?* show on the Mac only.** On Spritz Receiver and Google Cast the countdown card is on the Mac screen, and the TV shows its home screen until the next episode starts. Only keys pressed on the Mac count as activity for *Still watching?*, not the TV remote.
+- **On Google Cast, AirPlay and DLNA, Up Next and *Still watching?* show on the Mac only.** On the Spritz TV app they show on both. Keys pressed on the TV remote during a film don't count as activity for *Still watching?*.
+- **When casting starts or AirPlay hands over**, the TV can start a few seconds before where you were. **DLNA** casts can start from the beginning.
+- **Google Cast:** the LG sometimes closes Spritz's Cast connection mid-film. Spritz reconnects, which can restart the picture once or twice at the same spot.
+- **Holding an arrow key on the TV remote** jumps once when you let go, but on a busy TV it can jump once or twice more on the way.
+- **A Mac on Wi-Fi and Ethernet at once** can hand a TV an address it cannot reach. Use one connection.
+- **A season pack larger than your free disk space** can stop partway: episodes already watched stay on disk until you close the torrent.
 
 **AirPlay Stop**
 - After you stop an AirPlay cast, the TV stays on its AirPlay screen until you quit Spritz or leave AirPlay with the TV's remote. macOS ends the playback but keeps the connection to the TV. The film comes back to the Mac paused where the TV was, with a note saying so; press Space or Play to carry on. This is the same for every kind of TV when a cast ends.
