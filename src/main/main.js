@@ -2101,13 +2101,18 @@ if (!gotLock) {
 
   // Tear down any active cast when the source changes — otherwise the TV keeps playing the OLD
   // media while mpv decodes the new file locally (double audio + a wedged renderer engine).
-  function endCastsForNewSource() {
+  function endCastsForNewSource(url) {
     if (castEngine === 'chromecast') { try { cast.stop(); } catch (e) {} send('cast-event', { type: 'stopped' }); }
     else if (castEngine === 'dlna') { try { dlna.stop(); } catch (e) {} stopDlnaPoll(); send('dlna-event', { type: 'stopped' }); }
     else if (castEngine === 'airplay') { try { if (apAddon) apAddon.stopAirplay(); } catch (e) {} } // external=false → renderer exitCasting
     cancelDrop(); // a pending AirPlay drop timer must not fire into the next source's state
     setEngine('mpv'); castMkv = null; // also clears a 'pending' handoff; its in-flight resolve cb bails on the loadGen bump
     try { lan.cancelActive(); } catch (e) {} // kill any orphan HLS/remux ffmpeg reading the old source
+    // The cast is over now, so a torrent:cancel refused while it was live can be honoured. Without this,
+    // opening a file over a torrent cast left the torrent downloading until quit: routeSource's cancel
+    // arrived first and was refused, and nothing asked again. A torrent source reloading here is the
+    // stream that was cast (resumed on the Mac), so it stays.
+    if (torrentCancelDeferred && !isTorrentSource(url)) { torrentCancelDeferred = false; try { torrent.cancel(); } catch (e) {} }
   }
 
   // ---- player control input (renderer → addon) ----
@@ -2147,7 +2152,7 @@ if (!gotLock) {
     const gen = invalidateLoad();
     applyHttpHeaders(url, referer);
     applyStreamCache(url);
-    endCastsForNewSource();
+    endCastsForNewSource(url);
     externalSubs = []; // a new source drops any external subs the user attached to the previous one
     lastAvTime = 0;    // reset the shared cast resume-clock so a new source can't inherit the previous title's position
     lastCastPos = 0; lastPlayerState = null; pendingObservation = null;
@@ -2239,7 +2244,7 @@ if (!gotLock) {
   ipcMain.on('player:openSite', (_e, { url } = {}) => {
     if (!url) return;
     const gen = invalidateLoad();
-    endCastsForNewSource();
+    endCastsForNewSource(url);
     externalSubs = [];
     setCastable(null);
     resolveStream(url, (e, res) => {
@@ -2539,7 +2544,10 @@ if (!gotLock) {
   });
 
   // ---- torrent ----
-  ipcMain.on('torrent:add', (_e, { src } = {}) => { if (src) torrent.add(src); });
+  // A torrent:cancel refused because a cast was reading the torrent; endCastsForNewSource honours it when a
+  // non-torrent source ends that cast. A new torrent:add replaces the old torrent itself, so it drops this.
+  let torrentCancelDeferred = false;
+  ipcMain.on('torrent:add', (_e, { src } = {}) => { if (src) { torrentCancelDeferred = false; torrent.add(src); } });
   ipcMain.on('torrent:selectFile', (_e, { index } = {}) => torrent.selectFile(index));
   ipcMain.on('torrent:cancel', () => {
     // NOT while a cast is live. This fires when the renderer returns to the home screen, and handing
@@ -2551,7 +2559,8 @@ if (!gotLock) {
     //
     // Keeping the torrent and its stream alive while something is actually watching them is the whole
     // point; teardown still happens on cast:stop, on a source change, and on quit.
-    if (isCasting()) { castLog('torrent:cancel ignored — ' + castEngine + ' is casting from this source'); return; }
+    if (isCasting()) { torrentCancelDeferred = true; castLog('torrent:cancel ignored — ' + castEngine + ' is casting from this source'); return; }
+    torrentCancelDeferred = false;
     invalidateLoad(); // invalidate late resolver success and retries before disposing their source
     setCastable(null);
     try { lan.cancelActive(); } catch (e) {}
