@@ -1,4 +1,5 @@
 'use strict';
+const withCastIcons = require('./helpers/cast-icon-stubs');
 // While a film plays on a Spritz Receiver the TV reports its position every second and its state on every
 // waiting/stalled flag, and each 'targets' event rebuilt the cast-menu receiver rows, the home Devices list
 // (with a macAddress IPC that runs os.networkInterfaces() in main) and the whole cast menu. Rows replaced
@@ -41,7 +42,7 @@ function harness() {
     renderCastMenu() { calls.castMenu++; }, refreshCast() {}, wirePairForm() {},
   };
   ctx.window = ctx;
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   vm.runInContext(slice('function renderReceivers() {', '\nfunction fmtTime(') + slice('async function initReceivers()', '\n// One pairing form'), ctx);
   ctx.soda.receiver.list = async () => []; ctx.soda.receiver.pending = async () => [];
   return { ctx, ids, calls, init: () => vm.runInContext('initReceivers()', ctx), send: (ev) => deliver(ev) };

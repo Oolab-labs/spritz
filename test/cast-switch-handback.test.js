@@ -1,4 +1,5 @@
 'use strict';
+const withCastIcons = require('./helpers/cast-icon-stubs');
 // Switching from one cast type to another, and the new one failing. Picking a DLNA TV while casting to a
 // Chromecast (the cast menu stays reachable mid-cast whenever a Spritz Receiver is listed): main tears the
 // Chromecast down (beginCast, which tells the window nothing), and when the DLNA resolve then fails,
@@ -24,7 +25,7 @@ function castFailedLocal() {
     mpvAddon: { command: (...a) => loads.push(a) },
     send: (ch, ev) => sent.push([ch, JSON.parse(JSON.stringify(ev))]) // out of the vm realm, so deepEqual compares values
   };
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   vm.runInContext(slice(mainSrc, '  function castFailedLocal(', '  // Debounced cast-drop'), ctx);
   return { ctx, sent, loads };
 }
@@ -60,7 +61,7 @@ function rendererHarness(engine, from, to) {
     exitCasting() { if (ctx.engine === 'airplay') { exits.push(ctx.engine); ctx.engine = 'mpv'; } },
     soda: { player: { playbackActive() {} }, cast: { onEvent: (fn) => { handler = fn; } }, dlna: { onEvent: (fn) => { handler = fn; } } }
   };
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   vm.runInContext(slice(rendererSrc, '// ---- hand-back', '// ---- end hand-back') + slice(rendererSrc, from, to) +
     '\nthis.afterLoad = handBackAfterLoad; this.noteRemoteTime = noteRemoteTime;', ctx);
   return { ctx, icons, exits, note: els['#handback'], text: els['#handback-text'], fire: (ev) => handler(ev) };

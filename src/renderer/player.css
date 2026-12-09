@@ -229,11 +229,13 @@ button.button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .menu .list { list-style: none; margin: 0; padding: 0; }
 .menu li { padding: 7px 10px; border-radius: var(--r-6); cursor: pointer; color: var(--text); }
 .menu li:hover { background: var(--white-08); }
-/* AirPlay row: the native AVRoutePickerView is overlaid here and draws its glyph at the left;
-   pad to leave room for it so the "AirPlay" label sits to its right. */
-.cast-airplay { padding-left: 44px !important; position: relative; }
+/* AirPlay row: the native AVRoutePickerView is laid over its icon column (renderer.js airRect) and draws the
+   system glyph there; the row pads for the same 28px column as every other cast row (see #menu-cast .cast-ic). */
+.cast-airplay { padding-left: 38px !important; position: relative; }
 .menu li.active { color: var(--text-strong); }
-.menu li.active::after { content: '✓'; float: right; color: var(--accent); }
+/* Selected-row tick: a 12px line icon in --text-strong (blue is for progress and primary buttons only). */
+.menu li.active::after { content: ''; float: right; width: 12px; height: 12px; margin: 3px 0 0 10px; background: var(--text-strong);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat; }
 .menu-sep { height: 1px; margin: 6px 4px; background: var(--white-08); }
 .menu-action { padding: 7px 10px; border-radius: var(--r-6); cursor: pointer; color: var(--text-muted); }
 .menu-action:hover { background: var(--white-08); color: var(--text); }
@@ -302,23 +304,25 @@ body.casting .controls { opacity: 1; pointer-events: none; }
 /* The bar's top padding is a transparent strip above the casting overlay (z 13 over 12); it swallowed
    clicks on "Return to Mac" in short windows. Only the bar's own controls take clicks. */
 body.casting .controls > * { pointer-events: auto; }
-/* The route's glyph: a 24-grid line drawing, 1.6 stroke, round ends. Only the one for the live route shows. */
-#casting-overlay .cast-glyph { display: none; width: 78px; height: 78px; margin: 0 auto; color: var(--accent);
-  fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
-  filter: drop-shadow(0 0 18px var(--accent-glow)); }
-#casting-overlay .cast-glyph .dot { fill: currentColor; stroke: none; }
-#casting-overlay[data-route="airplay"] [data-glyph="airplay"],
-#casting-overlay[data-route="cast"] [data-glyph="cast"],
-#casting-overlay[data-route="tv"] [data-glyph="tv"] { display: block; }
-/* Reaching the TV: the signal ripples outward. Playing: it holds still. */
-#casting-overlay.connecting .sig { animation: castRipple 1.8s ease-out infinite; }
-#casting-overlay.connecting .s1 { animation-delay: .25s; }
-#casting-overlay.connecting .s2 { animation-delay: .5s; }
-@keyframes castRipple { 0% { opacity: .25; } 30% { opacity: 1; } 100% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { #casting-overlay.connecting .sig { animation: none; opacity: .6; } }
+/* The route's glyph (Direction B): the device frame with the route's badge, 78px, stroke 1 (cast-icons.js).
+   --text-strong, no blue and no glow. Only the glyph for the live route shows; finished / error swap the badge. */
+#casting-overlay .cast-glyph { display: none; width: 78px; height: 78px; margin: 0 auto; color: var(--text-strong); }
+#casting-overlay .cast-glyph .ci { display: block; width: 100%; height: 100%; }
+#casting-overlay:not(.finished):not(.error)[data-route="airplay"] [data-glyph="airplay"],
+#casting-overlay:not(.finished):not(.error)[data-route="cast"] [data-glyph="cast"],
+#casting-overlay:not(.finished):not(.error)[data-route="dlna"] [data-glyph="dlna"],
+#casting-overlay:not(.finished):not(.error)[data-route="receiver"] [data-glyph="receiver"],
+#casting-overlay.finished [data-glyph="finished"], #casting-overlay.error [data-glyph="error"] { display: block; }
+#casting-overlay.error [data-glyph="error"] { color: var(--text-muted); }
+#casting-overlay.error [data-glyph="error"] .ci-badge { color: var(--error-text); }
+/* Reaching the TV: only the badge breathes, the same motion on every route. Playing: it holds still. */
+#casting-overlay.connecting .ci-badge { animation: ciBreathe 1.6s cubic-bezier(.45, 0, .55, 1) infinite; }
 #casting-overlay .cast-text { margin: 18px 0 22px; font-size: var(--fs-20); font-weight: 600; color: var(--text); letter-spacing: .01em; }
-#cast-stop { padding: 9px 22px; background: var(--white-07); border: 1px solid var(--white-14); }
-#cast-stop:hover { background: var(--danger-fill); border-color: var(--danger-line); color: var(--danger-text); }
+#cast-stop { display: inline-flex; align-items: center; gap: 8px; padding: 9px 22px; background: var(--white-07); border: 1px solid var(--white-14); }
+#cast-stop .ci { width: 14px; height: 14px; }
+/* Red only for Stop. Return to Mac (Spritz Receiver) is not destructive: a neutral hover. */
+#cast-stop:not(.return):hover { background: var(--danger-fill); border-color: var(--danger-line); color: var(--danger-text); }
+#cast-stop.return:hover { background: var(--white-14); }
 
 #torrent-status { position: fixed; left: 14px; bottom: 70px; z-index: 16; padding: 4px 10px;
   border-radius: var(--r-pill); background: var(--black-50);
@@ -417,7 +421,8 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 
 /* Cast menu rows: the TV's name, then what the route is. A route that just failed is quieter. */
 .cast-dev .cast-detail, .cast-airplay .cast-detail { font-size: var(--fs-12); color: var(--text-muted); margin-top: 1px; }
-.cast-dev.failed .cast-name { opacity: .7; }
+.cast-dev.failed .cast-name { opacity: 1; } /* the struck badge says it; the name stays readable */
+.cast-dev.offline { opacity: .6; } /* offline receiver: dashed frame, row dimmed (was an inline style) */
 
 /* A line under a track menu saying who changes the choice and what a change costs. */
 .menu-note { max-width: 260px; padding: 6px 10px 4px; font-size: var(--fs-12); line-height: 1.35; color: var(--text-muted); white-space: normal; }
@@ -483,3 +488,51 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 .upnext-keys { margin-left: auto; font-size: var(--fs-11); color: var(--text-faint); }
 .upnext.still .upnext-keys, .upnext.still .upnext-fill { display: none; }
 @media (prefers-reduced-motion: reduce) { .upnext-fill { transition: none; } }
+
+/* ---- Direction B cast icons (cast-icons.js): one device frame + an 8x8 route/state badge, currentColor only. ---- */
+.ci { display: block; fill: none; overflow: visible; }
+.ci-slot { display: inline-flex; flex: none; }
+/* Toolbar Cast button: 22px like its neighbours. Casting: --text-strong. A failure: --error-text for a few seconds. */
+.cast-btn-ic .ci { width: 22px; height: 22px; pointer-events: none; }
+.cast-button.casting { color: var(--text-strong); }
+.cast-button.cast-error { color: var(--error-text); }
+/* Cast menu: every row has the same 28px icon column (18px icon), so AirPlay, Google Cast, DLNA and Spritz
+   Receiver rows line up and their labels all start 38px in. */
+#menu-cast li.cast-airplay, #menu-cast li.cast-dev, #menu-cast li.cast-empty { position: relative; padding-left: 38px; }
+#menu-cast .cast-ic { position: absolute; left: 10px; top: 50%; width: 28px; height: 18px; margin-top: -9px; display: grid; place-items: center; color: var(--text); }
+#menu-cast .cast-ic .ci { width: 18px; height: 18px; }
+#menu-cast .cast-airplay.native-glyph .cast-ic { visibility: hidden; } /* the system picker draws its glyph here */
+#menu-cast li.cast-empty { color: var(--text-muted); }
+/* Pairing prompts: a lock badge on the device. */
+.pair-ic .ci { width: 18px; height: 18px; color: var(--text); }
+#home-pair .pair-title::before { content: ''; display: inline-block; width: 20px; height: 20px; margin-right: 8px; vertical-align: -4px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.5 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5.5'/%3E%3Crect x='14.75' y='17.6' width='6.5' height='4.4' rx='1'/%3E%3Cpath d='M16.25 17.6v-1.4a1.75 1.75 0 0 1 3.5 0v1.4'/%3E%3C/svg%3E") center / contain no-repeat; }
+/* Retry discovery: 14px refresh glyph; it turns while discovery runs (the button is disabled then). */
+.discovery-retry { display: inline-flex; align-items: center; gap: 6px; }
+.discovery-retry .ci { width: 14px; height: 14px; }
+.discovery-retry:disabled .ci { animation: spin .8s linear infinite; }
+/* "Don't see your TV?": our chevron instead of the browser's disclosure triangle; it turns when open. */
+#cast-help > summary { list-style: none; display: flex; align-items: center; gap: 4px; }
+#cast-help > summary::-webkit-details-marker { display: none; }
+#cast-help > summary::before { content: ''; width: 12px; height: 12px; flex: none; background: currentColor; transition: transform .15s;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 6.5l5.5 5.5-5.5 5.5'/%3E%3C/svg%3E") center / contain no-repeat; }
+#cast-help[open] > summary::before { transform: rotate(90deg); }
+/* Hand-back note: 16px leading icon (back by choice vs the TV stopped); the Play button gets the play glyph. */
+.handback-ic .ci { width: 16px; height: 16px; color: var(--text); }
+.handback-b { display: inline-flex; align-items: center; gap: 6px; }
+.handback-b .ci { width: 12px; height: 12px; }
+/* Toast severity icon, 12px before the text. Only the error icon is coloured. */
+.toast-ic .ci { width: 12px; height: 12px; }
+.toast-ic.error { color: var(--error-text); }
+/* Motion: the connecting badge breathes, the searching dots wave. Reduce Motion stops both, and the retry spin. */
+.ci-breathe { animation: ciBreathe 1.6s cubic-bezier(.45, 0, .55, 1) infinite; }
+.ci-dot { animation: ciDot 1.4s ease-in-out infinite; }
+.ci-dot.ci-d1 { animation-delay: .2s; }
+.ci-dot.ci-d2 { animation-delay: .4s; }
+@keyframes ciBreathe { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+@keyframes ciDot { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ci-breathe, #casting-overlay.connecting .ci-badge, .ci-dot, .discovery-retry:disabled .ci { animation: none !important; }
+  #casting-overlay.connecting .ci-badge { opacity: .6; }
+  .ci-dot { opacity: .6; }
+}

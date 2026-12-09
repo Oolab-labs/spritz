@@ -1,4 +1,5 @@
 'use strict';
+const withCastIcons = require('./helpers/cast-icon-stubs');
 // Regression from #68, found on the LG 2026-12-08: Stop Casting mid-film (Google Cast, at 2:39) gave Replay and
 // no "Paused here" note. Starting a cast stops mpv, and that stop's end-file can land while the engine is still
 // 'mpv' — before enterChromecast — so showEnded() marked the film ended. #68 then read the mid-film Stop as a film
@@ -15,7 +16,7 @@ function harness() {
   const ctx = { st: { ended: true, paused: false }, sourceIntent: 'film', playpause: {}, // ended: the handoff's stop, landed early
     $: () => el, showIcon: (i) => calls.push('icon ' + i), showEnded: () => calls.push('ended'), toPlayerTime: (t) => String(t),
     soda: { power: { block() {}, unblock() {} }, player: { playbackActive() {} } } };
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   vm.runInContext(slice('const handBackEl = ', '// ---- end hand-back').replace(/^const |\nlet /g, (m) => m.replace(/const|let/, 'var')), ctx);
   return { ctx, calls, el, shown: () => !cls.has('hidden') };
 }

@@ -1,4 +1,5 @@
 'use strict';
+const withCastIcons = require('./helpers/cast-icon-stubs');
 // Picking a Chromecast/DLNA TV shows the spinner and arms a 45 s watchdog, so a TV that accepts the connection
 // but never answers (an LG wedged in TRANSITIONING/701) ends in "isn't responding" instead of a silent hang.
 // Cast from ACTIVE playback and it never fired: mpv plays on while main resolves the cast, every frame's
@@ -28,7 +29,7 @@ function harness() {
     nextTarget: () => null, closeUpNext() {}, handBackTime() {}, saveProgress() {},
     performance: { now: () => 0 }, seek: {}, paint() {}, curEl: {}, toPlayerTime: () => '', sponsorSegments: [], skipSponsors: false,
   };
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   vm.runInContext(
     slice('const showSpinner = ', 'function showIcon(which)') +
     slice('// ---- buffering watchdog', '// ---- the single event dispatcher') +

@@ -52,6 +52,8 @@ const st = {
 };
 // engine: 'mpv' (local) or 'airplay' (casting). Plus AirPlay availability flags.
 let engine = 'mpv', routesAvailable = false, castable = false, pickerShown = false, torrentActive = false;
+// The Cast button paints only once the whole script has run (its state reads lets declared far below).
+let castIconsReady = false, castBtnState = null;
 // True while main holds an AirPlay start until the remux reaches the Mac's position ('preparing').
 let airPreparing = false;
 let playbackTargetIntent = 0;
@@ -123,7 +125,8 @@ function armCastWatchdog(what, ms = CAST_WATCHDOG_MS) {
   castWatchdog = setTimeout(() => {
     castWatchdog = null;
     spinner.classList.add('hidden');
-    toast(what + ' isn’t responding — it may be busy or asleep. Try again, or restart the TV.', 6000);
+    toast(what + ' isn’t responding — it may be busy or asleep. Try again, or restart the TV.', 6000, 'warning');
+    flashCastError();
   }, ms);
 }
 const hideSpinner = () => { clearCastWatchdog(); spinner.classList.add('hidden'); };
@@ -1308,13 +1311,21 @@ function youtubeId(u) {
 }
 const SPONSOR_LABEL = { sponsor: 'sponsor', selfpromo: 'self-promo', interaction: 'reminder', intro: 'intro', outro: 'outro', music_offtopic: 'non-music' };
 // Non-disruptive toast (reuses the torrent pill; does NOT stop playback like onNotice).
-function toast(msg, ms) {
+// kind ('error' | 'warning' | 'info' | 'success') leads the text with a severity icon; plain toasts have none.
+function toast(msg, ms, kind) {
   torrentStatus.classList.remove('hidden', 'controls-hidden');
   torrentStatus.textContent = msg;
+  if (kind) torrentStatus.prepend(toastIcon(kind));
   const owner = subtitleOwner(), text = torrentStatus.textContent;
   clearTimeout(sponsorToastT); sponsorToastT = setTimeout(() => {
     if (ownsSubtitle(owner) && torrentStatus.textContent === text) torrentStatus.classList.add('hidden');
   }, ms || 2200);
+}
+function toastIcon(kind) {
+  const i = document.createElement('span');
+  i.className = 'ci-slot toast-ic ' + kind;
+  i.innerHTML = SpritzCastIcons.svg('toast-' + kind); // a constant from cast-icons.js, never message text
+  return i;
 }
 function showSponsorToast(cat) { toast('⏭ Skipped ' + (SPONSOR_LABEL[cat] || cat), 1600); }
 
@@ -1588,9 +1599,10 @@ airRow.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' && e.key !== ' ') return;
   e.preventDefault(); e.stopPropagation(); soda.airplay.openPicker();
 });
-// The native picker centres its glyph in the rectangle it is given, so give it only the strip the row pads for it.
-const PICKER_STRIP = 44;
-function airRect() { const r = airRow.getBoundingClientRect(); return { x: r.left, y: r.top, w: Math.min(r.width, PICKER_STRIP), h: r.height }; }
+// The native picker centres its glyph in the rectangle it is given, so give it the 28px icon column every cast row
+// has (10px in from the row's edge), and its glyph sits where the other rows' icons do.
+const PICKER_STRIP = 28, PICKER_INSET = 10;
+function airRect() { const r = airRow.getBoundingClientRect(); return { x: r.left + PICKER_INSET, y: r.top, w: Math.min(r.width, PICKER_STRIP), h: r.height }; }
 // The picker is a native view laid over the AirPlay row, and it is not clipped by the menu. When the menu scrolls
 // (it is height-capped) the row can leave the visible part, and the picker must go with it, not hover over
 // whatever scrolled underneath.
@@ -1602,33 +1614,48 @@ function airRowVisible() {
 }
 function placePicker() {
   if (!pickerShown) return;
+  airRow.classList.toggle('native-glyph', airRowVisible()); // the system glyph is drawn in our icon column: hide ours
   if (airRowVisible()) soda.airplay.showButton(airRect()); else soda.airplay.hideButton();
 }
 function showPicker(show) {
   pickerShown = show;
-  if (show) requestAnimationFrame(placePicker); else soda.airplay.hideButton();
+  if (show) requestAnimationFrame(placePicker); else { airRow.classList.remove('native-glyph'); soda.airplay.hideButton(); }
 }
 function refreshAir() { refreshCast(); } // the single button + picker are driven by refreshCast/the menu
 function repositionPicker() { placePicker(); }
-// The overlay's glyph names the route in use; its signal moves until the TV is playing (castReached).
+// The overlay's glyph names the route in use ('airplay' | 'cast' | 'dlna' | 'receiver'); its badge breathes until
+// the TV is playing (castReached). Finished and error swap the badge, on the same frame.
 function setCastRoute(route) {
-  castOverlay.dataset.route = route; castOverlay.classList.add('connecting');
+  castOverlay.dataset.route = route; castOverlay.classList.remove('finished', 'error'); castOverlay.classList.add('connecting');
 }
 function castReached() {
-  castOverlay.classList.remove('connecting');
+  castOverlay.classList.remove('connecting', 'error');
+}
+function setCastOverlayState(state) { // 'playing' | 'finished' | 'error'
+  castOverlay.classList.remove('connecting', 'finished', 'error');
+  if (state === 'finished' || state === 'error') castOverlay.classList.add(state);
+}
+// The overlay's Stop control: a stop square for AirPlay and Cast/DLNA; a laptop with an arrow home for Spritz
+// Receiver's Return to Mac, which is not destructive and so does not turn red on hover.
+const castStopIc = $('#cast-stop-ic'), castStopLabel = $('#cast-stop-label');
+function setStopControl(route) {
+  const ret = route === 'receiver';
+  castStopLabel.textContent = ret ? 'Return to Mac' : route === 'airplay' ? 'Stop AirPlay' : 'Stop Casting';
+  castStopIc.innerHTML = SpritzCastIcons.svg(ret ? 'return-mac' : 'stop');
+  castStop.classList.toggle('return', ret);
 }
 function enterCasting() {
   castStarted();
   setPlaybackEngine('airplay'); document.body.classList.add('casting'); setCastRoute('airplay');
   castOverlay.querySelector('.cast-text').textContent = airPreparing ? 'Getting the TV ready…' : 'Playing on AirPlay';
-  castStop.textContent = 'Stop AirPlay';
+  setStopControl('airplay');
   castOverlay.classList.remove('hidden'); hideSpinner();
   // Hide the DOM menus, but do NOT hide the native AVRoutePickerView — hiding it mid-handshake (a
   // 4K webOS AirPlay-2 session takes several seconds to negotiate) tears the route down → idle TV
   // with no video. Park it OFF-SCREEN instead (visible, route context alive); fully dropped on exit.
   [menuAudio, menuSubs, menuCast, menuPlayback, menuPlaylist].forEach((m) => m.classList.add('hidden'));
   pickerShown = true; soda.airplay.showButton({ x: -9999, y: -9999, w: 1, h: 1 });
-  castBtn.classList.add('hidden');
+  refreshCast(); // the Cast button stays, showing the route
   showIcon('pause'); seek.disabled = false;
   controls.classList.remove('idle'); document.body.style.cursor = 'default';
   btnAudio.classList.add('hidden'); btnSubs.classList.add('hidden'); // until AVPlayer reports tracks
@@ -1716,12 +1743,12 @@ soda.airplay.onEvent((ev) => {
       airPreparing = !!ev.active;
       if (airPreparing && engine === 'airplay') castOverlay.classList.add('connecting');
       if (engine === 'airplay') castOverlay.querySelector('.cast-text').textContent = airPreparing ? 'Getting the TV ready…' : 'Playing on AirPlay';
-      if (!ev.active && ev.message) toast(ev.message, 6000);
+      if (!ev.active && ev.message) toast(ev.message, 6000, 'warning');
       break;
     case 'time':
       if (engine !== 'airplay') break;
       if (st.ended && ev.dur > 0 && ev.cur < ev.dur - 2) { // the TV is playing it again (Replay, or a seek back)
-        st.ended = false; castOverlay.querySelector('.cast-text').textContent = 'Playing on AirPlay';
+        st.ended = false; castOverlay.querySelector('.cast-text').textContent = 'Playing on AirPlay'; setCastOverlayState('playing');
         soda.power.block(); // showEnded let it go
       }
       updateRemoteTime(ev.cur, ev.dur);
@@ -1735,12 +1762,13 @@ soda.airplay.onEvent((ev) => {
       tvAdvance = () => { airplayAdvance = true; exitCasting(); };
       onEnded(true);
       castOverlay.querySelector('.cast-text').textContent = 'Finished on AirPlay'; // the TV holds the last frame; enterCasting resets it
+      setCastOverlayState('finished');
       break;
     case 'error':
       console.warn('[airplay]', ev.message);
       hideSpinner();
       if (engine === 'airplay') { handBack(false); exitCasting(); } // main already resumed local playback
-      toast('AirPlay: ' + (ev.message || 'playback failed'), 3000);
+      toast('AirPlay: ' + (ev.message || 'playback failed'), 3000, 'error'); flashCastError();
       break;
   }
 });
@@ -1753,7 +1781,13 @@ castStop.addEventListener('click', () => {
 });
 
 // ---- Google Cast (Chromecast / LG webOS) ----
-const castBtn = $('#cast'), menuCast = $('#menu-cast'), castList = menuCast.querySelector('.list');
+const castBtn = $('#cast'), castBtnIc = $('#cast-ic'), menuCast = $('#menu-cast'), castList = menuCast.querySelector('.list');
+// A cast or discovery that just failed marks the button for a few seconds, then it goes back to what it was.
+let castErrorUntil = 0, castErrorTimer = null;
+function flashCastError() {
+  castErrorUntil = Date.now() + 6000; paintCastButton();
+  clearTimeout(castErrorTimer); castErrorTimer = setTimeout(paintCastButton, 6100);
+}
 // The menu is anchored to the bottom, so a row appearing above the AirPlay row (a TV asking to pair, a
 // device found late) moves it. The picker is a native view laid over that row and has to follow.
 if (typeof ResizeObserver === 'function') {
@@ -1768,6 +1802,7 @@ function renderDiscoveryStatus() {
   ['home-discovery', 'cast-discovery'].forEach(id => { $('#' + id).textContent = text; });
   const busy = castDiscovery.phase === 'searching' || dlnaDiscovery.phase === 'searching';
   ['home-discovery-retry', 'cast-discovery-retry'].forEach(id => { $('#' + id).disabled = busy; });
+  paintCastButton();
 }
 function retryTvDiscovery() {
   castDiscovery = dlnaDiscovery = { phase: 'searching', found: 0 };
@@ -1808,7 +1843,23 @@ function refreshCast() {
   // to pair from the real application at all.
   const receiverNeedsUi = (typeof receiverPending !== 'undefined' && receiverPending.length > 0)
     || (typeof receiverTargets !== 'undefined' && receiverTargets.length > 0);
-  castBtn.classList.toggle('hidden', !((castable && loaded) || receiverNeedsUi));
+  // While a film plays on a TV the button stays, showing which route (it was hidden, so the bar never said so).
+  const casting = engine !== 'mpv';
+  castBtn.classList.toggle('hidden', !(casting || (castable && loaded) || receiverNeedsUi));
+  paintCastButton();
+}
+// Direction B: device + badge. Error > casting (per route, screen lit) > a TV waiting to pair > searching > idle.
+function paintCastButton() {
+  if (!castIconsReady || !castBtnIc) return;
+  const s = SpritzCastIcons.toolbarState({
+    engine, error: castErrorUntil > Date.now(),
+    attention: typeof receiverPending !== 'undefined' && receiverPending.length > 0,
+    discovering: castDiscovery.phase === 'searching' || dlnaDiscovery.phase === 'searching' });
+  castBtn.classList.toggle('casting', s.name.startsWith('active-'));
+  castBtn.classList.toggle('cast-error', s.name === 'error');
+  castBtn.title = s.label; castBtn.setAttribute && castBtn.setAttribute('aria-label', s.label);
+  if (castBtnState === s.name) return; // repaint only on change: the searching dots must not restart every event
+  castBtnState = s.name; castBtnIc.innerHTML = s.svg;
 }
 // 4K source? (mpv reports the decoded size; 2160/3840 ≫ 1080p so a midpoint threshold is safe.)
 function is4kSource() { return st.vh >= 1500 || st.vw >= 2600; }
@@ -1831,11 +1882,11 @@ function enterReceiver(target, mediaId) {
   if (typeof castStarted === 'function') castStarted(); // playing on the TV is not ended: a mid-film stop there must come back paused (rc.19 audit #13)
   setPlaybackEngine('receiver');
   soda.player.pause();
-  document.body.classList.add('casting'); setCastRoute('tv');
+  document.body.classList.add('casting'); setCastRoute('receiver');
   castOverlay.querySelector('.cast-text').textContent = 'Playing on ' + (target.name || 'TV');
-  castStop.textContent = 'Return to Mac';
+  setStopControl('receiver');
   castOverlay.classList.remove('hidden'); hideSpinner();
-  showPicker(false); castBtn.classList.add('hidden');
+  showPicker(false); refreshCast(); // the Cast button stays, showing the route
   btnAudio.classList.remove('hidden'); btnSubs.classList.remove('hidden');
   if (typeof receiverTrackMenus === 'function') receiverTrackMenus({ epoch: null, tracks: { audio: [], subtitles: [] } });
   volSlider.disabled = muteBtn.disabled = true;
@@ -1848,8 +1899,8 @@ async function receiverControl(command, arg) {
   try {
     const result = await soda.receiver.command(owner.id, command, arg);
     if (activeReceiver !== owner || engine !== 'receiver') return;
-    if (!result || !result.ok) toast((result && result.why) || 'Receiver command failed', 3500);
-  } catch (e) { if (activeReceiver === owner) toast('Receiver command failed', 3500); }
+    if (!result || !result.ok) toast((result && result.why) || 'Receiver command failed', 3500, 'error');
+  } catch (e) { if (activeReceiver === owner) toast('Receiver command failed', 3500, 'error'); }
 }
 function receiverTrackMenus(p) {
   if (!p.tracks || !activeReceiver) return;
@@ -1914,7 +1965,7 @@ async function leaveReceiver(resumeLocal, holdTv) {
   let result;
   try { result = await soda.receiver.command(owner.id, 'stop'); } catch (e) { result = { ok: false }; }
   if (activeReceiver !== owner || request !== receiverSelection) return;
-  if (resumeLocal && (!result || !result.ok)) { toast('Could not stop receiver; retry Return to Mac', 3500); return; }
+  if (resumeLocal && (!result || !result.ok)) { toast('Could not stop receiver; retry Return to Mac', 3500, 'error'); return; }
   activeReceiver = null;
   setPlaybackEngine('mpv'); document.body.classList.remove('casting'); castOverlay.classList.add('hidden');
   volSlider.disabled = muteBtn.disabled = false;
@@ -1956,7 +2007,7 @@ async function continueOnReceiver() {
   const id = receiverAdvanceId; receiverAdvanceId = null;
   if (!id) return;
   const r = receiverTargets.find((t) => t.id === id);
-  if (!r || r.status !== 'online') { toast('The TV is no longer connected, so the next episode is playing here', 4000); return; }
+  if (!r || r.status !== 'online') { toast('The TV is no longer connected, so the next episode is playing here', 4000, 'info'); return; }
   soda.player.pause(); // it plays on the TV, not here
   await playOnReceiver(r);
 }
@@ -1964,7 +2015,7 @@ async function playOnReceiver(r) {
   const owner = subtitleOwner(), request = ++receiverSelection;
   const res = await soda.receiver.play(r.id);
   if (!ownsSubtitle(owner) || request !== receiverSelection) return;
-  if (!res || !res.ok) toast((res && res.why) || 'Could not send to that receiver', 3500);
+  if (!res || !res.ok) { toast((res && res.why) || 'Could not send to that receiver', 3500, 'error'); flashCastError(); }
   else enterReceiver(r, res.mediaId);
 }
 function restoreReceiverPosition(position, byUser) {
@@ -1998,13 +2049,16 @@ function renderReceivers() {
   document.getElementById('menu-cast').classList.toggle('receiver-first', receiverTargets.some((r) => r.status === 'online'));
   const rowsKey = JSON.stringify(receiverTargets.map((r) => [r.id, r.name, r.status === 'online']));
   if (rowsKey === receiverRowsKey) {
-    receiverTargets.forEach((r, i) => { receiverStatusEls[i].textContent = receiverStatusText(r); });
+    receiverTargets.forEach((r, i) => { receiverStatusEls[i].textContent = receiverStatusText(r); paintReceiverIcon(receiverIconEls[i], r); });
   } else {
-    receiverRowsKey = rowsKey; receiverStatusEls = [];
+    receiverRowsKey = rowsKey; receiverStatusEls = []; receiverIconEls = [];
     list.innerHTML = '';
     receiverTargets.forEach((r) => {
       const li = document.createElement('li');
-      li.className = 'cast-dev receiver-dev';
+      li.className = 'cast-dev receiver-dev' + (r.status === 'online' ? '' : ' offline');
+      const ic = document.createElement('span'); ic.className = 'cast-ic';
+      paintReceiverIcon(ic, r); receiverIconEls.push(ic);
+      li.appendChild(ic);
       const name = document.createElement('span');
       name.textContent = r.name;
       const right = document.createElement('span');
@@ -2024,8 +2078,7 @@ function renderReceivers() {
       if (r.status === 'online') {
         li.addEventListener('click', () => { closeMenus(); receiverAdvanceId = null; playOnReceiver(r); });
       } else {
-        li.style.opacity = '.5';
-        li.title = 'This television is not connected to Spritz right now.';
+        li.title = 'This television is not connected to Spritz right now.'; // .offline: dashed frame, dimmed row
       }
       list.appendChild(li);
     });
@@ -2055,7 +2108,17 @@ function receiverStatusText(r) {
 // second and a 'targets' event on every waiting/stalled flag; rebuilding the rows for each one replaced the row
 // under the pointer, so a click whose mousedown and mouseup straddled a rebuild was lost. Only the status text
 // changes then, so only it is updated.
-let receiverRowsKey = null, receiverStatusEls = [];
+let receiverRowsKey = null, receiverStatusEls = [], receiverIconEls = [];
+// The row's icon: bubbles badge; screen lit while it plays; dashed frame when offline. Rewritten only on change.
+function receiverIconState(r) {
+  if (r.status !== 'online') return 'offline';
+  return r.playback && r.playback.state === 'playing' ? 'playing' : '';
+}
+function paintReceiverIcon(el, r) {
+  const state = receiverIconState(r);
+  if (!el || el.dataset.state === state) return;
+  el.dataset.state = state; el.innerHTML = SpritzCastIcons.rowIcon('receiver', state);
+}
 
 let homePairFocusedFor = null; // the pairing request whose code field has already been given focus
 // Every receiver event re-renders this block, several times a second while a film plays on the TV. The rows only
@@ -2169,8 +2232,8 @@ async function initReceivers() {
     }
     else if (ev.type === 'track-load' && activeReceiver && activeReceiver.id === ev.receiverId && activeReceiver.mediaId === ev.previousMediaId) {
       activeReceiver.mediaId = ev.mediaId; activeReceiver.trackSignature = null;
-    } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500);
-    else if (ev.type === 'track-error') toast(ev.why || 'Track selection failed', 3500);
+    } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500, 'info');
+    else if (ev.type === 'track-error') toast(ev.why || 'Track selection failed', 3500, 'error');
     else if (ev.type === 'closed') receiverClosed(ev.receiverId);
     else if (ev.type === 'upnext') tvUpNextChoice(ev);
     else if (ev.type === 'pairing') { ++receiverPairingRevision; receiverPending = ev.pending || []; renderReceivers(); renderHomeDevices(); refreshCast(); }
@@ -2186,7 +2249,8 @@ async function initReceivers() {
       const target = receiverTargets.find((r) => r.id === ev.error.receiverId), playback = target && target.playback;
       if (playback && playback.mediaId != null && ev.error.mediaId != null && playback.mediaId !== ev.error.mediaId) return;
       if (playback && playback.epoch != null && ev.error.epoch != null && playback.epoch !== ev.error.epoch) return;
-      toast('Receiver playback error: ' + (ev.error.message || ev.error.code || 'unknown'), 4000);
+      toast('Receiver playback error: ' + (ev.error.message || ev.error.code || 'unknown'), 4000, 'error');
+      if (typeof activeReceiver !== 'undefined' && activeReceiver && activeReceiver.id === ev.error.receiverId) setCastOverlayState('error');
     }
   });
   wirePairForm('receiver-pair-go', 'receiver-code', 'receiver-pair-error');
@@ -2217,7 +2281,7 @@ function wirePairForm(goId, inputId, errId) {
       await refreshReceiverState();
       renderReceivers();
       renderHomeDevices();
-      toast('Paired', 2000);
+      toast('Paired', 2000, 'success');
     } else if (err) {
       // Codes expire and repeated wrong guesses cancel the pairing on purpose, so the honest advice is
       // to look at the television again.
@@ -2243,6 +2307,9 @@ function renderCastMenu() {
   castList.querySelectorAll('li.cast-dev, li.cast-empty').forEach((n) => n.remove());
   allDevices().forEach((d) => {
     const li = document.createElement('li'); li.className = 'cast-dev' + (d.failed ? ' failed' : '');
+    const ic = document.createElement('span'); ic.className = 'cast-ic';
+    ic.innerHTML = SpritzCastIcons.rowIcon(d.kind, d.failed ? 'failed' : ''); // route badge; struck if it failed last time
+    li.appendChild(ic);
     const nm = document.createElement('div'); nm.className = 'cast-name'; nm.textContent = d.name;
     const dt = document.createElement('div'); dt.className = 'cast-detail'; dt.textContent = d.detail;
     li.appendChild(nm); li.appendChild(dt);
@@ -2255,7 +2322,7 @@ function renderCastMenu() {
       // plays it at full 4K/HDR/Dolby-Vision with no Mac-side transcode, where Chromecast downscales.
       const dref = dlnaRefForHost(d.host);
       if (dref && is4kSource() && currentLocalPath) {
-        toast('4K → using DLNA for full quality (no downscale)', 3000);
+        toast('4K: using DLNA for full quality (no downscale)', 3000, 'info');
         armCastWatchdog(d.name, DLNA_WATCHDOG_MS);
         soda.dlna.load(dref);
       } else soda.cast.load(d.ref);
@@ -2267,8 +2334,11 @@ function renderCastMenu() {
   const nothingListed = !allDevices().length && !receiverTargets.length;
   if (nothingListed) {
     const li = document.createElement('li'); li.className = 'cast-empty';
-    li.textContent = castDiscovery.phase === 'searching' || dlnaDiscovery.phase === 'searching'
-      ? 'Searching for TVs…' : 'No video receivers found';
+    const searching = castDiscovery.phase === 'searching' || dlnaDiscovery.phase === 'searching';
+    const ic = document.createElement('span'); ic.className = 'cast-ic';
+    ic.innerHTML = SpritzCastIcons.svg(searching ? 'device-searching' : 'device-none'); // dots while searching, a magnifier when done
+    li.textContent = searching ? 'Searching for TVs…' : 'No video receivers found';
+    li.prepend(ic);
     castList.appendChild(li);
   }
   // The per-protocol discovery lines and Retry are for when a TV is missing. With nothing listed they are the
@@ -2299,11 +2369,11 @@ function applyRouteHints() {
 }
 function enterChromecast(eng, name) {
   castStarted();
-  setPlaybackEngine(eng); document.body.classList.add('casting'); setCastRoute(eng === 'dlna' ? 'tv' : 'cast');
+  setPlaybackEngine(eng); document.body.classList.add('casting'); setCastRoute(eng === 'dlna' ? 'dlna' : 'cast');
   castOverlay.querySelector('.cast-text').textContent = 'Casting to ' + (name || 'TV');
-  castStop.textContent = 'Stop Casting'; // DLNA/Chromecast — not AirPlay (the button text is otherwise stale)
+  setStopControl(eng); // DLNA/Chromecast — not AirPlay (the button text is otherwise stale)
   castOverlay.classList.remove('hidden'); hideSpinner();
-  castBtn.classList.add('hidden'); pickerShown = false; soda.airplay.hideButton(); closeMenus();
+  pickerShown = false; soda.airplay.hideButton(); closeMenus(); refreshCast(); // the Cast button stays, showing the route
   btnAudio.classList.add('hidden'); btnSubs.classList.add('hidden'); // until the receiver reports tracks
   applyRouteHints();
   showIcon('pause'); seek.disabled = false;
@@ -2480,8 +2550,9 @@ soda.cast.onEvent((ev) => {
         // Say what to try instead, and remember it so the menu stops offering this route first.
         castFailures[lastCastAttempt.host] = Date.now();
         renderCastMenu();
-        toast(SpritzCastRoutes.failureNote(ev.message, lastCastAttempt), 7000);
-      } else toast('Cast: ' + ev.message, 2600);
+        toast(SpritzCastRoutes.failureNote(ev.message, lastCastAttempt), 7000, 'warning');
+      } else toast('Cast: ' + ev.message, 2600, 'error');
+      flashCastError();
       break;
   }
 });
@@ -2496,7 +2567,7 @@ soda.dlna.onEvent((ev) => {
       // user there instead of the in-app track menu, which only drives the local/AirPlay/Cast engines.
       toast(ev.withSub
         ? 'DLNA: original quality + your subtitle sent — enable it in the TV’s subtitle menu'
-        : 'DLNA: playing original quality — switch audio/subtitles from your TV’s own menu', 4600);
+        : 'DLNA: playing original quality — switch audio/subtitles from your TV’s own menu', 4600, 'info');
       break;
     case 'stopped': if (engine === 'dlna') handBack(false); exitChromecast(); break;
     case 'ended': // the TV finished the film (main tells this from a Stop by the last position): same as Cast
@@ -2512,7 +2583,7 @@ soda.dlna.onEvent((ev) => {
       hideSpinner(); // resolve/remux failure fires before 'started' → spinner would hang
       if (engine === 'dlna') { handBack(false); exitChromecast(); }
       else if (ev.reloaded) castLoadFailed();
-      toast('DLNA: ' + ev.message, 2600);
+      toast('DLNA: ' + ev.message, 2600, 'error'); flashCastError();
       break;
   }
 });
@@ -2521,7 +2592,7 @@ window.addEventListener('resize', repositionPicker);
 // ---- hand-back: a film coming back from a TV stays paused here, and says why ----
 // Decided 2026-12-06 (C23). Main reloads it with pause=yes at the TV's position; file-loaded assumes a
 // load plays, so handBackAfterLoad puts the paused state back once the reload lands.
-const handBackEl = $('#handback'), handBackText = $('#handback-text');
+const handBackEl = $('#handback'), handBackText = $('#handback-text'), handBackIc = $('#handback-ic');
 let handBackNote = null; // { source, at, byUser, loaded }
 // The TV's place as main will use it for the reload: the last NON-ZERO report (main keeps p.cur || lastAvTime).
 // A TV that stops sends one last report of 0, measured on the LG over DLNA; the note must not say 0:00.
@@ -2556,6 +2627,8 @@ function showHandBack() {
   st.paused = true; showIcon('play');
   try { soda.player.playbackActive(false); } catch (e) {}
   handBackText.textContent = (n.byUser ? 'Back on this Mac. ' : 'The TV stopped. ') + 'Paused here at ' + toPlayerTime(n.at) + '.';
+  // Chosen (a laptop, arrow home) and unexpected (the TV with a stop badge) look different, not just read different.
+  if (handBackIc) handBackIc.innerHTML = SpritzCastIcons.svg(n.byUser ? 'return-mac' : 'device-stopped');
   handBackEl.classList.remove('hidden');
 }
 function handBackAfterLoad() {
@@ -2610,3 +2683,15 @@ soda.cast.discover(); soda.dlna.discover(); castDiscovering = true;
 // Spritz Receivers are not discovered from here: the television connects OUT to us, so the list is
 // whatever has paired and is currently authenticated. This just subscribes and paints what arrives.
 initReceivers();
+
+// ---- Direction B cast icons: fill the static slots (data-icon) and the overlay's per-route glyphs from cast-icons.js.
+// Every string is a constant from that file; nothing from a TV or a file reaches this markup.
+function paintStaticIcons() {
+  document.querySelectorAll('[data-icon]').forEach((el) => { el.innerHTML = SpritzCastIcons.svg(el.dataset.icon); });
+  castOverlay.querySelectorAll('.cast-glyph').forEach((el) => {
+    const g = el.dataset.glyph;
+    el.innerHTML = g === 'finished' || g === 'error' ? SpritzCastIcons.overlayStateGlyph(g) : SpritzCastIcons.overlayGlyph(g);
+  });
+}
+paintStaticIcons();
+castIconsReady = true; paintCastButton();

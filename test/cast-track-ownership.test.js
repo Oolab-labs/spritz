@@ -1,4 +1,5 @@
 'use strict';
+const withCastIcons = require('./helpers/cast-icon-stubs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -13,7 +14,7 @@ function fixture() {
     audioList: { set innerHTML(value) { writes++; } },
     subList: { querySelectorAll: () => [], querySelector: () => ({ classList: toggle }) },
     btnAudio: { classList: toggle }, btnSubs: { classList: toggle }, castIsMkv: false };
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   vm.runInContext(source.slice(source.indexOf('function subtitleOwner()'), source.indexOf('let currentKey')) +
     source.slice(source.indexOf('let castTrackRequest ='), source.indexOf('function exitChromecast()')) +
     '\nthis.populate = populateCastTracks;', ctx);
@@ -108,7 +109,7 @@ test('Chromecast startup poll ladder cannot adopt a replacement target', () => {
     setPlaybackEngine: engine => { ctx.engine = engine; target++; },
     subtitleOwner: () => ({ target }), ownsSubtitle: o => o.target === target,
     populateCastTracks: () => lookups++, applyRouteHints() {}, setTimeout: cb => timers.push(cb), Date };
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   vm.runInContext(source.slice(source.indexOf('function enterChromecast('), source.indexOf('// Single-MKV Chromecast transport')) + '\nthis.enter = enterChromecast;', ctx);
   ctx.enter('chromecast', 'old'); ctx.enter('chromecast', 'new');
   timers.slice(0, 6).forEach(cb => cb()); assert.equal(lookups, 0);

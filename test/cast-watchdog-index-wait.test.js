@@ -1,4 +1,5 @@
 'use strict';
+const withCastIcons = require('./helpers/cast-icon-stubs');
 // Casting a still-downloading torrent MP4 to Chromecast waits in torrent.ensureIndexForCast before main
 // even talks to the TV: the moov lookup (box-header reads of up to 30 s each) and then the index fetch
 // itself (INDEX_TIMEOUT, 90 s). The renderer's handoff watchdog (45 s for Chromecast) is sized to main's
@@ -25,7 +26,7 @@ function harness() {
     toast: (m) => toasts.push(m),
     soda: { cast: { onEvent: (cb) => { castEvent = cb; } } },
   };
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   vm.runInContext(
     slice('const showSpinner = ', '\n// Cast/DLNA handoff watchdog') +
     slice('const CAST_WATCHDOG_MS', '\nfunction showIcon(') +
