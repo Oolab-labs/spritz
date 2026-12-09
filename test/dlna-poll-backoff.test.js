@@ -14,7 +14,7 @@ function harness() {
   const pos = [], ts = [], sent = [], loads = [];
   let tick = null, stops = 0;
   const ctx = {
-    castEngine: 'dlna', lastAvTime: 100, mpvLastUrl: '/film.mkv', torrent: { setPlayhead() {} },
+    castEngine: 'dlna', castAttempt: 0, lastAvTime: 100, mpvLastUrl: '/film.mkv', torrent: { setPlayhead() {} },
     playheadUpdate: () => null, finishedOnTv: () => false, loadOpts: () => ({}),
     setInterval: (fn) => { tick = fn; return 1; }, clearInterval: () => { tick = null; },
     send: (ch, m) => sent.push(m), setEngine: (e) => { ctx.castEngine = e; },
