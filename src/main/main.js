@@ -565,6 +565,9 @@ if (!gotLock) {
       // A window closed in mini mode takes the mini state with it: a window re-created on dock activate is
       // normal-sized, and must not inherit a flag that stops it being remembered (or a stale restore target).
       mini = false; prevBounds = null;
+      // Same for Float on Top: the re-created window is not on top, and a stale onTop=true made the first
+      // Cmd+Shift+T on it set false (a no-op), so it took a second press to float it.
+      onTop = false;
       // The next window's renderer is not ready until it says so: left true, an open arriving now (or before the
       // new page's listeners exist) was sent into nothing instead of being queued for renderer:ready.
       rendererReady = false;
@@ -2632,13 +2635,15 @@ if (!gotLock) {
   ipcMain.on('window:toggleFullScreen', () => { if (mainWindow) mainWindow.setFullScreen(!mainWindow.isFullScreen()); });
   ipcMain.on('window:minimize', () => { if (mainWindow) mainWindow.minimize(); });
   // Float-on-top + mini-player (compact always-on-top window)
-  let onTop = false, mini = false, prevBounds = null;
+  // floatBeforeMini: leaving mini used to setFloat(false) outright, silently dropping a Float on Top the person
+  // had turned on before entering it. Leaving now restores whatever Float on Top was when mini was entered.
+  let onTop = false, mini = false, prevBounds = null, floatBeforeMini = false;
   function setFloat(v) { onTop = v; if (mainWindow) mainWindow.setAlwaysOnTop(v, 'floating'); }
   ipcMain.on('window:toggleFloat', () => setFloat(!onTop));
   ipcMain.on('window:toggleMini', () => {
     if (!mainWindow) return;
-    if (!mini) { prevBounds = mainWindow.getBounds(); mainWindow.setSize(480, 270, true); setFloat(true); mini = true; }
-    else { if (prevBounds) mainWindow.setBounds(prevBounds); setFloat(false); mini = false; }
+    if (!mini) { prevBounds = mainWindow.getBounds(); floatBeforeMini = onTop; mainWindow.setSize(480, 270, true); setFloat(true); mini = true; }
+    else { if (prevBounds) mainWindow.setBounds(prevBounds); setFloat(floatBeforeMini); mini = false; }
   });
   ipcMain.on('window:close', () => { if (mainWindow) mainWindow.close(); });
   // manual window dragging (-webkit-app-region is unreliable on the transparent window)
