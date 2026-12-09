@@ -647,13 +647,18 @@ function host(done) {
     if (recheck) clearInterval(recheck);
     done(h, port);
   }
-  function isSettled() { return settled; }
+  /* A search replaced by a newer connect() stops too. connect() only discarded a stale answer, so each 'Search
+   * again' press (or typed address) mid-sweep added another 254-host sweep at 24 probes in flight, the load that
+   * slowed a returning Mac on the LG (rc.19 stability hunt). connect() bumps connectAttempt just before calling us. */
+  var attempt = connectAttempt;
+  function isSettled() { return settled || attempt !== connectAttempt; }
   if (remembered) {
     say('Reconnecting to ' + remembered + '…');
     return probe(remembered, finish, function () {
       var asking = false;   // one re-ask at a time: a slow answer must not stack up behind the next
       recheck = setInterval(function () {
-        if (asking || settled) return;
+        if (isSettled()) return clearInterval(recheck);   // superseded: finish() will never run to clear it
+        if (asking) return;
         asking = true;
         probe(remembered, function (h, port) { asking = false; finish(h, port); }, function () { asking = false; }, REMEMBERED_TIMEOUT_MS);
       }, RECHECK_MS);
@@ -664,7 +669,7 @@ function host(done) {
 
   function fromSweep() {
     ownAddress(function (ip) {
-      if (settled) return;
+      if (isSettled()) return;
       var m = /^(\d+\.\d+\.\d+\.)\d+$/.exec(String(ip || ''));
       ownBase = m && m[1];
       /* Own address known: sweep that /24 only. Probing off-network /24s cut the TV off from its own network
@@ -674,7 +679,7 @@ function host(done) {
     });
   }
   function commonSweep(i) {
-    if (settled) return;
+    if (isSettled()) return;
     if (i >= COMMON_SUBNETS.length) return finish(null);
     if (COMMON_SUBNETS[i] === ownBase) return commonSweep(i + 1);   // already swept as our own /24
     sweep(COMMON_SUBNETS[i] + '0', function (h, port) {
