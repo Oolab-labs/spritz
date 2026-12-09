@@ -1,4 +1,5 @@
 'use strict';
+const withCastIcons = require('./helpers/cast-icon-stubs');
 // rc.19 UX audit #6: with a paired, online Spritz Receiver and no Chromecast or DLNA device, the cast menu showed the
 // TV as "ready" and directly under it "No video receivers found" plus two "no TVs replied" lines. The empty row only
 // counted Cast/DLNA routes. A listed receiver is a receiver: no empty row, and the per-protocol discovery lines and
@@ -18,6 +19,7 @@ function element(tag) {
     classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c),
       toggle: (c, on) => { if (on === undefined ? !cls.has(c) : on) cls.add(c); else cls.delete(c); } },
     appendChild(c) { el.children.push(c); c.parent = el; return c; },
+    prepend(c) { el.children.unshift(c); c.parent = el; return c; },
     remove() { if (el.parent) el.parent.children.splice(el.parent.children.indexOf(el), 1); },
     querySelectorAll(sel) { const want = sel.split(',').map((s) => s.trim().split('.')[1]); return el.children.filter((c) => want.some((w) => c.classList.contains(w))); },
     addEventListener() {},
@@ -32,7 +34,7 @@ function harness({ receivers, devices = [] }) {
     castDiscovery: { phase: 'done' }, dlnaDiscovery: { phase: 'done' },
     document: { createElement: element, getElementById: (id) => (id === 'cast-help' ? help : null) },
   };
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   vm.runInContext(slice('function renderCastMenu() {', '\n// A line under each track menu'), ctx);
   vm.runInContext('renderCastMenu()', ctx);
   return { ctx, castList, help, empty: () => castList.children.find((c) => c.classList.contains('cast-empty')) };

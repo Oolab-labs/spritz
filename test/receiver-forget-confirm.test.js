@@ -1,4 +1,5 @@
 'use strict';
+const withCastIcons = require('./helpers/cast-icon-stubs');
 // rc.19 UX audit #4: "Forget" sat on the receiver row of the cast menu, right next to "ready", and on the home
 // Devices list. One click revoked the TV's only pairing with no confirmation and no undo, and it was a <span>, so
 // the keyboard could not reach it. Forgetting is not a way to choose where to play: it leaves the cast menu, and
@@ -39,7 +40,7 @@ function harness({ confirmAnswer }) {
     fmtTime: String, closeMenus() {}, playOnReceiver() {}, receiverAdvanceId: null, toast() {},
   };
   ctx.window.confirm = ctx.confirm;
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   vm.runInContext(slice('function renderReceivers() {', '\nfunction fmtTime('), ctx);
   return { ctx, ids, forgot, asked };
 }

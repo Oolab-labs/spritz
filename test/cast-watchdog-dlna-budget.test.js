@@ -1,4 +1,5 @@
 'use strict';
+const withCastIcons = require('./helpers/cast-icon-stubs');
 // The renderer's cast watchdog ("<TV> isn't responding") was a flat 45 s, but a DLNA load in main can
 // legitimately take longer than that before it answers either way: Stop (10 s budget, always sent first to
 // unstick a wedged LG), SetAVTransportURI (20 s), Play (20 s), a 2 s grace, then GetTransportInfo (2.5 s) to
@@ -64,7 +65,7 @@ function pick(device, { fourK = false, local = false, dlnaTwin = false } = {}) {
     dlnaRefForHost: () => (dlnaTwin ? 'dlna-ref' : null), is4kSource: () => fourK, currentLocalPath: local ? '/m.mkv' : null,
     soda: { dlna: { load: () => loads.push('dlna') }, cast: { load: () => loads.push('cast') } },
   };
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   vm.runInContext(
     slice('const CAST_WATCHDOG_MS', 'const hideSpinner = ') +
     slice('const showSpinner = ', '\n// Cast/DLNA handoff watchdog') +

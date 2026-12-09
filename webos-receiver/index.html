@@ -155,12 +155,17 @@
   #ghost-tip { position: absolute; left: 0; bottom: 34px; transform: translateX(-50%); padding: 10px 18px; border-radius: 14px;
     background: rgba(22,22,28,.92); color: var(--ink); font-size: 26px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: none; }
   #ghost-by { color: var(--ink2); font-weight: 500; margin-left: 10px; }
-  .reach { overflow: hidden; opacity: 0; transition: opacity .2s; }  /* clipped to [knob, ghost] by two slides, see paintSeekGhost */
-  #reach-dash { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.55) 0 10px, transparent 10px 18px); }
+  .reach { overflow: hidden; opacity: 0; transition: opacity .2s, transform .12s linear; }  /* clipped to [knob, ghost] by two slides, see paintSeekGhost */
+  /* Both slides ease exactly like the ghost rail: the line's end is their sum, so it stays on the ghost's
+     centre while it eases. With the slides jumping, a held key (a new target every 50-100 ms) kept the
+     ghost behind its target and the line ran 45-80 px past it on the LG (rc.19 hardware pass). The first
+     paint of a hold places all three without easing, see paintSeekGhost. */
+  #reach-dash { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.55) 0 10px, transparent 10px 18px);
+    transition: transform .12s linear; }
   .track.ghosting .ghost-rail, .track.ghosting .reach { opacity: 1; }
   #ui.seeking .track.ghosting #tip { display: none; }  /* the ghost carries the time while it is up */
   .track.glide .knob-rail, .track.glide .lane .play { transition: transform .35s cubic-bezier(.2,.8,.2,1); }
-  @media (prefers-reduced-motion: reduce) { .track .ghost-rail, .track .reach, .track .knob-rail, .track .lane .play { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .track .ghost-rail, .track .reach, .track #reach-dash, .track .knob-rail, .track .lane .play { transition: none; } }
   button { font: inherit; color: inherit; cursor: pointer; border: 2px solid transparent; }
   .tabs { margin-top: 34px; display: flex; align-items: center; gap: 20px; }
   .tabs .spacer { flex: 1; }
@@ -1891,9 +1896,9 @@ function hideUi() {
 var SEEK_SETTLE_MS = 300, seekPending = null, seekTimer = null;
 function cancelPendingSeek() { clearTimeout(seekTimer); seekTimer = null; seekPending = null; setSeekGhost(false); }
 /* Seek ghost (mockups.html, 5): drawn from seekPending while a burst holds it back; see the CSS. */
-var seekGhost = false, seekGlide = false, seekGlideTimer = null;
+var seekGhost = false, seekGlide = false, seekGlideTimer = null, ghostPlaced = false;
 function paintTrackClass() { el('track').className = 'track' + (seekGhost ? ' ghosting' : '') + (seekGlide ? ' glide' : ''); }
-function setSeekGhost(on) { if (seekGhost === on) return; seekGhost = on; paintTrackClass(); }
+function setSeekGhost(on) { if (seekGhost === on) return; seekGhost = on; ghostPlaced = false; paintTrackClass(); }
 function reducedMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
 /* Once per landing: the class is on for the .35s transition and taken off, so ordinary paints jump. */
 function glideOnce() {
@@ -1904,13 +1909,24 @@ function glideOnce() {
 }
 function minSec(s) { s = Math.round(s); var x = s % 60; return Math.floor(s / 60) + ':' + (x < 10 ? '0' : '') + x; }
 /* `at` is the real knob, in % of the track. The reach line is a full-width dash strip clipped to
-   [lo, hi]: its box slides to lo, the strip inside it slides back so it ends at hi. */
+   [lo, hi]: its box slides to lo, the strip inside it slides back so it ends at hi. The three ease
+   alike (see the CSS), so the line's ends stay on the knob and the ghost only if all three start a
+   hold where this paint puts them: the first paint of a hold places them without easing. Easing in
+   from where the last hold left them, the line's ends missed by up to the whole track and closed the
+   gap only a share per repeat. transitionProperty, not transition, so the fade-in still plays. */
 function paintSeekGhost(at, t, d) {
   if (!seekGhost || !(d > 0) || seekPending === null) return;
   var q = 100 * seekPending / d, lo = Math.min(at, q), hi = Math.max(at, q), by = seekPending - (t || 0);
+  var ids = ['ghost', 'reach', 'reach-dash'], place = !ghostPlaced, i;
+  for (i = 0; place && i < ids.length; i++) el(ids[i]).style.transitionProperty = 'opacity';
   el('ghost').style.transform = 'translateX(' + q + '%)';
   el('reach').style.transform = 'translateX(' + lo + '%)';
   el('reach-dash').style.transform = 'translateX(' + (hi - lo - 100) + '%)';
+  if (place) {
+    ghostPlaced = true;
+    el('track').offsetWidth;  // reading layout applies the jump before the easing comes back
+    for (i = 0; i < ids.length; i++) el(ids[i]).style.transitionProperty = '';
+  }
   el('ghost-at').textContent = hhmmss(seekPending);
   el('ghost-by').textContent = (by < 0 ? '\u2212' : '+') + minSec(Math.abs(by));
 }

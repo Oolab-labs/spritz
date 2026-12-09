@@ -1,4 +1,5 @@
 'use strict';
+const withCastIcons = require('./helpers/cast-icon-stubs');
 // Seen on the LG 2026-12-08: after a file finished on AirPlay the Mac showed Replay and 10:34 / 10:34, but the
 // overlay still said "Playing on AirPlay" while the TV sat on the last frame. The end must say it finished; a new
 // cast or a "preparing" update still sets its own text.
@@ -15,7 +16,7 @@ function harness(engine) {
     castOverlay: { querySelector: () => text }, btnAudio: { classList: { contains: () => false } }, btnSubs: { classList: { contains: () => false } },
     refreshAir() {}, populateAirTracks() {}, updateRemoteTime() {}, enterCasting() {}, exitCasting() {}, hideSpinner() {}, showSpinner() {}, toast() {},
     onEnded() {}, soda: { power: { block() {}, unblock() {} }, airplay: { onEvent: (fn) => { handler = fn; } }, cast: { load() {} } } };
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   vm.runInContext(slice('soda.airplay.onEvent((ev) => {', 'castStop.addEventListener'), ctx);
   return { text, ctx, fire: (ev) => handler(ev) };
 }
