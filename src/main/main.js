@@ -937,15 +937,21 @@ if (!gotLock) {
       // (which owns playback + every cast engine) with a gzip bomb. (Audit M2)
       let lu; try { lu = new URL(link); } catch (e) { return { ok: false, error: 'Bad subtitle link' }; }
       if (lu.protocol !== 'https:' || !/(^|\.)opensubtitles\.org$/i.test(lu.hostname)) return { ok: false, error: 'Untrusted subtitle host' };
+      // Bounded like xmlrpc above: a host that accepts the connection and then stalls (captive portal,
+      // VPN switch mid-download) otherwise left this pending forever, so subtitle:online never answered
+      // and the renderer showed neither a subtitle nor an error. A reset mid-body emits 'error' on the
+      // response, not the request; unheard, it went to the uncaughtException logger and still hung.
       const fetchGz = (u) => new Promise((resolve, reject) => {
-        https.get(u, { headers: { 'User-Agent': 'VLSub 0.10.2' } }, (res) => {
+        const req = https.get(u, { headers: { 'User-Agent': 'VLSub 0.10.2' } }, (res) => {
+          res.on('error', reject);
           // A non-200 body is an error page, not a subtitle; gunzip would fail on it several lines
           // later with something unhelpful.
           if (res.statusCode !== 200) { res.resume(); reject(new Error('subtitle download HTTP ' + res.statusCode)); return; }
           const chunks = []; let total = 0;
           res.on('data', (c) => { total += c.length; if (total > 8 * 1024 * 1024) { res.destroy(); reject(new Error('Subtitle download too large')); return; } chunks.push(c); });
           res.on('end', () => resolve(Buffer.concat(chunks)));
-        }).on('error', reject);
+        });
+        req.on('error', reject); req.setTimeout(15000, () => req.destroy(new Error('timeout')));
       });
       // OpenSubtitles will transcode to UTF-8 server-side if the download path asks for it — the old
       // player used this rather than guessing encodings locally, and a subtitle in the wrong charset
