@@ -219,7 +219,11 @@ function dispatch(ev) {
         // offer has read the old position (else we'd clobber it with ~0s on reload)
         saveProgress(value);
       }
-      armBufferWatchdog();
+      // Only a real position may arm the stall check. mpv reports null when it stops (Stop, the stop that
+      // hands the film to a TV, end of file); arming on that left an 800ms check on a player that was no
+      // longer playing, which no later time-pos could cancel, so it drew the buffering spinner after stop.
+      // (posSeq above still bumps, so a check armed by the last real frame bails out as before.)
+      if (typeof value === 'number') armBufferWatchdog();
       break;
     case 'pause':
       if (!st.ended && st.paused !== value) showIcon(value ? 'play' : 'pause');
