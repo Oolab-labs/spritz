@@ -67,6 +67,27 @@
   .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--ink3); margin-right: 14px; vertical-align: 1px; }
   .dot.on { background: #3ddc84; box-shadow: 0 0 0 6px rgba(61,220,132,.14); }
   .dot.wait { background: #ffb547; }
+  /* The "Connected" moment (connected-anim.js; mockup 2 of assessment-2026-12/tv-anim-ideas): a bubble, the
+     logo's, rises from the dot as it turns green and pops; the words fade down and back up as it pops. Transform and
+     opacity only; once per connection, never looped. Sized to the dot as in the mockup (there 16px dot, 36px
+     bubble, 80px rise; here 12px, 27px, 60px). Old-engine gradient syntax: no two-position colour stops. */
+  .dot { position: relative; }
+  .pop { position: absolute; left: -7.5px; top: -7.5px; width: 27px; height: 27px; border-radius: 50%; opacity: 0; pointer-events: none;
+    background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.55) 0, rgba(255,255,255,.55) 9%, transparent 11%),
+      radial-gradient(circle, rgba(52,199,89,.12), rgba(52,199,89,.02));
+    box-shadow: inset 0 0 0 2px rgba(150,230,180,.85); }
+  #conn-bubble.go { animation: connpop 1.1s cubic-bezier(.2,.8,.2,1) forwards; }
+  @keyframes connpop {
+    0% { opacity: 0; transform: translateY(0) scale(.45); }
+    18% { opacity: 1; transform: translateY(-4.5px) scale(1); }
+    70% { opacity: 1; transform: translateY(-52.5px) scale(1.12); }
+    80% { opacity: .9; transform: translateY(-58.5px) scale(1.35); }
+    100% { opacity: 0; transform: translateY(-60px) scale(1.7); }
+  }
+  #eyebrow, #hint, #conn { transition: opacity .45s cubic-bezier(.2,.8,.2,1), transform .45s cubic-bezier(.2,.8,.2,1); }
+  #eyebrow.out, #hint.out, #conn.out { opacity: 0; transform: translateY(8px); }
+  #conn { display: inline-block; }   /* a transform needs a box, not an inline run */
+  @media (prefers-reduced-motion: reduce) { #conn-bubble.go { animation: none; } #eyebrow, #hint, #conn { transition: none; } }
 
   /* Not found */
   .steps { margin: 44px 0 0; padding: 0; display: grid; gap: 20px; counter-reset: s; }
@@ -216,7 +237,7 @@
     <div class="seek" aria-hidden="true"></div>
     <div class="btnrow" id="statusactions" hidden><button id="pair-again" type="button">Pair again</button><button id="change-mac" type="button">Change Mac</button></div>
   </div>
-  <div id="statusline"><span><span id="dot" class="dot wait"></span><span id="conn">Connecting…</span></span><span class="right" id="who">—</span></div>
+  <div id="statusline"><span><span id="dot" class="dot wait"><span id="conn-bubble" class="pop" aria-hidden="true"></span></span><span id="conn">Connecting…</span></span><span class="right" id="who">—</span></div>
 </div>
 
 <div id="stage">
@@ -276,6 +297,7 @@
 <script src="subtitle-loader.js"></script>
 <script src="track-menu.js"></script>
 <script src="upnext.js"></script>
+<script src="connected-anim.js"></script>
 <script src="home-flow.js"></script>
 <script src="loading.js"></script>
 <script src="receiver-trust.js"></script>
@@ -922,15 +944,38 @@ function say(msg) { try { el('conn').textContent = msg; } catch (e) {} }
 /* Whether the Mac is on the line now. A media error while it is not is the Mac going away, not the film. */
 var macLinked = false;
 function setConn(on, text) {
+  var was = macLinked;
   macLinked = !!on;
+  /* Whatever this call says replaces a "Connected" moment still in flight, so a drop mid-way is not overwritten. */
+  if (connMoment) { connMoment.cancel(); connMoment = null; }
   el('dot').className = 'dot' + (on ? ' on' : (refusal ? '' : ' wait'));
-  el('conn').textContent = on ? 'Connected' : (refusal || text || 'Disconnected');
   /* Only while a film is held: after an error released it, the reconnect loop kept redrawing "playback continues"
    * over the error screen (rc.19 audit #9). */
   el('badge').textContent = on || !media.id ? '' : 'Spritz disconnected — playback continues';
   el('home').className = on || refusal ? '' : 'waiting';
-  el('eyebrow').textContent = on ? 'Connected' : refusal ? 'Not connected' : 'Spritz Receiver';
-  el('hint').textContent = on ? (media.id ? 'Playing' : 'Ready to play') : (refusal || 'Waiting for Spritz');
+  function words() {
+    el('conn').textContent = on ? 'Connected' : (refusal || text || 'Disconnected');
+    el('eyebrow').textContent = on ? 'Connected' : refusal ? 'Not connected' : 'Spritz Receiver';
+    el('hint').textContent = on ? (media.id ? 'Playing' : 'Ready to play') : (refusal || 'Waiting for Spritz');
+  }
+  /* Only the change to connected earns the moment; a repaint while connected just writes the words. */
+  if (on && !was) connMoment = connectedMoment(words);
+  else words();
+}
+
+/* The "Connected" moment (connected-anim.js). Not while the launch animation still hides home (the first connection
+ * of a launch often lands then: the end state is what the person should first see), not over a film (home is
+ * hidden), and not under reduced motion. */
+var connMoment = null;
+function connectedMoment(words) {
+  var A = window.SpritzConnectedAnim;
+  if (!A) { words(); return null; }
+  var html = document.documentElement;
+  var reduced = false;
+  try { reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
+  var m = A.play({ bubble: el('conn-bubble'), text: [el('eyebrow'), el('hint'), el('conn')], apply: words, reduced: reduced,
+    skip: !!media.id || /\blaunching\b/.test(String((html && html.className) || '')) });
+  return m.running() ? m : null;
 }
 
 function onMessage(m) {
