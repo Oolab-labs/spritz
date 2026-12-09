@@ -2428,6 +2428,14 @@ module.exports = function createLanServer(opts) {
       if (producerFailed) { try { fs.unlinkSync(out); } catch (x) {} return; }
       clog('sub extract ' + base + ' exited code=' + code + (timedOut ? ' (deadline)' : '') + ' after ' + (Date.now() - t0) + 'ms size=' + ((safeStat(out) || {}).size || 0));
       if (!mkvEntry || mkvEntry.token !== token) { try { fs.unlinkSync(out); } catch (x) {} return fail(); } // superseded
+      // The stream restarted at a new origin while this ran. resolveOrigin dropped the map, but these
+      // cues were cut from the old keyframe; publishing them would hand every later fetch of the track
+      // subtitles shifted by the difference. External files are not cut at the origin, so they stand.
+      const originNow = Number.isFinite(mkvEntry.origin) ? mkvEntry.origin : Math.max(0, Math.floor((mkvEntry.startSec || 0)));
+      if (sub.kind !== 'external' && originNow !== origin) {
+        clog('sub extract ' + base + ': cut for origin ' + origin + 's, stream now at ' + originNow + 's — discarded');
+        try { fs.unlinkSync(out); } catch (x) {} return fail();
+      }
       // A clean exit means the file is complete. A killed one may end mid-cue, so it is trimmed back
       // to the last complete cue — a receiver that rejects a malformed tail drops the whole track,
       // which would turn "some subtitles" into "no subtitles".
