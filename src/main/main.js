@@ -2059,6 +2059,8 @@ if (!gotLock) {
   });
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createMainWindow(); });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+  // The window's last save (flushProgress on beforeunload) arrives after before-quit has flushed; write it.
+  app.on('will-quit', () => { try { history.flush(); } catch (e) {} });
   app.on('before-quit', () => {
     invalidateLoad();
     try { history.flush(); } catch (e) {}
