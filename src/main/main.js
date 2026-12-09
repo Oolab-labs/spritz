@@ -530,7 +530,12 @@ if (!gotLock) {
       // one torrent instance is never rebuilt. teardown() disposes it for good, so every magnet opened in
       // the reopened window sat on 'connecting…' forever with no error. before-quit still tears it down.
       try { torrent.cancel(); } catch (e) {}
+      // Stopped AND forgotten, so the next startReceivers() builds a fresh, started service. Kept, the
+      // stopped instance was what startReceivers() returned for the rest of the run, and nothing started
+      // it again: after a Dock reopen there was no control channel or beacon, and the TV app could not
+      // reconnect until Spritz was quit. 'activate' starts it again with the new window.
       try { if (receivers) receivers.stop(); } catch (e) {}
+      receivers = null;
       try { lan.teardown(); } catch (e) {}
       try { cast.teardown(); } catch (e) {}
       try { dlna.teardown(); } catch (e) {}
@@ -2085,7 +2090,7 @@ if (!gotLock) {
       return { dir, files: list, index: i, next: next ? path.join(dir, next) : null };
     } catch (e) { return null; }
   });
-  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createMainWindow(); });
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) { createMainWindow(); startReceivers(); } });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
   // The window's last save (flushProgress on beforeunload) arrives after before-quit has flushed; write it.
   app.on('will-quit', () => { try { history.flush(); } catch (e) {} });
