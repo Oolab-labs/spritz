@@ -450,16 +450,27 @@ module.exports = function createTorrent(send, opts = {}) {
       if (have() >= total) return done('index already downloaded (' + total + ' pieces)');
       tlog('cast index: at byte ' + moov.offset + ' (' + Math.round(moov.size / 1048576) + 'MB, pieces ' + from + '-' + to + ') — fetching before cast');
       send('toast', { message: 'Fetching the file index before casting…' });
-      // Mark the needed range, but critical flags govern reservation recovery;
-      // they do not alone guarantee that a distant index is requested next.
-      try { t.select(from, to, 1); } catch (e) {}
-      try { t.critical(from, to); } catch (e) {}
+      // Pull the index with a read stream over exactly its bytes. This used to be t.select(from, to, 1)
+      // plus t.critical(from, to), and neither moved the tail: the whole file is already selected at
+      // priority 0, so webtorrent merged the range back into one whole-file selection walked
+      // head-first, and the next progress tick wiped the critical marks. The toast showed and the TV
+      // sat idle until the sequential download reached the tail or INDEX_TIMEOUT ran out. A read
+      // stream gets its own stream selection, which webtorrent never merges, so only these pieces
+      // are raised. Released on done, timeout and cancel so it does not outlive the wait.
+      let pull = null;
+      const release = () => { pendingReads.delete(release); if (pull) { try { pull.destroy(); } catch (e) {} pull = null; } };
+      try {
+        pull = file.createReadStream({ start: moov.offset, end: moov.offset + moov.size - 1 });
+        pull.on('error', () => {});
+        pull.resume();
+        pendingReads.add(release);
+      } catch (e) { pull = null; }
       const t0 = Date.now();
       const poll = () => {
-        if (!current()) return;
+        if (!current()) return release();
         const n = have();
-        if (n >= total) return done('index ready after ' + (Date.now() - t0) + 'ms');
-        if (Date.now() - t0 > INDEX_TIMEOUT) return done('index fetch timed out at ' + n + '/' + total + ' pieces — casting anyway');
+        if (n >= total) { release(); return done('index ready after ' + (Date.now() - t0) + 'ms'); }
+        if (Date.now() - t0 > INDEX_TIMEOUT) { release(); return done('index fetch timed out at ' + n + '/' + total + ' pieces — casting anyway'); }
         schedulePoll(poll, 400);
       };
       poll();
