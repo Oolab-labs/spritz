@@ -1103,7 +1103,7 @@ if (!gotLock) {
   ipcMain.handle('history:get', (_e, { src } = {}) => { try { return history.get(src); } catch (e) { return null; } });
   ipcMain.on('history:save', (_e, { src, pos, dur, title } = {}) => { try { history.save(src, pos, dur, title); } catch (e) {} });
   ipcMain.on('history:remove', (_e, { src } = {}) => { try { history.remove(src); } catch (e) {} });
-  ipcMain.handle('history:recents', (_e, { n } = {}) => { try { return markMissing(history.recents(n)); } catch (e) { return []; } });
+  ipcMain.handle('history:recents', async (_e, { n } = {}) => { try { return await markMissing(history.recents(n)); } catch (e) { return []; } });
   ipcMain.handle('pref:get', (_e, { key } = {}) => { try { return history.getPref(key); } catch (e) { return null; } });
   ipcMain.on('pref:save', (_e, { key, pref } = {}) => { try { history.setPref(key, pref); } catch (e) {} });
 
