@@ -109,9 +109,14 @@
   .time { font-size: 28px; font-weight: 500; color: #ffffff; font-variant-numeric: tabular-nums; letter-spacing: .02em;
     text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 8px rgba(0,0,0,.7); }
   .track { position: relative; height: 8px; background: rgba(255,255,255,.22); border-radius: 4px; }
-  .buf, .play { position: absolute; inset: 0 auto 0 0; border-radius: 4px; width: 0; }
-  .buf { background: rgba(255,255,255,.28); }
+  .buf { position: absolute; inset: 0 auto 0 0; border-radius: 4px; width: 0; background: rgba(255,255,255,.28); }
+  /* The blue bar and the knob move by transform, so the seek-ghost glide below animates nothing but
+     transform: the bar is full width, slid left inside a clipped lane; the knob rides a full-width rail
+     whose translateX(%) is a share of the track. */
+  .lane { position: absolute; inset: 0; overflow: hidden; border-radius: 4px; }
+  .lane .play { position: absolute; inset: 0; border-radius: 4px; transform: translateX(-100%); }
   .play { background: var(--blue); }
+  .knob-rail, .ghost-rail, .reach { position: absolute; inset: 0; pointer-events: none; }
   /* The knob shows where a seek or a pause left the film; the tip carries the target time while seeking. */
   .knob { display: none; position: absolute; left: 0; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
     background: #fff; box-shadow: 0 0 0 8px rgba(255,255,255,.18); }
@@ -119,6 +124,22 @@
   #tip { display: none; position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); font-size: 26px; font-weight: 600;
     font-variant-numeric: tabular-nums; background: #fff; color: #111; padding: 6px 14px; border-radius: 10px; text-shadow: none; white-space: nowrap; }
   #ui.seeking #tip { display: block; }
+  /* Seek ghost (assessment-2026-12/tv-anim-ideas/mockups.html, 5). While a held key's seek is pending
+     (seekBy), a hollow knob runs to the target with a dashed reach line from the real knob and the
+     target time; the film keeps playing where it is. When the one coalesced seek is issued the ghost
+     fades and the real knob and blue bar glide to it, once. Transform and opacity only, no loop. */
+  .ghost-rail { opacity: 0; transition: opacity .2s, transform .12s linear; }
+  .ghost { position: absolute; left: 0; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
+    box-shadow: inset 0 0 0 3px rgba(255,255,255,.9); background: rgba(255,255,255,.12); }
+  #ghost-tip { position: absolute; left: 0; bottom: 34px; transform: translateX(-50%); padding: 10px 18px; border-radius: 14px;
+    background: rgba(22,22,28,.92); color: var(--ink); font-size: 26px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: none; }
+  #ghost-by { color: var(--ink2); font-weight: 500; margin-left: 10px; }
+  .reach { overflow: hidden; opacity: 0; transition: opacity .2s; }  /* clipped to [knob, ghost] by two slides, see paintSeekGhost */
+  #reach-dash { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.55) 0 10px, transparent 10px 18px); }
+  .track.ghost .ghost-rail, .track.ghost .reach { opacity: 1; }
+  #ui.seeking .track.ghost #tip { display: none; }  /* the ghost carries the time while it is up */
+  .track.glide .knob-rail, .track.glide .lane .play { transition: transform .35s cubic-bezier(.2,.8,.2,1); }
+  @media (prefers-reduced-motion: reduce) { .track .ghost-rail, .track .reach, .track .knob-rail, .track .lane .play { transition: none; } }
   button { font: inherit; color: inherit; cursor: pointer; border: 2px solid transparent; }
   .tabs { margin-top: 34px; display: flex; align-items: center; gap: 20px; }
   .tabs .spacer { flex: 1; }
@@ -237,7 +258,10 @@
   <div id="ui">
     <div id="state-label" class="eyebrow"></div>
     <div id="title"></div>
-    <div class="track"><div class="buf" id="buf"></div><div class="play" id="pos"></div><div class="knob" id="knob"><span id="tip"></span></div></div>
+    <div class="track" id="track"><div class="buf" id="buf"></div><div class="lane"><div class="play" id="pos"></div></div>
+      <div class="reach" id="reach"><div id="reach-dash"></div></div>
+      <div class="knob-rail" id="knob-rail"><div class="knob" id="knob"><span id="tip"></span></div></div>
+      <div class="ghost-rail" id="ghost"><div class="ghost"></div><div id="ghost-tip"><span id="ghost-at"></span><span id="ghost-by"></span></div></div></div>
     <div class="times"><span id="cur" class="time">00:00</span><span id="dur" class="time">00:00</span></div>
     <!-- No transport in remote mode: OK plays and pauses, Left/Right seek 30 s. The three transport
          buttons appear only while the Magic Remote pointer is moving (LG requires pointer support). -->
@@ -1723,9 +1747,10 @@ function paint() {
   el('dur').textContent = d ? '\u2212' + hhmmss(Math.max(0, d - (t || 0))) : '—';
   var glyph = playingIntent() && !filmEnded() ? GLYPH_PAUSE : GLYPH_PLAY;
   if (glyph !== shownGlyph) { el('play-pause').innerHTML = glyph; shownGlyph = glyph; }
-  var b = bufferedUntil(), at = d ? (100 * t / d) + '%' : '0';
-  el('pos').style.width = at;
-  el('knob').style.left = at;
+  var b = bufferedUntil(), at = d ? 100 * t / d : 0;
+  el('pos').style.transform = 'translateX(' + (at - 100) + '%)';
+  el('knob-rail').style.transform = 'translateX(' + at + '%)';
+  paintSeekGhost(at, t, d);
   el('buf').style.width = (d && b) ? (100 * b / d) + '%' : '0';
   el('bigstate').hidden = !(media.id && !playingIntent() && !filmEnded());
   el('state-label').textContent = filmEnded() ? 'Finished' : '';
@@ -1754,7 +1779,31 @@ function hideUi() {
  * first press still seeks at once; presses within SEEK_SETTLE_MS of the last add up and land as one
  * seek when the key is let go. */
 var SEEK_SETTLE_MS = 300, seekPending = null, seekTimer = null;
-function cancelPendingSeek() { clearTimeout(seekTimer); seekTimer = null; seekPending = null; }
+function cancelPendingSeek() { clearTimeout(seekTimer); seekTimer = null; seekPending = null; setSeekGhost(false); }
+/* Seek ghost (mockups.html, 5): drawn from seekPending while a burst holds it back; see the CSS. */
+var seekGhost = false, seekGlide = false, seekGlideTimer = null;
+function paintTrackClass() { el('track').className = 'track' + (seekGhost ? ' ghost' : '') + (seekGlide ? ' glide' : ''); }
+function setSeekGhost(on) { if (seekGhost === on) return; seekGhost = on; paintTrackClass(); }
+function reducedMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+/* Once per landing: the class is on for the .35s transition and taken off, so ordinary paints jump. */
+function glideOnce() {
+  if (reducedMotion()) return;
+  seekGlide = true; paintTrackClass();
+  clearTimeout(seekGlideTimer);
+  seekGlideTimer = setTimeout(function () { seekGlide = false; paintTrackClass(); }, 400);
+}
+function minSec(s) { s = Math.round(s); var x = s % 60; return Math.floor(s / 60) + ':' + (x < 10 ? '0' : '') + x; }
+/* `at` is the real knob, in % of the track. The reach line is a full-width dash strip clipped to
+   [lo, hi]: its box slides to lo, the strip inside it slides back so it ends at hi. */
+function paintSeekGhost(at, t, d) {
+  if (!seekGhost || !(d > 0) || seekPending === null) return;
+  var q = 100 * seekPending / d, lo = Math.min(at, q), hi = Math.max(at, q), by = seekPending - (t || 0);
+  el('ghost').style.transform = 'translateX(' + q + '%)';
+  el('reach').style.transform = 'translateX(' + lo + '%)';
+  el('reach-dash').style.transform = 'translateX(' + (hi - lo - 100) + '%)';
+  el('ghost-at').textContent = hhmmss(seekPending);
+  el('ghost-by').textContent = (by < 0 ? '\u2212' : '+') + minSec(Math.abs(by));
+}
 function seekBy(sec) {
   var burst = seekTimer !== null;
   var to = (burst ? seekPending : relativeSeekBase()) + sec;
@@ -1762,11 +1811,15 @@ function seekBy(sec) {
   to = Math.max(0, d > 0 ? Math.min(to, Math.max(0, d - 1)) : to); // seekTo clamps too; this keeps the sum honest
   if (!burst) seekTo(to);
   seekPending = to;
+  if (burst) setSeekGhost(true);
   clearTimeout(seekTimer);
   seekTimer = setTimeout(function () {
     var t = seekPending;
     seekTimer = null; seekPending = null;
-    if (burst) seekTo(t);
+    if (!burst) return;
+    setSeekGhost(false);
+    glideOnce();
+    seekTo(t);
   }, SEEK_SETTLE_MS);
   seekTipUntil = Date.now() + 1500;
   el('tip').textContent = hhmmss(Math.max(0, to));
