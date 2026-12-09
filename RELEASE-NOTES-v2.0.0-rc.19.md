@@ -21,6 +21,8 @@ and the TV app in either order; the Up Next card on the TV needs both. If you ar
 ### What was tested
 Tested on the packaged build (installed from the DMG on an Apple Silicon Mac) with an LG webOS TV (2024 model) on
 Spritz Receiver 0.6.1:
+- The window's rounded top corners over a playing film, in and out of full screen and in the Mini Player, with
+  one set of window buttons and the AirPlay icon in its place in the cast menu.
 - Two-episode folders through to the end over the Spritz TV app (MP4 and MKV) and over Google Cast: Up Next appears
   on the Mac, the countdown sends the next episode to the same TV, Cancel ends on Replay, and the last episode
   ends on Replay. On the Spritz TV app the card also counts down on the TV, in step with the Mac; OK on the remote
@@ -140,6 +142,8 @@ tested* were also checked on the Mac and the TV, the rest were not.
 - **Less work in the background:** converting for AirPlay pauses properly while you cast elsewhere, finished
   ffmpeg runs and dead torrents are cleaned up, and aborted TV requests no longer leave files open.
 - **Mini Player** returns to a screen that still exists, and keeps *Float on Top* as you had it.
+- **Rounded top corners.** The picture now reaches the top of the window, under rounded corners like the
+  bottom ones, instead of stopping at a square edge.
 
 ### Known problems (full list in the README)
 - **Private torrents are also announced to Spritz's own list of public trackers**, not only to the trackers
