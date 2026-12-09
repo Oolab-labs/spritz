@@ -311,7 +311,9 @@ function onEnded(genuine) {
   if (!genuine) { showEnded(); return; }
   const t = nextTarget();
   if (t === 'folder') { // ask the folder for the next episode, then offer it
-    advancing = true;
+    // Finished now, not when fsSiblings answers: a Stop or quit in between ran flushProgress(), which only checks
+    // st.ended, and wrote the file just removed above back to history at ≈ its duration (back in Continue Watching).
+    advancing = true; st.ended = true;
     askFolderNext((next) => offerUpNext({ title: titleFromSrc(next), from: 'folder', go: () => routeSource(next, false, { autoNext: true }) }), () => showEnded());
     return;
   }
@@ -1283,7 +1285,9 @@ async function renderContinueWatching() {
     card.setAttribute('aria-label', (e.title || titleFromSrc(e.src)) + ', ' + Math.min(100, Math.round(e.pos / e.dur * 100)) + '% watched. Resume');
     card.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); routeSource(ek.src, false, openOpts); } });
     cwRow.appendChild(card);
-    if (/^\//.test(e.src)) posterQueue = posterQueue.then(async () => {
+    // A slow entry's file check did not answer (stale network mount, sleeping disk); its poster request would stat
+    // it synchronously on main and freeze the app, so it keeps the glyph.
+    if (/^\//.test(e.src) && !e.slow) posterQueue = posterQueue.then(async () => {
       if (revision !== continueWatchingRevision || !card.isConnected) return;
       const url = await soda.thumbAt(e.src, Math.max(1, e.pos), 'poster'); // poster = frame at resume point
       if (!url || revision !== continueWatchingRevision || !card.isConnected) return;
