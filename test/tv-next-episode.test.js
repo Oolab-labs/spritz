@@ -63,7 +63,7 @@ test('AirPlay: the end of the film offers Up Next on AirPlay; taking it leaves t
 });
 
 function route(opts) {
-  const ctx = { engine: 'mpv', clearErrorStop() {}, clearTorrentNotice() {}, flushProgress() {}, applyRouteHints() {}, sourceIntent: 0, folderIntent: 0,
+  const ctx = { engine: 'mpv', torrentActive: false, clearErrorStop() {}, clearTorrentNotice() {}, flushProgress() {}, applyRouteHints() {}, sourceIntent: 0, folderIntent: 0,
     st: {}, paintBuffered() {}, updateQuality() {}, isPlaylistFile: () => false, isTorrentSrc: () => false,
     playQueue: [], receiverAdvanceId: 'lg', castAdvanceHost: '192.168.1.5', dlnaAdvanceRef: 'loc', airplayAdvance: true, tvAdvance: () => {} };
   vm.createContext(ctx);
