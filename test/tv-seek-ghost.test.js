@@ -54,9 +54,9 @@ const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-6, `${msg}: ${a} vs $
 test('holding Right: the ghost knob and tip follow the pending target, ahead of the real knob', () => {
   const p = player();
   p.press(KEY.RIGHT);
-  assert.ok(!p.cls().includes('ghost'), 'a single press seeks at once: nothing pending, no ghost');
+  assert.ok(!p.cls().includes('ghosting'), 'a single press seeks at once: nothing pending, no ghost');
   for (let i = 0; i < 5; i++) { p.advance(80); p.press(KEY.RIGHT); }
-  assert.ok(p.cls().includes('ghost'), 'the ghost shows while a held seek is pending');
+  assert.ok(p.cls().includes('ghosting'), 'the ghost shows while a held seek is pending');
   const target = 962 + 6 * 30;
   near(p.x('ghost'), 100 * target / D, 'the ghost sits on the pending target');
   near(p.x('knob-rail'), 100 * 992 / D, 'the real knob stays where the film is');
@@ -81,11 +81,11 @@ test('holding Left: the ghost runs behind the knob and the tip counts back', () 
 test('when the coalesced seek is issued the ghost hides and the real knob glides there, once', () => {
   const p = player();
   for (let i = 0; i < 10; i++) { p.press(KEY.RIGHT); p.advance(80); }
-  assert.equal(p.onsets('ghost'), 1, 'the ghost comes on once per hold, not once per repeat');
+  assert.equal(p.onsets('ghosting'), 1, 'the ghost comes on once per hold, not once per repeat');
   assert.equal(p.onsets('glide'), 0, 'nothing glides while the key is held');
   p.advance(300);
   assert.deepEqual(p.seeks, [992, 962 + 10 * 30]);
-  assert.ok(!p.cls().includes('ghost'), 'the ghost hides when the seek is issued');
+  assert.ok(!p.cls().includes('ghosting'), 'the ghost hides when the seek is issued');
   assert.ok(p.cls().includes('glide'), 'the real knob glides to the target');
   near(p.x('knob-rail'), 100 * (962 + 300) / D, 'the knob is painted at the target');
   p.advance(1000);
@@ -96,11 +96,11 @@ test('when the coalesced seek is issued the ghost hides and the real knob glides
 test('a single press neither ghosts nor glides; a LOAD or STOP drops the ghost', () => {
   const p = player();
   p.press(KEY.RIGHT); p.advance(1000);
-  assert.equal(p.onsets('ghost') + p.onsets('glide'), 0);
+  assert.equal(p.onsets('ghosting') + p.onsets('glide'), 0);
   for (let i = 0; i < 4; i++) { p.press(KEY.RIGHT); p.advance(60); }
-  assert.ok(p.cls().includes('ghost'));
+  assert.ok(p.cls().includes('ghosting'));
   p.ctx.cancelPendingSeek();
-  assert.ok(!p.cls().includes('ghost'), 'a dropped seek leaves no ghost behind');
+  assert.ok(!p.cls().includes('ghosting'), 'a dropped seek leaves no ghost behind');
   p.advance(1000);
   assert.equal(p.onsets('glide'), 0);
 });
@@ -110,7 +110,7 @@ test('reduced motion: no glide, the knob is simply at the target when the seek l
   for (let i = 0; i < 6; i++) { p.press(KEY.RIGHT); p.advance(80); }
   p.advance(300);
   assert.equal(p.onsets('glide'), 0);
-  assert.ok(!p.cls().includes('ghost'));
+  assert.ok(!p.cls().includes('ghosting'));
   near(p.x('knob-rail'), 100 * (962 + 180) / D, 'end state at once');
 });
 

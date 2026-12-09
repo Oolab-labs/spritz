@@ -17,6 +17,7 @@ const { nextInSeries } = require('./series-next');
 const siblingOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const { readClipboardText } = require('./clipboard-text');
 const path = require('path');
+const { receiverTitle } = require('./receiver-title');
 const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
@@ -1739,7 +1740,7 @@ if (!gotLock) {
     const mediaId = require('crypto').createHash('sha1').update(String(src)).digest('hex').slice(0, 16) + require('crypto').randomBytes(4).toString('hex');
     const mediaLan = receiverTransportFor();
     const previous = receiverPlan && receiverPlan.receiverId === receiverId ? receiverPlan : null;
-    const title = (() => { try { return path.basename(decodeURIComponent(String(src).replace(/^file:\/\//, ''))); } catch (e) { return null; } })();
+    const title = receiverTitle(src);
     return new Promise((resolve) => {
       let finished = false, preparing = false, deadline = null, disposeEpoch = null, disposeSource = null, failed = false;
       let releaseAirplay = null, holdTimer = null;
