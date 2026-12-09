@@ -2476,7 +2476,14 @@ function castStarted() { lastRemoteAt = 0; st.ended = false; }
 // never switched engines ('started' never came), so no hand-back ran and file-loaded showed Pause over a paused film.
 // The film never reached the TV, so its place is where it was here, not a previous cast's; and the stop that handed
 // it over may have marked it ended, which would bring it back as Replay.
-function castLoadFailed() { castStarted(); noteRemoteTime(st.currentTime); handBack(false); }
+// Switching casts (Chromecast -> DLNA, AirPlay -> Chromecast, …) and the new one failing: main tore the old cast
+// down and reloaded the film here, but the window is still on the old engine and its overlay — the new channel's
+// handler only handed back on its own engine. Hand back from the old one: its TV's last report is where main reloads.
+function castLoadFailed() {
+  if (engine === 'chromecast' || engine === 'dlna') { handBack(false); exitChromecast(); return; }
+  if (engine === 'airplay') { handBack(false); exitCasting(); return; }
+  castStarted(); noteRemoteTime(st.currentTime); handBack(false);
+}
 function handBack(byUser, reloads = true) { // reloads: main reloads the film (every cast type but Spritz Receiver)
   // A film that already finished on the TV (Replay here, the TV holding the last frame) comes back finished:
   // Replay, no note. It was coming back paused at its last second with a Play button that only ran into the end (F10a).
