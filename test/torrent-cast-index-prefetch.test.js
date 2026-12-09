@@ -128,3 +128,23 @@ test('cancel releases the pull stream and the cast callback never fires', async 
   f.torrent.cancel();
   assert.equal(pull.destroyed, true); assert.equal(f.timers.size, 0); assert.equal(calls(), 0);
 });
+
+// The renderer's cast watchdog must not count this wait as the TV's (cast-watchdog-index-wait.test.js), so
+// main reports its start and its end, on every way out of it, exactly once each.
+const indexWaits = (f) => f.events.filter((e) => e.type === 'cast-event' && e.payload.type === 'index-wait').map((e) => e.payload.waiting);
+
+test('the index wait is reported to the renderer when it starts and when the index arrives', async (t) => {
+  const { f } = await castTailMoov(t);
+  assert.deepEqual(indexWaits(f), [true], 'the wait is reported before the TV is contacted');
+  f.have.add(MOOV_PIECE); f.poll();
+  assert.deepEqual(indexWaits(f), [true, false]);
+});
+
+test('the end of the index wait is reported on timeout and on cancel', async (t) => {
+  const a = await castTailMoov(t);
+  a.f.advance(90001); a.f.poll();
+  assert.deepEqual(indexWaits(a.f), [true, false]);
+  const b = await castTailMoov(t);
+  b.f.torrent.cancel();
+  assert.deepEqual(indexWaits(b.f), [true, false]);
+});
