@@ -2392,6 +2392,11 @@ if (!gotLock) {
     const wasCasting = isCasting(); // coming from another cast → mpv is already stopped (resume on failure)
     captureTracks(); // capture language/subtitle from mpv while it may still be live (no-op if already casting)
     beginCast();     // synchronously claim the engine ('pending') + tear down any current cast (Audit M4)
+    // A re-pick during a long resolve (a torrent's tail index can take 90 s; the watchdog says "Try again" at 45)
+    // does not bump loadGen, and its serveMkv cancels this preparation with cb(null). Without this check that read
+    // as a failure: a false "can't be cast" whose hideSpinner() cleared the new attempt's watchdog — or, after a
+    // DLNA pick, a late success that LOADed this TV as well. Same guard as dlna:load.
+    const attempt = castAttempt;
     // Remote (stream-site https) → cast the already-resolved URL as-is (no local transcode applies).
     if (/^https:\/\//i.test(mpvLastUrl || '')) {
       if (!castUrl) return castFailedLocal(wasCasting, 'cast-event', 'This source can’t be cast (needs an MP4/WebM the TV can play).');
@@ -2404,6 +2409,7 @@ if (!gotLock) {
     const startSec = mpvPos() || lastAvTime || 0;
     resolveChromecast(mpvLastUrl, caps, aTrack, startSec, (av, meta) => {
       if (gen !== loadGen) { setEngine('mpv'); return; } // source changed while resolving (player:load handles mpv)
+      if (attempt !== castAttempt) return; // superseded: the newer intent owns castEngine and mpv
       if (!av) return castFailedLocal(wasCasting, 'cast-event', 'This source can’t be cast to this TV.');
       castRecoveries = castRecovery.fresh(); // a new cast gets a fresh budget
       castMkv = (meta && meta.isMkv) ? { host, direct: !!(meta && meta.direct), input: meta.input, caps: meta.caps, audioTracks: meta.audioTracks, dur: meta.dur, audioTrack: meta.audioTrack, burnSub: null, subDelay: 0, menuSubs: meta.menuSubs || [], subPick: -1 } : null;
