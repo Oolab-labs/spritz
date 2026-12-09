@@ -2375,6 +2375,7 @@ soda.cast.onEvent((ev) => {
       console.warn('[cast]', ev.message);
       hideSpinner(); // a connect-timeout error fires before 'started' → spinner would hang
       if (engine === 'chromecast') { handBack(false); exitChromecast(); }
+      else if (ev.reloaded) castLoadFailed();
       if (SpritzCastRoutes.isConnectFailure(ev.message) && lastCastAttempt) {
         // Say what to try instead, and remember it so the menu stops offering this route first.
         castFailures[lastCastAttempt.host] = Date.now();
@@ -2410,6 +2411,7 @@ soda.dlna.onEvent((ev) => {
       console.warn('[dlna]', ev.message);
       hideSpinner(); // resolve/remux failure fires before 'started' → spinner would hang
       if (engine === 'dlna') { handBack(false); exitChromecast(); }
+      else if (ev.reloaded) castLoadFailed();
       toast('DLNA: ' + ev.message, 2600);
       break;
   }
@@ -2429,6 +2431,11 @@ function noteRemoteTime(cur) { if (cur > 0) lastRemoteAt = cur; }
 // stop's end-file can land before the engine switches (then showEnded() marks the film ended), which made a
 // mid-film Stop read as a film that had finished on the TV — Replay, no note (regression from #68, LG 2026-12-08).
 function castStarted() { lastRemoteAt = 0; st.ended = false; }
+// A Chromecast/DLNA cast whose first LOAD failed: main had already stopped mpv and reloads it paused, but the window
+// never switched engines ('started' never came), so no hand-back ran and file-loaded showed Pause over a paused film.
+// The film never reached the TV, so its place is where it was here, not a previous cast's; and the stop that handed
+// it over may have marked it ended, which would bring it back as Replay.
+function castLoadFailed() { castStarted(); noteRemoteTime(st.currentTime); handBack(false); }
 function handBack(byUser, reloads = true) { // reloads: main reloads the film (every cast type but Spritz Receiver)
   // A film that already finished on the TV (Replay here, the TV holding the last frame) comes back finished:
   // Replay, no note. It was coming back paused at its last second with a Play button that only ran into the end (F10a).
