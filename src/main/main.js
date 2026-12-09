@@ -565,6 +565,9 @@ if (!gotLock) {
       // A window closed in mini mode takes the mini state with it: a window re-created on dock activate is
       // normal-sized, and must not inherit a flag that stops it being remembered (or a stale restore target).
       mini = false; prevBounds = null;
+      // Same for Float on Top: the re-created window is not on top, and a stale onTop=true made the first
+      // Cmd+Shift+T on it set false (a no-op), so it took a second press to float it.
+      onTop = false;
       // The next window's renderer is not ready until it says so: left true, an open arriving now (or before the
       // new page's listeners exist) was sent into nothing instead of being queued for renderer:ready.
       rendererReady = false;
@@ -1189,7 +1192,7 @@ if (!gotLock) {
     castLog('subtitle chosen on the receiver (track ' + (1000 + want) + ') — extracting it and re-casting');
     // recastMkv holds subGuard for the whole rebuild, so the receiver's own reports during it are not
     // read as another choice made on the remote.
-    recastMkv(lastCastPos || lastAvTime || 0, castMkv.audioTrack, castMkv.burnSub, () => {
+    recastMkv(lastCastPos || lastAvTime || 0, undefined, undefined, () => {
       try { cast.setTrack('subs', 1000 + want); } catch (e) {}
     });
   }
@@ -1278,7 +1281,7 @@ if (!gotLock) {
     // `at` is the receiver's own clock, which counts from the start of the stream; lastCastPos is film time.
     // Except mid-LOAD, when `at` is the film position that load was taking the TV to (a seek's target),
     // and lastCastPos is still where the TV was before it.
-    recastMkv(duringLoad ? (at || 0) : (lastCastPos || lastAvTime || at || 0), castMkv.audioTrack); // fresh MKV stream
+    recastMkv(duringLoad ? (at || 0) : (lastCastPos || lastAvTime || at || 0)); // fresh MKV stream
   });
   // The TV closed the Cast app — Home, another input, or another phone casting. The session is gone;
   // waiting on it is the hang. Carry on locally from the TV's last position.
@@ -2435,11 +2438,12 @@ if (!gotLock) {
     pendingObservation = (obsKey && info && info.sent)
       ? { key: obsKey, from: pos || 0, traits: Object.assign({ label: devLabel }, info.sent) }
       : null;
-    subGuard.begin(); // the receiver reports its own default selection while the first LOAD settles
+    const guard = subGuard.begin(); // the receiver reports its own default selection while the first LOAD settles
+    subGuard.supersede(guard); // this LOAD replaces any older one, which cast.js will never answer
     lastIdleReason = null;
     cast.load(host, { url, title: lastCastTitle, contentType: isLivePipe ? lan.castMime() : ctypeFor(url), livePipe: isLivePipe, currentTime: pos, subs: subs || [] }, (err) => {
       // The source changed (or a cast was cancelled) during the ~12s handshake → don't resurrect. (Audit M3)
-      subGuard.end(4000);
+      subGuard.end(4000, guard);
       if (gen !== loadGen) { pendingObservation = null; try { cast.stop(); } catch (e) {} setEngine('mpv'); return; }
       if (err && err.reconnecting && castEngine === 'chromecast' && castMkv) { pendingObservation = null; return; } // a re-cast replaces it
       if (err) {
@@ -2459,8 +2463,13 @@ if (!gotLock) {
   // Re-cast the MKV transport at a new position and/or audio track — the old app's mechanism for a seek
   // or an audio-language change on a single-stream cast (the receiver can't seek a non-seekable stream
   // or switch a not-muxed track, so we hand it a fresh stream from the right point). Same host/session.
-  // burnSub: undefined = keep the current burned-in bitmap sub; a number = burn that 0:s index;
-  // -1/null = no burn. cb runs after the fresh cast loads (used to apply a text sub after un-burning).
+  // audioTrack: undefined = keep the current audio track; burnSub: undefined = keep the current burned-in
+  // bitmap sub; a number = burn that 0:s index; -1/null = no burn. cb runs after the fresh cast loads
+  // (used to apply a text sub after un-burning).
+  // "Current" is the last one ASKED for (wantAudio/wantBurn), not the last one committed: castMkv.audioTrack
+  // and .burnSub only change once serveMkv calls back, seconds later on a torrent. A seek in that window
+  // re-cast with the old language, its serveMkv cancelled the pending re-cast, and the viewer's audio or
+  // burn-in choice was silently undone. Callers that mean "keep" must pass undefined, not castMkv.audioTrack.
   function recastMkv(startSec, audioTrack, burnSub, cb) {
     if (!castMkv || castEngine !== 'chromecast') return;
     // connectedHost is null right after a reconnect's teardownClient() → fall back to the host captured
@@ -2469,17 +2478,23 @@ if (!gotLock) {
     if (!host) return;
     // Shut for the rebuild and a few seconds after: the receiver reports an empty track list during the
     // new LOAD and the previous selection just after setTrack, neither of which is a choice the viewer made.
-    subGuard.begin();
+    const guard = subGuard.begin();
     const gen = loadGen;
-    const at = (typeof audioTrack === 'number') ? audioTrack : castMkv.audioTrack;
-    const bs = (burnSub === undefined) ? castMkv.burnSub : burnSub;
+    const at = (typeof audioTrack === 'number') ? audioTrack : (castMkv.wantAudio != null ? castMkv.wantAudio : castMkv.audioTrack);
+    const bs = (burnSub === undefined) ? (castMkv.wantBurn !== undefined ? castMkv.wantBurn : castMkv.burnSub) : burnSub;
+    castMkv.wantAudio = at; castMkv.wantBurn = bs;
     lan.serveMkv(castMkv.input, { caps: castMkv.caps, extraSubs: externalSubs, audioTrack: at, startSec: Math.max(0, startSec || 0), burnSub: bs, subDelay: castMkv.subDelay || 0, subPick: (castMkv.subPick != null ? castMkv.subPick : -1) }, (u, sideloadSubs, audioTracks, aTrack, dur, menuSubs) => {
-      if (gen !== loadGen || castEngine !== 'chromecast' || !u) { subGuard.end(0); return; }
+      if (gen !== loadGen || castEngine !== 'chromecast' || !u) { subGuard.end(0, guard); return; }
       castMkv.audioTrack = aTrack; castMkv.burnSub = (bs != null && bs >= 0) ? bs : null; castMkv.menuSubs = menuSubs || [];
+      castMkv.wantAudio = undefined; castMkv.wantBurn = undefined; // committed: what the stream resolved to is current
       lastIdleReason = null;
+      // This LOAD replaces any older one still in its handshake. cast.js never answers a superseded load,
+      // so that re-cast's end() would never come; a second seek during the first re-cast's LOAD otherwise
+      // left the guard shut for the rest of the session and the TV remote's subtitle picks were ignored.
+      subGuard.supersede(guard);
       cast.load(host, { url: u, title: lastCastTitle, contentType: lan.castMime(), livePipe: true, currentTime: Math.max(0, startSec || 0), subs: sideloadSubs || [] }, (err) => {
         if (err) {
-          subGuard.end(0);
+          subGuard.end(0, guard);
           // Reconnecting: cast.js has already asked for the re-cast that replaces this one.
           if (err.reconnecting && castEngine === 'chromecast' && castMkv) return;
           // Otherwise the cast is over. Hand playback back to the Mac at the TV's position, as the first
@@ -2490,7 +2505,7 @@ if (!gotLock) {
         }
         send('cast-event', { type: 'started', host, audioTracks: audioTracks || [], audioActive: aTrack, isMkv: true, subTracks: menuSubs || [], burnActive: castMkv.burnSub });
         if (cb) cb();
-        subGuard.end(4000); // after cb: setTrack's echo arrives a moment later
+        subGuard.end(4000, guard); // after cb: setTrack's echo arrives a moment later
       });
     });
   }
@@ -2538,7 +2553,7 @@ if (!gotLock) {
         castLog('recovery not needed — the receiver re-requested the stream itself');
         return;
       }
-      recastMkv(at, castMkv.audioTrack);
+      recastMkv(at);
     }, 1200);
   }
 
@@ -2558,7 +2573,7 @@ if (!gotLock) {
     if (castMkv && castEngine === 'chromecast') {
       seekTarget = t;
       if (seekTimer) clearTimeout(seekTimer);
-      seekTimer = setTimeout(() => { seekTimer = null; recastMkv(seekTarget, castMkv && castMkv.audioTrack); }, 400);
+      seekTimer = setTimeout(() => { seekTimer = null; recastMkv(seekTarget); }, 400);
       return;
     }
     try { cast.seek(t); } catch (e) {}
@@ -2568,12 +2583,12 @@ if (!gotLock) {
     if (castMkv && castEngine === 'chromecast') recastMkv(lastCastPos || lastAvTime || 0, Math.max(0, parseInt(idx, 10) || 0));
   });
   ipcMain.on('cast:setBurnSub', (_e, { subIdx } = {}) => { // burn a bitmap sub in (subIdx>=0) or off (-1) → re-cast
-    if (castMkv && castEngine === 'chromecast') recastMkv(lastCastPos || lastAvTime || 0, castMkv.audioTrack, (subIdx >= 0 ? subIdx : -1));
+    if (castMkv && castEngine === 'chromecast') recastMkv(lastCastPos || lastAvTime || 0, undefined, (subIdx >= 0 ? subIdx : -1));
   });
   ipcMain.on('cast:subDelay', (_e, { delta } = {}) => { // MKV cast subtitle sync: shift the sideloaded VTT cues → re-cast
     if (!castMkv || castEngine !== 'chromecast') return;
     castMkv.subDelay = Math.round(((castMkv.subDelay || 0) + (parseFloat(delta) || 0)) * 10) / 10; // 0.1s precision
-    recastMkv(lastCastPos || lastAvTime || 0, castMkv.audioTrack);
+    recastMkv(lastCastPos || lastAvTime || 0);
   });
   ipcMain.on('cast:stop', () => { resumeLocalFromChromecast(); send('cast-event', { type: 'stopped' }); });
   ipcMain.handle('cast:mediaTracks', () => { try { return cast.tracks(); } catch (e) { return null; } });
@@ -2581,7 +2596,7 @@ if (!gotLock) {
     // Switching to a TEXT sub (or off) while a bitmap sub is BURNED IN → un-burn first (re-cast without
     // overlay), then apply the sideloaded text track on the fresh cast. Otherwise toggle live.
     if (castMkv && castEngine === 'chromecast' && kind === 'subs' && castMkv.burnSub != null) {
-      return recastMkv(lastCastPos || lastAvTime || 0, castMkv.audioTrack, -1, () => { if (id >= 0) { try { cast.setTrack('subs', id); } catch (e) {} } });
+      return recastMkv(lastCastPos || lastAvTime || 0, undefined, -1, () => { if (id >= 0) { try { cast.setTrack('subs', id); } catch (e) {} } });
     }
     // A sideloaded text track is a STUB until it is the selected one — every track but the pick
     // answers empty, so that eight minutes of ffmpeg is not spent extracting tracks nobody chose.
@@ -2593,7 +2608,7 @@ if (!gotLock) {
       const pick = id - 1000;                       // cast.js assigns trackId 1000+i in offer order
       if (pick >= 0 && pick !== castMkv.subPick) {
         castMkv.subPick = pick;
-        return recastMkv(lastCastPos || lastAvTime || 0, castMkv.audioTrack, castMkv.burnSub,
+        return recastMkv(lastCastPos || lastAvTime || 0, undefined, undefined,
           () => { try { cast.setTrack('subs', id); } catch (e) {} });
       }
     }
@@ -2638,13 +2653,28 @@ if (!gotLock) {
   ipcMain.on('window:toggleFullScreen', () => { if (mainWindow) mainWindow.setFullScreen(!mainWindow.isFullScreen()); });
   ipcMain.on('window:minimize', () => { if (mainWindow) mainWindow.minimize(); });
   // Float-on-top + mini-player (compact always-on-top window)
-  let onTop = false, mini = false, prevBounds = null;
+  // floatBeforeMini: leaving mini used to setFloat(false) outright, silently dropping a Float on Top the person
+  // had turned on before entering it. Leaving now restores whatever Float on Top was when mini was entered.
+  let onTop = false, mini = false, prevBounds = null, floatBeforeMini = false;
   function setFloat(v) { onTop = v; if (mainWindow) mainWindow.setAlwaysOnTop(v, 'floating'); }
   ipcMain.on('window:toggleFloat', () => setFloat(!onTop));
+  // Ignored in fullscreen: it captured the screen-sized fullscreen frame as the pre-mini bounds and set mini
+  // (which stops rememberWindow), so the next toggle gave a screen-sized normal window. On the way out the
+  // pre-mini bounds go through the same display clamp as launch: entered on an external monitor that was then
+  // unplugged, setBounds put the window back on a display that no longer exists.
   ipcMain.on('window:toggleMini', () => {
     if (!mainWindow) return;
-    if (!mini) { prevBounds = mainWindow.getBounds(); mainWindow.setSize(480, 270, true); setFloat(true); mini = true; }
-    else { if (prevBounds) mainWindow.setBounds(prevBounds); setFloat(false); mini = false; }
+    if (!mini) {
+      if (mainWindow.isFullScreen()) return;
+      prevBounds = mainWindow.getBounds(); floatBeforeMini = onTop; mainWindow.setSize(480, 270, true); setFloat(true); mini = true;
+    } else {
+      if (prevBounds) {
+        const b = require('./window-state').restore(prevBounds, screen.getAllDisplays(), prevBounds);
+        if (b.x != null) mainWindow.setBounds(b);
+        else { mainWindow.setSize(b.width, b.height); mainWindow.center(); }
+      }
+      setFloat(floatBeforeMini); mini = false;
+    }
   });
   ipcMain.on('window:close', () => { if (mainWindow) mainWindow.close(); });
   // manual window dragging (-webkit-app-region is unreliable on the transparent window)

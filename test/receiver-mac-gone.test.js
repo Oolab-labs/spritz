@@ -19,10 +19,10 @@ function body(name) {
 function page({ media = { id: 'film', title: 'Show.S01E01.mkv' } } = {}) {
   const els = {};
   const el = (id) => (els[id] = els[id] || { id, textContent: '', hidden: id === 'fail', className: '' });
-  const ctx = { el, media, refusal: null, hideUi() {} };
+  const ctx = { el, media, refusal: null, hideUi() {}, window: {}, connMoment: null };
   vm.createContext(ctx);
   const linked = source.match(/\nvar macLinked\b[^\n]*/);
-  vm.runInContext((linked ? linked[0] : '') + body('setConn') + body('showFailure') + body('showPlaybackError'), ctx);
+  vm.runInContext((linked ? linked[0] : '') + body('setConn') + body('connectedMoment') + body('showFailure') + body('showPlaybackError'), ctx);
   return { ctx, el };
 }
 
