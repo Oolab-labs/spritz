@@ -1,4 +1,5 @@
 'use strict';
+const withCastIcons = require('./helpers/cast-icon-stubs');
 // C23, decided 2026-12-06: when a film comes back from a TV, the Mac takes it at the TV's position, PAUSED, and
 // says why. It used to reload with pause=no, so a cast that ended while nobody was at the Mac (the TV turned
 // off, the Cast app closed, Wi-Fi dropped) carried on playing to an empty room. Spritz Receiver already paused
@@ -25,7 +26,7 @@ function noteHarness() {
   const els = {}, icons = [], active = [];
   const ctx = { $: (s) => (els[s] ||= el()), st: { paused: false }, sourceIntent: 1, toPlayerTime,
     showIcon: (i) => icons.push(i), playpause: { click() {} }, soda: { power: { block() {}, unblock() {} }, player: { playbackActive: (v) => active.push(v) } } };
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   vm.runInContext(slice('// ---- hand-back', '// ---- end hand-back') +
     '\nthis.noteRemoteTime = noteRemoteTime; this.castStarted = castStarted; noteRemoteTime(252.4); this.handBack = handBack; this.afterLoad = handBackAfterLoad; this.played = handBackPlayed; this.time = handBackTime; this.clear = clearHandBack;', ctx);
   return { ctx, icons, active, note: els['#handback'], text: els['#handback-text'] };
@@ -88,7 +89,7 @@ function castHandlers(from, to) {
     enterCasting() {}, hideSpinner() {}, toast() {}, playNext: () => false, stop: () => calls.push('stop'), onEnded: () => calls.push('up next'), tvAdvance: null,
     SpritzCastRoutes: { isConnectFailure: () => false }, soda: { power: { block() {}, unblock() {} }, history: { remove() {} },
       cast: { onEvent: (fn) => { handler = fn; } }, dlna: { onEvent: (fn) => { handler = fn; } }, airplay: { onEvent: (fn) => { handler = fn; } } } };
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   vm.runInContext(slice(from, to), ctx);
   return { ctx, calls, fire: (ev, engine) => { ctx.engine = engine; calls.length = 0; handler(ev); return calls.slice(); } };
 }

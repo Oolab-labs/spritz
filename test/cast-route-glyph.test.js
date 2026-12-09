@@ -1,8 +1,7 @@
 'use strict';
-// The casting overlay's icon (design D, assessment-2026-12/cast-icon): a line glyph for the route that is
-// actually in use (AirPlay, Google Cast, a TV for Spritz Receiver / DLNA), whose signal moves while the TV is
-// being reached and holds still once the TV is playing. It replaces one filled glyph for every route that
-// pulsed for as long as the overlay was up.
+// The casting overlay's icon: a line glyph for the route that is actually in use, whose badge moves while the TV
+// is being reached and holds still once the TV is playing. Direction B (2026-12) gave DLNA and Spritz Receiver
+// their own glyphs; they shared one 'tv' glyph before. See cast-icons-b.test.js for the icons themselves.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -14,14 +13,15 @@ const slice = (from, to) => { const a = source.indexOf(from), b = source.indexOf
 
 test('the overlay has one line glyph per route, and the old filled glyph is gone', () => {
   const overlay = html.slice(html.indexOf('<div id="casting-overlay"'), html.indexOf('id="cast-stop"'));
-  for (const route of ['airplay', 'cast', 'tv']) assert.match(overlay, new RegExp(`data-glyph="${route}"`), route);
+  for (const route of ['airplay', 'cast', 'dlna', 'receiver']) assert.match(overlay, new RegExp(`data-glyph="${route}"`), route);
   assert.doesNotMatch(overlay, /M3 13l5 5H3v-5z/);
+  assert.doesNotMatch(overlay, /data-glyph="tv"/);
 });
 
 test('each way of casting names its route', () => {
   assert.match(slice('function enterCasting() {', '\n}'), /setCastRoute\('airplay'\)/);
-  assert.match(slice('function enterReceiver(', '\n}'), /setCastRoute\('tv'\)/);
-  assert.match(slice('function enterChromecast(', '\n}'), /setCastRoute\(eng === 'dlna' \? 'tv' : 'cast'\)/);
+  assert.match(slice('function enterReceiver(', '\n}'), /setCastRoute\('receiver'\)/);
+  assert.match(slice('function enterChromecast(', '\n}'), /setCastRoute\(eng === 'dlna' \? 'dlna' : 'cast'\)/);
 });
 
 function overlay() {

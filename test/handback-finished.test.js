@@ -1,4 +1,5 @@
 'use strict';
+const withCastIcons = require('./helpers/cast-icon-stubs');
 // F10a, seen on the LG 2026-12-08: a film finished on AirPlay (the TV holds the last frame, Replay here), then
 // Stop AirPlay. The hand-back reloaded it paused at the very end with "Back on this Mac. Paused here at 10:34."
 // and a Play button that only ran into the end again. A film that finished on the TV comes back finished:
@@ -16,7 +17,7 @@ function harness(ended) {
   const ctx = { st: { ended, paused: false }, sourceIntent: 'film', calls, playpause: {},
     $: () => el, showIcon: (i) => calls.push('icon ' + i), showEnded: () => calls.push('ended'), toPlayerTime: (t) => String(t),
     soda: { player: { playbackActive() {} } } };
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   vm.runInContext(slice('const handBackEl = ', '// ---- end hand-back').replace(/^const |\nlet /g, (m) => m.replace(/const|let/, 'var')), ctx);
   return { ctx, calls, shown: () => !cls.has('hidden') };
 }

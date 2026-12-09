@@ -1,4 +1,5 @@
 'use strict';
+const withCastIcons = require('./helpers/cast-icon-stubs');
 // A Chromecast or DLNA cast whose first LOAD fails. Main has already stopped mpv to hand the film over, so on the
 // failure it reloads the film with pause=yes (resumeLocalFrom*). The window only handed back when it had already
 // switched to the cast engine, and it switches on 'started', which a failed load never sends. So nothing put the
@@ -22,7 +23,7 @@ function mainCtx(extra) {
     lan: { castMime: () => 'video/x-matroska' }, ctypeFor: () => 'video/mp4',
     send: (ch, ev) => sent.push([ch, JSON.parse(JSON.stringify(ev))]) // out of the vm realm, so deepEqual compares values
   }, extra);
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   return { ctx, sent };
 }
 
@@ -66,7 +67,7 @@ function rendererHarness(from, to) {
     hideSpinner() {}, toast() {}, renderCastMenu() {}, exitChromecast() {}, SpritzCastRoutes: { isConnectFailure: () => false },
     soda: { power: { block() {}, unblock() {} }, player: { playbackActive() {} }, cast: { onEvent: (fn) => { handler = fn; } }, dlna: { onEvent: (fn) => { handler = fn; } } }
   };
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   // hand-back first: the cast handlers call it, as in the page (function declarations are hoisted there too)
   vm.runInContext(slice(rendererSrc, '// ---- hand-back', '// ---- end hand-back') + slice(rendererSrc, from, to) +
     '\nthis.afterLoad = handBackAfterLoad; this.noteRemoteTime = noteRemoteTime;', ctx);

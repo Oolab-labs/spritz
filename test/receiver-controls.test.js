@@ -1,4 +1,5 @@
 'use strict';
+const withCastIcons = require('./helpers/cast-icon-stubs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), vm = require('vm');
@@ -17,7 +18,7 @@ function fixture() {
     showIcon: icon => calls.push(['icon', icon]), updateRemoteTime: (t, d) => calls.push(['clock', t, d]),
     playpause: { addEventListener: (type, cb) => { handlers[type] = cb; } },
     icPlay: element, icReplay: element };
-  vm.createContext(ctx);
+  vm.createContext(withCastIcons(ctx));
   vm.runInContext(source.slice(source.indexOf('let receiverSelection ='), source.indexOf('let receiverPending =')) +
     '\nthis.enter = enterReceiver; this.leave = leaveReceiver; this.sync = syncReceiverPlayback; this.control = receiverControl; this.targets = x => receiverTargets = x; this.continueOnReceiver = typeof continueOnReceiver === "function" ? continueOnReceiver : () => {};', ctx);
   vm.runInContext(source.slice(source.indexOf("playpause.addEventListener('click'"), source.indexOf("stopBtn.addEventListener('click'")), ctx);
