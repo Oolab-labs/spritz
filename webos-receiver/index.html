@@ -194,6 +194,19 @@
   #upnext button:focus { outline: none; background: var(--ink); color: var(--on-ink); }
   #upnext-bar { margin-top: 36px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.16); overflow: hidden; }
   #upnext-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--blue); transition: width .9s linear; }
+  /* Up Next motion (assessment-2026-12/tv-anim-ideas/mockups.html, 3). The card rises from the corner once when it
+     first appears; on Play now it lifts away towards the top-left, where the next film's title then settles, so the
+     eye follows the title from the card into the new film. Transform and opacity only; each plays once. */
+  #upnext.in { animation: upnextIn .55s cubic-bezier(.2,.8,.2,1) both; }
+  #upnext.out { animation: upnextOut .5s cubic-bezier(.2,.8,.2,1) forwards; }
+  @keyframes upnextIn { from { opacity: 0; transform: translateY(48px); } to { opacity: 1; transform: none; } }
+  @keyframes upnextOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate(-40px, -30px) scale(.94); } }
+  #nowtitle { position: absolute; left: var(--safe); top: 96px; z-index: 4; max-width: 1200px; font-size: 40px; font-weight: 650; line-height: 1.2;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 6px rgba(0,0,0,.8); pointer-events: none;
+    opacity: 0; transform: translate(60px, 30px); transition: opacity .5s cubic-bezier(.2,.8,.2,1), transform .6s cubic-bezier(.2,.8,.2,1); }
+  #nowtitle.in { opacity: 1; transform: none; }
+  #nowtitle small { display: block; margin-bottom: 8px; font-size: 24px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink3); }
+  @media (prefers-reduced-motion: reduce) { #upnext.in, #upnext.out { animation: none; } #nowtitle { transform: none; transition: none; } }
 
 </style>
 
@@ -234,6 +247,7 @@
     <div class="btns"><button id="upnext-go" type="button"></button><button id="upnext-cancel" type="button"></button></div>
     <div id="upnext-bar"><i id="upnext-fill"></i></div>
   </div>
+  <div id="nowtitle" aria-hidden="true"><small>Now playing</small><span id="nowtitle-name"></span></div>
   <div id="ui">
     <div id="state-label" class="eyebrow"></div>
     <div id="title"></div>
@@ -1516,15 +1530,23 @@ function load(m) {
   };
   pendingMetadataLoad = go;
   video.addEventListener('loadedmetadata', go);
-  showUi();
+  if (!upNextLoadStarts(media.title)) showUi(); // after Play now the title settles top-left instead of the bar
 }
 
 /* Up Next (design A). The Mac holds the countdown and sends the card each second; this only shows it and
  * answers. A countdown that stops arriving means the Mac went away: the card goes rather than hang there. */
 var upNextUp = false, upNextFocus = 0, upNextStale = null;
+/* Motion (mockup tv-anim-ideas 3): upNextLift is the lift-away in progress, upNextHandoff that Play now was taken
+ * and the next load is the film the card named. Both are CSS; JS only sets the class once per event. */
+var upNextLift = null, upNextLiftAt = 0, upNextHandoff = false, nowTitleTimer = null;
+var UPNEXT_LIFT_MS = 500, NOWTITLE_LAG_MS = 250, NOWTITLE_HOLD_MS = 2400, UPNEXT_HANDOFF_MS = 60000;
+function reducedMotion() {
+  try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+}
 function showUpNext(m) {
-  if (m.close || !media.id) { hideUpNext(); return; }
-  var v = SpritzUpNext.view(m), fresh = !upNextUp;
+  if (m.close) { liftUpNext(); return; } // the Mac took Play now: the next film's load follows
+  if (!media.id) { hideUpNext(); return; }
+  var v = SpritzUpNext.view(m), fresh = !upNextUp, card = el('upnext');
   el('upnext-k').textContent = v.kicker;
   el('upnext-name').textContent = v.name;
   el('upnext-from').textContent = v.detail;
@@ -1532,9 +1554,13 @@ function showUpNext(m) {
   el('upnext-cancel').textContent = v.secondary;
   el('upnext-bar').style.display = v.fill === null ? 'none' : '';
   if (v.fill !== null) el('upnext-fill').style.width = v.fill;
-  if (fresh) { hideUi(); upNextFocus = 0; }
+  if (fresh) {
+    hideUi(); upNextFocus = 0;
+    endLift(); upNextHandoff = false;
+    if (!reducedMotion()) card.classList.add('in'); // once, as the card appears; not on each second's update
+  }
   upNextUp = true;
-  el('upnext').hidden = false; el('stage').classList.add('upnext');
+  card.hidden = false; el('stage').classList.add('upnext');
   el(upNextFocus ? 'upnext-cancel' : 'upnext-go').focus();
   clearTimeout(upNextStale);
   if (!m.still) upNextStale = setTimeout(hideUpNext, 4000);
@@ -1543,11 +1569,49 @@ function hideUpNext() {
   clearTimeout(upNextStale); upNextStale = null;
   if (!upNextUp) return;
   upNextUp = false;
-  el('upnext').hidden = true; el('stage').classList.remove('upnext');
+  el('upnext').hidden = true; el('upnext').classList.remove('in'); el('stage').classList.remove('upnext');
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
+/* Play now: the card lifts away towards the top-left instead of vanishing. Reduced motion: it just goes. */
+function liftUpNext() {
+  if (!upNextUp) return;
+  upNextHandoff = true; upNextLiftAt = Date.now();
+  if (reducedMotion()) { hideUpNext(); return; }
+  clearTimeout(upNextStale); upNextStale = null;
+  upNextUp = false;
+  var card = el('upnext');
+  card.classList.remove('in'); card.classList.add('out');
+  el('stage').classList.remove('upnext');
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  upNextLift = setTimeout(endLift, UPNEXT_LIFT_MS);
+}
+function endLift() {
+  if (upNextLift === null) return;
+  clearTimeout(upNextLift); upNextLift = null;
+  el('upnext').hidden = true; el('upnext').classList.remove('out');
+}
+/* A load is starting. After Play now, the new film's title settles top-left where the card went (a quarter second
+ * behind the lift, as in the mockup), holds, then leaves. Returns whether it was that hand-off. */
+function upNextLoadStarts(title) {
+  var handoff = upNextHandoff && Date.now() - upNextLiftAt < UPNEXT_HANDOFF_MS; // a load long after is something else
+  upNextHandoff = false;
+  clearNowTitle();
+  if (!handoff || !title) return false;
+  el('nowtitle-name').textContent = title;
+  var lag = reducedMotion() || upNextLift === null ? 0 : Math.max(0, NOWTITLE_LAG_MS - (Date.now() - upNextLiftAt));
+  var settle = function () {
+    el('nowtitle').classList.add('in');
+    nowTitleTimer = setTimeout(clearNowTitle, NOWTITLE_HOLD_MS);
+  };
+  if (lag) nowTitleTimer = setTimeout(settle, lag); else settle();
+  return true;
+}
+function clearNowTitle() {
+  clearTimeout(nowTitleTimer); nowTitleTimer = null;
+  el('nowtitle').classList.remove('in');
+}
 function answerUpNext(choice) {
-  hideUpNext();
+  if (choice === 'play') liftUpNext(); else hideUpNext();
   send('upnext', { choice: choice }); // Play: the Mac loads the next episode here. Cancel: it sends this TV home.
 }
 el('upnext-go').addEventListener('click', function () { answerUpNext('play'); });
@@ -1557,6 +1621,7 @@ el('upnext-cancel').addEventListener('focus', function () { upNextFocus = 1; });
 
 function stop() {
   hideUpNext();
+  upNextHandoff = false; clearNowTitle();
   cancelPendingSeek();
   if (subtitleLoader) subtitleLoader.stop();
   clearSubtitles();
