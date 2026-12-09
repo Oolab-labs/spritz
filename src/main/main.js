@@ -392,10 +392,14 @@ if (!gotLock) {
   // (wasCasting → mpv was stopped), reload it locally so the screen isn't left black; if mpv was still
   // playing (came straight from local), leave it. castUrl/AVPlayer are untouched (the failed cast used a
   // separate Chromecast/DLNA slot, never the AirPlay HLS slot), so AirPlay stays armed — surface the error.
+  // reloaded: the window may still be on the PREVIOUS cast's engine (Chromecast -> DLNA whose resolve failed): the
+  // error goes out on the new cast's channel, whose handler only handed back on its own engine, so "Casting to …"
+  // stayed up over a film paused here, with no note. The flag tells it to hand back from whichever engine it is on.
   function castFailedLocal(wasCasting, evChannel, msg) {
     setEngine('mpv');
-    if (wasCasting && mpvLastUrl) { try { mpvAddon.command('loadfile', mpvLastUrl, 'replace', '-1', loadOpts(lastAvTime, true)); } catch (e) {} }
-    if (evChannel && msg) send(evChannel, { type: 'error', message: msg });
+    const reloaded = !!(wasCasting && mpvLastUrl);
+    if (reloaded) { try { mpvAddon.command('loadfile', mpvLastUrl, 'replace', '-1', loadOpts(lastAvTime, true)); } catch (e) {} }
+    if (evChannel && msg) send(evChannel, reloaded ? { type: 'error', message: msg, reloaded: true } : { type: 'error', message: msg });
   }
   // Debounced cast-drop: an inactive/error event during the (slow, flickery) webOS AirPlay-2
   // handshake must NOT instantly tear the cast down. Resume local only if the drop persists.
