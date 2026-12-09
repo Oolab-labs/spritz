@@ -19,6 +19,7 @@
 const { EventEmitter } = require('events');
 const http = require('http');
 const os = require('os');
+const net = require('net');
 const createReceiverHub = require('./receiver-hub');
 const proto = require('./receiver-protocol');
 const R = require('./receiver-registry');
@@ -89,6 +90,34 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
   // television is actually doing is in `sessions`. Keeping them apart is what lets shouldLoad
   // compare the two instead of guessing.
   const desired = new Map();    // receiverId -> { mediaId, url, title, startSec }
+
+  // lanserver names its own host in a media URL once, when it builds it (lanAddress()), and `desired`
+  // keeps that string. After the Mac's address changed mid-film — Ethernet unplugged with Wi-Fi still
+  // up, a new DHCP lease after sleep — the TV found the Mac again at its new address and was then sent
+  // a LOAD naming the old one: a dead host, and nothing rebuilt the URL. On a Mac with two interfaces
+  // the TV could be handed the one it did not use from the first load. The address this session's
+  // socket was reached on is proven reachable from this TV, and the media server is the same server,
+  // so a URL naming that server's port is re-addressed to it at send time. Other URLs are not ours.
+  function reachable(sessionId, url) {
+    const at = hub && hub.localAddress ? hub.localAddress(sessionId) : null;
+    const ip = at && String(at.address || '').replace(/^::ffff:/, '');
+    if (!ip || !net.isIPv4(ip) || !at.port) return url;
+    try {
+      const u = new URL(url);
+      if (!net.isIPv4(u.hostname) || Number(u.port) !== at.port || u.hostname === ip) return url;
+      u.hostname = ip;
+      return u.toString();
+    } catch (e) { return url; }
+  }
+  function reachableSubs(sessionId, list) {
+    return Array.isArray(list) ? list.map((t) => (t && typeof t.url === 'string' ? { ...t, url: reachable(sessionId, t.url) } : t)) : list;
+  }
+  // A LOAD for this session, with every URL in it naming the address the TV reached.
+  function loadFor(sessionId, want) {
+    return proto.load(sessionId, { ...want,
+      url: reachable(sessionId, require('./hls-start-position').loadUrl(want.url, want.startSec - (want.timelineOrigin || 0))),
+      ...(Array.isArray(want.subtitles) ? { subtitles: reachableSubs(sessionId, want.subtitles) } : {}) });
+  }
 
   function persist() {
     if (!storePath || storeWriteBlocked) return;
@@ -293,7 +322,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
           return;
         }
         log(R.short(s.receiverId) + ' load requested: ' + d.why + ', start=' + want.startSec.toFixed(1) + 's, autoplay=' + want.autoplay);
-        if (!h.send(sessionId, proto.load(sessionId, { ...want, url: require('./hls-start-position').loadUrl(want.url, want.startSec - (want.timelineOrigin || 0)) }))) {
+        if (!h.send(sessionId, loadFor(sessionId, want))) {
           log(R.short(s.receiverId) + ' reconnect load could not be sent; intent retained');
         }
         return;
@@ -311,7 +340,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         // and adopting means no load will carry them, so send them again. A receiver that already has
         // them ignores a second list.
         if (want && want.lateSubtitles && want.mediaId === d.adopt.mediaId && (want.epoch || null) === (d.adopt.epoch || null)) {
-          h.send(sessionId, proto.subtitles(sessionId, { mediaId: want.mediaId, epoch: want.epoch, subtitles: want.subtitles }));
+          h.send(sessionId, proto.subtitles(sessionId, { mediaId: want.mediaId, epoch: want.epoch, subtitles: reachableSubs(sessionId, want.subtitles) }));
         }
       }
     });
@@ -527,7 +556,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       return { ok: true, loaded: false, why: d.why };
     }
     log(R.short(receiverId) + ' load requested: ' + d.why + ', start=' + want.startSec.toFixed(1) + 's, autoplay=' + want.autoplay);
-    if (!hub.send(found.sessionId, proto.load(found.sessionId, { ...want, url: require('./hls-start-position').loadUrl(want.url, want.startSec - (want.timelineOrigin || 0)) }))) {
+    if (!hub.send(found.sessionId, loadFor(found.sessionId, want))) {
       log(R.short(receiverId) + ' load could not be sent; awaiting reconnection');
       return { ok: false, loaded: false, why: 'receiver load could not be sent' };
     }
@@ -550,7 +579,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     want.subtitles = msg.subtitles.slice(); want.lateSubtitles = true;
     log(R.short(receiverId) + ' late subtitles: ' + want.subtitles.length + ' track(s)');
     if (!found) return { ok: false, why: 'receiver is not connected; sent on reconnect' };
-    return { ok: hub.send(found.sessionId, msg) };
+    return { ok: hub.send(found.sessionId, { ...msg, subtitles: reachableSubs(found.sessionId, msg.subtitles) }) };
   }
 
   function command(receiverId, what, arg) {
