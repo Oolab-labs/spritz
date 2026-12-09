@@ -265,6 +265,10 @@ function dispatch(ev) {
       // Keep the renderer un-throttled only while something is actually playing (see
       // player:playbackActive in main). Paused or stopped, a backgrounded window can throttle.
       try { soda.player.playbackActive(!st.paused && st.loaded); } catch (e) {}
+      // Paused, the display may sleep. Only stop() and showEnded() let go of the lock before, so a MacBook left on a
+      // paused film never slept its display (and that assertion blocks idle sleep too). Only a film playing here:
+      // a cast holds the lock for the TV, Stop already let it go, and Replay takes it back itself.
+      if (engine === 'mpv' && st.loaded && !st.ended) { if (st.paused) soda.power.unblock(); else soda.power.block(); }
       if (st.paused) { controls.classList.remove('idle'); document.body.style.cursor = 'default'; }
       updateNowPlaying();
       break;
@@ -307,7 +311,9 @@ function onEnded(genuine) {
   if (!genuine) { showEnded(); return; }
   const t = nextTarget();
   if (t === 'folder') { // ask the folder for the next episode, then offer it
-    advancing = true;
+    // Finished now, not when fsSiblings answers: a Stop or quit in between ran flushProgress(), which only checks
+    // st.ended, and wrote the file just removed above back to history at ≈ its duration (back in Continue Watching).
+    advancing = true; st.ended = true;
     askFolderNext((next) => offerUpNext({ title: titleFromSrc(next), from: 'folder', go: () => routeSource(next, false, { autoNext: true }) }), () => showEnded());
     return;
   }
@@ -1279,7 +1285,9 @@ async function renderContinueWatching() {
     card.setAttribute('aria-label', (e.title || titleFromSrc(e.src)) + ', ' + Math.min(100, Math.round(e.pos / e.dur * 100)) + '% watched. Resume');
     card.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); routeSource(ek.src, false, openOpts); } });
     cwRow.appendChild(card);
-    if (/^\//.test(e.src)) posterQueue = posterQueue.then(async () => {
+    // A slow entry's file check did not answer (stale network mount, sleeping disk); its poster request would stat
+    // it synchronously on main and freeze the app, so it keeps the glyph.
+    if (/^\//.test(e.src) && !e.slow) posterQueue = posterQueue.then(async () => {
       if (revision !== continueWatchingRevision || !card.isConnected) return;
       const url = await soda.thumbAt(e.src, Math.max(1, e.pos), 'poster'); // poster = frame at resume point
       if (!url || revision !== continueWatchingRevision || !card.isConnected) return;
@@ -1489,10 +1497,13 @@ soda.player.onNotice(({ message }) => {
   scheduleErrorStop(2400);
 });
 
+// Torrent episode order (natural). Built once: localeCompare with options builds a fresh ICU collator per
+// comparison, ~10k of them when a 1,000-episode pack's metadata arrives.
+const torrentFileOrder = new Intl.Collator(undefined, { numeric: true });
 soda.torrent.onMetadata((m) => {
   if (!torrentActive) return; // a retired torrent's metadata must not open the picker over the next source
   const playable = (m.files || []).filter((f) => f.playable)
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    .sort((a, b) => torrentFileOrder.compare(a.name, b.name));
   // Remember all episodes as a torrent playlist so the user can switch/auto-advance between them.
   torrentQueue = playable.map((f) => ({ index: f.index, name: f.name }));
   torrentIdx = -1;
