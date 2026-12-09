@@ -597,7 +597,10 @@ function sweepDeadOwners(parent) {
     for (const name of fs.readdirSync(parent)) {
       const m = /^(\d+)-[0-9a-f]{8}$/.exec(name);
       if (!m || ownerAlive(Number(m[1]))) continue;
-      try { fs.rmSync(path.join(parent, name), { recursive: true, force: true }); } catch (e) {}
+      // Off the main thread: a dead owner's root is roughly a film, and this runs at construction,
+      // before the window is up. Not discardDir: the root keeps its parseable name, so one whose
+      // remove is cut short (a quit mid-walk) is still recognised as dead at the next launch.
+      fs.promises.rm(path.join(parent, name), { recursive: true, force: true }).catch(() => {});
     }
   } catch (e) {} // no parent yet: nothing to sweep
 }
@@ -611,9 +614,16 @@ function sweepDeadOwners(parent) {
 // the session path is gone at once, so the dead token's URLs 404 and its name is free. The walk
 // then runs on libuv's pool. If it fails, teardown's rmSync of the owner root, or the next
 // launch's sweepDeadOwners, still collects it.
-function discardDir(dir) {
+//
+// `reusing`: the caller recreates `dir` straight after. If the rename failed, a background remove of
+// `dir` itself would delete the fresh directory out from under whatever is now writing into it, so
+// that one case stays synchronous.
+function discardDir(dir, reusing) {
   let doomed = path.join(path.dirname(dir), '.dead-' + path.basename(dir) + '-' + Date.now());
-  try { fs.renameSync(dir, doomed); } catch (e) { doomed = dir; }
+  try { fs.renameSync(dir, doomed); } catch (e) {
+    if (reusing) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (x) {} return; }
+    doomed = dir;
+  }
   fs.promises.rm(doomed, { recursive: true, force: true }).catch(() => {});
 }
 // How many produced segments to keep. A segment is a few MB and a film is hundreds of them, so this
@@ -1902,14 +1912,18 @@ module.exports = function createLanServer(opts) {
             // This retry re-plans first, so the relaunch is the ordinary 1080p H.264 path.
             if (retreatFrom4k()) {
               try { if (ff === hlsProc && hlsProc) hlsProc.kill('SIGKILL'); } catch (e) {}
-              try { fs.rmSync(myDir, { recursive: true, force: true }); fs.mkdirSync(myDir, { recursive: true }); } catch (e) {}
+              // discardDir, not rmSync: ready() may demand a resume position the producer (which starts at
+              // 0) had not reached, so a failed attempt can leave hundreds of segments to walk on main.
+              discardDir(myDir, true);
+              try { fs.mkdirSync(myDir, { recursive: true }); } catch (e) {}
               launch('hw');
               return;
             }
             if (!triedFallback && mode !== 'sw') { // retry once via the always-works software encoder
               triedFallback = true;
               try { if (ff === hlsProc && hlsProc) hlsProc.kill('SIGKILL'); } catch (e) {}
-              try { fs.rmSync(myDir, { recursive: true, force: true }); fs.mkdirSync(myDir, { recursive: true }); } catch (e) {}
+              discardDir(myDir, true);
+              try { fs.mkdirSync(myDir, { recursive: true }); } catch (e) {}
               launch('sw');
             } else { settled = true; cancelHls(); cb(null); }
           };

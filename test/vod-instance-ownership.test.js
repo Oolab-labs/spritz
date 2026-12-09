@@ -132,7 +132,7 @@ test('a second lanserver neither deletes nor inherits the first one\'s VOD media
 // bug being fixed was over-broad deletion, and a sweep that misjudged liveness would reintroduce it
 // with extra steps. So both directions are asserted, and no ffmpeg is involved — this is about who
 // owns a directory, not about media.
-test('construction sweeps dead owners\' roots and leaves live ones alone', () => {
+test('construction sweeps dead owners\' roots and leaves live ones alone', async () => {
   const parent = path.join(os.tmpdir(), 'spritz', 'vod');
   fs.mkdirSync(parent, { recursive: true });
 
@@ -148,6 +148,9 @@ test('construction sweeps dead owners\' roots and leaves live ones alone', () =>
 
   const lan = createLanServer({});
   try {
+    // The sweep's recursive remove runs off the main thread (a dead root is roughly a film), so wait
+    // for it rather than expecting it done when the constructor returns.
+    for (let i = 0; i < 200 && fs.existsSync(dead); i++) await new Promise((r) => setTimeout(r, 10));
     assert.equal(fs.existsSync(dead), false, 'a root whose owner is gone is swept');
     assert.equal(fs.existsSync(live), true, 'a root whose owner is running is left alone');
     assert.equal(fs.existsSync(foreign), true, 'an unrecognised name is not the sweep\'s business');
