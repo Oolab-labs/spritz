@@ -20,7 +20,7 @@ function harness(over = {}) {
     currentKey: EK.make(MAGNET, 3), currentTitle: 'Show.S01E01', resumeReady: true, resumeFloor: 0, advancing: false,
     lastRemotePos: 0, lastRemoteDur: 0, st: { duration: 1500, currentTime: 0, ended: false },
     playerTitle: { textContent: '' }, hideResume() {}, clearTorrentNotice() {}, syncNavButtons() {},
-    soda: { history: { save: (k, pos, dur) => saves.push([k, pos, dur]), remove() {} }, torrent: { selectFile() {} } } }, over);
+    soda: { power: { block() {}, unblock() {} }, history: { save: (k, pos, dur) => saves.push([k, pos, dur]), remove() {} }, torrent: { selectFile() {} } } }, over);
   ctx.lastSaveT = 1e12 - 4000; // the last throttled save was 4 s ago
   ctx.Date = { now: () => 1e12 };
   vm.createContext(ctx);
