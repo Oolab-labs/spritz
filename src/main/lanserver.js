@@ -1048,23 +1048,17 @@ module.exports = function createLanServer(opts) {
       : name.endsWith('.vtt') ? 'text/vtt' : 'video/mp4'; // fMP4 segments / WebVTT subs
     const startParam = new URL(req.url, 'http://localhost').searchParams.get('spritzStart');
     const start = startParam === null ? NaN : Number(startParam);
-    if (hlsFinish && hlsFinish.token === token && /^(stream_\d+\/)?index\.m3u8$/.test(name) && !(Number.isFinite(start) && start >= 0)) {
-      try {
-        const done = require('./receiver-hls-finalize').completedPlaylist(fs.readFileSync(f, 'utf8'), hlsFinish.duration, hlsFinish.code, hlsFinish.signal, { vod: true });
-        if (done) {
-          res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-cache', 'Content-Length': Buffer.byteLength(done) });
-          res.end(req.method === 'HEAD' ? undefined : done);
-          return;
-        }
-      } catch (e) { /* fall through to the file as written */ }
-    }
-    if (name.endsWith('.m3u8') && Number.isFinite(start) && start >= 0) {
-      try {
-        const body = require('./hls-start-position').playlist(fs.readFileSync(f, 'utf8'), start);
-        res.writeHead(200, { 'Content-Type': type, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-cache', 'Content-Length': Buffer.byteLength(body) });
+    const finish = hlsFinish && hlsFinish.token === token && /^(stream_\d+\/)?index\.m3u8$/.test(name) ? hlsFinish : null;
+    const startAsked = name.endsWith('.m3u8') && Number.isFinite(start) && start >= 0;
+    if (finish || startAsked) {
+      let body = null;
+      try { body = require('./receiver-hls-finalize').servedPlaylist(fs.readFileSync(f, 'utf8'), finish, startAsked ? start : NaN); }
+      catch (e) { if (startAsked) { res.writeHead(503); res.end(); return; } }
+      if (body) {
+        res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-cache', 'Content-Length': Buffer.byteLength(body) });
         res.end(req.method === 'HEAD' ? undefined : body);
-      } catch (e) { res.writeHead(503); res.end(); }
-      return;
+        return;
+      }
     }
     deliverFile(req, res, f, stat.size, type, { 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' });
   }
