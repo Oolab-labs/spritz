@@ -307,7 +307,9 @@ function onEnded(genuine) {
   if (!genuine) { showEnded(); return; }
   const t = nextTarget();
   if (t === 'folder') { // ask the folder for the next episode, then offer it
-    advancing = true;
+    // Finished now, not when fsSiblings answers: a Stop or quit in between ran flushProgress(), which only checks
+    // st.ended, and wrote the file just removed above back to history at ≈ its duration (back in Continue Watching).
+    advancing = true; st.ended = true;
     askFolderNext((next) => offerUpNext({ title: titleFromSrc(next), from: 'folder', go: () => routeSource(next, false, { autoNext: true }) }), () => showEnded());
     return;
   }
