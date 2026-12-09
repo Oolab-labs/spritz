@@ -21,7 +21,7 @@ function fixture() {
   const calls = { load: [], cancel: 0, add: [], stop: 0, opened: [] };
   const on = (name) => (fn) => { handlers[name] = fn; };
   const ctx = {
-    engine: 'mpv', sourceIntent: 0, folderIntent: 0, torrentActive: false, settings: {}, st: {},
+    engine: 'mpv', sourceIntent: 0, folderIntent: 0, torrentActive: false, mpvLive: false, replacingLive: false, settings: {}, st: {},
     playQueue: [], torrentQueue: [], torrentIdx: -1, pendingTorrentFile: null, torrentBase: null,
     flushProgress() {}, clearTorrentNotice() {}, clearErrorStop() {}, leaveReceiver() {}, paintBuffered() {}, updateQuality() {},
     applyRouteHints() {}, isPlaylistFile: () => false, titleFromSrc: (s) => s, hideResume() {}, syncNavButtons() {},
