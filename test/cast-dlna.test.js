@@ -45,10 +45,31 @@ function withDevice(dlna, loc, fn) {
 // --- 1. Play timeout must NOT be reported as failure if the renderer is actually playing ---
 // This is the double-playback bug: dlna.load() reported the timeout as an error, main called
 // resumeLocalFromDlna(), and the file then played on the Mac AND the TV simultaneously.
+//
+// The Play timeout is fired by hand, not by the clock. With real budgets every OTHER SOAP call in the
+// sequence raced one too: at SPRITZ_SOAP_TIMEOUT_SCALE=0.02 the GetTransportInfo that should find
+// the renderer PLAYING has 50 ms, and a loaded macOS CI runner once took longer — the test failed
+// with "TV could not start playback (timeout)" and passed on rerun. So dlna's own timeout handler
+// for Play is captured and invoked once the fake has actually started playing (exactly the state
+// the bug is about), and no other SOAP request gets a deadline at all.
 test('a Play that times out but IS playing counts as success', async () => {
   const r = await fakeRenderer({ behaviour: 'playTimeout' });
   seedCache(r.location);
   const dlna = require('../src/main/dlna.js')();
+  const http = require('http');
+  const realRequest = http.request;
+  let playTimedOut = null;
+  http.request = function (...args) {
+    const req = realRequest.apply(this, args);
+    const action = String(((args[0] && args[0].headers) || {}).SOAPAction || '');
+    if (/#Play"$/.test(action)) req.setTimeout = (ms, onTimeout) => { playTimedOut = onTimeout; return req; };
+    else if (action) req.setTimeout = () => req;
+    return req;
+  };
+  // Registered after the fake's own handler, so by 'end' it has set PLAYING and ignored the call.
+  r.srv.on('request', (req) => {
+    if (/#Play"$/.test(String(req.headers.soapaction || ''))) req.on('end', () => setImmediate(() => playTimedOut()));
+  });
   try {
     const err = await withDevice(dlna, r.location, () => new Promise((resolve) => {
       dlna.load(r.location, { url: 'http://127.0.0.1:1/x.mp4', title: 't', contentType: 'video/mp4', duration: 1 },
@@ -56,7 +77,8 @@ test('a Play that times out but IS playing counts as success', async () => {
     }));
     assert.strictEqual(r.state(), 'PLAYING', 'fake renderer should be playing');
     assert.ok(!err, 'load() must NOT report an error while the renderer is playing (got: ' + (err && err.message) + ')');
-  } finally { dlna.teardown(); r.srv.close(); restoreCache(); }
+    assert.ok(playTimedOut, 'Play must have gone out with dlna\'s own timeout armed');
+  } finally { http.request = realRequest; dlna.teardown(); r.srv.close(); restoreCache(); }
 });
 
 // --- 2. A wedged renderer (701 to everything) must fail with an actionable message ---
