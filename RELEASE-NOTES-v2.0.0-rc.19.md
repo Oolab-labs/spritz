@@ -19,8 +19,23 @@ order. If you are still on rc.17 or receiver 0.5.x, update the Mac first (see th
 - `SHA256SUMS` — verify your downloads.
 
 ### What was tested
-<!-- DRAFT: fill in from the rc.19 hardware run before publishing. -->
-To be written after the hardware run of the packaged candidate.
+Tested on the packaged build (installed from the DMG on an Apple Silicon Mac) with an LG webOS TV (2024 model) on
+Spritz Receiver 0.6.1:
+- Two-episode folders through to the end over the Spritz TV app (MP4 and MKV) and over Google Cast: Up Next appears
+  on the Mac, the countdown sends the next episode to the same TV, Cancel ends on Replay, and the last episode
+  ends on Replay.
+- An episode whose first keyframe is late (1.4 s) plays from the start and after the previous episode.
+- Resuming an MKV on the TV, switching audio track and turning subtitles on mid-film; no leftover subtitle on
+  the next film.
+- Quitting Spritz mid-film (the TV says so and Back goes home), and reopening it (the TV reconnects in about
+  12 seconds).
+- Continue Watching resumes, "Paused here" after a TV session, Forget asks first, Settings works from the
+  keyboard.
+- Picture and sound stay in sync on the built-in speakers, on AirPods, and when switching between them.
+- Torrents: a film's first 15 seconds downloaded at 72–81 Mbit/s on public swarms.
+
+Known: after an MKV plays on the Spritz TV app, the next MP4 started mid-film on the TV can skip about 7 seconds
+at its start while the TV recovers. Fix planned for the next release.
 
 ### New since rc.18
 **On the TV (Spritz Receiver 0.6.1)**
