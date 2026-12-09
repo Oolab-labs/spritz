@@ -400,7 +400,7 @@ module.exports = function createTorrent(send, opts = {}) {
   }
 
   // Read a byte range out of the active file. Small reads only — this exists to fetch box headers.
-  function readRange(file, start, length) {
+  function readRange(file, start, length, timeout = HEADER_READ_TIMEOUT) {
     return new Promise((resolve, reject) => {
       let s;
       try { s = file.createReadStream({ start, end: start + length - 1 }); } catch (e) { return reject(e); }
@@ -414,7 +414,7 @@ module.exports = function createTorrent(send, opts = {}) {
       };
       const cancelRead = () => finish(new Error('source read cancelled'));
       pendingReads.add(cancelRead);
-      to = setTimeout(() => finish(new Error('read timed out')), HEADER_READ_TIMEOUT);
+      to = setTimeout(() => finish(new Error('read timed out')), timeout);
       s.on('data', (b) => { if (!settled) bufs.push(b); });
       s.on('error', finish);
       s.on('end', () => finish());
@@ -448,9 +448,20 @@ module.exports = function createTorrent(send, opts = {}) {
     if (!t || !file) return done('no active torrent — nothing to do');
     if (!isMp4Name(file.name)) return done('not an MP4 container — skipped');
     waiting = true; send('cast-event', { type: 'index-wait', waiting: true });
-    findMoov((off, len) => current() ? readRange(file, off, len) : Promise.reject(new Error('source changed')), file.length).then((moov) => {
+    // One deadline for the lookup and the fetch together. The fetch used to start its own
+    // INDEX_TIMEOUT clock only after findMoov finished, and findMoov can make up to MAX_BOXES header
+    // reads of up to HEADER_READ_TIMEOUT each — on a slow swarm a cast could sit for many minutes
+    // before "casting anyway". Each header read now waits at most for what is left of the deadline.
+    const t0 = Date.now();
+    const left = () => t0 + INDEX_TIMEOUT - Date.now();
+    const readHeader = (off, len) => {
+      if (!current()) return Promise.reject(new Error('source changed'));
+      if (left() <= 0) return Promise.reject(new Error('index deadline passed'));
+      return readRange(file, off, len, Math.min(HEADER_READ_TIMEOUT, left()));
+    };
+    findMoov(readHeader, file.length).then((moov) => {
       if (!current()) return waited();
-      if (!moov) return done('index not located — casting anyway');
+      if (!moov) return done(left() <= 0 ? 'index lookup timed out — casting anyway' : 'index not located — casting anyway');
       if (moov.atFront) return done('index is at the front — nothing to fetch');
       const pl = t.pieceLength, base = file.offset || 0;
       const from = Math.floor((base + moov.offset) / pl);
@@ -475,12 +486,11 @@ module.exports = function createTorrent(send, opts = {}) {
         pull.resume();
         pendingReads.add(release);
       } catch (e) { pull = null; }
-      const t0 = Date.now();
       const poll = () => {
         if (!current()) return release();
         const n = have();
         if (n >= total) { release(); return done('index ready after ' + (Date.now() - t0) + 'ms'); }
-        if (Date.now() - t0 > INDEX_TIMEOUT) { release(); return done('index fetch timed out at ' + n + '/' + total + ' pieces — casting anyway'); }
+        if (left() < 0) { release(); return done('index fetch timed out at ' + n + '/' + total + ' pieces — casting anyway'); }
         schedulePoll(poll, 400);
       };
       poll();
