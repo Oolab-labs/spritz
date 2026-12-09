@@ -549,6 +549,9 @@ if (!gotLock) {
       try { lan.teardown(); } catch (e) {}
       try { cast.teardown(); } catch (e) {}
       try { dlna.teardown(); } catch (e) {}
+      // The renderer's stop() is the only power:unblock, and closing the window mid-film never reaches it. The app
+      // stays alive windowless, so the prevent-display-sleep assertion was held until quit and the display never slept.
+      if (psbId >= 0) { try { powerSaveBlocker.stop(psbId); } catch (e) {} psbId = -1; }
       // A window closed in mini mode takes the mini state with it: a window re-created on dock activate is
       // normal-sized, and must not inherit a flag that stops it being remembered (or a stale restore target).
       mini = false; prevBounds = null;

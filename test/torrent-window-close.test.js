@@ -54,7 +54,7 @@ function closeWindow(torrent) {
   const handlers = {};
   const noop = { teardown() {}, stop() {} };
   const sandbox = { torrent, mpvAddon: null, receivers: null, lan: noop, cast: noop, dlna: noop,
-    mini: true, prevBounds: {}, mainWindow: { on: (ev, fn) => { handlers[ev] = fn; } } };
+    mini: true, prevBounds: {}, psbId: -1, mainWindow: { on: (ev, fn) => { handlers[ev] = fn; } } };
   vm.runInNewContext(closedHandlerSource(), sandbox);
   assert.equal(typeof handlers.closed, 'function');
   handlers.closed();
