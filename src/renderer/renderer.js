@@ -1346,6 +1346,14 @@ function routeSource(src, fromQueue, opts) {
   const intent = ++sourceIntent;
   ++folderIntent;
   const s = String(src).trim();
+  // Leaving a torrent for a file or URL retires it here: only stop() did, so a magnet still connecting
+  // kept running and its late events owned the new file — torrent:ready loaded over it, metadata popped
+  // the episode picker on it, and a META/STALL timeout ran stop() and sent the user home.
+  if (torrentActive && !isTorrentSrc(s)) {
+    soda.torrent.cancel();
+    torrentActive = false; applyRouteHints();
+    torrentStatus.classList.add('hidden'); torrentModal.classList.add('hidden');
+  }
   paintBuffered([]); // clear any stale torrent-buffered overlay from the previous source
   // Drop the previous file's decoded dimensions so the cast-routing 4K check (is4kSource) and the
   // quality badge don't read stale values when switching files WITHOUT a stop() (queue / next-episode
@@ -1400,6 +1408,7 @@ soda.player.onNotice(({ message }) => {
 });
 
 soda.torrent.onMetadata((m) => {
+  if (!torrentActive) return; // a retired torrent's metadata must not open the picker over the next source
   const playable = (m.files || []).filter((f) => f.playable)
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   // Remember all episodes as a torrent playlist so the user can switch/auto-advance between them.

@@ -9,7 +9,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
 
 function route(opts) {
-  const ctx = { engine: 'mpv', clearErrorStop() {}, clearTorrentNotice() {}, flushProgress() {}, applyRouteHints() {}, sourceIntent: 0, folderIntent: 0,
+  const ctx = { engine: 'mpv', torrentActive: false, clearErrorStop() {}, clearTorrentNotice() {}, flushProgress() {}, applyRouteHints() {}, sourceIntent: 0, folderIntent: 0,
     st: {}, paintBuffered() {}, updateQuality() {}, isPlaylistFile: () => false, isTorrentSrc: () => false,
     playQueue: [], receiverAdvanceId: 'lg', castAdvanceHost: '192.168.1.5' };
   vm.createContext(ctx);
