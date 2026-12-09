@@ -816,7 +816,8 @@ if (!gotLock) {
         setEngine('dlna');
         dlna.load(location, { url: durl, title: lastCastTitle, contentType: dlnaContentType(durl), subtitleUrl: subUrl, size: mediaSize, duration: mediaDur }, (err) => {
           if (gen !== loadGen) { try { dlna.stop(); } catch (e) {} setEngine('mpv'); return; } // superseded during load
-          if (err) { resumeLocalFromDlna(); send('dlna-event', { type: 'error', message: err.message }); }
+          // reloaded: mpv was stopped above and resumeLocalFromDlna reloads it paused (see doCastLoad's failure).
+          if (err) { resumeLocalFromDlna(); send('dlna-event', { type: 'error', message: err.message, reloaded: true }); }
           else { dlnaLocation = location; send('dlna-event', { type: 'started', location, withSub: !!subUrl }); startDlnaPoll(); }
         });
       };
@@ -2416,7 +2417,10 @@ if (!gotLock) {
         // properties was unacceptable, so it must not narrow anything (see device-memory.js).
         if (obsKey) deviceMemory.noteFailure(obsKey, Object.assign({ at: Date.now() }, (info && info.sent) || {}), err.message);
         pendingObservation = null;
-        resumeLocalFromChromecast(); send('cast-event', { type: 'error', message: err.message });
+        // reloaded: main stopped mpv for the handoff and resumeLocalFromChromecast reloads it PAUSED. The window
+        // has not switched to the cast engine yet ('started' never came), so without this it hands nothing back
+        // and file-loaded leaves it showing Pause over a paused film, with no note.
+        resumeLocalFromChromecast(); send('cast-event', { type: 'error', message: err.message, reloaded: true });
       }
       else send('cast-event', { type: 'started', host, audioTracks: (info && info.audioTracks) || [], audioActive: (info && info.audioTrack) || 0, isMkv: !!castMkv, subTracks: (info && info.menuSubs) || [], burnActive: null });
     });
