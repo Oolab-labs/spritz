@@ -1278,6 +1278,11 @@ function checkStartStall() {
   var t = filmTime(video.currentTime);
   if (video.paused || video.seeking || media.autoplay === false) { startWatch = null; return; }
   if (t !== null && t - startWatch.at > 0.5) { startWatch = null; return; }
+  /* Moving is playing, even behind the target: an mp4 resumed mid-GOP settles at the target, then the LG snaps
+   * back to the keyframe and plays on from there. Judged only by "past the target", that was reloaded twice,
+   * about 7 s skipped (rc.19 hardware pass). So any movement restarts the stuck window. */
+  if (t !== null && typeof startWatch.last === 'number' && Math.abs(t - startWatch.last) > 0.1) startWatch.since = Date.now();
+  if (t !== null) startWatch.last = t;
   if (Date.now() - startWatch.since < START_STALL_MS) return;
   if ((bufferedUntil() || 0) - (t || 0) < START_STALL_BUFFER) return;
   var retries = media.startRetries || 0;

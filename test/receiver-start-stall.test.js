@@ -18,12 +18,12 @@ function body(name) {
   return source.slice(start, i + 1);
 }
 
-function tv({ now = 10000, time = 0, buffered = 37, paused = false, retries = 0, since = 6000, at = 0 } = {}) {
+function tv({ now = 10000, time = 0, buffered = 37, paused = false, retries = 0, since = 6000, at = 0, last } = {}) {
   const loads = [];
   const msg = { mediaId: 'e02', url: 'http://mac/hls/x/index.m3u8?spritzStart=0', title: 'Show.S01E02.mp4', startSec: 0, autoplay: true };
   const ctx = { Date: { now: () => now }, media: { id: 'e02', autoplay: true, loadMsg: msg, startRetries: retries },
     video: { currentTime: time, paused, seeking: false }, filmTime: (t) => t, bufferedUntil: () => buffered,
-    startWatch: { since, at }, startDiagnostic() {}, load: (m) => loads.push(m) };
+    startWatch: { since, at, last }, startDiagnostic() {}, load: (m) => loads.push(m) };
   vm.createContext(ctx);
   const consts = source.match(/\nvar START_STALL_MS\b[^\n]*/);
   vm.runInContext((consts ? consts[0] : '') + '\n' + body('checkStartStall'), ctx);
@@ -60,4 +60,22 @@ test('the watch starts when the start settles, and the one-second clock runs it'
   const timer = source.slice(source.indexOf('posTimer = setInterval('), source.indexOf('}, 1000);', source.indexOf('posTimer = setInterval(')));
   assert.match(timer, /checkStartStall\(\)/);
   assert.match(body('load'), /media\.loadMsg = m/);
+});
+
+// rc.19 hardware pass (2026-12-09): an mp4 resumed at 14 s (keyframes at 11.35 and 16.35) settled at 14.75, then
+// the LG snapped back to the keyframe and played on from 11.5. The clock moved every second, but it was not 0.5 s
+// past 14.75 within 3 s, so the TV reloaded at +2 s and again at +5 s: about 7 s skipped, two covered restarts.
+test('a clock that moves behind the start target is playing, not stuck', () => {
+  const t = tv({ at: 14.75, time: 14.5, last: 13.5 });
+  t.ctx.checkStartStall();
+  assert.equal(t.loads.length, 0, 'reloaded a film that was playing');
+  assert.equal(t.ctx.startWatch.since, 10000, 'movement restarts the stuck window');
+  assert.equal(t.ctx.startWatch.last, 14.5);
+});
+
+test('a clock frozen behind the start target is still stuck', () => {
+  const t = tv({ at: 14.75, time: 11.5, last: 11.5 });
+  t.ctx.checkStartStall();
+  assert.equal(t.loads.length, 1);
+  assert.equal(t.loads[0].startSec, 2);
 });
