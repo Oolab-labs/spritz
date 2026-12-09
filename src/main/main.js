@@ -510,6 +510,14 @@ if (!gotLock) {
     // getUserMedia, and has no use for geolocation, notifications, MIDI or clipboard-read.
     wc.session.setPermissionRequestHandler((_c, _p, cb) => cb(false));
     wc.session.setPermissionCheckHandler(() => false);
+    // A reload (Cmd+R with DevTools open, or after a crash) replaces the page without closing the window. Left
+    // true, rendererReady sent an open arriving before the new page's listeners existed into nothing instead of
+    // queueing it for its renderer:ready. Only a navigation will-navigate lets through counts: did-start-navigation
+    // fires before that check, and a refused one leaves the old page live and never re-announcing itself.
+    wc.on('did-start-navigation', (d) => {
+      if (d && d.isMainFrame && !d.isSameDocument && isAllowedNavigation(d.url, INDEX_HTML)) rendererReady = false;
+    });
+    wc.on('render-process-gone', () => { rendererReady = false; });
 
     // The preload can admit a CLI/open-file source before ready-to-show. Start the
     // native core first: otherwise its loadfile command is silently discarded.
