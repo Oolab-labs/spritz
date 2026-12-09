@@ -416,6 +416,10 @@ if (!gotLock) {
     if (rendererReady) send('open-source', { src });
     else pendingOpen = src;
     if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); }
+    // macOS keeps the app running with no window. A Finder file, magnet or spritz: URL opened then was lost:
+    // nothing was there to receive it and nothing made one. Queued above; the new window's renderer:ready
+    // flushes it. Before app ready the whenReady handler makes the window instead (BrowserWindow throws).
+    else if (app.isReady()) createMainWindow();
   }
   const isOpenable = (a) => a && (/^(magnet:|spritz:|https?:)/i.test(a) || /\.(mp4|mkv|webm|mov|avi|m4v|flv|ts|wmv|mpg|mpeg|m3u8|m3u|pls|torrent)$/i.test(a));
   const fromArgv = (argv) => (argv || []).find(isOpenable);
@@ -530,6 +534,9 @@ if (!gotLock) {
       // A window closed in mini mode takes the mini state with it: a window re-created on dock activate is
       // normal-sized, and must not inherit a flag that stops it being remembered (or a stale restore target).
       mini = false; prevBounds = null;
+      // The next window's renderer is not ready until it says so: left true, an open arriving now (or before the
+      // new page's listeners exist) was sent into nothing instead of being queued for renderer:ready.
+      rendererReady = false;
       mainWindow = null;
     });
   }
