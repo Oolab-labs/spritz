@@ -25,6 +25,9 @@ function tlog(m) { if (!DBG) return; const s = '[' + new Date().toISOString().sl
 const VIDEO_EXT = /\.(mp4|mkv|webm|mov|avi|m4v|flv|ts|wmv|mpg|mpeg|ogv|m2ts)$/i;
 const IGNORE = /sample/i;
 const MIN_LEN = 10 * 1024 * 1024; // 10MB — keep short clips/episodes visible (old app used 40MB)
+// Episode order (natural, case/accent-insensitive). Built once: localeCompare with options builds a fresh ICU
+// collator per comparison, ~10k of them when a 1,000-episode pack's metadata arrives (25 ms vs 1 ms measured).
+const fileOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 const META_TIMEOUT = 45000;  // no torrent metadata in this long → dead magnet / no peers
 const STALL_TIMEOUT = 40000; // metadata OK but zero bytes downloaded this long → no data peers
@@ -189,7 +192,7 @@ module.exports = function createTorrent(send, opts = {}) {
 
   const msg = (e) => String((e && e.message) || e);
   const isPlayable = (f) => VIDEO_EXT.test(f.name) && f.length >= MIN_LEN && !IGNORE.test(f.name);
-  const natSort = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  const natSort = (a, b) => fileOrder.compare(a.name, b.name);
 
   // Peers actually sending us data right now (vs idle/choked connections) — a truer "will this sustain" signal.
   function activeSenders() {
