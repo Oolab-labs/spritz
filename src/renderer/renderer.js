@@ -92,15 +92,22 @@ const showSpinner = () => spinner.classList.remove('hidden');
 // the TCP connection but never answers (an LG renderer wedged in TRANSITIONING/701 does exactly
 // this — even Stop times out) produces no event at all, so the spinner spins forever with no way
 // out. Arm a timer on the click; any hideSpinner() disarms it, since that means we stopped waiting.
+// The wait must outlast main's own worst case for the route, or a slow TV that is about to answer (or that
+// main is about to hand back to the Mac) gets told it isn't responding. Chromecast: 12 s connect, one wake
+// (arp up to 2 s, then 4 s) and 12 s again is 30 s, plus transcode startup. DLNA is longer: Stop 10 s, then
+// SetAVTransportURI 20 s, Play 20 s, a 2 s grace and GetTransportInfo 2.5 s is 54.5 s (dlna.js SOAP_TIMEOUT),
+// so the flat 45 s this used to be could fire on an LG that was still working through it.
+const CAST_WATCHDOG_MS = 45000;
+const DLNA_WATCHDOG_MS = 70000;
 let castWatchdog = null;
 function clearCastWatchdog() { if (castWatchdog) { clearTimeout(castWatchdog); castWatchdog = null; } }
-function armCastWatchdog(what) {
+function armCastWatchdog(what, ms = CAST_WATCHDOG_MS) {
   clearCastWatchdog();
   castWatchdog = setTimeout(() => {
     castWatchdog = null;
     spinner.classList.add('hidden');
     toast(what + ' isn’t responding — it may be busy or asleep. Try again, or restart the TV.', 6000);
-  }, 45000); // > the 12s cast connect timeout + transcode startup, so it only fires on a real hang
+  }, ms);
 }
 const hideSpinner = () => { clearCastWatchdog(); spinner.classList.add('hidden'); };
 // mpv's own events (a fresh frame, the end of a cache pause or a seek, the stop that hands the film to the
@@ -2151,13 +2158,14 @@ function renderCastMenu() {
     if (d.tooltip) li.title = d.tooltip;
     li.addEventListener('click', () => {
       closeMenus(); showSpinner(); armCastWatchdog(d.name);
-      if (d.kind === 'dlna') { soda.dlna.load(d.ref); return; }
+      if (d.kind === 'dlna') { armCastWatchdog(d.name, DLNA_WATCHDOG_MS); soda.dlna.load(d.ref); return; }
       lastCastAttempt = { name: d.name, host: d.host, hasDlna: !!dlnaRefForHost(d.host) };
       // Auto-prefer DLNA for a 4K LOCAL file when the SAME TV also exposes DLNA: the native route
       // plays it at full 4K/HDR/Dolby-Vision with no Mac-side transcode, where Chromecast downscales.
       const dref = dlnaRefForHost(d.host);
       if (dref && is4kSource() && currentLocalPath) {
         toast('4K → using DLNA for full quality (no downscale)', 3000);
+        armCastWatchdog(d.name, DLNA_WATCHDOG_MS);
         soda.dlna.load(dref);
       } else soda.cast.load(d.ref);
     });
