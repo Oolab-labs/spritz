@@ -13,6 +13,8 @@ try { require('module').enableCompileCache?.(); } catch (e) {}
 
 const { app, BrowserWindow, ipcMain, dialog, powerSaveBlocker, Menu, shell, screen, clipboard } = require('electron');
 const { nextInSeries } = require('./series-next');
+// fs:siblings episode order (natural, case/accent-insensitive). Built once: see the handler.
+const siblingOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const { readClipboardText } = require('./clipboard-text');
 const path = require('path');
 const fs = require('fs');
@@ -2087,12 +2089,14 @@ if (!gotLock) {
   });
 
   // Sibling video files in the same folder, natural-sorted — for "play next episode".
-  ipcMain.handle('fs:siblings', (_e, { path: p } = {}) => {
+  ipcMain.handle('fs:siblings', async (_e, { path: p } = {}) => {
     try {
       const dir = path.dirname(p), base = path.basename(p);
       const VID = /\.(mp4|mkv|webm|mov|avi|m4v|flv|ts|wmv|mpg|mpeg|ogv|m2ts)$/i;
-      const list = fs.readdirSync(dir).filter((f) => VID.test(f))
-        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+      // Async listing and one shared collator: readdirSync froze the main thread (libmpv events, casts, all IPC)
+      // for the whole listing, seconds on an SMB share, right at the episode hand-off; and localeCompare with
+      // options builds a fresh ICU collator per comparison, thousands of them for a large Downloads folder.
+      const list = (await fs.promises.readdir(dir)).filter((f) => VID.test(f)).sort(siblingOrder.compare);
       const i = list.indexOf(base);
       const next = i >= 0 ? nextInSeries(list, base) : null; // only the same series continues (see series-next.js)
       return { dir, files: list, index: i, next: next ? path.join(dir, next) : null };
