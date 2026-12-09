@@ -30,7 +30,8 @@ Spritz Receiver 0.6.1:
   the next film.
 - Quitting Spritz mid-film (the TV says so and Back goes home), and reopening it (the TV reconnects in about
   2 seconds). Closing the window and reopening it from the Dock (the TV reconnects within 8 seconds; the Mac's
-  display may sleep while the window is closed and while a film is paused).
+  display may sleep while the window is closed and while a film is paused). After reopening, AirPlay to the TV
+  works, and closing the window mid-download stops a torrent and removes what it had downloaded.
 - On the TV: the *Connected* moment, the Up Next card rising in and lifting into the next title, and the seek
   ghost while Right is held. Stop saves the exact place, a Continue Watching card whose file was moved to the
   Trash disappears, and a film that finishes on the TV leaves the Mac's clock at the end.
