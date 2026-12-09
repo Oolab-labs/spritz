@@ -426,7 +426,12 @@ function saveProgress(value, force) {
 }
 // The exact place, now. The 5 s throttle above lost up to 5 s at Stop, at a file switch and at quit
 // (rc.19 hardware pass: stopped at 1:27, Continue Watching resumed at 1:22). Same guards, no throttle.
+// Not once the file has ended: onEnded already removed it, and the clock still holds the last time-pos (≈ the
+// duration), so the Stop, Up Next switch or quit after the end wrote it back as a finished entry. Those filled the
+// recents(12) that Continue Watching reads before it drops near-end items, and pushed in-progress titles off the
+// row after a folder binge. Replay clears st.ended, so a replayed file is saved again.
 function flushProgress() {
+  if (st.ended) return;
   if (engine === 'mpv') { saveProgress(st.currentTime, true); return; }
   if (!resumeReady || !currentKey || !(lastRemoteDur > 0) || !(lastRemotePos > 1)) return;
   lastSaveT = Date.now();
