@@ -411,6 +411,15 @@ module.exports = function createDlna() {
         return cb && cb(new Error(fault));
       }
       soap(dev.avControl, AVT, 'Play', { InstanceID: 0, Speed: 1 }, (e2, body2) => {
+        // Stopped (or moved to another TV) while this load was in flight: stop() already sent its
+        // Stop and cleared `current`, so this Play landed AFTER it and the TV starts the film with
+        // nothing left that can stop it — main ignores the late callback and resumes on the Mac, and
+        // the film plays on both screens. Stop this device ourselves. (Not when `current` is this
+        // same device again: that is a newer cast to the same TV, which this Stop would kill.)
+        if (current !== dev) {
+          dlog('[dlna] load superseded while in flight — stopping the TV it reached');
+          return soap(dev.avControl, AVT, 'Stop', { InstanceID: 0 }, () => cb && cb(new Error('superseded')));
+        }
         const f2 = e2 ? e2.message : soapFault(body2);
         if (f2) {
           // A Play that TIMED OUT has not necessarily failed. This LG regularly starts playing and
