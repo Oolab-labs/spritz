@@ -371,7 +371,11 @@ module.exports = function createTorrent(send, opts = {}) {
         else if (playable.length === 0) send('torrent:error', { message: 'No playable video found in this torrent.' });
         // >1 → wait for selectFile from the renderer's file picker
       });
-      t.on('error', (e) => { if (gen !== generation || active !== t || disposed) return; tlog('ERROR ' + msg(e)); send('torrent:error', { message: msg(e) }); });
+      // webtorrent emits 'error' only from _destroy(err): the torrent is already dead. Sending the error
+      // alone left `active` on the corpse, with the progress poll and stall timer reading it until a
+      // cancel arrived — and main refuses the renderer's torrent:cancel while a cast is live. Retire it
+      // here, as the metadata timeout does; the renderer's later cancel finds nothing to do.
+      t.on('error', (e) => { if (gen !== generation || active !== t || disposed) return; tlog('ERROR ' + msg(e)); send('torrent:error', { message: msg(e) }); cancel(); });
       t.on('warning', (e) => { if (gen === generation && active === t) console.warn('[torrent] warn', msg(e)); });
       // Additive diagnostics only (the timeout-driven error path above is unchanged): webtorrent fires
       // noPeers per announce source (dht/tracker/lsd) when that source returns nobody — logs help tell a
