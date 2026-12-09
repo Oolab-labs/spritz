@@ -364,6 +364,14 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       emitTargets();
     });
 
+    // The viewer answered the Up Next card with the TV remote.
+    h.on('upnext', ({ sessionId, msg }) => {
+      const s = sessions.get(sessionId);
+      if (!s || (msg.choice !== 'play' && msg.choice !== 'cancel')) return;
+      log(R.short(s.receiverId) + ' up next: ' + msg.choice);
+      ev.emit('upnext-choice', { receiverId: s.receiverId, choice: msg.choice });
+    });
+
     h.on('state', ({ sessionId, msg }) => {
       const s = sessions.get(sessionId);
       if (!s || !ownsReport(s, msg)) return;
@@ -563,6 +571,8 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       }
       return { ok };
     }
+    // Up Next: the card only, so it records no desire and touches no media.
+    if (what === 'upnext') return { ok: hub.send(sid, proto.upnext(sid, arg || {})) };
     const msg = what === 'play' ? proto.play(sid)
       : what === 'pause' ? proto.pause(sid)
         : what === 'stop' ? proto.stop(sid)

@@ -33,7 +33,7 @@ test('remote journey opens visible choices and Back returns through list, contro
   let keydown, stopped = 0;
   document.addEventListener = (_, fn) => { keydown = fn; };
   // v5 (T3): one "Audio & subtitles" control in remote mode, and Back asks before it stops the film.
-  const ctx = { SpritzTrackMenu: menu, document, el: element, media: { id: 'film' }, window: {},
+  const ctx = { SpritzTrackMenu: menu, document, el: element, media: { id: 'film' }, window: {}, upNextUp: false,
     video: { paused: false, ended: false }, pendingMetadataLoad: null, filmDuration: () => 0, filmTime: (t) => t, bufferedUntil: () => 0,
     setTimeout: () => 0, clearTimeout() {}, uiTimer: null, selectMediaTrack: (kind, id) => selected.push({ kind, id }),
     requestPlayback() { assert.fail('menu navigation changed playback'); }, stop() { stopped++; } };

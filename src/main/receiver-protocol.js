@@ -20,12 +20,15 @@ const PROTOCOL_VERSION = 1;
 const COMMANDS = ['hello', 'load', 'play', 'pause', 'seek', 'stop',
   // Pairing and authentication. Dotted names because they are a family rather than seven unrelated
   // verbs, and because a log line reading `pair.challenge` explains itself.
-  'select-track', 'subtitles', 'pair.challenge', 'pair.accepted', 'pair.declined', 'auth.ok', 'auth.failed'];
+  'select-track', 'subtitles', 'pair.challenge', 'pair.accepted', 'pair.declined', 'auth.ok', 'auth.failed',
+  // Up Next on the TV (2026-12-09): the Mac shows its countdown card there too. The same type comes back
+  // from the TV carrying the viewer's answer, as select-track does.
+  'upnext'];
 
 // TV -> Mac. These are OBSERVATIONS. The receiver reports what its own player did; it does not
 // assert what Spritz should do next.
 const EVENTS = ['hello', 'ready', 'loaded', 'state', 'position', 'error', 'capabilities',
-  'tracks', 'select-track', 'pair.request', 'auth'];
+  'tracks', 'select-track', 'pair.request', 'auth', 'upnext'];
 
 // What an UNAUTHENTICATED socket may say. Everything else is refused before it reaches a listener.
 //
@@ -41,7 +44,7 @@ const PRE_AUTH_ALLOWED = ['hello', 'pair.request', 'auth'];
 
 // Commands the hub must never send to a socket that has not authenticated. Media URLs are the ones
 // that matter: they are the private thing this channel hands out.
-const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop'];
+const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext'];
 
 // The playback states a receiver may report. Kept small on purpose — a receiver that invents its
 // own vocabulary is a receiver the Mac cannot reason about generically.
@@ -125,6 +128,14 @@ const subtitles = (sessionId, { mediaId, epoch, subtitles: list, now } = {}) =>
 const play = (sessionId, { now } = {}) => envelope('play', sessionId, {}, now);
 const pause = (sessionId, { now } = {}) => envelope('pause', sessionId, {}, now);
 const stop = (sessionId, { now } = {}) => envelope('stop', sessionId, {}, now);
+
+// Up Next. To the TV: the card as the Mac shows it, sent again each second with the seconds left, or
+// { close: true } to take it down. From the TV: { choice: 'play' | 'cancel' }. A TV app older than this
+// ignores the type, and an older Mac never sends it, so either side alone behaves as before.
+const upnext = (sessionId, { title, detail, left, seconds, still, close, now } = {}) => envelope('upnext', sessionId,
+  close ? { close: true } : { title: String(title || '').slice(0, 256), detail: String(detail || '').slice(0, 256),
+    left: Number.isInteger(left) ? left : 0, seconds: Number.isInteger(seconds) ? seconds : 0, still: !!still }, now);
+const upnextChoice = (sessionId, { choice, now } = {}) => envelope('upnext', sessionId, { choice }, now);
 
 // Absolute seconds, never a delta. A relative seek would have to be resolved against a position the
 // Mac only knows second-hand, and the ±30s remote keys are resolved on the TV where the true clock
@@ -293,6 +304,12 @@ function parse(text) {
     if (has(playing, 'state') && !STATES.includes(playing.state)) return { ok: false, why: 'invalid playing.state' };
     if (has(playing, 'paused') && typeof playing.paused !== 'boolean') return { ok: false, why: 'invalid playing.paused' };
   }
+  if (m.type === 'upnext') {
+    if (has(m, 'choice') && m.choice !== 'play' && m.choice !== 'cancel') return { ok: false, why: 'invalid upnext choice' };
+    if (['title', 'detail'].some(k => has(m, k) && (typeof m[k] !== 'string' || m[k].length > 256))) return { ok: false, why: 'invalid upnext text' };
+    if (['left', 'seconds'].some(k => has(m, k) && (!Number.isInteger(m[k]) || m[k] < 0 || m[k] > 600))) return { ok: false, why: 'invalid upnext count' };
+    if (['still', 'close'].some(k => has(m, k) && typeof m[k] !== 'boolean')) return { ok: false, why: 'invalid upnext flag' };
+  }
   if (m.type === 'position' && has(m, 'seeking') && typeof m.seeking !== 'boolean') return { ok: false, why: 'invalid seeking' };
   if (m.type === 'position' && has(m, 'paused') && typeof m.paused !== 'boolean') return { ok: false, why: 'invalid paused' };
   return { ok: true, msg: m };
@@ -304,6 +321,6 @@ module.exports = {
   PROTOCOL_VERSION, STATES, PRE_AUTH_ALLOWED, POST_AUTH_ONLY,
   pairChallenge, pairAccepted, pairDeclined, auth, authOk, authFailed,
   envelope, parse, serialize,
-  hello, load, subtitles, play, pause, seek, stop,
+  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice,
   helloFrom, loaded, state, position, error, capabilities
 };

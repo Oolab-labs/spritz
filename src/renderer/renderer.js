@@ -274,6 +274,7 @@ function onEnded(genuine) {
 // The finished state: Replay, controls up. Also reached later when a folder lookup finds no next episode.
 function showEnded() {
   advancing = false; tvAdvance = null; // not going on: a TV that finished the last file is let go
+  releaseTvUpNext();
   st.ended = true; showIcon('replay'); hideSpinner();
   controls.classList.remove('idle'); document.body.style.cursor = 'default';
   if (st.fs) soda.fullscreen.toggle();
@@ -292,6 +293,23 @@ let upNext = null, autoAdvances = 0, lastInputAt = Date.now();
 // A TV route (AirPlay, DLNA) finished the file: what keeps the next item on that TV. Run only when the next item
 // is actually taken (decided 2026-12-08: those routes show the card too), so Cancel leaves the TV alone.
 let tvAdvance = null;
+// The Spritz TV app that just finished, held on its ended film while the card counts down, so the card can show
+// there too (design A, 2026-12-09). Before this the TV was sent home at once and only the Mac showed the card.
+let tvUpNext = null;
+function sendTvUpNext(fields) {
+  if (tvUpNext) soda.receiver.command(tvUpNext, 'upnext', fields).catch(() => {});
+}
+// Not going on with this TV: send it home, as finishing did before.
+function releaseTvUpNext() {
+  const id = tvUpNext; tvUpNext = null;
+  if (id) soda.receiver.command(id, 'stop').catch(() => {});
+}
+// The viewer answered on the TV remote: the same as the button on the Mac.
+function tvUpNextChoice(ev) {
+  if (!upNext || !ev || ev.receiverId !== tvUpNext) return;
+  if (ev.choice === 'play') acceptUpNext(false);
+  else if (ev.choice === 'cancel') { if (upNext.still) { closeUpNext(); releaseTvUpNext(); stop(); } else cancelUpNext(); }
+}
 function goNext(t) { const tv = tvAdvance; tvAdvance = null; if (tv) tv(); t.go(); }
 function noteInput() { lastInputAt = Date.now(); autoAdvances = 0; }
 function idleText(ms) { const m = Math.floor(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min' : m + ' min'; }
@@ -311,16 +329,19 @@ function offerUpNext(t) {
   upNextFill.style.width = still ? '0%' : countdownWidth(UPNEXT_SECONDS);
   upNextEl.classList.remove('hidden');
   if (still) upNextGo.focus(); else upNext.timer = setInterval(tickUpNext, 1000);
+  upNext.tv = { title: t.title, detail: upNextFrom.textContent, seconds: UPNEXT_SECONDS, still };
+  sendTvUpNext(Object.assign({ left: UPNEXT_SECONDS }, upNext.tv));
 }
 // The bar shows the seconds already counted, including the one on the label: 1/8 at 8, full at 1.
 function countdownWidth(left) { return ((UPNEXT_SECONDS - left + 1) / UPNEXT_SECONDS * 100) + '%'; }
 function tickUpNext() {
   if (!upNext) return;
-  if (upNext.intent !== sourceIntent) { closeUpNext(); tvAdvance = null; return; } // something else was opened meanwhile
+  if (upNext.intent !== sourceIntent) { closeUpNext(); tvAdvance = null; releaseTvUpNext(); return; } // something else was opened meanwhile
   upNext.left -= 1;
   if (upNext.left <= 0) { acceptUpNext(true); return; }
   upNextGoLabel.textContent = 'Play now · ' + upNext.left;
   upNextFill.style.width = countdownWidth(upNext.left);
+  sendTvUpNext(Object.assign({}, upNext.tv, { left: upNext.left }));
 }
 function closeUpNext() {
   if (!upNext) return;
@@ -329,6 +350,8 @@ function closeUpNext() {
 function acceptUpNext(auto) {
   if (!upNext) return;
   const t = upNext.t; closeUpNext();
+  // The TV keeps its ended film until the next one loads over it; only its card goes.
+  if (tvUpNext) { sendTvUpNext({ close: true }); tvUpNext = null; }
   if (auto) autoAdvances++; else noteInput();
   advancing = true; goNext(t);
 }
@@ -344,13 +367,13 @@ function upNextPointer(e) {
   noteInput();
   const inside = (sel) => e.target && e.target.closest && e.target.closest(sel);
   if (!upNext || inside('#upnext')) return;
-  if (inside('.controls')) { closeUpNext(); advancing = false; tvAdvance = null; return; } // Replay / Next / Stop act on their own
+  if (inside('.controls')) { closeUpNext(); advancing = false; tvAdvance = null; releaseTvUpNext(); return; } // Replay / Next / Stop act on their own
   if (!upNext.still) cancelUpNext();
 }
 // Capture phase, so the countdown sees input before the player's own shortcuts act on it.
 for (const [type, fn] of [['keydown', upNextKey], ['mousedown', upNextPointer]]) document.addEventListener(type, fn, true);
 upNextGo.addEventListener('click', () => acceptUpNext(false));
-upNextCancel.addEventListener('click', () => { if (upNext && upNext.still) { closeUpNext(); stop(); } else cancelUpNext(); });
+upNextCancel.addEventListener('click', () => { if (upNext && upNext.still) { closeUpNext(); releaseTvUpNext(); stop(); } else cancelUpNext(); });
 
 // ---- resume playback (per-source position, offered for a few seconds) ----
 const resumeBtn = $('#resume-btn'), resumeTime = $('#resume-time');
@@ -1792,7 +1815,7 @@ function syncReceiverPlayback() {
   seek.disabled = target.status !== 'online';
   updateRemoteTime(st.currentTime, st.duration);
 }
-async function leaveReceiver(resumeLocal) {
+async function leaveReceiver(resumeLocal, holdTv) {
   const owner = activeReceiver, position = owner && owner.position;
   if (!owner) return;
   const request = ++receiverSelection;
@@ -1800,7 +1823,7 @@ async function leaveReceiver(resumeLocal) {
     activeReceiver = null;
     setPlaybackEngine('mpv'); document.body.classList.remove('casting'); castOverlay.classList.add('hidden');
     volSlider.disabled = muteBtn.disabled = false;
-    soda.receiver.command(owner.id, 'stop').catch(() => {});
+    if (!holdTv) soda.receiver.command(owner.id, 'stop').catch(() => {});
     return;
   }
   let result;
@@ -1839,7 +1862,8 @@ function receiverClosed(id) {
 // Next on the Mac. If the next item is taken, it is sent to the same TV once it has loaded here
 // (continueOnReceiver, from file-loaded). Nothing next, or Cancel → Replay.
 function receiverFinished(target) {
-  leaveReceiver(false);
+  tvUpNext = target.id; // held on its ended film for the Up Next card; showEnded lets it go if nothing follows
+  leaveReceiver(false, true);
   tvAdvance = () => { receiverAdvanceId = target.id; };
   onEnded(true); // forgets the resume point, and counts toward "Still watching?" if the card plays on
 }
@@ -2030,6 +2054,7 @@ async function initReceivers() {
     } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500);
     else if (ev.type === 'track-error') toast(ev.why || 'Track selection failed', 3500);
     else if (ev.type === 'closed') receiverClosed(ev.receiverId);
+    else if (ev.type === 'upnext') tvUpNextChoice(ev);
     else if (ev.type === 'pairing') { ++receiverPairingRevision; receiverPending = ev.pending || []; renderReceivers(); renderHomeDevices(); refreshCast(); }
     else if (ev.type === 'position') {
       if (!ev.position || !Number.isFinite(ev.position.currentTime) || ev.position.currentTime < 0) return;
