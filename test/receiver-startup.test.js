@@ -502,11 +502,16 @@ test('remote pause and toggle preserve pending startup intent before metadata', 
 
 test('remote relative seek before metadata follows pending intent despite unusable clock', () => {
   const { context, video, key } = receiverHarness();
+  // Back-to-back presses coalesce (seekBy): the second lands when the settle timer fires.
+  const settles = new Map(); let ids = 100;
+  context.setTimeout = (fn, ms) => { ids += 1; if (ms === context.SEEK_SETTLE_MS) settles.set(ids, fn); return ids; };
+  context.clearTimeout = (id) => { settles.delete(id); };
+  const settle = () => { for (const [id, fn] of settles) { settles.delete(id); fn(); } };
   context.load({ mediaId: 'A', url: 'http://media/a', startSec: 50, autoplay: false });
   video.observe(NO_PTS);
   key(context.KEY.RIGHT); assert.equal(context.media.startSec, 80);
   video.observe(NO_PTS);
-  key(context.KEY.LEFT); assert.equal(context.media.startSec, 50);
+  key(context.KEY.LEFT); settle(); assert.equal(context.media.startSec, 50);
   video.writes.length = 0; video.dispatch('loadedmetadata');
   assert.deepEqual(video.writes, [50]);
   assert.equal(context.media.startSec, 50);

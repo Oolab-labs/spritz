@@ -70,6 +70,7 @@ test('the Magic Remote pointer brings up back-30 / play-pause / forward-30; an a
   p.doc.listeners.mousemove({});
   assert.match(p.el('ui').className, /\bshow\b/); assert.match(p.el('ui').className, /\bpointer\b/);
   p.el('seek-forward').click(); assert.deepEqual(p.calls, ['seek:992']);
+  p.advance(1000); // past seekBy's settle window: a press this close to the click would coalesce with it
   p.press(KEY.LEFT);
   assert.doesNotMatch(p.el('ui').className, /\bpointer\b/);
   assert.deepEqual(p.calls, ['seek:992', 'seek:932'], 'the arrow still seeks as it always has');

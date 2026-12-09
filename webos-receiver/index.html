@@ -1467,6 +1467,7 @@ function bindSubtitles(list, startSec, owner) {
 function load(m) {
   if (typeof launch !== 'undefined' && launch) launch.skip(); // a cast arriving at launch goes straight to the film
   hideUpNext();
+  cancelPendingSeek(); // a held seek must not land on the next film
   if (subtitleLoader) subtitleLoader.stop();
   clearMetadataLoad();
   lastTrackSnapshot = null;
@@ -1556,6 +1557,7 @@ el('upnext-cancel').addEventListener('focus', function () { upNextFocus = 1; });
 
 function stop() {
   hideUpNext();
+  cancelPendingSeek();
   if (subtitleLoader) subtitleLoader.stop();
   clearSubtitles();
   clearMetadataLoad();
@@ -1742,9 +1744,26 @@ function hideUi() {
   if (a && a.blur && (controlIds.indexOf(a.id) !== -1 || pointerIds.indexOf(a.id) !== -1)) a.blur();
   paintUiClass();
 }
+/* Holding Left/Right (or FF/RW) auto-repeats keydown at ~10-20 Hz on the LG remote. A real seek per
+ * repeat was 30-60 native HLS seeks for a 3 s hold, each flushing the pipeline and aborting the
+ * segment fetch in flight, so the picture froze for the whole hold (rc19 stability hunt 3). The
+ * first press still seeks at once; presses within SEEK_SETTLE_MS of the last add up and land as one
+ * seek when the key is let go. */
+var SEEK_SETTLE_MS = 300, seekPending = null, seekTimer = null;
+function cancelPendingSeek() { clearTimeout(seekTimer); seekTimer = null; seekPending = null; }
 function seekBy(sec) {
-  var to = relativeSeekBase() + sec;
-  seekTo(to);
+  var burst = seekTimer !== null;
+  var to = (burst ? seekPending : relativeSeekBase()) + sec;
+  var d = filmDuration();
+  to = Math.max(0, d > 0 ? Math.min(to, Math.max(0, d - 1)) : to); // seekTo clamps too; this keeps the sum honest
+  if (!burst) seekTo(to);
+  seekPending = to;
+  clearTimeout(seekTimer);
+  seekTimer = setTimeout(function () {
+    var t = seekPending;
+    seekTimer = null; seekPending = null;
+    if (burst) seekTo(t);
+  }, SEEK_SETTLE_MS);
   seekTipUntil = Date.now() + 1500;
   el('tip').textContent = hhmmss(Math.max(0, to));
   showUi();
