@@ -26,4 +26,15 @@ function completedPlaylist(text, duration, code, signal, opts) {
   const done = text.trimEnd() + '\n#EXT-X-ENDLIST\n';
   return opts && opts.vod ? done.replace(/^#EXT-X-PLAYLIST-TYPE:EVENT/m, '#EXT-X-PLAYLIST-TYPE:VOD') : done;
 }
-module.exports = { completedPlaylist };
+// What the LAN server sends for one playlist request. `finish` is the producer's exit for this session's media
+// playlist (null otherwise); `start` the spritzStart a TV app load asks with (NaN when none). A finished playlist
+// goes out VOD + ENDLIST whether or not a start is asked: with the start, the TV app used to get the open EVENT
+// playlist, and the LG started that at the live edge and ignored seeks for ~5 s (rc.19 hardware pass). Null: the
+// file as written.
+function servedPlaylist(text, finish, start) {
+  let body = null;
+  if (finish) body = completedPlaylist(text, finish.duration, finish.code, finish.signal, { vod: true });
+  if (Number.isFinite(start) && start >= 0) body = require('./hls-start-position').playlist(body || text, start);
+  return body;
+}
+module.exports = { completedPlaylist, servedPlaylist };
