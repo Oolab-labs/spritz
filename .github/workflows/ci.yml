@@ -43,20 +43,27 @@ jobs:
       # --ignore-scripts: postinstall runs electron-builder install-app-deps, which downloads an
       # Electron binary and rebuilds native modules. Neither is needed to lint or to run these
       # tests, and both are slow and flaky on a hosted runner.
+      # Step timeouts name the step that hung instead of letting it eat the job's (ci-cd-review-2026-12-09 #4).
+      # Normal times: install ~15 s, lint ~7 s, test ~50 s on the Intel runner.
       - name: Install dependencies
+        timeout-minutes: 5
         run: npm ci --ignore-scripts
 
       # The torrent-door tests load the real WebTorrent, which imports node-datachannel's native
       # binding. --ignore-scripts skipped its install step; run just that one (an N-API prebuild).
       - name: Build node-datachannel
+        timeout-minutes: 3
         run: npm rebuild node-datachannel
 
       - name: Lint
+        timeout-minutes: 3
         run: npm run lint
 
       # SPRITZ_SOAP_TIMEOUT_SCALE is set by the test script itself (see package.json): the DLNA
       # timeout regressions have to wait a timeout out, and at production scale that alone took 30s.
+      # package.json also gives each test --test-timeout, so a hung test is named in the log.
       - name: Test
+        timeout-minutes: 6
         run: npm test
 
   # Production dependencies must have no advisory we have not looked at. Separate from `check` so a newly
@@ -126,12 +133,20 @@ jobs:
       # fine, because nothing in this job depends on those; the capability tests skip when the
       # purpose-built binary is absent rather than failing for the wrong reason.
       - name: Install libmpv
+        timeout-minutes: 10
         run: brew install mpv
 
       - name: Install dependencies
+        timeout-minutes: 5
         run: npm ci --ignore-scripts
 
+      # The torrent client imports node-datachannel's native binding, which --ignore-scripts skipped (as in `check`).
+      - name: Build node-datachannel
+        timeout-minutes: 3
+        run: npm rebuild node-datachannel
+
       - name: Build native addons
+        timeout-minutes: 8
         run: npm run rebuild
 
       # The addons must exist and must load. A .node that compiled but cannot resolve its libraries
@@ -148,6 +163,7 @@ jobs:
       # The Mac app ships the Spritz Receiver installer (.ipk). Package it here so the verifier can
       # check it is present and at the receiver's current version.
       - name: Package the TV receiver
+        timeout-minutes: 5
         run: |
           npm i -g @webos-tools/cli
           node build/package-receiver.js
@@ -155,6 +171,7 @@ jobs:
       # What a package would contain, without building a 200 MB disk image on every push. The staged
       # app is the same tree the .dmg is made from, so the verification is the same one.
       - name: Stage the app and verify its contents
+        timeout-minutes: 15
         # electron-builder skips signing on pull requests unless told otherwise, and verify-package requires a
         # valid signature. The identity is ad hoc ("-"): there is no certificate or secret involved.
         env:
@@ -181,5 +198,8 @@ jobs:
           node node_modules/electron/install.js
           node build/collect-licenses.js
           node build/preflight-dist.js
+          # `npm run dist` runs this before electron-builder and CI did not (ci-cd-review-2026-12-09 #3): the
+          # torrent client must import and start in Electron. Same order as dist.
+          node build/check-torrent-runtime.js
           npx electron-builder --mac --dir --arm64
           node build/verify-package.js

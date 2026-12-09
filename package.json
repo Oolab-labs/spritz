@@ -7,7 +7,7 @@
   "author": "Spritz contributors",
   "license": "GPL-3.0-or-later",
   "scripts": {
-    "test": "SPRITZ_SOAP_TIMEOUT_SCALE=0.02 node --test \"test/**/*.test.js\"",
+    "test": "SPRITZ_SOAP_TIMEOUT_SCALE=0.02 node --test --test-timeout=60000 \"test/**/*.test.js\"",
     "start": "electron .",
     "check:torrent": "node build/check-torrent-runtime.js",
     "start:trace": "electron . --enable-logging",
