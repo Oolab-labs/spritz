@@ -1170,7 +1170,7 @@ async function renderContinueWatching() {
   const revision = ++continueWatchingRevision;
   let items = []; try { items = await soda.history.recents(12); } catch (e) {}
   if (revision !== continueWatchingRevision) return;
-  items = (items || []).slice(0, 12).filter((e) => e && e.pos > 5 && e.dur && e.pos < e.dur - 20); // in-progress only
+  items = (items || []).slice(0, 12).filter((e) => e && !e.missing && e.pos > 5 && e.dur && e.pos < e.dur - 20); // in-progress files that still exist
   const seenPacks = new Set(); // one card per season pack: its most recent episode (recents is newest first)
   items = items.filter((e) => { const k = SpritzEpisodeKey.split(e.src); if (k.fileIndex === null) return true; if (seenPacks.has(k.src)) return false; seenPacks.add(k.src); return true; });
   if (!items.length) { continueWatching.classList.add('hidden'); return; }
