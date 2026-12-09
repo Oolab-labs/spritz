@@ -4,8 +4,8 @@ A Mac media player (libmpv) that casts to your TV, plus an optional **Spritz Rec
 **This is a release candidate, tested by one person on one Mac and one TV.** Please read the caveats.
 
 **This release brings a new look for the TV app, Up Next between episodes, and a round of fixes.** Spritz
-Receiver 0.6.1 talks to the Mac exactly as 0.6.0 did, so you can update the Mac app and the TV app in either
-order. If you are still on rc.17 or receiver 0.5.x, update the Mac first (see the rc.18 notes).
+Receiver 0.6.1 works with the rc.18 Mac app and receiver 0.6.0 works with this one, so you can update the Mac app
+and the TV app in either order; the Up Next card on the TV needs both. If you are still on rc.17 or receiver 0.5.x, update the Mac first (see the rc.18 notes).
 
 ### Download
 - **Mac app** — `Spritz-2.0.0-rc.19-arm64.dmg` (Apple Silicon, **macOS 27+**). Open it and drag Spritz to Applications.
@@ -23,22 +23,27 @@ Tested on the packaged build (installed from the DMG on an Apple Silicon Mac) wi
 Spritz Receiver 0.6.1:
 - Two-episode folders through to the end over the Spritz TV app (MP4 and MKV) and over Google Cast: Up Next appears
   on the Mac, the countdown sends the next episode to the same TV, Cancel ends on Replay, and the last episode
-  ends on Replay.
+  ends on Replay. On the Spritz TV app the card also counts down on the TV, in step with the Mac; OK on the remote
+  plays the next episode at once, and Back or *Cancel* stops on both.
 - An episode whose first keyframe is late (1.4 s) plays from the start and after the previous episode.
 - Resuming an MKV on the TV, switching audio track and turning subtitles on mid-film; no leftover subtitle on
   the next film.
 - Quitting Spritz mid-film (the TV says so and Back goes home), and reopening it (the TV reconnects in about
-  12 seconds).
+  2 seconds). Closing the window and reopening it from the Dock (the TV reconnects within 8 seconds; the Mac's
+  display may sleep while the window is closed and while a film is paused).
+- On the TV: the *Connected* moment, the Up Next card rising in and lifting into the next title, and the seek
+  ghost while Right is held. Stop saves the exact place, a Continue Watching card whose file was moved to the
+  Trash disappears, and a film that finishes on the TV leaves the Mac's clock at the end.
 - Continue Watching resumes, "Paused here" after a TV session, Forget asks first, Settings works from the
   keyboard.
 - Picture and sound stay in sync on the built-in speakers, on AirPods, and when switching between them.
 - Torrents: a film's first 15 seconds downloaded at 72–81 Mbit/s on public swarms.
 
-Known: after an MKV plays on the Spritz TV app, the next MP4 started mid-film on the TV can skip about 7 seconds
-at its start while the TV recovers. Fix planned for the next release.
-
 ### New since rc.18
 **On the TV (Spritz Receiver 0.6.1)**
+- **Up Next on the TV.** When an episode ends, the TV shows the next one in a corner card over the last picture
+  and counts down with the Mac. OK plays it now, Back cancels, and an answer on either side answers both.
+- **A short launch animation:** the bubbles rise and settle into the logo. Any key skips it.
 - **A new look.** A calm home screen, new playback controls, and one sheet for audio and subtitles. The logo
   is now the same bubbles as the Mac app's icon.
 - **No more seconds of the wrong scene at the start.** Some films (mostly `.mkv`) used to play 7–8 seconds from
@@ -55,12 +60,16 @@ at its start while the TV recovers. Fix planned for the next release.
 - **If you quit Spritz on the Mac mid-film**, the TV now says *Spritz stopped* and how to play it again,
   instead of a *Playback error* that blamed the file.
 - **Back asks before stopping a film**, and the pairing and address boxes put the remote's focus where you need it.
+- **Small touches of motion:** a bubble rises from the status dot when the Mac connects, the Up Next card rises
+  in and lifts away into the next film's title, and holding Left or Right shows where you will land before the
+  TV jumps there (it used to seek on every key repeat). The TV now shows a film's name without its file extension. All of them skip when the TV asks for reduced motion.
 
 **Series and episodes**
 - **Up Next:** before the next episode starts, a card names it and counts down, with *Play now* and *Cancel*.
   After three episodes in a row and 90 minutes with no key pressed on the Mac, it asks *Still watching?* and
   waits (Settings can turn that off). This works everywhere you play: on the Mac, Spritz Receiver, Google Cast,
-  AirPlay and DLNA. When a TV is playing, the card is on the Mac.
+  AirPlay and DLNA. On the Spritz TV app the card shows on the TV too; on Google Cast, AirPlay and DLNA
+  it is on the Mac.
 - **The next episode stays on the TV** you were watching on: Spritz Receiver, Google Cast, AirPlay and DLNA.
 - **Continue Watching** now really continues where you stopped, and each episode of a season pack keeps its own
   title, place and card.
@@ -97,20 +106,44 @@ at its start while the TV recovers. Fix planned for the next release.
   and four TV-app style rules that were silently ignored now apply (one
   of them puts the *Spritz stopped* line in the normal text style).
 
+**Stability and speed**
+About 70 fixes from a review of the whole app. Each has an automated test; the ones listed under *What was
+tested* were also checked on the Mac and the TV, the rest were not.
+- **Switching episodes in a season pack mid-film** no longer waits behind the rest of the old episode's download.
+  A pack waiting in the file picker no longer starts downloading everything.
+- **Next, Previous, the queue and drag-and-drop** no longer leave full screen or a *Replay* button on the new film,
+  and the episode you leave keeps its exact place. Finished films no longer crowd Continue Watching.
+- **Closing and reopening the window** keeps torrents, the TV connection and AirPlay working, and the Mac's
+  display can sleep again when a film is paused or has ended.
+- **Casting:** a failed cast hands the film back to the Mac, paused, with a note; picking a TV twice no longer
+  reports a false *can't be cast*; subtitle choices made on the TV remote are no longer ignored after a
+  restarted Cast load; a late DLNA answer can no longer start a TV you already stopped; and a torrent that is
+  still fetching its index no longer reports the TV as *not responding*.
+- **Spritz Receiver:** the TV keeps working after the Mac's address changes, a pairing prompt goes away when its
+  TV disconnects, one bad subtitle line no longer ends that subtitle track for the rest of the film, and the TV
+  redraws less when you move the Magic Remote.
+- **No freezes on slow drives:** Continue Watching and its posters no longer stall the app while a sleeping or
+  network drive answers. Online subtitle searches and downloads give up after 15 seconds instead of hanging.
+- **Less work in the background:** converting for AirPlay pauses properly while you cast elsewhere, finished
+  ffmpeg runs and dead torrents are cleaned up, and aborted TV requests no longer leave files open.
+- **Mini Player** returns to a screen that still exists, and keeps *Float on Top* as you had it.
+
 ### Known problems (full list in the README)
 <!-- DRAFT: keep the private-torrent line unless #44 (necronehru) is merged with its guard and a test. -->
 - **Private torrents are also announced to Spritz's own list of public trackers**, not only to the trackers
   inside the torrent. Don't use Spritz for private-tracker torrents until this is fixed.
-- **Up Next and *Still watching?* show on the Mac, not on the TV.** While the card counts down, the TV shows its
-  home screen. Keys pressed on the TV remote don't count as activity for *Still watching?*.
+- **On Google Cast, AirPlay and DLNA, Up Next and *Still watching?* show on the Mac only.** On the Spritz TV app
+  they show on both. Keys pressed on the TV remote during a film don't count as activity for *Still watching?*;
+  *Still watching?* on the TV was tested by automated tests only.
 - Not notarized. YouTube formats may be missing (no JavaScript runtime bundled for `yt-dlp`).
 - **After Stop, the TV stays on its AirPlay screen** until you quit Spritz or leave AirPlay with the TV remote.
 - When casting starts or AirPlay hands over, the TV can start a few seconds before where you were.
 - **Google Cast:** the LG sometimes closes Spritz's Cast connection mid-film. Spritz reconnects, which can
   restart the picture once or twice at the same spot.
 - **DLNA** casts can start from the beginning rather than where you were.
-- **Closing the window without quitting disconnects Spritz Receiver** until you quit and reopen Spritz. Quit
-  Spritz instead of closing the window while you use the receiver.
+- **A Mac on Wi-Fi and Ethernet at once** can hand a TV an address it cannot reach. Use one connection.
+- **A season pack larger than your free disk space** can stop partway: episodes already watched stay on disk
+  until you close the torrent.
 - **Not yet verified:** the first-launch steps on a Mac that has never run Spritz, a very large remux from a cold
   start, an HDMI freeze seen once during development, and picture and sound staying aligned by eye over a whole film.
 - Receiver and casting were tested on one TV only; other Chromecasts and AirPlay receivers were not.
