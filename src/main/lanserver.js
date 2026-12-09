@@ -3512,6 +3512,9 @@ module.exports = function createLanServer(opts) {
       // the handoff, and goes. Arming this at open() deleted the epoch the TV was still playing
       // 20s after a far seek that was cancelled by the next seek or failed.
       if (result && e) {
+        // Ready: the previous epoch's ffmpeg, kept producing while this one started in case the seek
+        // was abandoned, is stopped now.
+        try { sess.epochs.ready(e.id); } catch (error) {}
         for (const prev of sess.epochs.list()) {
           if (prev.id === e.id || sess.lingering.has(prev.id)) continue;
           const t = setTimeout(() => { sess.lingering.delete(prev.id); if (vod === sess) sess.epochs.retire(prev.id); }, VOD_EPOCH_LINGER_MS);
