@@ -518,7 +518,12 @@ module.exports = function createTorrent(send, opts = {}) {
     setPlayhead(byteStart / file.length, mediaDuration);
 
     tlog('seek: byte ' + byteStart + ' needs pieces ' + win.at + '-' + win.end + ' — prioritising');
-    try { t.select(win.at, win.end, 1); } catch (e) {}
+    // Deliberately no t.select(win.at, win.end, 1) here. The window lies inside the whole-file p0
+    // selection, and webtorrent merges it into one whole-file selection at p1, still walked from the
+    // first missing head piece: the window came no sooner, and for the rest of the session the
+    // background download split peer slots with the TV's own read (same as the handoff tail select
+    // removed in 7e22248). The TV's GET, forwarded in parallel, makes its own p1 stream selection
+    // starting at this byte; that is the pull, and the critical marking below protects it.
     try { if (Array.isArray(t._critical)) t._critical.length = 0; } catch (e) {}
     try { t.critical(win.at, win.end); } catch (e) {}
 
