@@ -2635,10 +2635,23 @@ if (!gotLock) {
   let onTop = false, mini = false, prevBounds = null;
   function setFloat(v) { onTop = v; if (mainWindow) mainWindow.setAlwaysOnTop(v, 'floating'); }
   ipcMain.on('window:toggleFloat', () => setFloat(!onTop));
+  // Ignored in fullscreen: it captured the screen-sized fullscreen frame as the pre-mini bounds and set mini
+  // (which stops rememberWindow), so the next toggle gave a screen-sized normal window. On the way out the
+  // pre-mini bounds go through the same display clamp as launch: entered on an external monitor that was then
+  // unplugged, setBounds put the window back on a display that no longer exists.
   ipcMain.on('window:toggleMini', () => {
     if (!mainWindow) return;
-    if (!mini) { prevBounds = mainWindow.getBounds(); mainWindow.setSize(480, 270, true); setFloat(true); mini = true; }
-    else { if (prevBounds) mainWindow.setBounds(prevBounds); setFloat(false); mini = false; }
+    if (!mini) {
+      if (mainWindow.isFullScreen()) return;
+      prevBounds = mainWindow.getBounds(); mainWindow.setSize(480, 270, true); setFloat(true); mini = true;
+    } else {
+      if (prevBounds) {
+        const b = require('./window-state').restore(prevBounds, screen.getAllDisplays(), prevBounds);
+        if (b.x != null) mainWindow.setBounds(b);
+        else { mainWindow.setSize(b.width, b.height); mainWindow.center(); }
+      }
+      setFloat(false); mini = false;
+    }
   });
   ipcMain.on('window:close', () => { if (mainWindow) mainWindow.close(); });
   // manual window dragging (-webkit-app-region is unreliable on the transparent window)
