@@ -21,7 +21,7 @@ function harness(over = {}) {
     tvAdvance: null, settings: {},
     // the last time-pos mpv reported before end of file: it stays in st.currentTime after the end
     st: { duration: 1500, currentTime: 1499.9, ended: false, fs: false },
-    soda: { history: { save: (k, pos) => log.push(['save', k, pos]), remove: (k) => log.push(['remove', k]) } },
+    soda: { power: { block() {}, unblock() {} }, history: { save: (k, pos) => log.push(['save', k, pos]), remove: (k) => log.push(['remove', k]) } },
     nextTarget: () => null, releaseTvUpNext() {}, showIcon() {}, hideSpinner() {},
     controls: { classList: { remove() {} } }, document: { body: { style: {} } } }, over);
   ctx.Date = { now: () => 1e12 };
