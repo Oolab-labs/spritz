@@ -2429,11 +2429,12 @@ if (!gotLock) {
     pendingObservation = (obsKey && info && info.sent)
       ? { key: obsKey, from: pos || 0, traits: Object.assign({ label: devLabel }, info.sent) }
       : null;
-    subGuard.begin(); // the receiver reports its own default selection while the first LOAD settles
+    const guard = subGuard.begin(); // the receiver reports its own default selection while the first LOAD settles
+    subGuard.supersede(guard); // this LOAD replaces any older one, which cast.js will never answer
     lastIdleReason = null;
     cast.load(host, { url, title: lastCastTitle, contentType: isLivePipe ? lan.castMime() : ctypeFor(url), livePipe: isLivePipe, currentTime: pos, subs: subs || [] }, (err) => {
       // The source changed (or a cast was cancelled) during the ~12s handshake → don't resurrect. (Audit M3)
-      subGuard.end(4000);
+      subGuard.end(4000, guard);
       if (gen !== loadGen) { pendingObservation = null; try { cast.stop(); } catch (e) {} setEngine('mpv'); return; }
       if (err && err.reconnecting && castEngine === 'chromecast' && castMkv) { pendingObservation = null; return; } // a re-cast replaces it
       if (err) {
@@ -2463,17 +2464,21 @@ if (!gotLock) {
     if (!host) return;
     // Shut for the rebuild and a few seconds after: the receiver reports an empty track list during the
     // new LOAD and the previous selection just after setTrack, neither of which is a choice the viewer made.
-    subGuard.begin();
+    const guard = subGuard.begin();
     const gen = loadGen;
     const at = (typeof audioTrack === 'number') ? audioTrack : castMkv.audioTrack;
     const bs = (burnSub === undefined) ? castMkv.burnSub : burnSub;
     lan.serveMkv(castMkv.input, { caps: castMkv.caps, extraSubs: externalSubs, audioTrack: at, startSec: Math.max(0, startSec || 0), burnSub: bs, subDelay: castMkv.subDelay || 0, subPick: (castMkv.subPick != null ? castMkv.subPick : -1) }, (u, sideloadSubs, audioTracks, aTrack, dur, menuSubs) => {
-      if (gen !== loadGen || castEngine !== 'chromecast' || !u) { subGuard.end(0); return; }
+      if (gen !== loadGen || castEngine !== 'chromecast' || !u) { subGuard.end(0, guard); return; }
       castMkv.audioTrack = aTrack; castMkv.burnSub = (bs != null && bs >= 0) ? bs : null; castMkv.menuSubs = menuSubs || [];
       lastIdleReason = null;
+      // This LOAD replaces any older one still in its handshake. cast.js never answers a superseded load,
+      // so that re-cast's end() would never come; a second seek during the first re-cast's LOAD otherwise
+      // left the guard shut for the rest of the session and the TV remote's subtitle picks were ignored.
+      subGuard.supersede(guard);
       cast.load(host, { url: u, title: lastCastTitle, contentType: lan.castMime(), livePipe: true, currentTime: Math.max(0, startSec || 0), subs: sideloadSubs || [] }, (err) => {
         if (err) {
-          subGuard.end(0);
+          subGuard.end(0, guard);
           // Reconnecting: cast.js has already asked for the re-cast that replaces this one.
           if (err.reconnecting && castEngine === 'chromecast' && castMkv) return;
           // Otherwise the cast is over. Hand playback back to the Mac at the TV's position, as the first
@@ -2484,7 +2489,7 @@ if (!gotLock) {
         }
         send('cast-event', { type: 'started', host, audioTracks: audioTracks || [], audioActive: aTrack, isMkv: true, subTracks: menuSubs || [], burnActive: castMkv.burnSub });
         if (cb) cb();
-        subGuard.end(4000); // after cb: setTrack's echo arrives a moment later
+        subGuard.end(4000, guard); // after cb: setTrack's echo arrives a moment later
       });
     });
   }
