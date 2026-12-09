@@ -435,11 +435,17 @@ module.exports = function createTorrent(send, opts = {}) {
     const file = activeFile, t = active;
     const selection = fileGeneration;
     const current = () => !disposed && active === t && activeFile === file && selection === fileGeneration;
-    const done = (why) => { if (!current()) return; tlog('cast index: ' + why); try { cb(); } catch (e) {} };
+    // The renderer's "<TV> isn't responding" watchdog was counting this wait (up to INDEX_TIMEOUT, after
+    // header reads of up to HEADER_READ_TIMEOUT each) as the TV's, and fired while the TV was fine and
+    // the index was still downloading. Say when the wait starts and ends, on every way out of it.
+    let waiting = false;
+    const waited = () => { if (waiting) { waiting = false; send('cast-event', { type: 'index-wait', waiting: false }); } };
+    const done = (why) => { waited(); if (!current()) return; tlog('cast index: ' + why); try { cb(); } catch (e) {} };
     if (!t || !file) return done('no active torrent — nothing to do');
     if (!isMp4Name(file.name)) return done('not an MP4 container — skipped');
+    waiting = true; send('cast-event', { type: 'index-wait', waiting: true });
     findMoov((off, len) => current() ? readRange(file, off, len) : Promise.reject(new Error('source changed')), file.length).then((moov) => {
-      if (!current()) return;
+      if (!current()) return waited();
       if (!moov) return done('index not located — casting anyway');
       if (moov.atFront) return done('index is at the front — nothing to fetch');
       const pl = t.pieceLength, base = file.offset || 0;
@@ -458,7 +464,7 @@ module.exports = function createTorrent(send, opts = {}) {
       // stream gets its own stream selection, which webtorrent never merges, so only these pieces
       // are raised. Released on done, timeout and cancel so it does not outlive the wait.
       let pull = null;
-      const release = () => { pendingReads.delete(release); if (pull) { try { pull.destroy(); } catch (e) {} pull = null; } };
+      const release = () => { waited(); pendingReads.delete(release); if (pull) { try { pull.destroy(); } catch (e) {} pull = null; } };
       try {
         pull = file.createReadStream({ start: moov.offset, end: moov.offset + moov.size - 1 });
         pull.on('error', () => {});

@@ -99,10 +99,24 @@ const showSpinner = () => spinner.classList.remove('hidden');
 // so the flat 45 s this used to be could fire on an LG that was still working through it.
 const CAST_WATCHDOG_MS = 45000;
 const DLNA_WATCHDOG_MS = 70000;
-let castWatchdog = null;
+// Before main talks to a Chromecast about a still-downloading torrent MP4 it may wait for the file's index
+// (torrent.ensureIndexForCast: box-header reads of up to 30 s each, then up to 90 s fetching it). That wait
+// is not the TV's, but the watchdog counted it, so a slow swarm got "<TV> isn't responding" while the TV was
+// fine. Main reports the wait ('index-wait'), the watchdog holds for it and then gives the TV its full budget.
+// The hold has its own long limit so a lost end report cannot leave the spinner up forever.
+const CAST_INDEX_HOLD_MS = 300000;
+let castWatchdog = null, castWatchdogFor = null;
 function clearCastWatchdog() { if (castWatchdog) { clearTimeout(castWatchdog); castWatchdog = null; } }
+function holdCastWatchdog(waiting) {
+  if (!castWatchdog || !castWatchdogFor) return; // nothing pending (or given up): do not revive it
+  const { what, ms } = castWatchdogFor;
+  if (!waiting) return armCastWatchdog(what, ms);
+  clearTimeout(castWatchdog); // still non-null, so hideBufferSpinner keeps the spinner during the hold
+  castWatchdog = setTimeout(() => armCastWatchdog(what, ms), CAST_INDEX_HOLD_MS);
+}
 function armCastWatchdog(what, ms = CAST_WATCHDOG_MS) {
   clearCastWatchdog();
+  castWatchdogFor = { what, ms };
   castWatchdog = setTimeout(() => {
     castWatchdog = null;
     spinner.classList.add('hidden');
@@ -2371,6 +2385,7 @@ soda.cast.onEvent((ev) => {
   switch (ev.type) {
     case 'discovery': castDiscovery = ev.state; renderDiscoveryStatus(); renderCastMenu(); break;
     case 'devices': castDevices = ev.devices || []; renderCastMenu(); refreshCast(); break;
+    case 'index-wait': holdCastWatchdog(!!ev.waiting); break; // main is fetching a torrent MP4's index, not talking to the TV
     case 'started':
       castHost = ev.host || castHost; // remember the TV so a finished item can auto-advance to it
       if (ev.host) delete castFailures[ev.host];   // it connected: stop treating it as broken
