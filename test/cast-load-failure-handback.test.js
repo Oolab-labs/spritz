@@ -18,7 +18,7 @@ function mainCtx(extra) {
     loadGen: 1, lastAvTime: 300, mpvLastUrl: 'file:///film.mkv', lastCastTitle: 'Film', externalSubs: [],
     castMkv: null, castEngine: 'mpv', pendingObservation: null, lastIdleReason: null, console: { error() {} },
     setEngine: (e) => { ctx.castEngine = e; }, mpvPos: () => 300, mpvAddon: { command() {} },
-    subGuard: { begin() {}, end() {} }, deviceMemory: { keyFor: () => null, noteFailure() {} },
+    subGuard: { begin() {}, end() {}, supersede() {} }, deviceMemory: { keyFor: () => null, noteFailure() {} },
     lan: { castMime: () => 'video/x-matroska' }, ctypeFor: () => 'video/mp4',
     send: (ch, ev) => sent.push([ch, JSON.parse(JSON.stringify(ev))]) // out of the vm realm, so deepEqual compares values
   }, extra);

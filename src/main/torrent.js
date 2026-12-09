@@ -25,6 +25,9 @@ function tlog(m) { if (!DBG) return; const s = '[' + new Date().toISOString().sl
 const VIDEO_EXT = /\.(mp4|mkv|webm|mov|avi|m4v|flv|ts|wmv|mpg|mpeg|ogv|m2ts)$/i;
 const IGNORE = /sample/i;
 const MIN_LEN = 10 * 1024 * 1024; // 10MB — keep short clips/episodes visible (old app used 40MB)
+// Episode order (natural, case/accent-insensitive). Built once: localeCompare with options builds a fresh ICU
+// collator per comparison, ~10k of them when a 1,000-episode pack's metadata arrives (25 ms vs 1 ms measured).
+const fileOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 const META_TIMEOUT = 45000;  // no torrent metadata in this long → dead magnet / no peers
 const STALL_TIMEOUT = 40000; // metadata OK but zero bytes downloaded this long → no data peers
@@ -189,7 +192,7 @@ module.exports = function createTorrent(send, opts = {}) {
 
   const msg = (e) => String((e && e.message) || e);
   const isPlayable = (f) => VIDEO_EXT.test(f.name) && f.length >= MIN_LEN && !IGNORE.test(f.name);
-  const natSort = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  const natSort = (a, b) => fileOrder.compare(a.name, b.name);
 
   // Peers actually sending us data right now (vs idle/choked connections) — a truer "will this sustain" signal.
   function activeSenders() {
@@ -362,7 +365,10 @@ module.exports = function createTorrent(send, opts = {}) {
       let metadataReady = false;
       // Pieces are already stored on disk. A twenty-piece read cache can duplicate
       // hundreds of MiB for large-piece 4K torrents alongside the player caches.
-      const t = c.add(src, { path: sessionDir, announce: BEST_TRACKERS, storeCacheSlots: 0 }, (torrent) => {
+      // deselect: webtorrent otherwise selects the whole torrent on metadata, so a season pack sitting
+      // in the file picker downloaded in piece order (episode 1, extras) before anything was chosen,
+      // and a picker left open could fill the disk to the reserve. go() selects the chosen file.
+      const t = c.add(src, { path: sessionDir, announce: BEST_TRACKERS, storeCacheSlots: 0, deselect: true }, (torrent) => {
         if (gen !== generation || disposed || metadataReady) return;
         metadataReady = true;
         if (metaTimer) { clearTimeout(metaTimer); metaTimer = null; }
@@ -373,14 +379,7 @@ module.exports = function createTorrent(send, opts = {}) {
           files: torrent.files.map((f, i) => ({ index: i, name: f.name, length: f.length, playable: isPlayable(f) }))
         });
         progressTimer = setInterval(() => { if (gen === generation && active === torrent) emitProgress(); }, 1000);
-        // Metadata arrived but if no bytes ever download, there are no data peers — warn.
-        stallTimer = setTimeout(() => {
-          if (gen === generation && active === torrent && active.downloaded === 0) {
-            console.error('[torrent] stalled — 0 bytes');
-            send('torrent:error', { message: 'Connected but no data is downloading — no seeders available for this torrent.' });
-          }
-        }, STALL_TIMEOUT);
-        if (playable.length === 1) startServerAndPlay(playable[0]);
+        if (playable.length === 1) { armStall(torrent); startServerAndPlay(playable[0]); }
         else if (playable.length === 0) send('torrent:error', { message: 'No playable video found in this torrent.' });
         // >1 → wait for selectFile from the renderer's file picker
       });
@@ -408,8 +407,22 @@ module.exports = function createTorrent(send, opts = {}) {
     }
   }
 
+  // Metadata arrived but if no bytes ever download, there are no data peers — warn. Armed when a
+  // file is selected, not at metadata: the torrent starts with nothing selected, so a pack waiting in
+  // the picker downloads nothing and would read as dead after STALL_TIMEOUT.
+  function armStall(torrent) {
+    if (stallTimer || torrent.downloaded > 0) return;
+    const gen = generation;
+    stallTimer = setTimeout(() => {
+      if (gen === generation && active === torrent && active.downloaded === 0) {
+        console.error('[torrent] stalled — 0 bytes');
+        send('torrent:error', { message: 'Connected but no data is downloading — no seeders available for this torrent.' });
+      }
+    }, STALL_TIMEOUT);
+  }
+
   function selectFile(index) {
-    if (active && active.files[index]) startServerAndPlay(active.files[index]);
+    if (active && active.files[index]) { armStall(active); startServerAndPlay(active.files[index]); }
   }
 
   // Read a byte range out of the active file. Small reads only — this exists to fetch box headers.
