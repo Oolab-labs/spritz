@@ -22,7 +22,7 @@ function harness() {
     castMkv: { host: 'tv', input: '/film.mkv', audioTrack: 0, burnSub: null, caps: {}, subDelay: 0, menuSubs: [], subPick: -1 },
     castEngine: 'chromecast', loadGen: 1, externalSubs: [], lastCastTitle: 'Film', lastIdleReason: null,
     lastCastPos: 600, lastAvTime: 600,
-    subGuard: { begin() {}, end() {} },
+    subGuard: { begin() {}, end() {}, supersede() {} },
     // A newer preparation cancels the pending one, which then calls back with no URL (cancelMkvPreparation).
     lan: {
       serveMkv: (_i, opts, cb) => { const p = serves.find((s) => !s.done); if (p) { p.done = true; p.cb(null); } serves.push({ opts, cb }); },
