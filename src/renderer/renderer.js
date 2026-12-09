@@ -265,6 +265,10 @@ function dispatch(ev) {
       // Keep the renderer un-throttled only while something is actually playing (see
       // player:playbackActive in main). Paused or stopped, a backgrounded window can throttle.
       try { soda.player.playbackActive(!st.paused && st.loaded); } catch (e) {}
+      // Paused, the display may sleep. Only stop() and showEnded() let go of the lock before, so a MacBook left on a
+      // paused film never slept its display (and that assertion blocks idle sleep too). Only a film playing here:
+      // a cast holds the lock for the TV, Stop already let it go, and Replay takes it back itself.
+      if (engine === 'mpv' && st.loaded && !st.ended) { if (st.paused) soda.power.unblock(); else soda.power.block(); }
       if (st.paused) { controls.classList.remove('idle'); document.body.style.cursor = 'default'; }
       updateNowPlaying();
       break;
