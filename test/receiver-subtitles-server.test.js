@@ -119,7 +119,8 @@ test('demux I/O errors cannot become complete even when ffmpeg exits zero', () =
   const f = fixture();
   try {
     f.server.prepare(f.name, 'owner', 1);
-    assert.ok(f.children[0].args.includes('-xerror'));
+    // No -xerror (one bad cue must not stop the track), so an exit-0 demux error is caught from stderr alone.
+    assert.ok(!f.children[0].args.includes('-xerror'));
     fs.writeFileSync(f.children[0].file, cue.trimEnd() + '\n');
     f.children[0].stderr.emit('data', 'Stream ends prematurely; Error during demuxing: Input/output error');
     f.children[0].emit('close', 0, null);

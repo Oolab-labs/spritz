@@ -10,7 +10,7 @@ function fixture() {
   const epoch = { id: 'epoch-2', playlist: '/owned/playlist', dir: '/owned', running: true };
   const sess = { lingering: new Map(), procs: new Map(), subProcs: new Map(), waiters: new Map(), subWaiters: new Map(), dir: '/owned',
     epochs: { open: () => epoch, list: () => [{ id: 'epoch-1' }, epoch], get: () => epoch, retire: (key) => retired.push(key), close() {} } };
-  const ctx = { path, vod: sess, vodGen: 0, vodPreparations: new Set(), fs: { rmSync() {} }, safeStat: () => null,
+  const ctx = { path, vod: sess, vodGen: 0, vodPreparations: new Set(), fs: { rmSync() {} }, discardDir() {}, safeStat: () => null,
     VOD_EPOCH_PLAYLIST: () => 'event', VOD_EPOCH_LINGER_MS: 1000, VOD_EPOCH_PLAYLIST_TIMEOUT: 5000,
     setTimeout: (fn) => { timers.set(++id, fn); return id; }, clearTimeout: (key) => timers.delete(key) };
   vm.createContext(ctx);
@@ -87,12 +87,16 @@ test('owned epoch disposal terminates a real child and stale disposal preserves 
   }
 });
 test('VOD cancellation drains epoch readiness and lingering timers immediately', () => {
-  const f = fixture(); f.open(); assert.equal(f.timers.size, 2);
+  // A ready epoch arms the linger of the one it replaced; a second preparation is still polling.
+  const f = fixture(); f.ctx.safeStat = () => true;
+  f.sess.epochs.noteFirstSegment = (_, __, cb) => cb();
+  f.open(); f.ctx.safeStat = () => null; f.open();
+  assert.equal(f.timers.size, 2); assert.equal(f.sess.lingering.size, 1);
   const callbacks = [...f.timers.values()]; f.ctx.cancel();
   assert.equal(f.timers.size, 0); assert.equal(f.sess.epochWaiters.size, 0);
-  assert.equal(f.sess.lingering.size, 0); assert.deepEqual(f.results, [null]);
+  assert.equal(f.sess.lingering.size, 0); assert.equal(f.results.length, 2); assert.equal(f.results[1], null);
   for (const callback of callbacks) callback();
-  assert.deepEqual(f.results, [null]);
+  assert.equal(f.results.length, 2);
 });
 test('multiple readiness waiters settle once when the session retires', () => {
   const f = fixture(); f.open(); f.open(); f.ctx.cancel(); f.ctx.cancel();

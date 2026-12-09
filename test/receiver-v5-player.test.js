@@ -21,7 +21,7 @@ function player({ paused = false } = {}) {
   doc.body = el('body');
   let now = 0; const timers = [];
   const calls = [];
-  const ctx = { document: doc, el, window: {}, KEY_OVERRIDE: null, SpritzTrackMenu: require('../webos-receiver/track-menu'),
+  const ctx = { document: doc, el, window: {}, upNextUp: false, KEY_OVERRIDE: null, SpritzTrackMenu: require('../webos-receiver/track-menu'),
     media: { id: 'film', title: 'Show.S01E02.mp4', autoplay: !paused }, video: { currentTime: 962, paused, ended: false, readyState: 4 },
     pendingMetadataLoad: null, uiTimer: null, trackInventory: { audio: [{ id: 'a', selected: true }], subtitles: [] },
     filmDuration: () => 2532, filmTime: (t) => t, bufferedUntil: () => 1500, relativeSeekBase: () => 962,
@@ -70,6 +70,7 @@ test('the Magic Remote pointer brings up back-30 / play-pause / forward-30; an a
   p.doc.listeners.mousemove({});
   assert.match(p.el('ui').className, /\bshow\b/); assert.match(p.el('ui').className, /\bpointer\b/);
   p.el('seek-forward').click(); assert.deepEqual(p.calls, ['seek:992']);
+  p.advance(1000); // past seekBy's settle window: a press this close to the click would coalesce with it
   p.press(KEY.LEFT);
   assert.doesNotMatch(p.el('ui').className, /\bpointer\b/);
   assert.deepEqual(p.calls, ['seek:992', 'seek:932'], 'the arrow still seeks as it always has');

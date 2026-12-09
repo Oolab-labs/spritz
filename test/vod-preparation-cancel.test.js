@@ -11,7 +11,7 @@ function fixture() {
   const ctx = {
     VOD_ENABLED: () => true, lanAddress: () => '127.0.0.1',
     ensure: (cb) => ready.push(cb), probeTracks: (input, cb) => { probes.push(cb); return () => disposed.push(input); },
-    planPlayback: () => ({}), vodEligible: () => ({ ok: true }), CAN_TONEMAP: false,
+    planPlayback: () => ({}), vodEligible: () => ({ ok: true }), canTonemap: () => false,
     startVod: (...args) => { starts.push(args); return () => disposed.push('shape'); }, clog() {}, fs, console
   };
   vm.createContext(ctx);

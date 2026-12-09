@@ -47,7 +47,7 @@ test('progressive preparation retired during old cast cleanup cannot publish a n
 
 test('direct-file MKV preparation cancellation retires admission and ignores fallback', () => {
   const f = fixture(), prepare = f.ctx.serve; let admission, disposed = 0;
-  Object.assign(f.ctx, { newToken: () => 't', clog() {}, pickActiveSub: () => null, port: 1234, CAN_TONEMAP: false, MKV_CONTAINER: 'matroska',
+  Object.assign(f.ctx, { newToken: () => 't', clog() {}, pickActiveSub: () => null, port: 1234, canTonemap: () => false, MKV_CONTAINER: 'matroska',
     planPlayback: () => ({ video: 'copy', audioTracks: [] }), canSendOriginal: () => ({ ok: true }),
     serve: (_input, cb) => { admission = cb; return () => { disposed++; cb(null); }; } });
   prepare('/film.mp4', {}, value => f.results.push(value)); f.ready[0](); f.probes[0]({ audio: [], subs: [] });
@@ -66,7 +66,7 @@ test('duplicate readiness does not allocate another MKV probe', () => {
 });
 test('duplicate probe completion cannot retire a published MKV cast', () => {
   const f = fixture();
-  Object.assign(f.ctx, { newToken: () => 't', clog() {}, pickActiveSub: () => null, port: 1234, CAN_TONEMAP: false, MKV_CONTAINER: 'matroska', planPlayback: () => ({ video: 'copy', audioTracks: [] }), canSendOriginal: () => ({ ok: false, why: 'fixture' }) });
+  Object.assign(f.ctx, { newToken: () => 't', clog() {}, pickActiveSub: () => null, port: 1234, canTonemap: () => false, MKV_CONTAINER: 'matroska', planPlayback: () => ({ video: 'copy', audioTracks: [] }), canSendOriginal: () => ({ ok: false, why: 'fixture' }) });
   f.serve(); f.ready[0](); const info = { audio: [], subs: [] };
   f.probes[0](info); const entry = f.ctx.mkvEntry;
   f.probes[0](info); f.ready[0]();

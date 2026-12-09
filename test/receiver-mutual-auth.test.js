@@ -236,7 +236,7 @@ function livePage({ token } = {}) {
     window: { SpritzHmac: H }, SpritzReceiverTrust: T, SpritzHomeFlow: require('../webos-receiver/home-flow'),
     JSON, Object, Date, PROTOCOL_VERSION: 1, RECONNECT_MIN: 1000, RECONNECT_MAX: 15000, backoff: 1000,
     sid: 's', NONCE: null, CHALLENGE: null, authed: false, pairRequested: false, lastCodeRequestAt: 0,
-    media: { id: null }, video: { currentTime: 0, paused: true, ended: false }, lastState: 'idle',
+    media: { id: null }, video: { currentTime: 0, paused: true, ended: false }, lastState: 'idle', macLinked: false,
     RECEIVER_ID: 'lg-1', NAME: 'webOS TV', RECEIVER_VERSION: '0.6.0', filmTime: (n) => n, el,
     ws: { readyState: 1, send: (s) => wire.push(JSON.parse(s)), close() {} },
     readToken: () => token || null, writeToken() {}, clearToken() {},

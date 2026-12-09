@@ -164,19 +164,27 @@ function createEpochs({ spawn, ffmpeg, root, namespace = null, probeFirstPts = (
     const args = epochArgs({ input, dir, logicalStart: start, targetSec, copyAudio, audioTrack, playlistType });
     if (!args) return null;
 
-    // The previous current epoch is superseded: its run is killed (it was producing film nobody is
-    // going to watch from this transport), its files stay until retire() so a receiver mid-switch
-    // still has them.
+    // The previous current epoch is superseded; its files stay until retire() so a receiver
+    // mid-switch still has them. Its run is killed here only if it was never handed to a receiver
+    // (a seek replaced by the next seek). A READY epoch is the one the TV is playing, and this seek
+    // may yet be cancelled or fail and make it current again: killing it here left that restored
+    // epoch 'stopped', its playlist no longer growing, and on an input that had not finished
+    // producing the TV ran out of segments. Its run is stopped by ready() once this one is ready.
     const prev = currentId && epochs.get(currentId);
-    if (prev && prev.proc) { try { prev.proc.kill('SIGKILL'); } catch (e) {} prev.proc = null; }
-    if (prev) prev.state = 'superseded';
+    const prevRan = !!(prev && prev.proc);
+    const prevKept = prevRan && prev.ready;
+    if (prevRan && !prevKept) { try { prev.proc.kill('SIGKILL'); } catch (e) {} prev.proc = null; }
+    // What the previous epoch would be if this one is abandoned (see retire): a run that was killed
+    // here is stopped, a kept one is still producing, a finished or failed one keeps its state.
+    if (prev) { prev.stateIfRestored = prevKept ? 'producing' : prevRan ? 'stopped' : prev.state; prev.state = 'superseded'; }
 
     const e = {
       id, mediaId: String(mediaId), input, dir,
       playlist: path.join(dir, 'media.m3u8'),
       logicalStart: start, requestedStart: start,
       firstPlayableSec: null, leadInSec: null, producedUntilSec: null,
-      state: 'producing', exitCode: null, startedAt: Date.now(), endedAt: null, proc: null
+      state: 'producing', exitCode: null, startedAt: Date.now(), endedAt: null, proc: null,
+      supersedes: prev ? prev.id : null
     };
     epochs.set(id, e);
     currentId = id;
@@ -192,7 +200,10 @@ function createEpochs({ spawn, ffmpeg, root, namespace = null, probeFirstPts = (
     if (proc.stderr) proc.stderr.on('data', () => {});
     const ended = (state, code) => {
       if (e.proc !== proc) return; // already stopped/superseded; the late event is not news
-      e.proc = null; e.state = state; e.exitCode = code == null ? null : code; e.endedAt = Date.now();
+      e.proc = null; e.exitCode = code == null ? null : code; e.endedAt = Date.now();
+      // A kept superseded run that ends on its own stays superseded; the outcome is what it is
+      // restored as if the seek that superseded it is abandoned.
+      if (e.state === 'superseded') e.stateIfRestored = state; else e.state = state;
       log(id + ' ' + state + (code != null ? ' (exit ' + code + ')' : ''));
       reconsider();
     };
@@ -243,11 +254,31 @@ function createEpochs({ spawn, ffmpeg, root, namespace = null, probeFirstPts = (
     if (e && finite(sec)) e.producedUntilSec = sec;
   }
 
+  // The epoch has been handed to the receiver. From now on superseding it keeps its run until the
+  // replacement is ready too; and if it is the current one, every other run is no longer needed —
+  // the receiver is switching to it — so those are stopped now (their files linger for retire()).
+  // An epoch that became ready after a newer seek superseded it stops nothing.
+  function ready(id) {
+    const e = epochs.get(id);
+    if (!e) return;
+    e.ready = true;
+    if (currentId !== id) return;
+    for (const other of epochs.values()) {
+      if (other === e || !other.proc) continue;
+      try { other.proc.kill('SIGKILL'); } catch (er) {}
+      other.proc = null;
+      if (other.stateIfRestored === 'producing') other.stateIfRestored = 'stopped';
+      other.endedAt = other.endedAt || Date.now();
+    }
+    reconsider();
+  }
+
   function stop(id) {
     const e = epochs.get(id);
     if (!e) return;
     if (e.proc) { try { e.proc.kill('SIGKILL'); } catch (er) {} e.proc = null; }
     if (e.state === 'producing') e.state = 'stopped';
+    if (e.stateIfRestored === 'producing') e.stateIfRestored = 'stopped';
     e.endedAt = e.endedAt || Date.now();
     reconsider();
   }
@@ -259,14 +290,24 @@ function createEpochs({ spawn, ffmpeg, root, namespace = null, probeFirstPts = (
     try { fs.rmSync(e.dir, { recursive: true, force: true }); } catch (er) {}
     epochs.delete(id);
     if (e.measurement) e.measurement.cancel();
-    if (currentId === id) currentId = null;
+    // Retiring the current epoch is abandoning a seek that never got as far as the receiver (it was
+    // cancelled by the next seek, or its run failed): the receiver is still playing the epoch this
+    // one superseded, so that one is current again. Leaving no current epoch made the next seek
+    // send a logical position to an epoch-local clock.
+    // An epoch that superseded this one now falls back to whatever this one had superseded.
+    for (const other of epochs.values()) if (other.supersedes === id) other.supersedes = e.supersedes;
+    if (currentId === id) {
+      const prev = e.supersedes && epochs.get(e.supersedes);
+      currentId = prev ? prev.id : null;
+      if (prev && prev.state === 'superseded') prev.state = prev.stateIfRestored;
+    }
     reconsider();
   }
   function close() { for (const id of Array.from(epochs.keys())) retire(id); setActive(false); }
 
   const view = (e) => e && Object.assign({}, e, { proc: undefined, measurement: undefined, running: !!e.proc });
   return {
-    open, stop, retire, close, noteFirstSegment, noteProducedUntil,
+    open, ready, stop, retire, close, noteFirstSegment, noteProducedUntil,
     get: (id) => view(epochs.get(id)),
     current: () => view(currentId && epochs.get(currentId)),
     list: () => Array.from(epochs.values()).map(view),

@@ -67,6 +67,27 @@
   .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--ink3); margin-right: 14px; vertical-align: 1px; }
   .dot.on { background: #3ddc84; box-shadow: 0 0 0 6px rgba(61,220,132,.14); }
   .dot.wait { background: #ffb547; }
+  /* The "Connected" moment (connected-anim.js; mockup 2 of assessment-2026-12/tv-anim-ideas): a bubble, the
+     logo's, rises from the dot as it turns green and pops; the words fade down and back up as it pops. Transform and
+     opacity only; once per connection, never looped. Sized to the dot as in the mockup (there 16px dot, 36px
+     bubble, 80px rise; here 12px, 27px, 60px). Old-engine gradient syntax: no two-position colour stops. */
+  .dot { position: relative; }
+  .pop { position: absolute; left: -7.5px; top: -7.5px; width: 27px; height: 27px; border-radius: 50%; opacity: 0; pointer-events: none;
+    background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.55) 0, rgba(255,255,255,.55) 9%, transparent 11%),
+      radial-gradient(circle, rgba(52,199,89,.12), rgba(52,199,89,.02));
+    box-shadow: inset 0 0 0 2px rgba(150,230,180,.85); }
+  #conn-bubble.go { animation: connpop 1.1s cubic-bezier(.2,.8,.2,1) forwards; }
+  @keyframes connpop {
+    0% { opacity: 0; transform: translateY(0) scale(.45); }
+    18% { opacity: 1; transform: translateY(-4.5px) scale(1); }
+    70% { opacity: 1; transform: translateY(-52.5px) scale(1.12); }
+    80% { opacity: .9; transform: translateY(-58.5px) scale(1.35); }
+    100% { opacity: 0; transform: translateY(-60px) scale(1.7); }
+  }
+  #eyebrow, #hint, #conn { transition: opacity .45s cubic-bezier(.2,.8,.2,1), transform .45s cubic-bezier(.2,.8,.2,1); }
+  #eyebrow.out, #hint.out, #conn.out { opacity: 0; transform: translateY(8px); }
+  #conn { display: inline-block; }   /* a transform needs a box, not an inline run */
+  @media (prefers-reduced-motion: reduce) { #conn-bubble.go { animation: none; } #eyebrow, #hint, #conn { transition: none; } }
 
   /* Not found */
   .steps { margin: 44px 0 0; padding: 0; display: grid; gap: 20px; counter-reset: s; }
@@ -109,9 +130,14 @@
   .time { font-size: 28px; font-weight: 500; color: #ffffff; font-variant-numeric: tabular-nums; letter-spacing: .02em;
     text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 8px rgba(0,0,0,.7); }
   .track { position: relative; height: 8px; background: rgba(255,255,255,.22); border-radius: 4px; }
-  .buf, .play { position: absolute; inset: 0 auto 0 0; border-radius: 4px; width: 0; }
-  .buf { background: rgba(255,255,255,.28); }
+  .buf { position: absolute; inset: 0 auto 0 0; border-radius: 4px; width: 0; background: rgba(255,255,255,.28); }
+  /* The blue bar and the knob move by transform, so the seek-ghost glide below animates nothing but
+     transform: the bar is full width, slid left inside a clipped lane; the knob rides a full-width rail
+     whose translateX(%) is a share of the track. */
+  .lane { position: absolute; inset: 0; overflow: hidden; border-radius: 4px; }
+  .lane .play { position: absolute; inset: 0; border-radius: 4px; transform: translateX(-100%); }
   .play { background: var(--blue); }
+  .knob-rail, .ghost-rail, .reach { position: absolute; inset: 0; pointer-events: none; }
   /* The knob shows where a seek or a pause left the film; the tip carries the target time while seeking. */
   .knob { display: none; position: absolute; left: 0; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
     background: #fff; box-shadow: 0 0 0 8px rgba(255,255,255,.18); }
@@ -119,6 +145,22 @@
   #tip { display: none; position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); font-size: 26px; font-weight: 600;
     font-variant-numeric: tabular-nums; background: #fff; color: #111; padding: 6px 14px; border-radius: 10px; text-shadow: none; white-space: nowrap; }
   #ui.seeking #tip { display: block; }
+  /* Seek ghost (assessment-2026-12/tv-anim-ideas/mockups.html, 5). While a held key's seek is pending
+     (seekBy), a hollow knob runs to the target with a dashed reach line from the real knob and the
+     target time; the film keeps playing where it is. When the one coalesced seek is issued the ghost
+     fades and the real knob and blue bar glide to it, once. Transform and opacity only, no loop. */
+  .ghost-rail { opacity: 0; transition: opacity .2s, transform .12s linear; }
+  .ghost { position: absolute; left: 0; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
+    box-shadow: inset 0 0 0 3px rgba(255,255,255,.9); background: rgba(255,255,255,.12); }
+  #ghost-tip { position: absolute; left: 0; bottom: 34px; transform: translateX(-50%); padding: 10px 18px; border-radius: 14px;
+    background: rgba(22,22,28,.92); color: var(--ink); font-size: 26px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: none; }
+  #ghost-by { color: var(--ink2); font-weight: 500; margin-left: 10px; }
+  .reach { overflow: hidden; opacity: 0; transition: opacity .2s; }  /* clipped to [knob, ghost] by two slides, see paintSeekGhost */
+  #reach-dash { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.55) 0 10px, transparent 10px 18px); }
+  .track.ghost .ghost-rail, .track.ghost .reach { opacity: 1; }
+  #ui.seeking .track.ghost #tip { display: none; }  /* the ghost carries the time while it is up */
+  .track.glide .knob-rail, .track.glide .lane .play { transition: transform .35s cubic-bezier(.2,.8,.2,1); }
+  @media (prefers-reduced-motion: reduce) { .track .ghost-rail, .track .reach, .track .knob-rail, .track .lane .play { transition: none; } }
   button { font: inherit; color: inherit; cursor: pointer; border: 2px solid transparent; }
   .tabs { margin-top: 34px; display: flex; align-items: center; gap: 20px; }
   .tabs .spacer { flex: 1; }
@@ -179,6 +221,34 @@
   #err:empty::before { content: none; }
   #err .notice-line { font-size: 26px; font-weight: 400; color: var(--ink2); }
   #home button:focus, #pairbox button:focus, #ui button:focus { outline: none; background: var(--ink); color: var(--on-ink); text-shadow: none; }
+  /* Up Next (design A): a card in the corner over the ended film's last frame, as on the Mac. upnext.js. */
+  #upnext { position: absolute; right: var(--safe); bottom: 112px; z-index: 4; width: 760px; padding: 44px 48px 40px; border-radius: 28px;
+    background: rgba(22,22,28,.92); box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+  #upnext[hidden] { display: none; }
+  #stage.upnext #ui, #stage.upnext #bigstate { visibility: hidden; }
+  #upnext .kicker { font-size: 24px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: var(--ink3);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #upnext-name { margin: 14px 0 6px; font-size: 46px; font-weight: 650; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #upnext-from { font-size: 26px; color: var(--ink2); }
+  #upnext-from:empty { display: none; }
+  #upnext .btns { display: flex; gap: 20px; margin-top: 36px; }
+  #upnext button { height: 72px; padding: 0 36px; border-radius: 36px; font-size: 28px; font-weight: 600; background: rgba(255,255,255,.12); color: var(--ink); white-space: nowrap; }
+  #upnext button:focus { outline: none; background: var(--ink); color: var(--on-ink); }
+  #upnext-bar { margin-top: 36px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.16); overflow: hidden; }
+  #upnext-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--blue); transition: width .9s linear; }
+  /* Up Next motion (assessment-2026-12/tv-anim-ideas/mockups.html, 3). The card rises from the corner once when it
+     first appears; on Play now it lifts away towards the top-left, where the next film's title then settles, so the
+     eye follows the title from the card into the new film. Transform and opacity only; each plays once. */
+  #upnext.in { animation: upnextIn .55s cubic-bezier(.2,.8,.2,1) both; }
+  #upnext.out { animation: upnextOut .5s cubic-bezier(.2,.8,.2,1) forwards; }
+  @keyframes upnextIn { from { opacity: 0; transform: translateY(48px); } to { opacity: 1; transform: none; } }
+  @keyframes upnextOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate(-40px, -30px) scale(.94); } }
+  #nowtitle { position: absolute; left: var(--safe); top: 96px; z-index: 4; max-width: 1200px; font-size: 40px; font-weight: 650; line-height: 1.2;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 6px rgba(0,0,0,.8); pointer-events: none;
+    opacity: 0; transform: translate(60px, 30px); transition: opacity .5s cubic-bezier(.2,.8,.2,1), transform .6s cubic-bezier(.2,.8,.2,1); }
+  #nowtitle.in { opacity: 1; transform: none; }
+  #nowtitle small { display: block; margin-bottom: 8px; font-size: 24px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink3); }
+  @media (prefers-reduced-motion: reduce) { #upnext.in, #upnext.out { animation: none; } #nowtitle { transform: none; transition: none; } }
 
 </style>
 
@@ -201,7 +271,7 @@
     <div class="seek" aria-hidden="true"></div>
     <div class="btnrow" id="statusactions" hidden><button id="pair-again" type="button">Pair again</button><button id="change-mac" type="button">Change Mac</button></div>
   </div>
-  <div id="statusline"><span><span id="dot" class="dot wait"></span><span id="conn">Connecting…</span></span><span class="right" id="who">—</span></div>
+  <div id="statusline"><span><span id="dot" class="dot wait"><span id="conn-bubble" class="pop" aria-hidden="true"></span></span><span id="conn">Connecting…</span></span><span class="right" id="who">—</span></div>
 </div>
 
 <div id="stage">
@@ -212,10 +282,21 @@
   <!-- Notices: quiet cards top-right, never over the picture's centre. -->
   <div id="notices"><div id="badge"></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
   <div id="fail" class="body" hidden><div class="eyebrow fail" id="fail-eyebrow">Can’t play</div><h1 id="fail-title"></h1><div class="errcode" id="fail-code"></div><div class="failhint">Press Back for home</div></div>
+  <div id="upnext" hidden role="dialog" aria-labelledby="upnext-name">
+    <div class="kicker" id="upnext-k"></div>
+    <div id="upnext-name"></div>
+    <div id="upnext-from"></div>
+    <div class="btns"><button id="upnext-go" type="button"></button><button id="upnext-cancel" type="button"></button></div>
+    <div id="upnext-bar"><i id="upnext-fill"></i></div>
+  </div>
+  <div id="nowtitle" aria-hidden="true"><small>Now playing</small><span id="nowtitle-name"></span></div>
   <div id="ui">
     <div id="state-label" class="eyebrow"></div>
     <div id="title"></div>
-    <div class="track"><div class="buf" id="buf"></div><div class="play" id="pos"></div><div class="knob" id="knob"><span id="tip"></span></div></div>
+    <div class="track" id="track"><div class="buf" id="buf"></div><div class="lane"><div class="play" id="pos"></div></div>
+      <div class="reach" id="reach"><div id="reach-dash"></div></div>
+      <div class="knob-rail" id="knob-rail"><div class="knob" id="knob"><span id="tip"></span></div></div>
+      <div class="ghost-rail" id="ghost"><div class="ghost"></div><div id="ghost-tip"><span id="ghost-at"></span><span id="ghost-by"></span></div></div></div>
     <div class="times"><span id="cur" class="time">00:00</span><span id="dur" class="time">00:00</span></div>
     <!-- No transport in remote mode: OK plays and pauses, Left/Right seek 30 s. The three transport
          buttons appear only while the Magic Remote pointer is moving (LG requires pointer support). -->
@@ -253,6 +334,8 @@
 <script src="media-tracks.js"></script>
 <script src="subtitle-loader.js"></script>
 <script src="track-menu.js"></script>
+<script src="upnext.js"></script>
+<script src="connected-anim.js"></script>
 <script src="home-flow.js"></script>
 <script src="loading.js"></script>
 <script src="receiver-trust.js"></script>
@@ -624,13 +707,18 @@ function host(done) {
     if (recheck) clearInterval(recheck);
     done(h, port);
   }
-  function isSettled() { return settled; }
+  /* A search replaced by a newer connect() stops too. connect() only discarded a stale answer, so each 'Search
+   * again' press (or typed address) mid-sweep added another 254-host sweep at 24 probes in flight, the load that
+   * slowed a returning Mac on the LG (rc.19 stability hunt). connect() bumps connectAttempt just before calling us. */
+  var attempt = connectAttempt;
+  function isSettled() { return settled || attempt !== connectAttempt; }
   if (remembered) {
     say('Reconnecting to ' + remembered + '…');
     return probe(remembered, finish, function () {
       var asking = false;   // one re-ask at a time: a slow answer must not stack up behind the next
       recheck = setInterval(function () {
-        if (asking || settled) return;
+        if (isSettled()) return clearInterval(recheck);   // superseded: finish() will never run to clear it
+        if (asking) return;
         asking = true;
         probe(remembered, function (h, port) { asking = false; finish(h, port); }, function () { asking = false; }, REMEMBERED_TIMEOUT_MS);
       }, RECHECK_MS);
@@ -641,7 +729,7 @@ function host(done) {
 
   function fromSweep() {
     ownAddress(function (ip) {
-      if (settled) return;
+      if (isSettled()) return;
       var m = /^(\d+\.\d+\.\d+\.)\d+$/.exec(String(ip || ''));
       ownBase = m && m[1];
       /* Own address known: sweep that /24 only. Probing off-network /24s cut the TV off from its own network
@@ -651,7 +739,7 @@ function host(done) {
     });
   }
   function commonSweep(i) {
-    if (settled) return;
+    if (isSettled()) return;
     if (i >= COMMON_SUBNETS.length) return finish(null);
     if (COMMON_SUBNETS[i] === ownBase) return commonSweep(i + 1);   // already swept as our own /24
     sweep(COMMON_SUBNETS[i] + '0', function (h, port) {
@@ -894,15 +982,38 @@ function say(msg) { try { el('conn').textContent = msg; } catch (e) {} }
 /* Whether the Mac is on the line now. A media error while it is not is the Mac going away, not the film. */
 var macLinked = false;
 function setConn(on, text) {
+  var was = macLinked;
   macLinked = !!on;
+  /* Whatever this call says replaces a "Connected" moment still in flight, so a drop mid-way is not overwritten. */
+  if (connMoment) { connMoment.cancel(); connMoment = null; }
   el('dot').className = 'dot' + (on ? ' on' : (refusal ? '' : ' wait'));
-  el('conn').textContent = on ? 'Connected' : (refusal || text || 'Disconnected');
   /* Only while a film is held: after an error released it, the reconnect loop kept redrawing "playback continues"
    * over the error screen (rc.19 audit #9). */
   el('badge').textContent = on || !media.id ? '' : 'Spritz disconnected — playback continues';
   el('home').className = on || refusal ? '' : 'waiting';
-  el('eyebrow').textContent = on ? 'Connected' : refusal ? 'Not connected' : 'Spritz Receiver';
-  el('hint').textContent = on ? (media.id ? 'Playing' : 'Ready to play') : (refusal || 'Waiting for Spritz');
+  function words() {
+    el('conn').textContent = on ? 'Connected' : (refusal || text || 'Disconnected');
+    el('eyebrow').textContent = on ? 'Connected' : refusal ? 'Not connected' : 'Spritz Receiver';
+    el('hint').textContent = on ? (media.id ? 'Playing' : 'Ready to play') : (refusal || 'Waiting for Spritz');
+  }
+  /* Only the change to connected earns the moment; a repaint while connected just writes the words. */
+  if (on && !was) connMoment = connectedMoment(words);
+  else words();
+}
+
+/* The "Connected" moment (connected-anim.js). Not while the launch animation still hides home (the first connection
+ * of a launch often lands then: the end state is what the person should first see), not over a film (home is
+ * hidden), and not under reduced motion. */
+var connMoment = null;
+function connectedMoment(words) {
+  var A = window.SpritzConnectedAnim;
+  if (!A) { words(); return null; }
+  var html = document.documentElement;
+  var reduced = false;
+  try { reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
+  var m = A.play({ bubble: el('conn-bubble'), text: [el('eyebrow'), el('hint'), el('conn')], apply: words, reduced: reduced,
+    skip: !!media.id || /\blaunching\b/.test(String((html && html.className) || '')) });
+  return m.running() ? m : null;
 }
 
 function onMessage(m) {
@@ -1024,6 +1135,7 @@ function onMessage(m) {
   if (m.type === 'pause') return void requestPlayback(false);
   if (m.type === 'seek') { seekTo(Number(m.toSec) || 0); return; }
   if (m.type === 'stop') return void stop();
+  if (m.type === 'upnext') return void showUpNext(m);
 }
 
 /* What the TV CLAIMS. device-profile.js ranks this below `observed`, and the Mac must keep it
@@ -1168,6 +1280,13 @@ function paintTrackMenu() {
   var list = paintTrackColumn(menu.kind, menu);
   var focused = list.children[menu.index];
   list.scrollTop = scroll;
+  if (focused) { focused.focus(); if (focused.scrollIntoView) focused.scrollIntoView({ block: 'nearest' }); }
+}
+
+/* Up/Down only moves focus: the rows have not changed. Repainting here rebuilt both columns per press,
+ * and on a 40-track release the TV lagged and queued presses. */
+function focusTrackRow() {
+  var focused = trackList(trackMenu.kind).children[trackMenu.index];
   if (focused) { focused.focus(); if (focused.scrollIntoView) focused.scrollIntoView({ block: 'nearest' }); }
 }
 
@@ -1430,6 +1549,8 @@ function bindSubtitles(list, startSec, owner) {
 
 function load(m) {
   if (typeof launch !== 'undefined' && launch) launch.skip(); // a cast arriving at launch goes straight to the film
+  hideUpNext();
+  cancelPendingSeek(); // a held seek must not land on the next film
   if (subtitleLoader) subtitleLoader.stop();
   clearMetadataLoad();
   lastTrackSnapshot = null;
@@ -1478,10 +1599,99 @@ function load(m) {
   };
   pendingMetadataLoad = go;
   video.addEventListener('loadedmetadata', go);
-  showUi();
+  if (!upNextLoadStarts(media.title)) showUi(); // after Play now the title settles top-left instead of the bar
 }
 
+/* Up Next (design A). The Mac holds the countdown and sends the card each second; this only shows it and
+ * answers. A countdown that stops arriving means the Mac went away: the card goes rather than hang there. */
+var upNextUp = false, upNextFocus = 0, upNextStale = null;
+/* Motion (mockup tv-anim-ideas 3): upNextLift is the lift-away in progress, upNextHandoff that Play now was taken
+ * and the next load is the film the card named. Both are CSS; JS only sets the class once per event. */
+var upNextLift = null, upNextLiftAt = 0, upNextHandoff = false, nowTitleTimer = null;
+var UPNEXT_LIFT_MS = 500, NOWTITLE_LAG_MS = 250, NOWTITLE_HOLD_MS = 2400, UPNEXT_HANDOFF_MS = 60000;
+function reducedMotion() {
+  try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+}
+function showUpNext(m) {
+  if (m.close) { liftUpNext(); return; } // the Mac took Play now: the next film's load follows
+  if (!media.id) { hideUpNext(); return; }
+  var v = SpritzUpNext.view(m), fresh = !upNextUp, card = el('upnext');
+  el('upnext-k').textContent = v.kicker;
+  el('upnext-name').textContent = v.name;
+  el('upnext-from').textContent = v.detail;
+  el('upnext-go').textContent = v.primary;
+  el('upnext-cancel').textContent = v.secondary;
+  el('upnext-bar').style.display = v.fill === null ? 'none' : '';
+  if (v.fill !== null) el('upnext-fill').style.width = v.fill;
+  if (fresh) {
+    hideUi(); upNextFocus = 0;
+    endLift(); upNextHandoff = false;
+    if (!reducedMotion()) card.classList.add('in'); // once, as the card appears; not on each second's update
+  }
+  upNextUp = true;
+  card.hidden = false; el('stage').classList.add('upnext');
+  el(upNextFocus ? 'upnext-cancel' : 'upnext-go').focus();
+  clearTimeout(upNextStale);
+  if (!m.still) upNextStale = setTimeout(hideUpNext, 4000);
+}
+function hideUpNext() {
+  clearTimeout(upNextStale); upNextStale = null;
+  if (!upNextUp) return;
+  upNextUp = false;
+  el('upnext').hidden = true; el('upnext').classList.remove('in'); el('stage').classList.remove('upnext');
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+}
+/* Play now: the card lifts away towards the top-left instead of vanishing. Reduced motion: it just goes. */
+function liftUpNext() {
+  if (!upNextUp) return;
+  upNextHandoff = true; upNextLiftAt = Date.now();
+  if (reducedMotion()) { hideUpNext(); return; }
+  clearTimeout(upNextStale); upNextStale = null;
+  upNextUp = false;
+  var card = el('upnext');
+  card.classList.remove('in'); card.classList.add('out');
+  el('stage').classList.remove('upnext');
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  upNextLift = setTimeout(endLift, UPNEXT_LIFT_MS);
+}
+function endLift() {
+  if (upNextLift === null) return;
+  clearTimeout(upNextLift); upNextLift = null;
+  el('upnext').hidden = true; el('upnext').classList.remove('out');
+}
+/* A load is starting. After Play now, the new film's title settles top-left where the card went (a quarter second
+ * behind the lift, as in the mockup), holds, then leaves. Returns whether it was that hand-off. */
+function upNextLoadStarts(title) {
+  var handoff = upNextHandoff && Date.now() - upNextLiftAt < UPNEXT_HANDOFF_MS; // a load long after is something else
+  upNextHandoff = false;
+  clearNowTitle();
+  if (!handoff || !title) return false;
+  el('nowtitle-name').textContent = title;
+  var lag = reducedMotion() || upNextLift === null ? 0 : Math.max(0, NOWTITLE_LAG_MS - (Date.now() - upNextLiftAt));
+  var settle = function () {
+    el('nowtitle').classList.add('in');
+    nowTitleTimer = setTimeout(clearNowTitle, NOWTITLE_HOLD_MS);
+  };
+  if (lag) nowTitleTimer = setTimeout(settle, lag); else settle();
+  return true;
+}
+function clearNowTitle() {
+  clearTimeout(nowTitleTimer); nowTitleTimer = null;
+  el('nowtitle').classList.remove('in');
+}
+function answerUpNext(choice) {
+  if (choice === 'play') liftUpNext(); else hideUpNext();
+  send('upnext', { choice: choice }); // Play: the Mac loads the next episode here. Cancel: it sends this TV home.
+}
+el('upnext-go').addEventListener('click', function () { answerUpNext('play'); });
+el('upnext-cancel').addEventListener('click', function () { answerUpNext('cancel'); });
+el('upnext-go').addEventListener('focus', function () { upNextFocus = 0; });
+el('upnext-cancel').addEventListener('focus', function () { upNextFocus = 1; });
+
 function stop() {
+  hideUpNext();
+  upNextHandoff = false; clearNowTitle();
+  cancelPendingSeek();
   if (subtitleLoader) subtitleLoader.stop();
   clearSubtitles();
   clearMetadataLoad();
@@ -1638,14 +1848,19 @@ function paintUiClass() {
   el('bigstate').style.visibility = pointerMode || trackMenu ? 'hidden' : '';
 }
 
+/* The glyph last written: assigning innerHTML re-parses the SVG on every paint (once a second while
+   playing, more under the pointer) even when it has not changed. */
+var shownGlyph = null;
 function paint() {
   var d = filmDuration() || 0, t = filmTime(video.currentTime);
   el('cur').textContent = hhmmss(t);
   el('dur').textContent = d ? '\u2212' + hhmmss(Math.max(0, d - (t || 0))) : '—';
-  el('play-pause').innerHTML = playingIntent() && !filmEnded() ? GLYPH_PAUSE : GLYPH_PLAY;
-  var b = bufferedUntil(), at = d ? (100 * t / d) + '%' : '0';
-  el('pos').style.width = at;
-  el('knob').style.left = at;
+  var glyph = playingIntent() && !filmEnded() ? GLYPH_PAUSE : GLYPH_PLAY;
+  if (glyph !== shownGlyph) { el('play-pause').innerHTML = glyph; shownGlyph = glyph; }
+  var b = bufferedUntil(), at = d ? 100 * t / d : 0;
+  el('pos').style.transform = 'translateX(' + (at - 100) + '%)';
+  el('knob-rail').style.transform = 'translateX(' + at + '%)';
+  paintSeekGhost(at, t, d);
   el('buf').style.width = (d && b) ? (100 * b / d) + '%' : '0';
   el('bigstate').hidden = !(media.id && !playingIntent() && !filmEnded());
   el('state-label').textContent = filmEnded() ? 'Finished' : '';
@@ -1668,9 +1883,54 @@ function hideUi() {
   if (a && a.blur && (controlIds.indexOf(a.id) !== -1 || pointerIds.indexOf(a.id) !== -1)) a.blur();
   paintUiClass();
 }
+/* Holding Left/Right (or FF/RW) auto-repeats keydown at ~10-20 Hz on the LG remote. A real seek per
+ * repeat was 30-60 native HLS seeks for a 3 s hold, each flushing the pipeline and aborting the
+ * segment fetch in flight, so the picture froze for the whole hold (rc19 stability hunt 3). The
+ * first press still seeks at once; presses within SEEK_SETTLE_MS of the last add up and land as one
+ * seek when the key is let go. */
+var SEEK_SETTLE_MS = 300, seekPending = null, seekTimer = null;
+function cancelPendingSeek() { clearTimeout(seekTimer); seekTimer = null; seekPending = null; setSeekGhost(false); }
+/* Seek ghost (mockups.html, 5): drawn from seekPending while a burst holds it back; see the CSS. */
+var seekGhost = false, seekGlide = false, seekGlideTimer = null;
+function paintTrackClass() { el('track').className = 'track' + (seekGhost ? ' ghost' : '') + (seekGlide ? ' glide' : ''); }
+function setSeekGhost(on) { if (seekGhost === on) return; seekGhost = on; paintTrackClass(); }
+function reducedMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+/* Once per landing: the class is on for the .35s transition and taken off, so ordinary paints jump. */
+function glideOnce() {
+  if (reducedMotion()) return;
+  seekGlide = true; paintTrackClass();
+  clearTimeout(seekGlideTimer);
+  seekGlideTimer = setTimeout(function () { seekGlide = false; paintTrackClass(); }, 400);
+}
+function minSec(s) { s = Math.round(s); var x = s % 60; return Math.floor(s / 60) + ':' + (x < 10 ? '0' : '') + x; }
+/* `at` is the real knob, in % of the track. The reach line is a full-width dash strip clipped to
+   [lo, hi]: its box slides to lo, the strip inside it slides back so it ends at hi. */
+function paintSeekGhost(at, t, d) {
+  if (!seekGhost || !(d > 0) || seekPending === null) return;
+  var q = 100 * seekPending / d, lo = Math.min(at, q), hi = Math.max(at, q), by = seekPending - (t || 0);
+  el('ghost').style.transform = 'translateX(' + q + '%)';
+  el('reach').style.transform = 'translateX(' + lo + '%)';
+  el('reach-dash').style.transform = 'translateX(' + (hi - lo - 100) + '%)';
+  el('ghost-at').textContent = hhmmss(seekPending);
+  el('ghost-by').textContent = (by < 0 ? '\u2212' : '+') + minSec(Math.abs(by));
+}
 function seekBy(sec) {
-  var to = relativeSeekBase() + sec;
-  seekTo(to);
+  var burst = seekTimer !== null;
+  var to = (burst ? seekPending : relativeSeekBase()) + sec;
+  var d = filmDuration();
+  to = Math.max(0, d > 0 ? Math.min(to, Math.max(0, d - 1)) : to); // seekTo clamps too; this keeps the sum honest
+  if (!burst) seekTo(to);
+  seekPending = to;
+  if (burst) setSeekGhost(true);
+  clearTimeout(seekTimer);
+  seekTimer = setTimeout(function () {
+    var t = seekPending;
+    seekTimer = null; seekPending = null;
+    if (!burst) return;
+    setSeekGhost(false);
+    glideOnce();
+    seekTo(t);
+  }, SEEK_SETTLE_MS);
   seekTipUntil = Date.now() + 1500;
   el('tip').textContent = hhmmss(Math.max(0, to));
   showUi();
@@ -1713,7 +1973,16 @@ function backFromPlayback() {
 /* The Magic Remote: moving the pointer shows back-30 / play-pause / forward-30 (LG requires pointer
    support); an arrow key, or the pointer going away, hides them again. */
 var pointerIds = ['seek-back', 'play-pause', 'seek-forward'];
-document.addEventListener('mousemove', function () { if (!media.id) return; pointerMode = true; showUi(); });
+/* The gyro pointer sends mousemove at display rate while it moves, and each showUi() repaints the whole
+   overlay, so the slow TV's main thread was busy for as long as the pointer moved and keys lagged.
+   Already up in pointer mode, a move only needs to keep it up: at most one showUi() per 250 ms. */
+var pointerShownAt = 0;
+document.addEventListener('mousemove', function () {
+  if (!media.id) return;
+  if (uiShown && pointerMode && Date.now() - pointerShownAt < 250) return;
+  pointerShownAt = Date.now();
+  pointerMode = true; showUi();
+});
 document.addEventListener('cursorStateChange', function (e) {
   if (e && e.detail && e.detail.visibility === false && pointerMode) { pointerMode = false; paintUiClass(); }
 });
@@ -1742,6 +2011,14 @@ document.addEventListener('keydown', function (e) {
     else el('new-code').focus();
     e.preventDefault(); return;
   }
+  /* Up Next owns the remote while it is up: Left/Right choose, OK answers, Back cancels. */
+  if (upNextUp) {
+    var names = {}; names[KEY.LEFT] = 'Left'; names[KEY.RIGHT] = 'Right'; names[KEY.OK] = 'Enter'; names[KEY.BACK] = 'Back'; names[27] = 'Back';
+    var act = SpritzUpNext.key(names[k], upNextFocus);
+    if (typeof act.focus === 'number') { upNextFocus = act.focus; el(act.focus ? 'upnext-cancel' : 'upnext-go').focus(); }
+    else if (act.choice) answerUpNext(act.choice);
+    e.preventDefault(); e.stopPropagation(); return;
+  }
   if (!media.id) {
     if (idleNav(e)) return;
     /* After a playback error the stage is still up with the reason; Back goes home, not out of the app. */
@@ -1763,7 +2040,7 @@ document.addEventListener('keydown', function (e) {
     showUi(); e.preventDefault(); return;
   }
   if (trackMenu) {
-    if (k === KEY.UP || k === KEY.DOWN) { SpritzTrackMenu.move(trackMenu, k === KEY.UP ? -1 : 1); paintTrackMenu(); }
+    if (k === KEY.UP || k === KEY.DOWN) { SpritzTrackMenu.move(trackMenu, k === KEY.UP ? -1 : 1); focusTrackRow(); }
     else if (k === KEY.LEFT || k === KEY.RIGHT) openTrackMenu(k === KEY.LEFT ? 'audio' : 'subtitle');
     else if (k === KEY.OK) { var item = SpritzTrackMenu.choice(trackMenu); if (item) selectMediaTrack(trackMenu.kind, item.id); closeTrackMenu(); }
     else if (k === KEY.BACK || k === 27) closeTrackMenu();

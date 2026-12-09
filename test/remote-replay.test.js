@@ -18,7 +18,7 @@ function harness(engine, shown) {
     showIcon: (i) => calls.push('icon ' + i), receiverControl() {},
     remoteSeek: (t) => calls.push('remote seek ' + t),
     playpause: { addEventListener: (_t, fn) => { click = fn; } },
-    soda: { airplay: remote('airplay'), cast: remote('cast'), dlna: remote('dlna'), player: remote('mpv') } };
+    soda: { power: { block() {}, unblock() {} }, airplay: remote('airplay'), cast: remote('cast'), dlna: remote('dlna'), player: remote('mpv') } };
   vm.createContext(ctx);
   vm.runInContext(slice("playpause.addEventListener('click', () => {", 'stopBtn.addEventListener'), ctx);
   return { ctx, calls, press: () => { calls.length = 0; click(); return calls.slice(); } };

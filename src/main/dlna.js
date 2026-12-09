@@ -139,6 +139,16 @@ module.exports = function createDlna() {
   const burstTimers = new Set(); // pending M-SEARCH probes, cancelled by stopDiscovery()
   let discoveryGeneration = 0;
   const discoveryRequests = new Set();
+  // Every UPnP device on the LAN answers the periodic ssdp:all search (router, Hue, printer, NAS),
+  // usually several times per probe with the same LOCATION. Only confirmed renderers land in
+  // `devices`, so without these each of those replies started a fresh description GET + XML scan,
+  // every 30 s for the whole session, and duplicate replies about the TV that arrived while its
+  // first fetch was still running each started (and later saved and emitted) their own.
+  const inflight = new Set(); // LOCATIONs whose description fetch is still running
+  const nonRenderers = new Map(); // LOCATION -> when it was found to have no AVTransport
+  // Forget a "not a renderer" verdict after a while: a LOCATION can change what answers it (DHCP
+  // hands the address to another device, a firmware update enables the renderer).
+  const NON_RENDERER_TTL = 10 * 60 * 1000;
   const health = require('./discovery-health').createDiscoveryHealth('dlna', state => ev.emit('discovery', state), { setTimeout, clearTimeout });
 
   function emitDevices() {
@@ -152,16 +162,26 @@ module.exports = function createDlna() {
     const gen = discoveryGeneration;
     if (devices.has(location)) { dlog('[dlna] (already known) ' + location); return; }
     if (!isLanUrl(location)) { dlog('[dlna] IGNORED non-LAN LOCATION: ' + location); return; }
+    if (inflight.has(location)) return;
+    const seen = nonRenderers.get(location);
+    if (seen !== undefined && Date.now() - seen < NON_RENDERER_TTL) return;
+    inflight.add(location);
     let req;
     req = httpGet(location, (err, res, xml) => {
       discoveryRequests.delete(req);
+      inflight.delete(location);
       if (gen !== discoveryGeneration || !sock) return;
       if (err) health.error(err, loadCache().some(c => c.location === location));
       if (err || !xml) { dlog('[dlna] description fetch FAILED: ' + location + ' · ' + (err && err.message)); return; }
       // only MediaRenderers (must have an AVTransport service)
       const renderer = new RegExp(AVT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(xml);
       health.reply(!renderer);
-      if (!renderer) { dlog('[dlna] not a MediaRenderer (no AVTransport service): ' + location); return; }
+      if (!renderer) {
+        dlog('[dlna] not a MediaRenderer (no AVTransport service): ' + location);
+        if (nonRenderers.size >= 256) nonRenderers.clear(); // bounded: LOCATIONs come from unauthenticated replies
+        nonRenderers.set(location, Date.now());
+        return;
+      }
       // friendlyName is an unbounded attacker-influenced string that reaches the device list, the
       // on-disk cache and the DIDL we send back. Bound it and drop control characters; it is a
       // label. (It reaches the DOM via textContent, checked — not innerHTML — so this is about
@@ -285,7 +305,7 @@ module.exports = function createDlna() {
 
   function startDiscovery({ retry = false } = {}) {
     if (sock && !retry) { emitDevices(); burst(); return; }
-    if (retry) { stopDiscovery(); devices.clear(); sweptOnce = false; }
+    if (retry) { stopDiscovery(); devices.clear(); nonRenderers.clear(); sweptOnce = false; }
     discoveryGeneration++;
     const gen = discoveryGeneration;
     health.start();
@@ -306,7 +326,7 @@ module.exports = function createDlna() {
   }
   function stopDiscovery() {
     discoveryGeneration++; health.stop();
-    for (const req of discoveryRequests) req.destroy(); discoveryRequests.clear();
+    for (const req of discoveryRequests) req.destroy(); discoveryRequests.clear(); inflight.clear();
     if (timer) { clearInterval(timer); timer = null; }
     burstTimers.forEach(id => clearTimeout(id)); burstTimers.clear();
     try { if (sock) sock.close(); } catch (e) {} sock = null;
@@ -391,6 +411,15 @@ module.exports = function createDlna() {
         return cb && cb(new Error(fault));
       }
       soap(dev.avControl, AVT, 'Play', { InstanceID: 0, Speed: 1 }, (e2, body2) => {
+        // Stopped (or moved to another TV) while this load was in flight: stop() already sent its
+        // Stop and cleared `current`, so this Play landed AFTER it and the TV starts the film with
+        // nothing left that can stop it — main ignores the late callback and resumes on the Mac, and
+        // the film plays on both screens. Stop this device ourselves. (Not when `current` is this
+        // same device again: that is a newer cast to the same TV, which this Stop would kill.)
+        if (current !== dev) {
+          dlog('[dlna] load superseded while in flight — stopping the TV it reached');
+          return soap(dev.avControl, AVT, 'Stop', { InstanceID: 0 }, () => cb && cb(new Error('superseded')));
+        }
         const f2 = e2 ? e2.message : soapFault(body2);
         if (f2) {
           // A Play that TIMED OUT has not necessarily failed. This LG regularly starts playing and

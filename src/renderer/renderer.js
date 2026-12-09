@@ -81,6 +81,9 @@ function scheduleErrorStop(delay) {
 }
 let detachedQueueSource = null;
 let playQueue = [], qIndex = -1, currentLocalPath = null, advancing = false; // playlist / queue / next-episode
+// mpvLive: mpv has a file loaded (file-loaded seen, its end-file not yet). replacingLive: a new source was asked
+// for while one was live, so the end-file mpv sends for the old one is the replace, not a Stop (see dispatch).
+let mpvLive = false, replacingLive = false;
 let torrentQueue = [], torrentIdx = -1; // multi-file torrent (episodes) — playlist switches via selectFile
 // torrentBase: the magnet being played. pendingTorrentFile: the episode a Continue Watching card asked for.
 let torrentBase = null, pendingTorrentFile = null;
@@ -92,17 +95,43 @@ const showSpinner = () => spinner.classList.remove('hidden');
 // the TCP connection but never answers (an LG renderer wedged in TRANSITIONING/701 does exactly
 // this — even Stop times out) produces no event at all, so the spinner spins forever with no way
 // out. Arm a timer on the click; any hideSpinner() disarms it, since that means we stopped waiting.
-let castWatchdog = null;
+// The wait must outlast main's own worst case for the route, or a slow TV that is about to answer (or that
+// main is about to hand back to the Mac) gets told it isn't responding. Chromecast: 12 s connect, one wake
+// (arp up to 2 s, then 4 s) and 12 s again is 30 s, plus transcode startup. DLNA is longer: Stop 10 s, then
+// SetAVTransportURI 20 s, Play 20 s, a 2 s grace and GetTransportInfo 2.5 s is 54.5 s (dlna.js SOAP_TIMEOUT),
+// so the flat 45 s this used to be could fire on an LG that was still working through it.
+const CAST_WATCHDOG_MS = 45000;
+const DLNA_WATCHDOG_MS = 70000;
+// Before main talks to a Chromecast about a still-downloading torrent MP4 it may wait for the file's index
+// (torrent.ensureIndexForCast: box-header reads of up to 30 s each, then up to 90 s fetching it). That wait
+// is not the TV's, but the watchdog counted it, so a slow swarm got "<TV> isn't responding" while the TV was
+// fine. Main reports the wait ('index-wait'), the watchdog holds for it and then gives the TV its full budget.
+// The hold has its own long limit so a lost end report cannot leave the spinner up forever.
+const CAST_INDEX_HOLD_MS = 300000;
+let castWatchdog = null, castWatchdogFor = null;
 function clearCastWatchdog() { if (castWatchdog) { clearTimeout(castWatchdog); castWatchdog = null; } }
-function armCastWatchdog(what) {
+function holdCastWatchdog(waiting) {
+  if (!castWatchdog || !castWatchdogFor) return; // nothing pending (or given up): do not revive it
+  const { what, ms } = castWatchdogFor;
+  if (!waiting) return armCastWatchdog(what, ms);
+  clearTimeout(castWatchdog); // still non-null, so hideBufferSpinner keeps the spinner during the hold
+  castWatchdog = setTimeout(() => armCastWatchdog(what, ms), CAST_INDEX_HOLD_MS);
+}
+function armCastWatchdog(what, ms = CAST_WATCHDOG_MS) {
   clearCastWatchdog();
+  castWatchdogFor = { what, ms };
   castWatchdog = setTimeout(() => {
     castWatchdog = null;
     spinner.classList.add('hidden');
     toast(what + ' isn’t responding — it may be busy or asleep. Try again, or restart the TV.', 6000);
-  }, 45000); // > the 12s cast connect timeout + transcode startup, so it only fires on a real hang
+  }, ms);
 }
 const hideSpinner = () => { clearCastWatchdog(); spinner.classList.add('hidden'); };
+// mpv's own events (a fresh frame, the end of a cache pause or a seek, the stop that hands the film to the
+// TV) say nothing about whether the TV answered, so they must not end that wait. Casting from active
+// playback, mpv plays on while main resolves the cast: every frame's time-pos went through hideSpinner(),
+// disarming the watchdog within one frame, so a wedged TV again got no message at all.
+const hideBufferSpinner = () => { if (!castWatchdog) spinner.classList.add('hidden'); };
 function showIcon(which) { // 'pause' | 'play' | 'replay'
   icPause.classList.toggle('hidden', which !== 'pause');
   icPlay.classList.toggle('hidden', which !== 'play');
@@ -115,7 +144,7 @@ let lastSeekPaint = 0; // throttles the scrubber/clock repaint away from mpv's f
 let posSeq = 0;        // bumped on every time-pos event — lets the async check below notice that
                        // fresh events arrived while it was awaiting (see the race note there)
 function armBufferWatchdog() {
-  hideSpinner();
+  hideBufferSpinner();
   clearTimeout(bufTimer);
   // Snapshot what this check is reasoning about. st.currentTime is mutated by incoming events, so
   // reading it again after an await compares the present against itself and always looks stalled.
@@ -150,7 +179,8 @@ function dispatch(ev) {
   if (engine === 'receiver') return; // local clock must not overwrite the TV remote
   if (ev.type === 'file-loaded') {
     st.loaded = true; st.ended = false; advancing = false; // next item is up; re-enable auto-advance
-    closeUpNext();
+    mpvLive = true; replacingLive = false;
+    closeUpNext(); releaseTvUpNext(); // a file opened over the card (drag-drop, Finder, magnet): the held TV goes home
     // loadfile starts PLAYING, so playback is active by definition here. This used to pass
     // !st.paused, but st.paused starts true and is only ever written by mpv's `pause`
     // property-change — which fires solely on a CHANGE. On the normal autoplay path pause is
@@ -177,7 +207,15 @@ function dispatch(ev) {
     return;
   }
   // end-file reason: 0=EOF (genuine finish) vs 2=STOP / 5=REDIRECT (replace/stop) — authoritative
-  if (ev.type === 'end-file') { onEnded(ev.reason === 0); return; }
+  // Next, Prev, a queue item or a dropped file over a playing one is a `loadfile ... replace`, and mpv ends the
+  // replaced file with reason STOP. Taken as a Stop, showEnded() exited fullscreen and left Replay on the button
+  // for the whole new file, so the next Space restarted it from 0. Only the one end-file of the file being
+  // replaced is skipped: a new file that then fails to load still ends on Replay.
+  if (ev.type === 'end-file') {
+    const replaced = replacingLive; replacingLive = mpvLive = false;
+    if (replaced && ev.reason !== 0) return;
+    onEnded(ev.reason === 0); return;
+  }
   if (ev.type !== 'property-change') return;
 
   const { name, value } = ev;
@@ -214,7 +252,11 @@ function dispatch(ev) {
         // offer has read the old position (else we'd clobber it with ~0s on reload)
         saveProgress(value);
       }
-      armBufferWatchdog();
+      // Only a real position may arm the stall check. mpv reports null when it stops (Stop, the stop that
+      // hands the film to a TV, end of file); arming on that left an 800ms check on a player that was no
+      // longer playing, which no later time-pos could cancel, so it drew the buffering spinner after stop.
+      // (posSeq above still bumps, so a check armed by the last real frame bails out as before.)
+      if (typeof value === 'number') armBufferWatchdog();
       break;
     case 'pause':
       if (!st.ended && st.paused !== value) showIcon(value ? 'play' : 'pause');
@@ -223,6 +265,10 @@ function dispatch(ev) {
       // Keep the renderer un-throttled only while something is actually playing (see
       // player:playbackActive in main). Paused or stopped, a backgrounded window can throttle.
       try { soda.player.playbackActive(!st.paused && st.loaded); } catch (e) {}
+      // Paused, the display may sleep. Only stop() and showEnded() let go of the lock before, so a MacBook left on a
+      // paused film never slept its display (and that assertion blocks idle sleep too). Only a film playing here:
+      // a cast holds the lock for the TV, Stop already let it go, and Replay takes it back itself.
+      if (engine === 'mpv' && st.loaded && !st.ended) { if (st.paused) soda.power.unblock(); else soda.power.block(); }
       if (st.paused) { controls.classList.remove('idle'); document.body.style.cursor = 'default'; }
       updateNowPlaying();
       break;
@@ -230,10 +276,10 @@ function dispatch(ev) {
       if (value) seek.disabled = false;
       break;
     case 'seeking':
-      if (value) showSpinner(); else { hideSpinner(); st.seeking = false; }
+      if (value) showSpinner(); else { hideBufferSpinner(); st.seeking = false; }
       break;
     case 'paused-for-cache':
-      value ? showSpinner() : hideSpinner();
+      value ? showSpinner() : hideBufferSpinner();
       break;
     case 'eof-reached':
       // completion is driven by the end-file event's reason (above); avoid double-firing here
@@ -259,11 +305,15 @@ function onEnded(genuine) {
   if (genuine && currentKey) soda.history.remove(currentKey); // finished → no resume next time
   // Handing the film to a TV stops mpv, and that stop can land after the overlay is up: the film moved, it did
   // not end, so the controls stay as the TV route set them (it was showing Replay over AirPlay playback).
-  if (!genuine && engine !== 'mpv') return;
+  // Same while a Chromecast/DLNA handoff is still connecting: main stops mpv before the TV answers, and
+  // showEnded() here would put Replay up and disarm the cast watchdog (see hideBufferSpinner).
+  if (!genuine && (engine !== 'mpv' || castWatchdog)) return;
   if (!genuine) { showEnded(); return; }
   const t = nextTarget();
   if (t === 'folder') { // ask the folder for the next episode, then offer it
-    advancing = true;
+    // Finished now, not when fsSiblings answers: a Stop or quit in between ran flushProgress(), which only checks
+    // st.ended, and wrote the file just removed above back to history at ≈ its duration (back in Continue Watching).
+    advancing = true; st.ended = true;
     askFolderNext((next) => offerUpNext({ title: titleFromSrc(next), from: 'folder', go: () => routeSource(next, false, { autoNext: true }) }), () => showEnded());
     return;
   }
@@ -274,9 +324,13 @@ function onEnded(genuine) {
 // The finished state: Replay, controls up. Also reached later when a folder lookup finds no next episode.
 function showEnded() {
   advancing = false; tvAdvance = null; // not going on: a TV that finished the last file is let go
+  releaseTvUpNext();
   st.ended = true; showIcon('replay'); hideSpinner();
   controls.classList.remove('idle'); document.body.style.cursor = 'default';
   if (st.fs) soda.fullscreen.toggle();
+  // Nothing is playing now, so the display may sleep. Only stop() let go of the lock before, so a Mac left on
+  // Replay never slept its display. Every way back into playback takes it again (Replay, a cast, another file).
+  soda.power.unblock();
 }
 
 // ---- Up Next: a short countdown before an automatic next item ----
@@ -292,6 +346,23 @@ let upNext = null, autoAdvances = 0, lastInputAt = Date.now();
 // A TV route (AirPlay, DLNA) finished the file: what keeps the next item on that TV. Run only when the next item
 // is actually taken (decided 2026-12-08: those routes show the card too), so Cancel leaves the TV alone.
 let tvAdvance = null;
+// The Spritz TV app that just finished, held on its ended film while the card counts down, so the card can show
+// there too (design A, 2026-12-09). Before this the TV was sent home at once and only the Mac showed the card.
+let tvUpNext = null;
+function sendTvUpNext(fields) {
+  if (tvUpNext) soda.receiver.command(tvUpNext, 'upnext', fields).catch(() => {});
+}
+// Not going on with this TV: send it home, as finishing did before.
+function releaseTvUpNext() {
+  const id = tvUpNext; tvUpNext = null;
+  if (id) soda.receiver.command(id, 'stop').catch(() => {});
+}
+// The viewer answered on the TV remote: the same as the button on the Mac.
+function tvUpNextChoice(ev) {
+  if (!upNext || !ev || ev.receiverId !== tvUpNext) return;
+  if (ev.choice === 'play') acceptUpNext(false);
+  else if (ev.choice === 'cancel') { if (upNext.still) { closeUpNext(); releaseTvUpNext(); stop(); } else cancelUpNext(); }
+}
 function goNext(t) { const tv = tvAdvance; tvAdvance = null; if (tv) tv(); t.go(); }
 function noteInput() { lastInputAt = Date.now(); autoAdvances = 0; }
 function idleText(ms) { const m = Math.floor(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min' : m + ' min'; }
@@ -311,16 +382,19 @@ function offerUpNext(t) {
   upNextFill.style.width = still ? '0%' : countdownWidth(UPNEXT_SECONDS);
   upNextEl.classList.remove('hidden');
   if (still) upNextGo.focus(); else upNext.timer = setInterval(tickUpNext, 1000);
+  upNext.tv = { title: t.title, detail: upNextFrom.textContent, seconds: UPNEXT_SECONDS, still };
+  sendTvUpNext(Object.assign({ left: UPNEXT_SECONDS }, upNext.tv));
 }
 // The bar shows the seconds already counted, including the one on the label: 1/8 at 8, full at 1.
 function countdownWidth(left) { return ((UPNEXT_SECONDS - left + 1) / UPNEXT_SECONDS * 100) + '%'; }
 function tickUpNext() {
   if (!upNext) return;
-  if (upNext.intent !== sourceIntent) { closeUpNext(); tvAdvance = null; return; } // something else was opened meanwhile
+  if (upNext.intent !== sourceIntent) { closeUpNext(); tvAdvance = null; releaseTvUpNext(); return; } // something else was opened meanwhile
   upNext.left -= 1;
   if (upNext.left <= 0) { acceptUpNext(true); return; }
   upNextGoLabel.textContent = 'Play now · ' + upNext.left;
   upNextFill.style.width = countdownWidth(upNext.left);
+  sendTvUpNext(Object.assign({}, upNext.tv, { left: upNext.left }));
 }
 function closeUpNext() {
   if (!upNext) return;
@@ -329,6 +403,8 @@ function closeUpNext() {
 function acceptUpNext(auto) {
   if (!upNext) return;
   const t = upNext.t; closeUpNext();
+  // The TV keeps its ended film until the next one loads over it; only its card goes.
+  if (tvUpNext) { sendTvUpNext({ close: true }); tvUpNext = null; }
   if (auto) autoAdvances++; else noteInput();
   advancing = true; goNext(t);
 }
@@ -344,13 +420,13 @@ function upNextPointer(e) {
   noteInput();
   const inside = (sel) => e.target && e.target.closest && e.target.closest(sel);
   if (!upNext || inside('#upnext')) return;
-  if (inside('.controls')) { closeUpNext(); advancing = false; tvAdvance = null; return; } // Replay / Next / Stop act on their own
+  if (inside('.controls')) { closeUpNext(); advancing = false; tvAdvance = null; releaseTvUpNext(); return; } // Replay / Next / Stop act on their own
   if (!upNext.still) cancelUpNext();
 }
 // Capture phase, so the countdown sees input before the player's own shortcuts act on it.
 for (const [type, fn] of [['keydown', upNextKey], ['mousedown', upNextPointer]]) document.addEventListener(type, fn, true);
 upNextGo.addEventListener('click', () => acceptUpNext(false));
-upNextCancel.addEventListener('click', () => { if (upNext && upNext.still) { closeUpNext(); stop(); } else cancelUpNext(); });
+upNextCancel.addEventListener('click', () => { if (upNext && upNext.still) { closeUpNext(); releaseTvUpNext(); stop(); } else cancelUpNext(); });
 
 // ---- resume playback (per-source position, offered for a few seconds) ----
 const resumeBtn = $('#resume-btn'), resumeTime = $('#resume-time');
@@ -385,7 +461,12 @@ function saveProgress(value, force) {
 }
 // The exact place, now. The 5 s throttle above lost up to 5 s at Stop, at a file switch and at quit
 // (rc.19 hardware pass: stopped at 1:27, Continue Watching resumed at 1:22). Same guards, no throttle.
+// Not once the file has ended: onEnded already removed it, and the clock still holds the last time-pos (≈ the
+// duration), so the Stop, Up Next switch or quit after the end wrote it back as a finished entry. Those filled the
+// recents(12) that Continue Watching reads before it drops near-end items, and pushed in-progress titles off the
+// row after a folder binge. Replay clears st.ended, so a replayed file is saved again.
 function flushProgress() {
+  if (st.ended) return;
   if (engine === 'mpv') { saveProgress(st.currentTime, true); return; }
   if (!resumeReady || !currentKey || !(lastRemoteDur > 0) || !(lastRemotePos > 1)) return;
   lastSaveT = Date.now();
@@ -412,6 +493,7 @@ function open(src, opts) {
   st.ended = false; showIcon('pause');
   home.classList.add('hidden'); player.classList.remove('hidden');
   showSpinner();
+  replacingLive = mpvLive;
   soda.player.load(src, { referer: opts && opts.referer }); // optional Referer for hotlink-protected web links
   soda.power.block();
 }
@@ -432,11 +514,12 @@ async function openFileDialog() {
 function stop() {
   flushProgress(); // before the receiver, the cast or mpv lets go of the place
   clearHandBack();
-  closeUpNext();
+  closeUpNext(); releaseTvUpNext(); // a menu-bar Stop reaches no key or click handler: let a held TV go here
   clearTorrentNotice();
   clearErrorStop(); hideResume();
   if (engine === 'receiver') leaveReceiver(false);
   ++sourceIntent; ++folderIntent;
+  replacingLive = false; // a Stop's own end-file still ends on Replay, as before
   if (engine === 'airplay') { soda.airplay.stop(); soda.airplay.hideButton(); setPlaybackEngine('mpv'); document.body.classList.remove('casting'); castOverlay.classList.add('hidden'); pickerShown = false; airPreparing = false; }
   if (engine === 'chromecast') { soda.cast.stop(); exitChromecast(); }
   if (engine === 'dlna') { soda.dlna.stop(); exitChromecast(); }
@@ -474,14 +557,14 @@ playpause.addEventListener('click', () => {
     const r = engine === 'airplay' ? soda.airplay : engine === 'chromecast' ? soda.cast : soda.dlna;
     // Ended on the TV (AirPlay keeps the route at the end) → replay there, like the Mac does. This branch used to
     // treat Replay as Pause, so it took a second press.
-    if (!icReplay.classList.contains('hidden')) { st.ended = false; showIcon('pause'); remoteSeek(0); r.play(); }
+    if (!icReplay.classList.contains('hidden')) { st.ended = false; showIcon('pause'); remoteSeek(0); r.play(); soda.power.block(); }
     else if (!icPlay.classList.contains('hidden')) { r.play(); showIcon('pause'); }
     else { r.pause(); showIcon('play'); }
     return;
   }
   if (!st.loaded) return;
   if (!icReplay.classList.contains('hidden')) { // ended → replay
-    st.ended = false; showIcon('pause'); soda.player.seek(0); soda.player.play();
+    st.ended = false; showIcon('pause'); soda.player.seek(0); soda.player.play(); soda.power.block(); // showEnded let it go
   } else if (!icPlay.classList.contains('hidden')) {
     soda.player.play();
   } else {
@@ -1202,7 +1285,9 @@ async function renderContinueWatching() {
     card.setAttribute('aria-label', (e.title || titleFromSrc(e.src)) + ', ' + Math.min(100, Math.round(e.pos / e.dur * 100)) + '% watched. Resume');
     card.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); routeSource(ek.src, false, openOpts); } });
     cwRow.appendChild(card);
-    if (/^\//.test(e.src)) posterQueue = posterQueue.then(async () => {
+    // A slow entry's file check did not answer (stale network mount, sleeping disk); its poster request would stat
+    // it synchronously on main and freeze the app, so it keeps the glyph.
+    if (/^\//.test(e.src) && !e.slow) posterQueue = posterQueue.then(async () => {
       if (revision !== continueWatchingRevision || !card.isConnected) return;
       const url = await soda.thumbAt(e.src, Math.max(1, e.pos), 'poster'); // poster = frame at resume point
       if (!url || revision !== continueWatchingRevision || !card.isConnected) return;
@@ -1346,6 +1431,14 @@ function routeSource(src, fromQueue, opts) {
   const intent = ++sourceIntent;
   ++folderIntent;
   const s = String(src).trim();
+  // Leaving a torrent for a file or URL retires it here: only stop() did, so a magnet still connecting
+  // kept running and its late events owned the new file — torrent:ready loaded over it, metadata popped
+  // the episode picker on it, and a META/STALL timeout ran stop() and sent the user home.
+  if (torrentActive && !isTorrentSrc(s)) {
+    soda.torrent.cancel();
+    torrentActive = false; applyRouteHints();
+    torrentStatus.classList.add('hidden'); torrentModal.classList.add('hidden');
+  }
   paintBuffered([]); // clear any stale torrent-buffered overlay from the previous source
   // Drop the previous file's decoded dimensions so the cast-routing 4K check (is4kSource) and the
   // quality badge don't read stale values when switching files WITHOUT a stop() (queue / next-episode
@@ -1359,8 +1452,12 @@ function routeSource(src, fromQueue, opts) {
     // A manual open cancels any pending auto-next re-cast. The folder's next episode is not a manual open:
     // it must keep going on the TV that finished the last one (found on the LG over Spritz Receiver).
     if (!(opts && opts.autoNext)) { castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; tvAdvance = null; }
-    if (!isTorrentSrc(s)) { torrentQueue = []; torrentIdx = -1; } // a new non-torrent open clears the torrent playlist (a new torrent repopulates via onMetadata)
   }
+  // Any non-torrent source clears the torrent playlist (a new torrent repopulates via onMetadata). This used to
+  // run for user opens only, so a queue opened after a pack episode (multi-select, .m3u) kept the old episodes:
+  // nextTarget/playPrev took the torrent branch, selectFile went to the torrent cancelled above, and the spinner
+  // never stopped while the queue never moved on.
+  if (!isTorrentSrc(s)) { torrentQueue = []; torrentIdx = -1; }
   currentLocalPath = /^\//.test(s) ? s : null; // folder auto-next only for local files
   currentKey = s; currentTitle = titleFromSrc(s); lastSaveT = 0; resumeReady = false; resumeFloor = 0; lastRemotePos = lastRemoteDur = 0; // key resume/history by original source
   // A Continue Watching card resumes without asking; for an episode of a pack, that episode's own key.
@@ -1388,6 +1485,7 @@ function routeSource(src, fromQueue, opts) {
     st.ended = false; showIcon('pause');
     home.classList.add('hidden'); player.classList.remove('hidden');
     showSpinner(); soda.power.block();
+    replacingLive = mpvLive;
     soda.player.openSite(s);
   } else {
     open(s, opts); // local file or direct media URL (opts.referer for protected web links)
@@ -1399,9 +1497,13 @@ soda.player.onNotice(({ message }) => {
   scheduleErrorStop(2400);
 });
 
+// Torrent episode order (natural). Built once: localeCompare with options builds a fresh ICU collator per
+// comparison, ~10k of them when a 1,000-episode pack's metadata arrives.
+const torrentFileOrder = new Intl.Collator(undefined, { numeric: true });
 soda.torrent.onMetadata((m) => {
+  if (!torrentActive) return; // a retired torrent's metadata must not open the picker over the next source
   const playable = (m.files || []).filter((f) => f.playable)
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    .sort((a, b) => torrentFileOrder.compare(a.name, b.name));
   // Remember all episodes as a torrent playlist so the user can switch/auto-advance between them.
   torrentQueue = playable.map((f) => ({ index: f.index, name: f.name }));
   torrentIdx = -1;
@@ -1422,7 +1524,12 @@ soda.torrent.onMetadata((m) => {
 });
 // Select a file within the active torrent and track our position for the playlist + auto-advance.
 function selectTorrentFile(index) {
+  // The episode being left keeps its exact place, as routeSource() does: a pack switch never goes through
+  // routeSource(), so picking the next episode kept only the last 5 s-throttled save of this one. Not after a
+  // finish (Up Next, repeat-one, Replay showing): onEnded already removed that entry, and this would write it back.
+  if (!advancing && !st.ended) flushProgress();
   clearTorrentNotice();
+  soda.power.block(); // as open() does: an episode picked from Replay comes after showEnded let the lock go
   torrentIdx = torrentQueue.findIndex((t) => t.index === index);
   syncNavButtons();
   // In a pack each episode is its own entry: own key, title and resume point. The pack-wide entry that
@@ -1459,7 +1566,7 @@ soda.torrent.onProgress((p) => {
   torrentStatus.replaceChildren(dot, document.createTextNode(model.text));
   torrentStatus.title = 'Torrent stream: ' + model.text;
 });
-soda.torrent.onReady(({ url }) => { if (torrentActive) soda.player.load(url); });
+soda.torrent.onReady(({ url }) => { if (torrentActive) { replacingLive = mpvLive; soda.player.load(url); } }); // an episode switch replaces a live file
 soda.torrent.onWarning(({ message }) => { if (torrentActive) showTorrentNotice(message); });
 soda.torrent.onError(({ message }) => {
   if (!torrentActive) return;
@@ -1615,6 +1722,7 @@ soda.airplay.onEvent((ev) => {
       if (engine !== 'airplay') break;
       if (st.ended && ev.dur > 0 && ev.cur < ev.dur - 2) { // the TV is playing it again (Replay, or a seek back)
         st.ended = false; castOverlay.querySelector('.cast-text').textContent = 'Playing on AirPlay';
+        soda.power.block(); // showEnded let it go
       }
       updateRemoteTime(ev.cur, ev.dur);
       break;
@@ -1792,7 +1900,7 @@ function syncReceiverPlayback() {
   seek.disabled = target.status !== 'online';
   updateRemoteTime(st.currentTime, st.duration);
 }
-async function leaveReceiver(resumeLocal) {
+async function leaveReceiver(resumeLocal, holdTv) {
   const owner = activeReceiver, position = owner && owner.position;
   if (!owner) return;
   const request = ++receiverSelection;
@@ -1800,7 +1908,7 @@ async function leaveReceiver(resumeLocal) {
     activeReceiver = null;
     setPlaybackEngine('mpv'); document.body.classList.remove('casting'); castOverlay.classList.add('hidden');
     volSlider.disabled = muteBtn.disabled = false;
-    soda.receiver.command(owner.id, 'stop').catch(() => {});
+    if (!holdTv) soda.receiver.command(owner.id, 'stop').catch(() => {});
     return;
   }
   let result;
@@ -1839,7 +1947,8 @@ function receiverClosed(id) {
 // Next on the Mac. If the next item is taken, it is sent to the same TV once it has loaded here
 // (continueOnReceiver, from file-loaded). Nothing next, or Cancel → Replay.
 function receiverFinished(target) {
-  leaveReceiver(false);
+  tvUpNext = target.id; // held on its ended film for the Up Next card; showEnded lets it go if nothing follows
+  leaveReceiver(false, true);
   tvAdvance = () => { receiverAdvanceId = target.id; };
   onEnded(true); // forgets the resume point, and counts toward "Still watching?" if the card plays on
 }
@@ -1884,43 +1993,43 @@ function renderReceivers() {
   const pair = document.getElementById('receiver-pair');
   if (!section || !list || !pair) return;
 
-  list.innerHTML = '';
   section.classList.toggle('hidden', receiverTargets.length === 0);
   // A Spritz Receiver that is online supports everything (audio and subtitles from the Mac or the TV), so it leads.
   document.getElementById('menu-cast').classList.toggle('receiver-first', receiverTargets.some((r) => r.status === 'online'));
-  receiverTargets.forEach((r) => {
-    const li = document.createElement('li');
-    li.className = 'cast-dev receiver-dev';
-    const name = document.createElement('span');
-    name.textContent = r.name;
-    const right = document.createElement('span');
-    const status = document.createElement('span');
-    status.className = 'receiver-status' + (r.status === 'online' ? ' online' : '');
-    // What the television is actually doing, from its own clock. `stalled` is deliberately not
-    // shown: measured on this hardware it fires at every segment boundary while playback is perfect,
-    // and surfacing it would invent a problem the viewer does not have.
-    status.textContent = r.status === 'online'
-      ? (r.playback && r.playback.state && r.playback.state !== 'idle'
-        ? r.playback.state + (Number.isFinite(r.playback.currentTime) ? ' · ' + fmtTime(r.playback.currentTime) : '')
-        : 'ready')
-      : 'offline';
-    // No Forget here. This menu is for choosing where to play, and a Forget beside "ready" revoked the TV's only
-    // pairing on one misclick (rc.19 audit #4). Forgetting lives on the home Devices list, behind a confirm.
-    right.appendChild(status);
-    li.appendChild(name);
-    li.appendChild(right);
-    const detail = document.createElement('div'); detail.className = 'cast-detail receiver-detail';
-    detail.textContent = SpritzRouteHints.routeDetail('receiver');
-    li.appendChild(detail);
-    li.title = SpritzRouteHints.routeTooltip('receiver');
-    if (r.status === 'online') {
-      li.addEventListener('click', () => { closeMenus(); receiverAdvanceId = null; playOnReceiver(r); });
-    } else {
-      li.style.opacity = '.5';
-      li.title = 'This television is not connected to Spritz right now.';
-    }
-    list.appendChild(li);
-  });
+  const rowsKey = JSON.stringify(receiverTargets.map((r) => [r.id, r.name, r.status === 'online']));
+  if (rowsKey === receiverRowsKey) {
+    receiverTargets.forEach((r, i) => { receiverStatusEls[i].textContent = receiverStatusText(r); });
+  } else {
+    receiverRowsKey = rowsKey; receiverStatusEls = [];
+    list.innerHTML = '';
+    receiverTargets.forEach((r) => {
+      const li = document.createElement('li');
+      li.className = 'cast-dev receiver-dev';
+      const name = document.createElement('span');
+      name.textContent = r.name;
+      const right = document.createElement('span');
+      const status = document.createElement('span');
+      status.className = 'receiver-status' + (r.status === 'online' ? ' online' : '');
+      status.textContent = receiverStatusText(r);
+      receiverStatusEls.push(status);
+      // No Forget here. This menu is for choosing where to play, and a Forget beside "ready" revoked the TV's only
+      // pairing on one misclick (rc.19 audit #4). Forgetting lives on the home Devices list, behind a confirm.
+      right.appendChild(status);
+      li.appendChild(name);
+      li.appendChild(right);
+      const detail = document.createElement('div'); detail.className = 'cast-detail receiver-detail';
+      detail.textContent = SpritzRouteHints.routeDetail('receiver');
+      li.appendChild(detail);
+      li.title = SpritzRouteHints.routeTooltip('receiver');
+      if (r.status === 'online') {
+        li.addEventListener('click', () => { closeMenus(); receiverAdvanceId = null; playOnReceiver(r); });
+      } else {
+        li.style.opacity = '.5';
+        li.title = 'This television is not connected to Spritz right now.';
+      }
+      list.appendChild(li);
+    });
+  }
 
   // A television asking to be paired. Only one prompt at a time — pairing is a deliberate act, and a
   // queue of them would be a way to trick someone into approving the wrong screen.
@@ -1932,7 +2041,28 @@ function renderReceivers() {
   }
 }
 
+// What the television is actually doing, from its own clock. `stalled` is deliberately not
+// shown: measured on this hardware it fires at every segment boundary while playback is perfect,
+// and surfacing it would invent a problem the viewer does not have.
+function receiverStatusText(r) {
+  return r.status === 'online'
+    ? (r.playback && r.playback.state && r.playback.state !== 'idle'
+      ? r.playback.state + (Number.isFinite(r.playback.currentTime) ? ' · ' + fmtTime(r.playback.currentTime) : '')
+      : 'ready')
+    : 'offline';
+}
+// What the cast-menu rows were last built from. While a film plays on the TV, a position report arrives every
+// second and a 'targets' event on every waiting/stalled flag; rebuilding the rows for each one replaced the row
+// under the pointer, so a click whose mousedown and mouseup straddled a rebuild was lost. Only the status text
+// changes then, so only it is updated.
+let receiverRowsKey = null, receiverStatusEls = [];
+
 let homePairFocusedFor = null; // the pairing request whose code field has already been given focus
+// Every receiver event re-renders this block, several times a second while a film plays on the TV. The rows only
+// show names, versions and online state, so they are rebuilt only when that text changes: rebuilding them each
+// time replaced a Forget button under the pointer or keyboard focus. The address is asked of main (which walks
+// os.networkInterfaces()) at most every 30 s rather than on every event.
+let homeDevicesKey = null, homeAddressAt = -Infinity;
 
 // The home-screen Devices block. The cast menu is for CHOOSING where to play; this is for pairing,
 // status and forgetting — which must work with nothing open, because a television asking to pair
@@ -1960,43 +2090,48 @@ function renderHomeDevices() {
     });
   }
   const addr = document.getElementById('devices-address');
-  if (addr && window.soda && soda.receiver && soda.receiver.macAddress) {
+  if (addr && window.soda && soda.receiver && soda.receiver.macAddress && Date.now() - homeAddressAt >= 30000) {
+    homeAddressAt = Date.now();
     soda.receiver.macAddress().then((ip) => {
       addr.textContent = ip ? 'If your TV can\u2019t find this Mac, type this address on the TV: ' + ip : '';
-    }).catch(() => {});
+    }).catch(() => { homeAddressAt = -Infinity; });
   }
 
-  list.innerHTML = '';
-  receiverTargets.forEach((r) => {
-    const row = document.createElement('div');
-    row.className = 'device-row';
-    const left = document.createElement('div');
-    const name = document.createElement('div');
-    name.className = 'device-name';
-    name.textContent = r.name;
-    const meta = document.createElement('div');
-    meta.className = 'device-meta';
-    meta.textContent = 'Spritz Receiver' + (r.version ? ' ' + r.version : '') + ' · ' + (r.status === 'online' ? 'Paired • Online' : 'Paired • Offline') +
-      (r.status !== 'online' && Number.isFinite(r.lastSeen) && r.lastSeen > 0
-        ? ' · last seen ' + new Date(r.lastSeen).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '') +
-      (r.versionStatus === 'update' ? ' · older than this Spritz — reinstall the receiver from the same release' : '');
-    left.appendChild(name); left.appendChild(meta);
-    // A real button, so the keyboard reaches it, and a confirm first: there is no undo, and getting the TV back
-    // means walking to it for a new code.
-    const forget = document.createElement('button');
-    forget.type = 'button';
-    forget.className = 'receiver-forget';
-    forget.textContent = 'Forget';
-    forget.title = 'Revoke this television\u2019s credential. It will have to be paired again.';
-    forget.addEventListener('click', async () => {
-      if (!window.confirm('Forget ' + r.name + '? It will need a new pairing code.')) return;
-      await soda.receiver.forget(r.id);
-      await refreshReceiverState(false);
-      renderHomeDevices(); renderReceivers();
+  const devicesKey = JSON.stringify(receiverTargets.map((r) => [r.id, r.name, r.version, r.status, r.status !== 'online' && r.lastSeen, r.versionStatus]));
+  if (devicesKey !== homeDevicesKey) {
+    homeDevicesKey = devicesKey;
+    list.innerHTML = '';
+    receiverTargets.forEach((r) => {
+      const row = document.createElement('div');
+      row.className = 'device-row';
+      const left = document.createElement('div');
+      const name = document.createElement('div');
+      name.className = 'device-name';
+      name.textContent = r.name;
+      const meta = document.createElement('div');
+      meta.className = 'device-meta';
+      meta.textContent = 'Spritz Receiver' + (r.version ? ' ' + r.version : '') + ' · ' + (r.status === 'online' ? 'Paired • Online' : 'Paired • Offline') +
+        (r.status !== 'online' && Number.isFinite(r.lastSeen) && r.lastSeen > 0
+          ? ' · last seen ' + new Date(r.lastSeen).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '') +
+        (r.versionStatus === 'update' ? ' · older than this Spritz — reinstall the receiver from the same release' : '');
+      left.appendChild(name); left.appendChild(meta);
+      // A real button, so the keyboard reaches it, and a confirm first: there is no undo, and getting the TV back
+      // means walking to it for a new code.
+      const forget = document.createElement('button');
+      forget.type = 'button';
+      forget.className = 'receiver-forget';
+      forget.textContent = 'Forget';
+      forget.title = 'Revoke this television\u2019s credential. It will have to be paired again.';
+      forget.addEventListener('click', async () => {
+        if (!window.confirm('Forget ' + r.name + '? It will need a new pairing code.')) return;
+        await soda.receiver.forget(r.id);
+        await refreshReceiverState(false);
+        renderHomeDevices(); renderReceivers();
+      });
+      row.appendChild(left); row.appendChild(forget);
+      list.appendChild(row);
     });
-    row.appendChild(left); row.appendChild(forget);
-    list.appendChild(row);
-  });
+  }
 
   pair.classList.toggle('hidden', !pending);
   if (pending) {
@@ -2024,12 +2159,20 @@ async function initReceivers() {
   if (!window.soda || !soda.receiver) return;
   soda.receiver.onEvent((ev) => {
     if (!ev) return;
-    if (ev.type === 'targets') { ++receiverTargetRevision; receiverTargets = ev.targets || []; renderReceivers(); renderHomeDevices(); if (typeof renderCastMenu === 'function') renderCastMenu(); refreshCast(); if (typeof syncReceiverPlayback === 'function') syncReceiverPlayback(); }
+    if (ev.type === 'targets') {
+      // The cast menu depends on receivers only for its "No video receivers found" row, and a 'targets' event comes
+      // with every state report from a playing TV; rebuilding the menu each time replaced the row under the pointer.
+      const hadTargets = receiverTargets.length > 0;
+      ++receiverTargetRevision; receiverTargets = ev.targets || []; renderReceivers(); renderHomeDevices();
+      if (typeof renderCastMenu === 'function' && hadTargets !== (receiverTargets.length > 0)) renderCastMenu();
+      refreshCast(); if (typeof syncReceiverPlayback === 'function') syncReceiverPlayback();
+    }
     else if (ev.type === 'track-load' && activeReceiver && activeReceiver.id === ev.receiverId && activeReceiver.mediaId === ev.previousMediaId) {
       activeReceiver.mediaId = ev.mediaId; activeReceiver.trackSignature = null;
     } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500);
     else if (ev.type === 'track-error') toast(ev.why || 'Track selection failed', 3500);
     else if (ev.type === 'closed') receiverClosed(ev.receiverId);
+    else if (ev.type === 'upnext') tvUpNextChoice(ev);
     else if (ev.type === 'pairing') { ++receiverPairingRevision; receiverPending = ev.pending || []; renderReceivers(); renderHomeDevices(); refreshCast(); }
     else if (ev.type === 'position') {
       if (!ev.position || !Number.isFinite(ev.position.currentTime) || ev.position.currentTime < 0) return;
@@ -2106,13 +2249,14 @@ function renderCastMenu() {
     if (d.tooltip) li.title = d.tooltip;
     li.addEventListener('click', () => {
       closeMenus(); showSpinner(); armCastWatchdog(d.name);
-      if (d.kind === 'dlna') { soda.dlna.load(d.ref); return; }
+      if (d.kind === 'dlna') { armCastWatchdog(d.name, DLNA_WATCHDOG_MS); soda.dlna.load(d.ref); return; }
       lastCastAttempt = { name: d.name, host: d.host, hasDlna: !!dlnaRefForHost(d.host) };
       // Auto-prefer DLNA for a 4K LOCAL file when the SAME TV also exposes DLNA: the native route
       // plays it at full 4K/HDR/Dolby-Vision with no Mac-side transcode, where Chromecast downscales.
       const dref = dlnaRefForHost(d.host);
       if (dref && is4kSource() && currentLocalPath) {
         toast('4K → using DLNA for full quality (no downscale)', 3000);
+        armCastWatchdog(d.name, DLNA_WATCHDOG_MS);
         soda.dlna.load(dref);
       } else soda.cast.load(d.ref);
     });
@@ -2285,6 +2429,7 @@ soda.cast.onEvent((ev) => {
   switch (ev.type) {
     case 'discovery': castDiscovery = ev.state; renderDiscoveryStatus(); renderCastMenu(); break;
     case 'devices': castDevices = ev.devices || []; renderCastMenu(); refreshCast(); break;
+    case 'index-wait': holdCastWatchdog(!!ev.waiting); break; // main is fetching a torrent MP4's index, not talking to the TV
     case 'started':
       castHost = ev.host || castHost; // remember the TV so a finished item can auto-advance to it
       if (ev.host) delete castFailures[ev.host];   // it connected: stop treating it as broken
@@ -2330,6 +2475,7 @@ soda.cast.onEvent((ev) => {
       console.warn('[cast]', ev.message);
       hideSpinner(); // a connect-timeout error fires before 'started' → spinner would hang
       if (engine === 'chromecast') { handBack(false); exitChromecast(); }
+      else if (ev.reloaded) castLoadFailed();
       if (SpritzCastRoutes.isConnectFailure(ev.message) && lastCastAttempt) {
         // Say what to try instead, and remember it so the menu stops offering this route first.
         castFailures[lastCastAttempt.host] = Date.now();
@@ -2365,6 +2511,7 @@ soda.dlna.onEvent((ev) => {
       console.warn('[dlna]', ev.message);
       hideSpinner(); // resolve/remux failure fires before 'started' → spinner would hang
       if (engine === 'dlna') { handBack(false); exitChromecast(); }
+      else if (ev.reloaded) castLoadFailed();
       toast('DLNA: ' + ev.message, 2600);
       break;
   }
@@ -2383,7 +2530,19 @@ function noteRemoteTime(cur) { if (cur > 0) lastRemoteAt = cur; }
 // A new cast must not inherit the previous film's place, nor an ended state: starting a cast stops mpv, and that
 // stop's end-file can land before the engine switches (then showEnded() marks the film ended), which made a
 // mid-film Stop read as a film that had finished on the TV — Replay, no note (regression from #68, LG 2026-12-08).
-function castStarted() { lastRemoteAt = 0; st.ended = false; }
+function castStarted() { lastRemoteAt = 0; st.ended = false; soda.power.block(); } // a cast from Replay: showEnded let it go
+// A Chromecast/DLNA cast whose first LOAD failed: main had already stopped mpv and reloads it paused, but the window
+// never switched engines ('started' never came), so no hand-back ran and file-loaded showed Pause over a paused film.
+// The film never reached the TV, so its place is where it was here, not a previous cast's; and the stop that handed
+// it over may have marked it ended, which would bring it back as Replay.
+// Switching casts (Chromecast -> DLNA, AirPlay -> Chromecast, …) and the new one failing: main tore the old cast
+// down and reloaded the film here, but the window is still on the old engine and its overlay — the new channel's
+// handler only handed back on its own engine. Hand back from the old one: its TV's last report is where main reloads.
+function castLoadFailed() {
+  if (engine === 'chromecast' || engine === 'dlna') { handBack(false); exitChromecast(); return; }
+  if (engine === 'airplay') { handBack(false); exitCasting(); return; }
+  castStarted(); noteRemoteTime(st.currentTime); handBack(false);
+}
 function handBack(byUser, reloads = true) { // reloads: main reloads the film (every cast type but Spritz Receiver)
   // A film that already finished on the TV (Replay here, the TV holding the last frame) comes back finished:
   // Replay, no note. It was coming back paused at its last second with a Play button that only ran into the end (F10a).

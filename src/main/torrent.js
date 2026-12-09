@@ -25,6 +25,9 @@ function tlog(m) { if (!DBG) return; const s = '[' + new Date().toISOString().sl
 const VIDEO_EXT = /\.(mp4|mkv|webm|mov|avi|m4v|flv|ts|wmv|mpg|mpeg|ogv|m2ts)$/i;
 const IGNORE = /sample/i;
 const MIN_LEN = 10 * 1024 * 1024; // 10MB — keep short clips/episodes visible (old app used 40MB)
+// Episode order (natural, case/accent-insensitive). Built once: localeCompare with options builds a fresh ICU
+// collator per comparison, ~10k of them when a 1,000-episode pack's metadata arrives (25 ms vs 1 ms measured).
+const fileOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 const META_TIMEOUT = 45000;  // no torrent metadata in this long → dead magnet / no peers
 const STALL_TIMEOUT = 40000; // metadata OK but zero bytes downloaded this long → no data peers
@@ -126,6 +129,11 @@ module.exports = function createTorrent(send, opts = {}) {
       // A failed close can leave live file handles; retain that instance's files.
       if (!err) cleanInstance();
     };
+    // webtorrent self-destroys on a store write failure or a bad .torrent, and destroy() on an
+    // already-destroyed torrent returns without calling back: retirement never finished, the session
+    // dir leaked and cleanInstance() was blocked for the rest of the session. Its store is already
+    // closed, so remove the session dir directly.
+    if (torrent.destroyed) { done(null); return; }
     try { torrent.destroy({ destroyStore: true }, done); }
     catch (e) { try { torrent.destroy(done); } catch (other) { done(other); } }
   }
@@ -184,7 +192,7 @@ module.exports = function createTorrent(send, opts = {}) {
 
   const msg = (e) => String((e && e.message) || e);
   const isPlayable = (f) => VIDEO_EXT.test(f.name) && f.length >= MIN_LEN && !IGNORE.test(f.name);
-  const natSort = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  const natSort = (a, b) => fileOrder.compare(a.name, b.name);
 
   // Peers actually sending us data right now (vs idle/choked connections) — a truer "will this sustain" signal.
   function activeSenders() {
@@ -283,7 +291,20 @@ module.exports = function createTorrent(send, opts = {}) {
     const go = () => {
       bindingListener = null;
       if (!current()) return;
-      try { active.files.forEach((f) => f.deselect()); } catch (e) {}
+      // One range deselect, not file.deselect() per file: each call is a full synchronous wire update
+      // (no requestIdleCallback in Node), so a pack with thousands of files paid that thousands of times
+      // per pick. A covering non-stream remove clears every non-stream selection, same as the loop did.
+      try { active.deselect(0, active.pieces.length - 1); } catch (e) {}
+      // deselect never touches STREAM selections. mpv's read of the episode being left stays open until
+      // torrent:ready hands it the new URL, and that read holds a priority-1 stream selection over the rest
+      // of the old file, which trySelectWire walks before the new file's p0 head: switching episodes
+      // mid-play sat on the spinner until PREBUFFER_TIMEOUT. Drop those selections but leave the reads
+      // open (destroying them would show mpv an early EOF before the handoff); when the read closes its
+      // own exact-match remove finds nothing. The chosen file's own reads (a re-select) keep theirs.
+      for (const f of active.files) {
+        if (f === file) continue;
+        for (const it of f._iterators || []) { try { active._deselect(it._startPiece, it._endPiece, true); } catch (e) {} }
+      }
       try { file.select(); } catch (e) {} // stream this file; webtorrent's sequential strategy downloads in order
       activeFile = file; // remember for the buffered-ranges viz
       aim.reset();       // new file — the old play position and any producer demand mean nothing now
@@ -344,7 +365,10 @@ module.exports = function createTorrent(send, opts = {}) {
       let metadataReady = false;
       // Pieces are already stored on disk. A twenty-piece read cache can duplicate
       // hundreds of MiB for large-piece 4K torrents alongside the player caches.
-      const t = c.add(src, { path: sessionDir, announce: BEST_TRACKERS, storeCacheSlots: 0 }, (torrent) => {
+      // deselect: webtorrent otherwise selects the whole torrent on metadata, so a season pack sitting
+      // in the file picker downloaded in piece order (episode 1, extras) before anything was chosen,
+      // and a picker left open could fill the disk to the reserve. go() selects the chosen file.
+      const t = c.add(src, { path: sessionDir, announce: BEST_TRACKERS, storeCacheSlots: 0, deselect: true }, (torrent) => {
         if (gen !== generation || disposed || metadataReady) return;
         metadataReady = true;
         if (metaTimer) { clearTimeout(metaTimer); metaTimer = null; }
@@ -355,18 +379,15 @@ module.exports = function createTorrent(send, opts = {}) {
           files: torrent.files.map((f, i) => ({ index: i, name: f.name, length: f.length, playable: isPlayable(f) }))
         });
         progressTimer = setInterval(() => { if (gen === generation && active === torrent) emitProgress(); }, 1000);
-        // Metadata arrived but if no bytes ever download, there are no data peers — warn.
-        stallTimer = setTimeout(() => {
-          if (gen === generation && active === torrent && active.downloaded === 0) {
-            console.error('[torrent] stalled — 0 bytes');
-            send('torrent:error', { message: 'Connected but no data is downloading — no seeders available for this torrent.' });
-          }
-        }, STALL_TIMEOUT);
-        if (playable.length === 1) startServerAndPlay(playable[0]);
+        if (playable.length === 1) { armStall(torrent); startServerAndPlay(playable[0]); }
         else if (playable.length === 0) send('torrent:error', { message: 'No playable video found in this torrent.' });
         // >1 → wait for selectFile from the renderer's file picker
       });
-      t.on('error', (e) => { if (gen !== generation || active !== t || disposed) return; tlog('ERROR ' + msg(e)); send('torrent:error', { message: msg(e) }); });
+      // webtorrent emits 'error' only from _destroy(err): the torrent is already dead. Sending the error
+      // alone left `active` on the corpse, with the progress poll and stall timer reading it until a
+      // cancel arrived — and main refuses the renderer's torrent:cancel while a cast is live. Retire it
+      // here, as the metadata timeout does; the renderer's later cancel finds nothing to do.
+      t.on('error', (e) => { if (gen !== generation || active !== t || disposed) return; tlog('ERROR ' + msg(e)); send('torrent:error', { message: msg(e) }); cancel(); });
       t.on('warning', (e) => { if (gen === generation && active === t) console.warn('[torrent] warn', msg(e)); });
       // Additive diagnostics only (the timeout-driven error path above is unchanged): webtorrent fires
       // noPeers per announce source (dht/tracker/lsd) when that source returns nobody — logs help tell a
@@ -386,12 +407,26 @@ module.exports = function createTorrent(send, opts = {}) {
     }
   }
 
+  // Metadata arrived but if no bytes ever download, there are no data peers — warn. Armed when a
+  // file is selected, not at metadata: the torrent starts with nothing selected, so a pack waiting in
+  // the picker downloads nothing and would read as dead after STALL_TIMEOUT.
+  function armStall(torrent) {
+    if (stallTimer || torrent.downloaded > 0) return;
+    const gen = generation;
+    stallTimer = setTimeout(() => {
+      if (gen === generation && active === torrent && active.downloaded === 0) {
+        console.error('[torrent] stalled — 0 bytes');
+        send('torrent:error', { message: 'Connected but no data is downloading — no seeders available for this torrent.' });
+      }
+    }, STALL_TIMEOUT);
+  }
+
   function selectFile(index) {
-    if (active && active.files[index]) startServerAndPlay(active.files[index]);
+    if (active && active.files[index]) { armStall(active); startServerAndPlay(active.files[index]); }
   }
 
   // Read a byte range out of the active file. Small reads only — this exists to fetch box headers.
-  function readRange(file, start, length) {
+  function readRange(file, start, length, timeout = HEADER_READ_TIMEOUT) {
     return new Promise((resolve, reject) => {
       let s;
       try { s = file.createReadStream({ start, end: start + length - 1 }); } catch (e) { return reject(e); }
@@ -405,7 +440,7 @@ module.exports = function createTorrent(send, opts = {}) {
       };
       const cancelRead = () => finish(new Error('source read cancelled'));
       pendingReads.add(cancelRead);
-      to = setTimeout(() => finish(new Error('read timed out')), HEADER_READ_TIMEOUT);
+      to = setTimeout(() => finish(new Error('read timed out')), timeout);
       s.on('data', (b) => { if (!settled) bufs.push(b); });
       s.on('error', finish);
       s.on('end', () => finish());
@@ -430,12 +465,29 @@ module.exports = function createTorrent(send, opts = {}) {
     const file = activeFile, t = active;
     const selection = fileGeneration;
     const current = () => !disposed && active === t && activeFile === file && selection === fileGeneration;
-    const done = (why) => { if (!current()) return; tlog('cast index: ' + why); try { cb(); } catch (e) {} };
+    // The renderer's "<TV> isn't responding" watchdog was counting this wait (up to INDEX_TIMEOUT, after
+    // header reads of up to HEADER_READ_TIMEOUT each) as the TV's, and fired while the TV was fine and
+    // the index was still downloading. Say when the wait starts and ends, on every way out of it.
+    let waiting = false;
+    const waited = () => { if (waiting) { waiting = false; send('cast-event', { type: 'index-wait', waiting: false }); } };
+    const done = (why) => { waited(); if (!current()) return; tlog('cast index: ' + why); try { cb(); } catch (e) {} };
     if (!t || !file) return done('no active torrent — nothing to do');
     if (!isMp4Name(file.name)) return done('not an MP4 container — skipped');
-    findMoov((off, len) => current() ? readRange(file, off, len) : Promise.reject(new Error('source changed')), file.length).then((moov) => {
-      if (!current()) return;
-      if (!moov) return done('index not located — casting anyway');
+    waiting = true; send('cast-event', { type: 'index-wait', waiting: true });
+    // One deadline for the lookup and the fetch together. The fetch used to start its own
+    // INDEX_TIMEOUT clock only after findMoov finished, and findMoov can make up to MAX_BOXES header
+    // reads of up to HEADER_READ_TIMEOUT each — on a slow swarm a cast could sit for many minutes
+    // before "casting anyway". Each header read now waits at most for what is left of the deadline.
+    const t0 = Date.now();
+    const left = () => t0 + INDEX_TIMEOUT - Date.now();
+    const readHeader = (off, len) => {
+      if (!current()) return Promise.reject(new Error('source changed'));
+      if (left() <= 0) return Promise.reject(new Error('index deadline passed'));
+      return readRange(file, off, len, Math.min(HEADER_READ_TIMEOUT, left()));
+    };
+    findMoov(readHeader, file.length).then((moov) => {
+      if (!current()) return waited();
+      if (!moov) return done(left() <= 0 ? 'index lookup timed out — casting anyway' : 'index not located — casting anyway');
       if (moov.atFront) return done('index is at the front — nothing to fetch');
       const pl = t.pieceLength, base = file.offset || 0;
       const from = Math.floor((base + moov.offset) / pl);
@@ -445,16 +497,26 @@ module.exports = function createTorrent(send, opts = {}) {
       if (have() >= total) return done('index already downloaded (' + total + ' pieces)');
       tlog('cast index: at byte ' + moov.offset + ' (' + Math.round(moov.size / 1048576) + 'MB, pieces ' + from + '-' + to + ') — fetching before cast');
       send('toast', { message: 'Fetching the file index before casting…' });
-      // Mark the needed range, but critical flags govern reservation recovery;
-      // they do not alone guarantee that a distant index is requested next.
-      try { t.select(from, to, 1); } catch (e) {}
-      try { t.critical(from, to); } catch (e) {}
-      const t0 = Date.now();
+      // Pull the index with a read stream over exactly its bytes. This used to be t.select(from, to, 1)
+      // plus t.critical(from, to), and neither moved the tail: the whole file is already selected at
+      // priority 0, so webtorrent merged the range back into one whole-file selection walked
+      // head-first, and the next progress tick wiped the critical marks. The toast showed and the TV
+      // sat idle until the sequential download reached the tail or INDEX_TIMEOUT ran out. A read
+      // stream gets its own stream selection, which webtorrent never merges, so only these pieces
+      // are raised. Released on done, timeout and cancel so it does not outlive the wait.
+      let pull = null;
+      const release = () => { waited(); pendingReads.delete(release); if (pull) { try { pull.destroy(); } catch (e) {} pull = null; } };
+      try {
+        pull = file.createReadStream({ start: moov.offset, end: moov.offset + moov.size - 1 });
+        pull.on('error', () => {});
+        pull.resume();
+        pendingReads.add(release);
+      } catch (e) { pull = null; }
       const poll = () => {
-        if (!current()) return;
+        if (!current()) return release();
         const n = have();
-        if (n >= total) return done('index ready after ' + (Date.now() - t0) + 'ms');
-        if (Date.now() - t0 > INDEX_TIMEOUT) return done('index fetch timed out at ' + n + '/' + total + ' pieces — casting anyway');
+        if (n >= total) { release(); return done('index ready after ' + (Date.now() - t0) + 'ms'); }
+        if (left() < 0) { release(); return done('index fetch timed out at ' + n + '/' + total + ' pieces — casting anyway'); }
         schedulePoll(poll, 400);
       };
       poll();
@@ -502,7 +564,12 @@ module.exports = function createTorrent(send, opts = {}) {
     setPlayhead(byteStart / file.length, mediaDuration);
 
     tlog('seek: byte ' + byteStart + ' needs pieces ' + win.at + '-' + win.end + ' — prioritising');
-    try { t.select(win.at, win.end, 1); } catch (e) {}
+    // Deliberately no t.select(win.at, win.end, 1) here. The window lies inside the whole-file p0
+    // selection, and webtorrent merges it into one whole-file selection at p1, still walked from the
+    // first missing head piece: the window came no sooner, and for the rest of the session the
+    // background download split peer slots with the TV's own read (same as the handoff tail select
+    // removed in 7e22248). The TV's GET, forwarded in parallel, makes its own p1 stream selection
+    // starting at this byte; that is the pull, and the critical marking below protects it.
     try { if (Array.isArray(t._critical)) t._critical.length = 0; } catch (e) {}
     try { t.critical(win.at, win.end); } catch (e) {}
 

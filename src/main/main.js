@@ -13,6 +13,8 @@ try { require('module').enableCompileCache?.(); } catch (e) {}
 
 const { app, BrowserWindow, ipcMain, dialog, powerSaveBlocker, Menu, shell, screen, clipboard } = require('electron');
 const { nextInSeries } = require('./series-next');
+// fs:siblings episode order (natural, case/accent-insensitive). Built once: see the handler.
+const siblingOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const { readClipboardText } = require('./clipboard-text');
 const path = require('path');
 const fs = require('fs');
@@ -344,9 +346,15 @@ if (!gotLock) {
     handOffToAirplay('the route was already engaged from a previous file');
   }
   const isCasting = () => castEngine === 'airplay' || castEngine === 'chromecast' || castEngine === 'dlna';
+  // Identity of the latest cast intent. loadGen only changes with the SOURCE, so it cannot tell a DLNA
+  // load the user has since stopped, re-picked, or replaced with another engine from the live one — the
+  // slow LG answering late then sent 'started' and polled while main was on mpv, or reloaded the Mac on
+  // top of the newer cast. Bumped by every new cast intent and by DLNA's return to local.
+  let castAttempt = 0;
   // Tear down whatever is currently casting, then enter 'pending' for the new kind. Called at intent,
   // synchronously, so a concurrent AirPlay-engage / other cast sees "busy" and backs off.
   function beginCast() {
+    ++castAttempt;
     if (castEngine === 'airplay') { try { if (apAddon) apAddon.stopAirplay(); } catch (e) {} }
     else if (castEngine === 'chromecast') { try { cast.stop(); } catch (e) {} }
     else if (castEngine === 'dlna') { try { dlna.stop(); } catch (e) {} stopDlnaPoll(); }
@@ -384,10 +392,14 @@ if (!gotLock) {
   // (wasCasting → mpv was stopped), reload it locally so the screen isn't left black; if mpv was still
   // playing (came straight from local), leave it. castUrl/AVPlayer are untouched (the failed cast used a
   // separate Chromecast/DLNA slot, never the AirPlay HLS slot), so AirPlay stays armed — surface the error.
+  // reloaded: the window may still be on the PREVIOUS cast's engine (Chromecast -> DLNA whose resolve failed): the
+  // error goes out on the new cast's channel, whose handler only handed back on its own engine, so "Casting to …"
+  // stayed up over a film paused here, with no note. The flag tells it to hand back from whichever engine it is on.
   function castFailedLocal(wasCasting, evChannel, msg) {
     setEngine('mpv');
-    if (wasCasting && mpvLastUrl) { try { mpvAddon.command('loadfile', mpvLastUrl, 'replace', '-1', loadOpts(lastAvTime, true)); } catch (e) {} }
-    if (evChannel && msg) send(evChannel, { type: 'error', message: msg });
+    const reloaded = !!(wasCasting && mpvLastUrl);
+    if (reloaded) { try { mpvAddon.command('loadfile', mpvLastUrl, 'replace', '-1', loadOpts(lastAvTime, true)); } catch (e) {} }
+    if (evChannel && msg) send(evChannel, reloaded ? { type: 'error', message: msg, reloaded: true } : { type: 'error', message: msg });
   }
   // Debounced cast-drop: an inactive/error event during the (slow, flickery) webOS AirPlay-2
   // handshake must NOT instantly tear the cast down. Resume local only if the drop persists.
@@ -416,6 +428,10 @@ if (!gotLock) {
     if (rendererReady) send('open-source', { src });
     else pendingOpen = src;
     if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); }
+    // macOS keeps the app running with no window. A Finder file, magnet or spritz: URL opened then was lost:
+    // nothing was there to receive it and nothing made one. Queued above; the new window's renderer:ready
+    // flushes it. Before app ready the whenReady handler makes the window instead (BrowserWindow throws).
+    else if (app.isReady()) createMainWindow();
   }
   const isOpenable = (a) => a && (/^(magnet:|spritz:|https?:)/i.test(a) || /\.(mp4|mkv|webm|mov|avi|m4v|flv|ts|wmv|mpg|mpeg|m3u8|m3u|pls|torrent)$/i.test(a));
   const fromArgv = (argv) => (argv || []).find(isOpenable);
@@ -506,6 +522,14 @@ if (!gotLock) {
     // getUserMedia, and has no use for geolocation, notifications, MIDI or clipboard-read.
     wc.session.setPermissionRequestHandler((_c, _p, cb) => cb(false));
     wc.session.setPermissionCheckHandler(() => false);
+    // A reload (Cmd+R with DevTools open, or after a crash) replaces the page without closing the window. Left
+    // true, rendererReady sent an open arriving before the new page's listeners existed into nothing instead of
+    // queueing it for its renderer:ready. Only a navigation will-navigate lets through counts: did-start-navigation
+    // fires before that check, and a refused one leaves the old page live and never re-announcing itself.
+    wc.on('did-start-navigation', (d) => {
+      if (d && d.isMainFrame && !d.isSameDocument && isAllowedNavigation(d.url, INDEX_HTML)) rendererReady = false;
+    });
+    wc.on('render-process-gone', () => { rendererReady = false; });
 
     // The preload can admit a CLI/open-file source before ready-to-show. Start the
     // native core first: otherwise its loadfile command is silently discarded.
@@ -522,14 +546,31 @@ if (!gotLock) {
 
     mainWindow.on('closed', () => {
       try { if (mpvAddon && mpvAddon.detach) mpvAddon.detach(); } catch (e) {}
-      try { torrent.teardown(); } catch (e) {}
+      // cancel, not teardown: on macOS the app outlives its window and the Dock re-creates it, but this
+      // one torrent instance is never rebuilt. teardown() disposes it for good, so every magnet opened in
+      // the reopened window sat on 'connecting…' forever with no error. before-quit still tears it down.
+      try { torrent.cancel(); } catch (e) {}
+      // Stopped AND forgotten, so the next startReceivers() builds a fresh, started service. Kept, the
+      // stopped instance was what startReceivers() returned for the rest of the run, and nothing started
+      // it again: after a Dock reopen there was no control channel or beacon, and the TV app could not
+      // reconnect until Spritz was quit. 'activate' starts it again with the new window.
       try { if (receivers) receivers.stop(); } catch (e) {}
+      receivers = null;
       try { lan.teardown(); } catch (e) {}
       try { cast.teardown(); } catch (e) {}
       try { dlna.teardown(); } catch (e) {}
+      // The renderer's stop() is the only power:unblock, and closing the window mid-film never reaches it. The app
+      // stays alive windowless, so the prevent-display-sleep assertion was held until quit and the display never slept.
+      if (psbId >= 0) { try { powerSaveBlocker.stop(psbId); } catch (e) {} psbId = -1; }
       // A window closed in mini mode takes the mini state with it: a window re-created on dock activate is
       // normal-sized, and must not inherit a flag that stops it being remembered (or a stale restore target).
       mini = false; prevBounds = null;
+      // Same for Float on Top: the re-created window is not on top, and a stale onTop=true made the first
+      // Cmd+Shift+T on it set false (a no-op), so it took a second press to float it.
+      onTop = false;
+      // The next window's renderer is not ready until it says so: left true, an open arriving now (or before the
+      // new page's listeners exist) was sent into nothing instead of being queued for renderer:ready.
+      rendererReady = false;
       mainWindow = null;
     });
   }
@@ -655,9 +696,18 @@ if (!gotLock) {
     // after Play while the item loads — resuming local mpv during that window makes the file play on BOTH
     // the TV and the computer (the double-playback bug). Only resume after a real PLAYING→STOPPED.
     let sawPlaying = false, dur = 0;
+    // One round of requests at a time, and a limit on silence. Each SOAP call has a 2.5 s budget, so a
+    // 1 s tick with no in-flight guard left ~5 requests open against a slow LG — piling onto the UPnP
+    // stack that was already struggling. And a TV switched off or off Wi-Fi only ever answered null,
+    // which was ignored: the Mac sat on 'casting' with a frozen scrubber for the rest of the session.
+    let busy = false, misses = 0;
     dlnaPoll = setInterval(() => {
+      if (busy) return;
+      let pending = 2; busy = true;
+      const answered = () => { if (--pending === 0) busy = false; };
       try {
         dlna.position((p) => {
+          answered();
           if (!p || castEngine !== 'dlna') return;
           lastAvTime = p.cur || lastAvTime;
           dur = p.dur || dur;
@@ -670,7 +720,13 @@ if (!gotLock) {
           send('dlna-event', { type: 'status', cur: p.cur, dur: p.dur });
         });
         dlna.transportState((s) => {
-          if (!s || castEngine !== 'dlna') return;
+          answered();
+          if (castEngine !== 'dlna') return;
+          if (!s) {
+            if (++misses >= DLNA_LOST_AFTER) { resumeLocalFromDlna(); send('dlna-event', { type: 'error', message: 'Lost contact with the TV' }); }
+            return;
+          }
+          misses = 0;
           if (s !== 'STOPPED' && s !== 'NO_MEDIA_PRESENT') sawPlaying = true; // PLAYING / TRANSITIONING / PAUSED_PLAYBACK
           // The TV finished the film: don't reload it on the Mac at its last frame. The renderer moves on to
           // the next episode and sends it to the same TV (dlnaLocation), or goes home.
@@ -680,11 +736,13 @@ if (!gotLock) {
           }
           else if (s === 'STOPPED' && sawPlaying) { resumeLocalFromDlna(); send('dlna-event', { type: 'stopped' }); }
         });
-      } catch (e) {}
+      } catch (e) { busy = false; }
     }, 1000);
   }
+  const DLNA_LOST_AFTER = 10; // consecutive unanswered GetTransportInfo — 10-25 s, depending on how the TV fails
   let dlnaLocation = null; // the TV the current DLNA cast went to, so the next episode can follow it
   function resumeLocalFromDlna() {
+    ++castAttempt; // an in-flight DLNA load is over too — see castAttempt
     setEngine('mpv'); stopDlnaPoll();
     try { dlna.stop(); } catch (e) {}
     if (mpvLastUrl) { try { mpvAddon.command('loadfile', mpvLastUrl, 'replace', '-1', loadOpts(lastAvTime, true)); } catch (e) {} }
@@ -764,18 +822,23 @@ if (!gotLock) {
     const mediaSize = localPath ? safeFileSize(localPath) : 0;
     const mediaDur = !wasCasting ? mpvDur() : 0;
     beginCast();     // synchronously claim the engine ('pending') + tear down any current cast (Audit M4)
+    const attempt = castAttempt; // stopped / re-picked / another engine since → this load is not ours to finish
     resolveDlna(mpvLastUrl, (durl) => {
       if (gen !== loadGen) { setEngine('mpv'); return; } // source changed mid-resolve (player:load handles mpv)
+      if (attempt !== castAttempt) return; // superseded: the newer intent owns castEngine and mpv
       if (!durl) return castFailedLocal(wasCasting, 'dlna-event', 'This source can’t be cast to a DLNA TV (a still-downloading torrent isn’t a complete file DLNA can play — try AirPlay).');
       // Advertise any user-added external subtitle as a sidecar the TV loads (SRT; ASS/VTT converted).
       // Embedded subs need nothing — the LG reads them from the untouched original file itself.
       const go = (subUrl) => {
         if (gen !== loadGen) { setEngine('mpv'); return; }
+        if (attempt !== castAttempt) return;
         try { mpvAddon.command('stop'); } catch (e) {}
         setEngine('dlna');
         dlna.load(location, { url: durl, title: lastCastTitle, contentType: dlnaContentType(durl), subtitleUrl: subUrl, size: mediaSize, duration: mediaDur }, (err) => {
           if (gen !== loadGen) { try { dlna.stop(); } catch (e) {} setEngine('mpv'); return; } // superseded during load
-          if (err) { resumeLocalFromDlna(); send('dlna-event', { type: 'error', message: err.message }); }
+          if (attempt !== castAttempt) return; // stopped or re-picked during load — don't report, poll, or resume
+          // reloaded: mpv was stopped above and resumeLocalFromDlna reloads it paused (see doCastLoad's failure).
+          if (err) { resumeLocalFromDlna(); send('dlna-event', { type: 'error', message: err.message, reloaded: true }); }
           else { dlnaLocation = location; send('dlna-event', { type: 'started', location, withSub: !!subUrl }); startDlnaPoll(); }
         });
       };
@@ -835,7 +898,14 @@ if (!gotLock) {
       const payload = `<?xml version="1.0"?><methodCall><methodName>${method}</methodName><params>${body}</params></methodCall>`;
       const req = https.request({ host: 'api.opensubtitles.org', path: '/xml-rpc', method: 'POST',
         headers: { 'Content-Type': 'text/xml', 'Content-Length': Buffer.byteLength(payload), 'User-Agent': 'VLSub 0.10.2' } },
-        (res) => { let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => resolve(d)); });
+        (res) => {
+          // A server that sends headers and then closes before the body ends gets the response destroyed
+          // with an 'aborted' error and no 'end'; Node emits that error only if something listens, and the
+          // request's timeout dies with the socket, so the search sat on 'Searching OpenSubtitles…' forever.
+          // Same listener fetchGz has below.
+          res.on('error', reject);
+          let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => resolve(d));
+        });
       req.on('error', reject); req.setTimeout(15000, () => req.destroy(new Error('timeout'))); req.write(payload); req.end();
     });
   }
@@ -896,15 +966,21 @@ if (!gotLock) {
       // (which owns playback + every cast engine) with a gzip bomb. (Audit M2)
       let lu; try { lu = new URL(link); } catch (e) { return { ok: false, error: 'Bad subtitle link' }; }
       if (lu.protocol !== 'https:' || !/(^|\.)opensubtitles\.org$/i.test(lu.hostname)) return { ok: false, error: 'Untrusted subtitle host' };
+      // Bounded like xmlrpc above: a host that accepts the connection and then stalls (captive portal,
+      // VPN switch mid-download) otherwise left this pending forever, so subtitle:online never answered
+      // and the renderer showed neither a subtitle nor an error. A reset mid-body emits 'error' on the
+      // response, not the request; unheard, it went to the uncaughtException logger and still hung.
       const fetchGz = (u) => new Promise((resolve, reject) => {
-        https.get(u, { headers: { 'User-Agent': 'VLSub 0.10.2' } }, (res) => {
+        const req = https.get(u, { headers: { 'User-Agent': 'VLSub 0.10.2' } }, (res) => {
+          res.on('error', reject);
           // A non-200 body is an error page, not a subtitle; gunzip would fail on it several lines
           // later with something unhelpful.
           if (res.statusCode !== 200) { res.resume(); reject(new Error('subtitle download HTTP ' + res.statusCode)); return; }
           const chunks = []; let total = 0;
           res.on('data', (c) => { total += c.length; if (total > 8 * 1024 * 1024) { res.destroy(); reject(new Error('Subtitle download too large')); return; } chunks.push(c); });
           res.on('end', () => resolve(Buffer.concat(chunks)));
-        }).on('error', reject);
+        });
+        req.on('error', reject); req.setTimeout(15000, () => req.destroy(new Error('timeout')));
       });
       // OpenSubtitles will transcode to UTF-8 server-side if the download path asks for it — the old
       // player used this rather than guessing encodings locally, and a subtitle in the wrong charset
@@ -1064,7 +1140,7 @@ if (!gotLock) {
   ipcMain.handle('history:get', (_e, { src } = {}) => { try { return history.get(src); } catch (e) { return null; } });
   ipcMain.on('history:save', (_e, { src, pos, dur, title } = {}) => { try { history.save(src, pos, dur, title); } catch (e) {} });
   ipcMain.on('history:remove', (_e, { src } = {}) => { try { history.remove(src); } catch (e) {} });
-  ipcMain.handle('history:recents', (_e, { n } = {}) => { try { return markMissing(history.recents(n)); } catch (e) { return []; } });
+  ipcMain.handle('history:recents', async (_e, { n } = {}) => { try { return await markMissing(history.recents(n)); } catch (e) { return []; } });
   ipcMain.handle('pref:get', (_e, { key } = {}) => { try { return history.getPref(key); } catch (e) { return null; } });
   ipcMain.on('pref:save', (_e, { key, pref } = {}) => { try { history.setPref(key, pref); } catch (e) {} });
 
@@ -1116,7 +1192,7 @@ if (!gotLock) {
     castLog('subtitle chosen on the receiver (track ' + (1000 + want) + ') — extracting it and re-casting');
     // recastMkv holds subGuard for the whole rebuild, so the receiver's own reports during it are not
     // read as another choice made on the remote.
-    recastMkv(lastCastPos || lastAvTime || 0, castMkv.audioTrack, castMkv.burnSub, () => {
+    recastMkv(lastCastPos || lastAvTime || 0, undefined, undefined, () => {
       try { cast.setTrack('subs', 1000 + want); } catch (e) {}
     });
   }
@@ -1205,7 +1281,7 @@ if (!gotLock) {
     // `at` is the receiver's own clock, which counts from the start of the stream; lastCastPos is film time.
     // Except mid-LOAD, when `at` is the film position that load was taking the TV to (a seek's target),
     // and lastCastPos is still where the TV was before it.
-    recastMkv(duringLoad ? (at || 0) : (lastCastPos || lastAvTime || at || 0), castMkv.audioTrack); // fresh MKV stream
+    recastMkv(duringLoad ? (at || 0) : (lastCastPos || lastAvTime || at || 0)); // fresh MKV stream
   });
   // The TV closed the Cast app — Home, another input, or another phone casting. The session is gone;
   // waiting on it is the hang. Carry on locally from the TV's last position.
@@ -1970,6 +2046,7 @@ if (!gotLock) {
       retireReceiverRequest(receiverId);
       if (closed) send('receiver-event', { type: 'closed', receiverId }); // the app quit on the TV: no idle report will come
     });
+    receivers.on('upnext-choice', (e) => send('receiver-event', { type: 'upnext', receiverId: e.receiverId, choice: e.choice }));
     receivers.on('track-request-error', (e) => send('receiver-event', { type: 'track-error', ...e }));
     receivers.on('pairing', (pending) => send('receiver-event', { type: 'pairing', pending }));
     // A position is EPOCH-LOCAL as the television counts it. Translate to logical film time before
@@ -2047,18 +2124,20 @@ if (!gotLock) {
   });
 
   // Sibling video files in the same folder, natural-sorted — for "play next episode".
-  ipcMain.handle('fs:siblings', (_e, { path: p } = {}) => {
+  ipcMain.handle('fs:siblings', async (_e, { path: p } = {}) => {
     try {
       const dir = path.dirname(p), base = path.basename(p);
       const VID = /\.(mp4|mkv|webm|mov|avi|m4v|flv|ts|wmv|mpg|mpeg|ogv|m2ts)$/i;
-      const list = fs.readdirSync(dir).filter((f) => VID.test(f))
-        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+      // Async listing and one shared collator: readdirSync froze the main thread (libmpv events, casts, all IPC)
+      // for the whole listing, seconds on an SMB share, right at the episode hand-off; and localeCompare with
+      // options builds a fresh ICU collator per comparison, thousands of them for a large Downloads folder.
+      const list = (await fs.promises.readdir(dir)).filter((f) => VID.test(f)).sort(siblingOrder.compare);
       const i = list.indexOf(base);
       const next = i >= 0 ? nextInSeries(list, base) : null; // only the same series continues (see series-next.js)
       return { dir, files: list, index: i, next: next ? path.join(dir, next) : null };
     } catch (e) { return null; }
   });
-  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createMainWindow(); });
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) { createMainWindow(); startReceivers(); } });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
   // The window's last save (flushProgress on beforeunload) arrives after before-quit has flushed; write it.
   app.on('will-quit', () => { try { history.flush(); } catch (e) {} });
@@ -2074,13 +2153,18 @@ if (!gotLock) {
 
   // Tear down any active cast when the source changes — otherwise the TV keeps playing the OLD
   // media while mpv decodes the new file locally (double audio + a wedged renderer engine).
-  function endCastsForNewSource() {
+  function endCastsForNewSource(url) {
     if (castEngine === 'chromecast') { try { cast.stop(); } catch (e) {} send('cast-event', { type: 'stopped' }); }
     else if (castEngine === 'dlna') { try { dlna.stop(); } catch (e) {} stopDlnaPoll(); send('dlna-event', { type: 'stopped' }); }
     else if (castEngine === 'airplay') { try { if (apAddon) apAddon.stopAirplay(); } catch (e) {} } // external=false → renderer exitCasting
     cancelDrop(); // a pending AirPlay drop timer must not fire into the next source's state
     setEngine('mpv'); castMkv = null; // also clears a 'pending' handoff; its in-flight resolve cb bails on the loadGen bump
     try { lan.cancelActive(); } catch (e) {} // kill any orphan HLS/remux ffmpeg reading the old source
+    // The cast is over now, so a torrent:cancel refused while it was live can be honoured. Without this,
+    // opening a file over a torrent cast left the torrent downloading until quit: routeSource's cancel
+    // arrived first and was refused, and nothing asked again. A torrent source reloading here is the
+    // stream that was cast (resumed on the Mac), so it stays.
+    if (torrentCancelDeferred && !isTorrentSource(url)) { torrentCancelDeferred = false; try { torrent.cancel(); } catch (e) {} }
   }
 
   // ---- player control input (renderer → addon) ----
@@ -2120,7 +2204,7 @@ if (!gotLock) {
     const gen = invalidateLoad();
     applyHttpHeaders(url, referer);
     applyStreamCache(url);
-    endCastsForNewSource();
+    endCastsForNewSource(url);
     externalSubs = []; // a new source drops any external subs the user attached to the previous one
     lastAvTime = 0;    // reset the shared cast resume-clock so a new source can't inherit the previous title's position
     lastCastPos = 0; lastPlayerState = null; pendingObservation = null;
@@ -2212,7 +2296,7 @@ if (!gotLock) {
   ipcMain.on('player:openSite', (_e, { url } = {}) => {
     if (!url) return;
     const gen = invalidateLoad();
-    endCastsForNewSource();
+    endCastsForNewSource(url);
     externalSubs = [];
     setCastable(null);
     resolveStream(url, (e, res) => {
@@ -2311,6 +2395,11 @@ if (!gotLock) {
     const wasCasting = isCasting(); // coming from another cast → mpv is already stopped (resume on failure)
     captureTracks(); // capture language/subtitle from mpv while it may still be live (no-op if already casting)
     beginCast();     // synchronously claim the engine ('pending') + tear down any current cast (Audit M4)
+    // A re-pick during a long resolve (a torrent's tail index can take 90 s; the watchdog says "Try again" at 45)
+    // does not bump loadGen, and its serveMkv cancels this preparation with cb(null). Without this check that read
+    // as a failure: a false "can't be cast" whose hideSpinner() cleared the new attempt's watchdog — or, after a
+    // DLNA pick, a late success that LOADed this TV as well. Same guard as dlna:load.
+    const attempt = castAttempt;
     // Remote (stream-site https) → cast the already-resolved URL as-is (no local transcode applies).
     if (/^https:\/\//i.test(mpvLastUrl || '')) {
       if (!castUrl) return castFailedLocal(wasCasting, 'cast-event', 'This source can’t be cast (needs an MP4/WebM the TV can play).');
@@ -2323,6 +2412,7 @@ if (!gotLock) {
     const startSec = mpvPos() || lastAvTime || 0;
     resolveChromecast(mpvLastUrl, caps, aTrack, startSec, (av, meta) => {
       if (gen !== loadGen) { setEngine('mpv'); return; } // source changed while resolving (player:load handles mpv)
+      if (attempt !== castAttempt) return; // superseded: the newer intent owns castEngine and mpv
       if (!av) return castFailedLocal(wasCasting, 'cast-event', 'This source can’t be cast to this TV.');
       castRecoveries = castRecovery.fresh(); // a new cast gets a fresh budget
       castMkv = (meta && meta.isMkv) ? { host, direct: !!(meta && meta.direct), input: meta.input, caps: meta.caps, audioTracks: meta.audioTracks, dur: meta.dur, audioTrack: meta.audioTrack, burnSub: null, subDelay: 0, menuSubs: meta.menuSubs || [], subPick: -1 } : null;
@@ -2348,11 +2438,12 @@ if (!gotLock) {
     pendingObservation = (obsKey && info && info.sent)
       ? { key: obsKey, from: pos || 0, traits: Object.assign({ label: devLabel }, info.sent) }
       : null;
-    subGuard.begin(); // the receiver reports its own default selection while the first LOAD settles
+    const guard = subGuard.begin(); // the receiver reports its own default selection while the first LOAD settles
+    subGuard.supersede(guard); // this LOAD replaces any older one, which cast.js will never answer
     lastIdleReason = null;
     cast.load(host, { url, title: lastCastTitle, contentType: isLivePipe ? lan.castMime() : ctypeFor(url), livePipe: isLivePipe, currentTime: pos, subs: subs || [] }, (err) => {
       // The source changed (or a cast was cancelled) during the ~12s handshake → don't resurrect. (Audit M3)
-      subGuard.end(4000);
+      subGuard.end(4000, guard);
       if (gen !== loadGen) { pendingObservation = null; try { cast.stop(); } catch (e) {} setEngine('mpv'); return; }
       if (err && err.reconnecting && castEngine === 'chromecast' && castMkv) { pendingObservation = null; return; } // a re-cast replaces it
       if (err) {
@@ -2361,7 +2452,10 @@ if (!gotLock) {
         // properties was unacceptable, so it must not narrow anything (see device-memory.js).
         if (obsKey) deviceMemory.noteFailure(obsKey, Object.assign({ at: Date.now() }, (info && info.sent) || {}), err.message);
         pendingObservation = null;
-        resumeLocalFromChromecast(); send('cast-event', { type: 'error', message: err.message });
+        // reloaded: main stopped mpv for the handoff and resumeLocalFromChromecast reloads it PAUSED. The window
+        // has not switched to the cast engine yet ('started' never came), so without this it hands nothing back
+        // and file-loaded leaves it showing Pause over a paused film, with no note.
+        resumeLocalFromChromecast(); send('cast-event', { type: 'error', message: err.message, reloaded: true });
       }
       else send('cast-event', { type: 'started', host, audioTracks: (info && info.audioTracks) || [], audioActive: (info && info.audioTrack) || 0, isMkv: !!castMkv, subTracks: (info && info.menuSubs) || [], burnActive: null });
     });
@@ -2369,8 +2463,13 @@ if (!gotLock) {
   // Re-cast the MKV transport at a new position and/or audio track — the old app's mechanism for a seek
   // or an audio-language change on a single-stream cast (the receiver can't seek a non-seekable stream
   // or switch a not-muxed track, so we hand it a fresh stream from the right point). Same host/session.
-  // burnSub: undefined = keep the current burned-in bitmap sub; a number = burn that 0:s index;
-  // -1/null = no burn. cb runs after the fresh cast loads (used to apply a text sub after un-burning).
+  // audioTrack: undefined = keep the current audio track; burnSub: undefined = keep the current burned-in
+  // bitmap sub; a number = burn that 0:s index; -1/null = no burn. cb runs after the fresh cast loads
+  // (used to apply a text sub after un-burning).
+  // "Current" is the last one ASKED for (wantAudio/wantBurn), not the last one committed: castMkv.audioTrack
+  // and .burnSub only change once serveMkv calls back, seconds later on a torrent. A seek in that window
+  // re-cast with the old language, its serveMkv cancelled the pending re-cast, and the viewer's audio or
+  // burn-in choice was silently undone. Callers that mean "keep" must pass undefined, not castMkv.audioTrack.
   function recastMkv(startSec, audioTrack, burnSub, cb) {
     if (!castMkv || castEngine !== 'chromecast') return;
     // connectedHost is null right after a reconnect's teardownClient() → fall back to the host captured
@@ -2379,17 +2478,23 @@ if (!gotLock) {
     if (!host) return;
     // Shut for the rebuild and a few seconds after: the receiver reports an empty track list during the
     // new LOAD and the previous selection just after setTrack, neither of which is a choice the viewer made.
-    subGuard.begin();
+    const guard = subGuard.begin();
     const gen = loadGen;
-    const at = (typeof audioTrack === 'number') ? audioTrack : castMkv.audioTrack;
-    const bs = (burnSub === undefined) ? castMkv.burnSub : burnSub;
+    const at = (typeof audioTrack === 'number') ? audioTrack : (castMkv.wantAudio != null ? castMkv.wantAudio : castMkv.audioTrack);
+    const bs = (burnSub === undefined) ? (castMkv.wantBurn !== undefined ? castMkv.wantBurn : castMkv.burnSub) : burnSub;
+    castMkv.wantAudio = at; castMkv.wantBurn = bs;
     lan.serveMkv(castMkv.input, { caps: castMkv.caps, extraSubs: externalSubs, audioTrack: at, startSec: Math.max(0, startSec || 0), burnSub: bs, subDelay: castMkv.subDelay || 0, subPick: (castMkv.subPick != null ? castMkv.subPick : -1) }, (u, sideloadSubs, audioTracks, aTrack, dur, menuSubs) => {
-      if (gen !== loadGen || castEngine !== 'chromecast' || !u) { subGuard.end(0); return; }
+      if (gen !== loadGen || castEngine !== 'chromecast' || !u) { subGuard.end(0, guard); return; }
       castMkv.audioTrack = aTrack; castMkv.burnSub = (bs != null && bs >= 0) ? bs : null; castMkv.menuSubs = menuSubs || [];
+      castMkv.wantAudio = undefined; castMkv.wantBurn = undefined; // committed: what the stream resolved to is current
       lastIdleReason = null;
+      // This LOAD replaces any older one still in its handshake. cast.js never answers a superseded load,
+      // so that re-cast's end() would never come; a second seek during the first re-cast's LOAD otherwise
+      // left the guard shut for the rest of the session and the TV remote's subtitle picks were ignored.
+      subGuard.supersede(guard);
       cast.load(host, { url: u, title: lastCastTitle, contentType: lan.castMime(), livePipe: true, currentTime: Math.max(0, startSec || 0), subs: sideloadSubs || [] }, (err) => {
         if (err) {
-          subGuard.end(0);
+          subGuard.end(0, guard);
           // Reconnecting: cast.js has already asked for the re-cast that replaces this one.
           if (err.reconnecting && castEngine === 'chromecast' && castMkv) return;
           // Otherwise the cast is over. Hand playback back to the Mac at the TV's position, as the first
@@ -2400,7 +2505,7 @@ if (!gotLock) {
         }
         send('cast-event', { type: 'started', host, audioTracks: audioTracks || [], audioActive: aTrack, isMkv: true, subTracks: menuSubs || [], burnActive: castMkv.burnSub });
         if (cb) cb();
-        subGuard.end(4000); // after cb: setTrack's echo arrives a moment later
+        subGuard.end(4000, guard); // after cb: setTrack's echo arrives a moment later
       });
     });
   }
@@ -2448,7 +2553,7 @@ if (!gotLock) {
         castLog('recovery not needed — the receiver re-requested the stream itself');
         return;
       }
-      recastMkv(at, castMkv.audioTrack);
+      recastMkv(at);
     }, 1200);
   }
 
@@ -2468,7 +2573,7 @@ if (!gotLock) {
     if (castMkv && castEngine === 'chromecast') {
       seekTarget = t;
       if (seekTimer) clearTimeout(seekTimer);
-      seekTimer = setTimeout(() => { seekTimer = null; recastMkv(seekTarget, castMkv && castMkv.audioTrack); }, 400);
+      seekTimer = setTimeout(() => { seekTimer = null; recastMkv(seekTarget); }, 400);
       return;
     }
     try { cast.seek(t); } catch (e) {}
@@ -2478,12 +2583,12 @@ if (!gotLock) {
     if (castMkv && castEngine === 'chromecast') recastMkv(lastCastPos || lastAvTime || 0, Math.max(0, parseInt(idx, 10) || 0));
   });
   ipcMain.on('cast:setBurnSub', (_e, { subIdx } = {}) => { // burn a bitmap sub in (subIdx>=0) or off (-1) → re-cast
-    if (castMkv && castEngine === 'chromecast') recastMkv(lastCastPos || lastAvTime || 0, castMkv.audioTrack, (subIdx >= 0 ? subIdx : -1));
+    if (castMkv && castEngine === 'chromecast') recastMkv(lastCastPos || lastAvTime || 0, undefined, (subIdx >= 0 ? subIdx : -1));
   });
   ipcMain.on('cast:subDelay', (_e, { delta } = {}) => { // MKV cast subtitle sync: shift the sideloaded VTT cues → re-cast
     if (!castMkv || castEngine !== 'chromecast') return;
     castMkv.subDelay = Math.round(((castMkv.subDelay || 0) + (parseFloat(delta) || 0)) * 10) / 10; // 0.1s precision
-    recastMkv(lastCastPos || lastAvTime || 0, castMkv.audioTrack);
+    recastMkv(lastCastPos || lastAvTime || 0);
   });
   ipcMain.on('cast:stop', () => { resumeLocalFromChromecast(); send('cast-event', { type: 'stopped' }); });
   ipcMain.handle('cast:mediaTracks', () => { try { return cast.tracks(); } catch (e) { return null; } });
@@ -2491,7 +2596,7 @@ if (!gotLock) {
     // Switching to a TEXT sub (or off) while a bitmap sub is BURNED IN → un-burn first (re-cast without
     // overlay), then apply the sideloaded text track on the fresh cast. Otherwise toggle live.
     if (castMkv && castEngine === 'chromecast' && kind === 'subs' && castMkv.burnSub != null) {
-      return recastMkv(lastCastPos || lastAvTime || 0, castMkv.audioTrack, -1, () => { if (id >= 0) { try { cast.setTrack('subs', id); } catch (e) {} } });
+      return recastMkv(lastCastPos || lastAvTime || 0, undefined, -1, () => { if (id >= 0) { try { cast.setTrack('subs', id); } catch (e) {} } });
     }
     // A sideloaded text track is a STUB until it is the selected one — every track but the pick
     // answers empty, so that eight minutes of ffmpeg is not spent extracting tracks nobody chose.
@@ -2503,7 +2608,7 @@ if (!gotLock) {
       const pick = id - 1000;                       // cast.js assigns trackId 1000+i in offer order
       if (pick >= 0 && pick !== castMkv.subPick) {
         castMkv.subPick = pick;
-        return recastMkv(lastCastPos || lastAvTime || 0, castMkv.audioTrack, castMkv.burnSub,
+        return recastMkv(lastCastPos || lastAvTime || 0, undefined, undefined,
           () => { try { cast.setTrack('subs', id); } catch (e) {} });
       }
     }
@@ -2512,7 +2617,10 @@ if (!gotLock) {
   });
 
   // ---- torrent ----
-  ipcMain.on('torrent:add', (_e, { src } = {}) => { if (src) torrent.add(src); });
+  // A torrent:cancel refused because a cast was reading the torrent; endCastsForNewSource honours it when a
+  // non-torrent source ends that cast. A new torrent:add replaces the old torrent itself, so it drops this.
+  let torrentCancelDeferred = false;
+  ipcMain.on('torrent:add', (_e, { src } = {}) => { if (src) { torrentCancelDeferred = false; torrent.add(src); } });
   ipcMain.on('torrent:selectFile', (_e, { index } = {}) => torrent.selectFile(index));
   ipcMain.on('torrent:cancel', () => {
     // NOT while a cast is live. This fires when the renderer returns to the home screen, and handing
@@ -2524,7 +2632,8 @@ if (!gotLock) {
     //
     // Keeping the torrent and its stream alive while something is actually watching them is the whole
     // point; teardown still happens on cast:stop, on a source change, and on quit.
-    if (isCasting()) { castLog('torrent:cancel ignored — ' + castEngine + ' is casting from this source'); return; }
+    if (isCasting()) { torrentCancelDeferred = true; castLog('torrent:cancel ignored — ' + castEngine + ' is casting from this source'); return; }
+    torrentCancelDeferred = false;
     invalidateLoad(); // invalidate late resolver success and retries before disposing their source
     setCastable(null);
     try { lan.cancelActive(); } catch (e) {}
@@ -2544,13 +2653,28 @@ if (!gotLock) {
   ipcMain.on('window:toggleFullScreen', () => { if (mainWindow) mainWindow.setFullScreen(!mainWindow.isFullScreen()); });
   ipcMain.on('window:minimize', () => { if (mainWindow) mainWindow.minimize(); });
   // Float-on-top + mini-player (compact always-on-top window)
-  let onTop = false, mini = false, prevBounds = null;
+  // floatBeforeMini: leaving mini used to setFloat(false) outright, silently dropping a Float on Top the person
+  // had turned on before entering it. Leaving now restores whatever Float on Top was when mini was entered.
+  let onTop = false, mini = false, prevBounds = null, floatBeforeMini = false;
   function setFloat(v) { onTop = v; if (mainWindow) mainWindow.setAlwaysOnTop(v, 'floating'); }
   ipcMain.on('window:toggleFloat', () => setFloat(!onTop));
+  // Ignored in fullscreen: it captured the screen-sized fullscreen frame as the pre-mini bounds and set mini
+  // (which stops rememberWindow), so the next toggle gave a screen-sized normal window. On the way out the
+  // pre-mini bounds go through the same display clamp as launch: entered on an external monitor that was then
+  // unplugged, setBounds put the window back on a display that no longer exists.
   ipcMain.on('window:toggleMini', () => {
     if (!mainWindow) return;
-    if (!mini) { prevBounds = mainWindow.getBounds(); mainWindow.setSize(480, 270, true); setFloat(true); mini = true; }
-    else { if (prevBounds) mainWindow.setBounds(prevBounds); setFloat(false); mini = false; }
+    if (!mini) {
+      if (mainWindow.isFullScreen()) return;
+      prevBounds = mainWindow.getBounds(); floatBeforeMini = onTop; mainWindow.setSize(480, 270, true); setFloat(true); mini = true;
+    } else {
+      if (prevBounds) {
+        const b = require('./window-state').restore(prevBounds, screen.getAllDisplays(), prevBounds);
+        if (b.x != null) mainWindow.setBounds(b);
+        else { mainWindow.setSize(b.width, b.height); mainWindow.center(); }
+      }
+      setFloat(floatBeforeMini); mini = false;
+    }
   });
   ipcMain.on('window:close', () => { if (mainWindow) mainWindow.close(); });
   // manual window dragging (-webkit-app-region is unreliable on the transparent window)

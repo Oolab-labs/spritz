@@ -85,16 +85,27 @@ const AUDIO_OK = new Set(['aac', 'mp3', 'alac']);
 
 // One-time probe of what the BUNDLED ffmpeg can actually do — gates burn-in / tonemap code paths so
 // they light up automatically if the binary is ever rebuilt with libass / zscale, and stay disabled
-// (graceful) otherwise. Synchronous, runs once at module load; failure → assume the feature is absent.
+// (graceful) otherwise. Synchronous, runs once, on first use; failure → assume the feature is absent.
+// ONE ffmpeg run, shared by every filter check — and NOT at module load: main.js requires this
+// module before the window is created, so a load-time probe made every launch wait up to 8 s for
+// ffmpeg before the window appeared (worst on a cold first launch, when Gatekeeper checks the
+// binary). It also used to run once per filter, fetching the same list twice back to back.
+let ffmpegFilters = null;
 function ffmpegHasFilter(name) {
-  try {
-    const out = require('child_process').execFileSync(FFMPEG, ['-hide_banner', '-filters'], { encoding: 'utf8', timeout: 8000 });
-    return new RegExp('(^|\\n)\\s*[.TSC]{1,3}\\s+' + name + '\\s', 'm').test(out);
-  } catch (e) { return false; }
+  if (ffmpegFilters === null) {
+    try {
+      ffmpegFilters = require('child_process').execFileSync(FFMPEG, ['-hide_banner', '-filters'], { encoding: 'utf8', timeout: 8000 });
+    } catch (e) { ffmpegFilters = ''; } // no list → every filter reads as absent, as before
+  }
+  return new RegExp('(^|\\n)\\s*[.TSC]{1,3}\\s+' + name + '\\s', 'm').test(ffmpegFilters);
 }
 // (Bundled ffmpeg has no `subtitles`/libass filter → no burn-in; PGS/VOBSUB bitmap subs are skipped
 // and steered to the DLNA route, where the TV renders them. No `zscale` either → tonemap is gated.)
-const CAN_TONEMAP = ffmpegHasFilter('tonemap') && ffmpegHasFilter('zscale'); // proper HDR→SDR needs both
+let canTonemapMemo = null; // decided by the first plan that asks, then remembered
+function canTonemap() {
+  if (canTonemapMemo === null) canTonemapMemo = ffmpegHasFilter('tonemap') && ffmpegHasFilter('zscale'); // proper HDR→SDR needs both
+  return canTonemapMemo;
+}
 
 // Sniff a subtitle file's text encoding so ffmpeg can decode it to clean UTF-8 WebVTT instead of
 // mojibake (no charset-detector dependency in the app). BOM first, then a UTF-8 validity scan, then
@@ -552,6 +563,11 @@ function probeRaw(input, cb) {
 function pipeFile(res, rs) {
   const kill = () => { try { rs.destroy(); } catch (e) {} };
   rs.on('error', () => { kill(); res.destroy(); });
+  // A deferred serve (the VOD ensureSegment / ensureSub callbacks) can get here after the receiver
+  // already aborted: 'close' has fired and will not fire again, a destroyed response emits no
+  // 'error' on write, and pipe() just pauses the reader forever — one leaked fd per abort. The error
+  // listener above stays attached so a failed open on the discarded reader is still handled.
+  if (res.destroyed) { kill(); return; }
   res.on('close', kill);
   res.on('error', kill);
   rs.pipe(res);
@@ -591,9 +607,34 @@ function sweepDeadOwners(parent) {
     for (const name of fs.readdirSync(parent)) {
       const m = /^(\d+)-[0-9a-f]{8}$/.exec(name);
       if (!m || ownerAlive(Number(m[1]))) continue;
-      try { fs.rmSync(path.join(parent, name), { recursive: true, force: true }); } catch (e) {}
+      // Off the main thread: a dead owner's root is roughly a film, and this runs at construction,
+      // before the window is up. Not discardDir: the root keeps its parseable name, so one whose
+      // remove is cut short (a quit mid-walk) is still recognised as dead at the next launch.
+      fs.promises.rm(path.join(parent, name), { recursive: true, force: true }).catch(() => {});
     }
   } catch (e) {} // no parent yet: nothing to sweep
+}
+
+// Remove a session directory without blocking the main process.
+//
+// A session directory is a whole remuxed film: -hls_time 2 makes thousands of segments, GBs in
+// all, and a recursive rmSync of that is an unlink walk on Electron's main thread at every file
+// switch and stop, stalling IPC, cast control and torrent bookkeeping (the same reason
+// startHlsWatch went async). The rename is one syscall and keeps the old semantics that matter:
+// the session path is gone at once, so the dead token's URLs 404 and its name is free. The walk
+// then runs on libuv's pool. If it fails, teardown's rmSync of the owner root, or the next
+// launch's sweepDeadOwners, still collects it.
+//
+// `reusing`: the caller recreates `dir` straight after. If the rename failed, a background remove of
+// `dir` itself would delete the fresh directory out from under whatever is now writing into it, so
+// that one case stays synchronous.
+function discardDir(dir, reusing) {
+  let doomed = path.join(path.dirname(dir), '.dead-' + path.basename(dir) + '-' + Date.now());
+  try { fs.renameSync(dir, doomed); } catch (e) {
+    if (reusing) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (x) {} return; }
+    doomed = dir;
+  }
+  fs.promises.rm(doomed, { recursive: true, force: true }).catch(() => {});
 }
 // How many produced segments to keep. A segment is a few MB and a film is hundreds of them, so this
 // is the difference between a cache and a second copy of the movie. Generous enough that ordinary
@@ -666,6 +707,7 @@ module.exports = function createLanServer(opts) {
   let hlsProducer = null;
   let hlsProc = null, hlsDir = null, hlsToken = null; // current live HLS remux
   let subProcs = []; // background WebVTT sidecar-extraction ffmpegs (one per text sub track)
+  let hlsSuspended = false; // a Chromecast/DLNA cast owns the machine: see suspendAirplayPrep
   let mkvProc = null, mkvEntry = null, mkvRes = null; // current single-stream cast (Chromecast transport)
   let mkvSubProcs = [];  // on-demand WebVTT extractions for that cast — tracked so they can be killed
   const newToken = () => crypto.randomBytes(16).toString('hex'); // unguessable (LAN-exposed)
@@ -1111,8 +1153,9 @@ module.exports = function createLanServer(opts) {
     if (hlsProc) { try { hlsProc.kill('SIGKILL'); } catch (e) {} hlsProc = null; }
     for (const p of subProcs) { try { p.kill('SIGKILL'); } catch (e) {} }
     subProcs = [];
+    hlsSuspended = false; // the suspension belonged to this session; the next serveHls (a receiver cast, a new source) must run
     if (hlsWatch) { clearInterval(hlsWatch); hlsWatch = null; } hlsWarned = false;
-    if (hlsDir) { try { fs.rmSync(hlsDir, { recursive: true, force: true }); } catch (e) {} hlsDir = null; }
+    if (hlsDir) { discardDir(hlsDir); hlsDir = null; }
     hlsSubTasks = new Map(); startSubExtract = () => {}; // a dead session must not start extractors
     const had = !!hlsToken;
     hlsToken = null; hlsMasterShape = null; hlsFinish = null;
@@ -1137,8 +1180,16 @@ module.exports = function createLanServer(opts) {
   // in that window produced the OS "Could not connect" dialog. SIGSTOP costs the CPU and the reads
   // while keeping the token, the directory and every segment already written, so the item stays
   // valid and this is reversible by definition.
+  //
+  // The flag covers what SIGSTOP alone cannot. An UNANNOUNCED preparation still has launch()'s
+  // startup watchdog ticking on main: 25 s after the stop it read "no segment progress", SIGKILLed the
+  // stopped hw ffmpeg and launched the software fallback, which nothing suspended — a full libx264
+  // transcode pulling the same torrent through the whole cast. And a preparation still probing when
+  // the cast began had no process to stop at all, so launch() later spawned one running. While the
+  // flag is set the watchdog does not count time, and anything spawned for the session starts stopped.
   function suspendAirplayPrep() {
     let n = 0;
+    hlsSuspended = true;
     if (hlsProc) { try { process.kill(hlsProc.pid, 'SIGSTOP'); n++; } catch (e) {} }
     for (const p of subProcs) { try { process.kill(p.pid, 'SIGSTOP'); n++; } catch (e) {} }
     if (n) clog('suspended ' + n + ' AirPlay preparation process(es) for the duration of this cast');
@@ -1146,6 +1197,7 @@ module.exports = function createLanServer(opts) {
   }
   function resumeAirplayPrep() {
     let n = 0;
+    hlsSuspended = false;
     if (hlsProc) { try { process.kill(hlsProc.pid, 'SIGCONT'); n++; } catch (e) {} }
     for (const p of subProcs) { try { process.kill(p.pid, 'SIGCONT'); n++; } catch (e) {} }
     if (n) clog('resumed ' + n + ' AirPlay preparation process(es)');
@@ -1629,16 +1681,16 @@ module.exports = function createLanServer(opts) {
         // and a proven one to retreat to. Try the ambitious plan, keep it only if it buys a real 4K
         // copy, and otherwise recompute with the fallback so the shipped behaviour is reproduced
         // exactly rather than approximated. Every cast path passes no capsFallback and skips all of it.
-        let plan = planPlayback(info || {}, capsRaw, { canTonemap: CAN_TONEMAP });
+        let plan = planPlayback(info || {}, capsRaw, { canTonemap: canTonemap() });
         let capsUse = capsRaw;
         let took4k = false;
         if (capsFallback) {
           const d = decide4k(plan, info && info.height);
           clog('AirPlay 4K profile: ' + (d.take ? 'ACCEPTED — ' : 'declined, ') + d.why);
           if (d.take) took4k = true;
-          else { capsUse = capsFallback; plan = planPlayback(info || {}, capsUse, { canTonemap: CAN_TONEMAP }); }
+          else { capsUse = capsFallback; plan = planPlayback(info || {}, capsUse, { canTonemap: canTonemap() }); }
         }
-        let encPlan = planPlayback(info || {}, capsUse, { canTonemap: CAN_TONEMAP, forceTranscode: true });
+        let encPlan = planPlayback(info || {}, capsUse, { canTonemap: canTonemap(), forceTranscode: true });
         // The ambitious profile is only ever a COPY (decide4k refuses anything else), so its ENCODE
         // plan describes a re-encode nobody sanctioned: 3840x1920 10-bit HEVC. The software retry uses
         // exactly that, and libx265 at 4K cannot hold realtime — it emits no first segment, the launch
@@ -1649,8 +1701,8 @@ module.exports = function createLanServer(opts) {
           if (!took4k || !capsFallback) return false;
           took4k = false;
           capsUse = capsFallback;
-          plan = planPlayback(info || {}, capsUse, { canTonemap: CAN_TONEMAP });
-          encPlan = planPlayback(info || {}, capsUse, { canTonemap: CAN_TONEMAP, forceTranscode: true });
+          plan = planPlayback(info || {}, capsUse, { canTonemap: canTonemap() });
+          encPlan = planPlayback(info || {}, capsUse, { canTonemap: canTonemap(), forceTranscode: true });
           clog('AirPlay 4K copy did not produce a segment in time — retreating to the proven 1080p profile');
           return true;
         };
@@ -1772,7 +1824,7 @@ module.exports = function createLanServer(opts) {
           // tonemap needs zscale; without it (shipped build) fall back to a plain scale — slightly
           // washed-out but watchable and, crucially, DECODABLE H.264.
           const needTonemap = encPlan.tonemap;
-          const vf = needTonemap && CAN_TONEMAP
+          const vf = needTonemap && canTonemap()
             ? ['-vf', (needScale ? scaleExpr + ',' : '') + 'zscale=t=linear:npl=100,format=gbrpf32le,tonemap=tonemap=hable:desat=0,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p']
             : scale;
           // AirPlay 1080p H.264 bitrate (AP1): bumped 8M/12M → 16M/24M. The receiver is capped at H.264/SDR
@@ -1819,11 +1871,23 @@ module.exports = function createLanServer(opts) {
         };
         startHlsWatch(myDir);
 
-        const ready = () => {
-          if (!(countSegs(myDir) > 0 && safeStat(m3u8))) return false;
+        // Resuming or switching audio mid-film keeps ready() false until the producer (which starts at 0)
+        // passes the requested position. The 250ms tick then walked the growing segment directory twice and
+        // re-read and re-parsed the whole playlist on main every time. The tick passes the count it already
+        // took, and the playlist is parsed again only when it, or the requested position, has changed.
+        let coverKey = null, coverResult = false;
+        const ready = (segs) => {
+          if (!((segs === undefined ? countSegs(myDir) : segs) > 0 && safeStat(m3u8))) return false;
           finalizePlaylist();
           if (!opts || typeof opts.receiverStartSec !== 'function') return true;
-          try { return require('./hls-start-position').coversPosition(fs.readFileSync(m3u8, 'utf8'), opts.receiverStartSec() - timelineOrigin); }
+          try {
+            const at = opts.receiverStartSec() - timelineOrigin, st = safeStat(m3u8);
+            const key = st ? st.size + ':' + st.mtimeMs + ':' + at : null;
+            if (key !== null && key === coverKey) return coverResult;
+            coverResult = require('./hls-start-position').coversPosition(fs.readFileSync(m3u8, 'utf8'), at);
+            coverKey = key;
+            return coverResult;
+          }
           catch (e) { return false; }
         };
 
@@ -1833,6 +1897,7 @@ module.exports = function createLanServer(opts) {
         // Every failure/wedge path routes through fail() so the caller ALWAYS gets a cb (never hangs).
         function launch(mode) {
           const ff = hlsProc = spawn(FFMPEG, buildArgs(mode));
+          if (hlsSuspended) { try { process.kill(ff.pid, 'SIGSTOP'); } catch (e) {} } // see suspendAirplayPrep
           if (typeof hlsProducer !== 'undefined' && hlsProducer) hlsProducer.setActive(true);
           const producerStartedMs = Date.now() - hlsStartedAt;
           let firstSegmentMs = null;
@@ -1881,14 +1946,18 @@ module.exports = function createLanServer(opts) {
             // This retry re-plans first, so the relaunch is the ordinary 1080p H.264 path.
             if (retreatFrom4k()) {
               try { if (ff === hlsProc && hlsProc) hlsProc.kill('SIGKILL'); } catch (e) {}
-              try { fs.rmSync(myDir, { recursive: true, force: true }); fs.mkdirSync(myDir, { recursive: true }); } catch (e) {}
+              // discardDir, not rmSync: ready() may demand a resume position the producer (which starts at
+              // 0) had not reached, so a failed attempt can leave hundreds of segments to walk on main.
+              discardDir(myDir, true);
+              try { fs.mkdirSync(myDir, { recursive: true }); } catch (e) {}
               launch('hw');
               return;
             }
             if (!triedFallback && mode !== 'sw') { // retry once via the always-works software encoder
               triedFallback = true;
               try { if (ff === hlsProc && hlsProc) hlsProc.kill('SIGKILL'); } catch (e) {}
-              try { fs.rmSync(myDir, { recursive: true, force: true }); fs.mkdirSync(myDir, { recursive: true }); } catch (e) {}
+              discardDir(myDir, true);
+              try { fs.mkdirSync(myDir, { recursive: true }); } catch (e) {}
               launch('sw');
             } else { settled = true; cancelHls(); cb(null); }
           };
@@ -1898,7 +1967,9 @@ module.exports = function createLanServer(opts) {
             let segs = 0; try { segs = countSegs(myDir); } catch (e) {}
             if (segs > 0 && firstSegmentMs === null) firstSegmentMs = Date.now() - hlsStartedAt;
             if (segs > lastSegs) { lastSegs = segs; lastProgressAt = Date.now(); }
-            if (ready()) succeed();
+            if (ready(segs)) succeed();
+            // Stopped on purpose, not stalled: keep the clock moving so resume gets a full window.
+            else if (hlsSuspended) lastProgressAt = Date.now();
             else if (Date.now() - lastProgressAt > 25000) {
               const diagnostics = preparationDiagnostics.summarize({ bytes: 0 });
               let sourceWaiting = false;
@@ -2000,8 +2071,8 @@ module.exports = function createLanServer(opts) {
     // Same decision, same function as serveHls — that is the point of the extraction. `encPlan` (the
     // plan with the copy taken off the table) answers for the burn-in and transcode branches below,
     // which always re-encode.
-    const plan = planPlayback(info || {}, capsRaw, { canTonemap: CAN_TONEMAP });
-    const encPlan = planPlayback(info || {}, capsRaw, { canTonemap: CAN_TONEMAP, forceTranscode: true });
+    const plan = planPlayback(info || {}, capsRaw, { canTonemap: canTonemap() });
+    const encPlan = planPlayback(info || {}, capsRaw, { canTonemap: canTonemap(), forceTranscode: true });
     const isHevc = !!(info && info.vcodec === 'hevc'); // hvc1 tag on the copy path, not a decision
     // Unlike serveHls, this path has NO software-encoder retry of its own, so an unprobed source is
     // NOT started optimistically in copy mode here: an uncopyable VP9/AV1 would hard-fail with
@@ -2052,7 +2123,13 @@ module.exports = function createLanServer(opts) {
     const finish = (k) => {
       if (done) return; done = true;
       const o = k === null ? Math.floor(from) : k;
-      if (Number.isFinite(e.origin) && e.origin !== o) e.subCache = {}; // cues cut for the old origin no longer line up
+      // Cues cut for the old origin no longer line up, so the map is dropped. The files go with it:
+      // cancelMkv only unlinks what the current map names, so every .vtt from an earlier origin sat in
+      // remuxRoot/subs until quit. A serve already streaming one keeps its open descriptor.
+      if (Number.isFinite(e.origin) && e.origin !== o) {
+        for (const f of Object.values(e.subCache || {})) fs.unlink(f, () => {});
+        e.subCache = {};
+      }
       e.origin = o; e.originAt = from;
       clog(k === null ? 'stream origin: probe gave no keyframe, assuming ' + o + 's for a start at ' + from + 's'
         : 'stream origin ' + o + 's for a start at ' + from + 's');
@@ -2181,7 +2258,7 @@ module.exports = function createLanServer(opts) {
         // What is actually going out, as distinct from what the file is. Only this is evidence about
         // a receiver: a picture that was re-encoded or downscaled, or audio that was converted, says
         // nothing about what the device can decode. The caller records it if the stream plays.
-        const plan = planPlayback(info || {}, caps, { canTonemap: CAN_TONEMAP });
+        const plan = planPlayback(info || {}, caps, { canTonemap: canTonemap() });
         const chosenAudio = plan.audioTracks && plan.audioTracks[audioTrack];
         const burning = burnSub != null && burnSub >= 0;
         const videoCopied = !plan.speculative && plan.video === 'copy' && !burning;
@@ -2401,6 +2478,14 @@ module.exports = function createLanServer(opts) {
       if (producerFailed) { try { fs.unlinkSync(out); } catch (x) {} return; }
       clog('sub extract ' + base + ' exited code=' + code + (timedOut ? ' (deadline)' : '') + ' after ' + (Date.now() - t0) + 'ms size=' + ((safeStat(out) || {}).size || 0));
       if (!mkvEntry || mkvEntry.token !== token) { try { fs.unlinkSync(out); } catch (x) {} return fail(); } // superseded
+      // The stream restarted at a new origin while this ran. resolveOrigin dropped the map, but these
+      // cues were cut from the old keyframe; publishing them would hand every later fetch of the track
+      // subtitles shifted by the difference. External files are not cut at the origin, so they stand.
+      const originNow = Number.isFinite(mkvEntry.origin) ? mkvEntry.origin : Math.max(0, Math.floor((mkvEntry.startSec || 0)));
+      if (sub.kind !== 'external' && originNow !== origin) {
+        clog('sub extract ' + base + ': cut for origin ' + origin + 's, stream now at ' + originNow + 's — discarded');
+        try { fs.unlinkSync(out); } catch (x) {} return fail();
+      }
       // A clean exit means the file is complete. A killed one may end mid-cue, so it is trimmed back
       // to the last complete cue — a receiver that rejects a malformed tail drops the whole track,
       // which would turn "some subtitles" into "no subtitles".
@@ -2965,7 +3050,7 @@ module.exports = function createLanServer(opts) {
     const waiters = [...dead.waiters.values(), ...dead.subWaiters.values()];
     dead.waiters.clear(); dead.subWaiters.clear();
     for (const list of waiters) for (const w of list) { try { w(false); } catch (e) {} }
-    try { fs.rmSync(dead.dir, { recursive: true, force: true }); } catch (e) {}
+    if (dead.dir) discardDir(dead.dir);
   }
 
   // Duration and keyframe times, the two things segmentsFromKeyframes needs. Both come from one
@@ -3048,7 +3133,7 @@ module.exports = function createLanServer(opts) {
         // Superseded while probing. Telling the caller "no VOD playlist" is right: it has already
         // been replaced, and anything built here would be torn down by the newer request anyway.
         if (stale()) { clog('vod: superseded while probing tracks'); return cb(null, { outcome: 'cancelled' }); }
-        const plan = planPlayback(info || {}, o.caps, { canTonemap: CAN_TONEMAP });
+        const plan = planPlayback(info || {}, o.caps, { canTonemap: canTonemap() });
         const fit = vodEligible(plan, info);
         if (!fit.ok) { clog('vod: declined — ' + fit.why); return cb(null); }
         cancelShape = startVod(input, o, fit, info, stale, cb);
@@ -3442,6 +3527,20 @@ module.exports = function createLanServer(opts) {
       pollTimer = null;
       sess.epochWaiters.delete(cancel);
       if (!result && e) { try { sess.epochs.retire(e.id); } catch (error) {} }
+      // Only an epoch that is ready replaces the previous one; then the previous one lingers for
+      // the handoff, and goes. Arming this at open() deleted the epoch the TV was still playing
+      // 20s after a far seek that was cancelled by the next seek or failed.
+      if (result && e) {
+        // Ready: the previous epoch's ffmpeg, kept producing while this one started in case the seek
+        // was abandoned, is stopped now.
+        try { sess.epochs.ready(e.id); } catch (error) {}
+        for (const prev of sess.epochs.list()) {
+          if (prev.id === e.id || sess.lingering.has(prev.id)) continue;
+          const t = setTimeout(() => { sess.lingering.delete(prev.id); if (vod === sess) sess.epochs.retire(prev.id); }, VOD_EPOCH_LINGER_MS);
+          if (t.unref) t.unref();
+          sess.lingering.set(prev.id, t);
+        }
+      }
       try { complete(result); } catch (error) {}
     };
     sess.epochWaiters.add(cancel);
@@ -3451,13 +3550,6 @@ module.exports = function createLanServer(opts) {
     } catch (error) { cb(null); return cancel; }
     if (finished) { if (e) { try { sess.epochs.retire(e.id); } catch (error) {} } return cancel; }
     if (!e) { cb(null); return cancel; }
-    // The previous current epoch lingers for the handoff, then goes.
-    for (const prev of sess.epochs.list()) {
-      if (prev.id === e.id || sess.lingering.has(prev.id)) continue;
-      const t = setTimeout(() => { sess.lingering.delete(prev.id); if (vod === sess) sess.epochs.retire(prev.id); }, VOD_EPOCH_LINGER_MS);
-      if (t.unref) t.unref();
-      sess.lingering.set(prev.id, t);
-    }
     const t0 = Date.now();
     const poll = () => {
       if (finished) return;

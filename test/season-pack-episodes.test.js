@@ -23,12 +23,13 @@ test('episode keys round-trip and leave plain sources alone', () => {
 const classList = () => ({ add() {}, remove() {}, toggle() {}, contains: () => false });
 function torrentHarness({ pendingFile = null } = {}) {
   let onMeta; const calls = [], removed = [];
-  const ctx = { SpritzEpisodeKey: EK, torrentQueue: [], torrentIdx: -1, torrentBase: MAGNET, pendingTorrentFile: pendingFile,
-    currentKey: MAGNET, currentTitle: 'Show.S01.1080p', lastSaveT: 9, resumeReady: true,
+  const ctx = { SpritzEpisodeKey: EK, torrentActive: true, torrentQueue: [], torrentIdx: -1, torrentBase: MAGNET, pendingTorrentFile: pendingFile,
+    currentKey: MAGNET, currentTitle: 'Show.S01.1080p', lastSaveT: 9, resumeReady: true, advancing: false, st: { ended: false }, flushProgress() {},
     playerTitle: { textContent: '' }, hideResume() {}, clearTorrentNotice() {}, syncNavButtons() {}, showSpinner() {},
+    torrentFileOrder: new Intl.Collator(undefined, { numeric: true }), // module scope, just above the sliced block
     prettyBytes: String, torrentFileList: { innerHTML: '', appendChild() {} }, torrentModal: { classList: { add() {}, remove: () => calls.push('chooser') } },
     document: { createElement: () => ({ dataset: {}, addEventListener() {}, classList: classList() }) },
-    soda: { history: { remove: (k) => removed.push(k) },
+    soda: { power: { block() {}, unblock() {} }, history: { remove: (k) => removed.push(k) },
       torrent: { onMetadata: (fn) => { onMeta = fn; }, selectFile: (i) => calls.push(['select', i]) } } };
   vm.createContext(ctx);
   vm.runInContext(source.slice(source.indexOf('soda.torrent.onMetadata((m) => {'), source.indexOf('const seekBuffered =')) + '\nthis.select = selectTorrentFile;', ctx);
@@ -72,7 +73,7 @@ function cards(items) {
     Object.defineProperty(n, 'textContent', { set: (v) => { if (n.className === 'cw-name') names.push(v); }, get: () => '' }); return n; };
   const ctx = { SpritzEpisodeKey: EK, continueWatching: element(), cwRow: element(), titleFromSrc: (s) => s,
     routeSource: (...a) => calls.push(a), document: { createElement: element },
-    soda: { history: { recents: async () => items }, thumbAt: async () => null } };
+    soda: { power: { block() {}, unblock() {} }, history: { recents: async () => items }, thumbAt: async () => null } };
   vm.createContext(ctx);
   vm.runInContext(source.slice(source.indexOf('let continueWatchingRevision ='), source.indexOf('// ---- SponsorBlock')) + '\nthis.render = renderContinueWatching;', ctx);
   return { ctx, handlers, calls, names };

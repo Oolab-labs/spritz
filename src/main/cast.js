@@ -204,11 +204,16 @@ module.exports = function createCast() {
     // mDNS query (catches standard Chromecasts)
     try { if (mdns) mdns.query({ questions: [{ name: '_googlecast._tcp.local', type: 'PTR' }] }); } catch (e) {}
     // eureka /24 sweep (catches LG webOS + Chromecast-built-in TVs) + any manual hosts
-    const hosts = userHosts.slice();
-    for (const ip of lanSubnets(os.networkInterfaces())) {
+    // A Set, and every local address excluded: with Wi-Fi and Ethernet both up on one /24 (a docked
+    // MacBook), expanding each NIC separately probed the whole subnet twice per sweep, including
+    // the Mac's other IP, and probeEureka only skips hosts that already answered.
+    const ips = lanSubnets(os.networkInterfaces()), self = new Set(ips);
+    const hostSet = new Set(userHosts);
+    for (const ip of ips) {
       const base = ip.replace(/\.\d+$/, '.');
-      for (let n = 1; n <= 254; n++) { const h = base + n; if (h !== ip) hosts.push(h); }
+      for (let n = 1; n <= 254; n++) { const h = base + n; if (!self.has(h)) hostSet.add(h); }
     }
+    const hosts = [...hostSet];
     let idx = 0;
     const MAXC = 16;
     const pump = () => { if (discovering && gen === discoveryGeneration && idx < hosts.length) probeEureka(hosts[idx++], pump); };

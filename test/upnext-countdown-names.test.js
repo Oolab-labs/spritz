@@ -19,7 +19,7 @@ function body(name) {
 test('the bar moves in step with the label and is full on the last second', () => {
   const fill = { style: {} }, label = {};
   const ctx = { UPNEXT_SECONDS: 8, upNextFill: fill, upNextGoLabel: label, sourceIntent: 1, acceptUpNext() { ctx.accepted = true; },
-    closeUpNext() {}, upNext: { left: 8, intent: 1 } };
+    closeUpNext() {}, sendTvUpNext() {}, releaseTvUpNext() {}, upNext: { left: 8, intent: 1 } };
   vm.createContext(ctx);
   vm.runInContext(body('countdownWidth') + '\n' + body('tickUpNext'), ctx);
   assert.equal(ctx.countdownWidth(8), '12.5%', 'one step showing when the label says 8');

@@ -45,6 +45,8 @@ function harness(saved) {
     loadFile() {}
     show() {}
     isDestroyed() { return this.destroyed; }
+    isFullScreen() { return false; }
+    center() {}
     getBounds() { return { ...this.bounds }; }
     getNormalBounds() { return { ...this.bounds }; }
     setMinimumSize(w, h) { this.min = [w, h]; }
@@ -61,7 +63,7 @@ function harness(saved) {
     BrowserWindow: FakeWindow, ipcMain: { on: (ch, fn) => { ipc[ch] = fn; } },
     isAllowedNavigation: () => true, attachPlayer() {}, send() {},
     mpvAddon: null, torrent: { teardown() {} }, receivers: null, lan: { teardown() {} }, cast: { teardown() {} }, dlna: { teardown() {} },
-    mainWindow: null,
+    mainWindow: null, psbId: -1,
     setTimeout: (fn) => { const id = nextTimer++; timers.set(id, fn); return id; },
     clearTimeout: (id) => { timers.delete(id); }
   };

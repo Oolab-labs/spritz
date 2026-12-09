@@ -20,13 +20,13 @@ test('DLNA: the TV stopping in the last seconds is the end of the film; earlier 
 function handlers(next) {
   const calls = [];
   const on = {};
-  const ctx = { engine: '', castHost: null, castAdvanceHost: null, dlnaAdvanceRef: null, airplayAdvance: false, tvAdvance: null, currentKey: '/Show/Show.S01E02.mp4',
+  const ctx = { engine: '', castHost: null, castAdvanceHost: null, dlnaAdvanceRef: null, airplayAdvance: false, tvAdvance: null, releaseTvUpNext() {}, currentKey: '/Show/Show.S01E02.mp4',
     castable: false, routesAvailable: true, console: { warn() {} }, castOverlay: { querySelector: () => ({}) }, btnAudio: { classList: { contains: () => false } }, btnSubs: { classList: { contains: () => false } },
     refreshAir() {}, populateAirTracks() {}, updateRemoteTime() {}, renderDiscoveryStatus() {}, renderCastMenu() {}, refreshCast() {}, enterChromecast() {}, enterCasting() {},
     hideSpinner() {}, showSpinner() {}, toast() {}, dlnaDevices: [],
     exitChromecast: () => calls.push('exit'), paintEndClock() {}, exitCasting: () => calls.push('exit'), onEnded: (g) => calls.push(g ? 'up next' : 'replay'), stop: () => calls.push('stop'),
     playNext: () => { calls.push('next'); return next; },
-    soda: { history: { remove: (k) => calls.push('forget ' + k) }, cast: { load: (h) => calls.push('cast ' + h) },
+    soda: { power: { block() {}, unblock() {} }, history: { remove: (k) => calls.push('forget ' + k) }, cast: { load: (h) => calls.push('cast ' + h) },
       dlna: { onEvent: (fn) => { on.dlna = fn; }, load: (r) => calls.push('dlna ' + r) },
       airplay: { onEvent: (fn) => { on.airplay = fn; }, rejoin: () => calls.push('rejoin') } } };
   vm.createContext(ctx);
@@ -63,7 +63,7 @@ test('AirPlay: the end of the film offers Up Next on AirPlay; taking it leaves t
 });
 
 function route(opts) {
-  const ctx = { engine: 'mpv', clearErrorStop() {}, clearTorrentNotice() {}, flushProgress() {}, applyRouteHints() {}, sourceIntent: 0, folderIntent: 0,
+  const ctx = { engine: 'mpv', torrentActive: false, clearErrorStop() {}, clearTorrentNotice() {}, flushProgress() {}, applyRouteHints() {}, sourceIntent: 0, folderIntent: 0,
     st: {}, paintBuffered() {}, updateQuality() {}, isPlaylistFile: () => false, isTorrentSrc: () => false,
     playQueue: [], receiverAdvanceId: 'lg', castAdvanceHost: '192.168.1.5', dlnaAdvanceRef: 'loc', airplayAdvance: true, tvAdvance: () => {} };
   vm.createContext(ctx);
@@ -103,7 +103,7 @@ test('AirPlay: a folder with nothing after the last episode lets the TV go, and 
   // airplayAdvance stayed true. Here the TV is only rejoined if Up Next actually goes.
   const calls = [];
   let handler;
-  const ctx = { engine: 'airplay', advancing: false, airplayAdvance: false, dlnaAdvanceRef: null, tvAdvance: null, currentKey: '/Show/Show.S01E03.mp4',
+  const ctx = { engine: 'airplay', advancing: false, airplayAdvance: false, dlnaAdvanceRef: null, tvAdvance: null, releaseTvUpNext() {}, currentKey: '/Show/Show.S01E03.mp4',
     castable: false, routesAvailable: true, castAdvanceHost: null, st: { fs: false }, console: { warn() {} },
     castOverlay: { querySelector: () => ({}) }, btnAudio: { classList: { contains: () => false } }, btnSubs: { classList: { contains: () => false } },
     controls: { classList: { remove() {} } }, document: { body: { style: {} } },
@@ -111,7 +111,7 @@ test('AirPlay: a folder with nothing after the last episode lets the TV go, and 
     showIcon: (i) => calls.push('icon ' + i), exitCasting: () => calls.push('exit'),
     nextTarget: () => 'folder', askFolderNext: (found, none) => none(), offerUpNext: () => calls.push('card'),
     playNext: () => true, // the folder is still being asked: what playNext reported before #63
-    soda: { history: { remove() {} }, fullscreen: { toggle() {} }, airplay: { onEvent: (fn) => { handler = fn; }, rejoin: () => calls.push('rejoin') }, cast: { load() {} } } };
+    soda: { power: { block() {}, unblock() {} }, history: { remove() {} }, fullscreen: { toggle() {} }, airplay: { onEvent: (fn) => { handler = fn; }, rejoin: () => calls.push('rejoin') }, cast: { load() {} } } };
   vm.createContext(ctx);
   vm.runInContext(slice('function onEnded(genuine) {', 'function showEnded()') + slice('function showEnded()', '\n}\n') + '\n}\n'
     + 'var tvAdvance = null;\n' + slice('soda.airplay.onEvent((ev) => {', 'castStop.addEventListener'), ctx);

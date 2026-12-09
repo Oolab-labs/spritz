@@ -8,7 +8,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
 const main = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
 
-test('recents mark local files that no longer exist, and only those', () => {
+test('recents mark local files that no longer exist, and only those', async () => {
   const { markMissing } = require('../src/main/recent-files');
   const there = new Set(['/films/here.mkv']);
   const input = [
@@ -17,14 +17,14 @@ test('recents mark local files that no longer exist, and only those', () => {
     { src: 'magnet:?xt=urn:btih:abc', pos: 60, dur: 600 },
     { src: 'https://example.com/a.m3u8', pos: 60, dur: 600 },
   ];
-  const out = markMissing(input, (p) => there.has(p));
+  const out = await markMissing(input, (p) => there.has(p));
   assert.deepEqual(out.map((e) => !!e.missing), [false, true, false, false]);
   assert.equal(input[1].missing, undefined, 'the stored entry is not changed');
 });
 
-test('a check that throws counts as present, so a card is never hidden by an error', () => {
+test('a check that throws counts as present, so a card is never hidden by an error', async () => {
   const { markMissing } = require('../src/main/recent-files');
-  const out = markMissing([{ src: '/films/x.mkv' }], () => { throw new Error('EACCES'); });
+  const out = await markMissing([{ src: '/films/x.mkv' }], () => { throw new Error('EACCES'); });
   assert.equal(out[0].missing, undefined);
 });
 
