@@ -3508,6 +3508,17 @@ module.exports = function createLanServer(opts) {
       pollTimer = null;
       sess.epochWaiters.delete(cancel);
       if (!result && e) { try { sess.epochs.retire(e.id); } catch (error) {} }
+      // Only an epoch that is ready replaces the previous one; then the previous one lingers for
+      // the handoff, and goes. Arming this at open() deleted the epoch the TV was still playing
+      // 20s after a far seek that was cancelled by the next seek or failed.
+      if (result && e) {
+        for (const prev of sess.epochs.list()) {
+          if (prev.id === e.id || sess.lingering.has(prev.id)) continue;
+          const t = setTimeout(() => { sess.lingering.delete(prev.id); if (vod === sess) sess.epochs.retire(prev.id); }, VOD_EPOCH_LINGER_MS);
+          if (t.unref) t.unref();
+          sess.lingering.set(prev.id, t);
+        }
+      }
       try { complete(result); } catch (error) {}
     };
     sess.epochWaiters.add(cancel);
@@ -3517,13 +3528,6 @@ module.exports = function createLanServer(opts) {
     } catch (error) { cb(null); return cancel; }
     if (finished) { if (e) { try { sess.epochs.retire(e.id); } catch (error) {} } return cancel; }
     if (!e) { cb(null); return cancel; }
-    // The previous current epoch lingers for the handoff, then goes.
-    for (const prev of sess.epochs.list()) {
-      if (prev.id === e.id || sess.lingering.has(prev.id)) continue;
-      const t = setTimeout(() => { sess.lingering.delete(prev.id); if (vod === sess) sess.epochs.retire(prev.id); }, VOD_EPOCH_LINGER_MS);
-      if (t.unref) t.unref();
-      sess.lingering.set(prev.id, t);
-    }
     const t0 = Date.now();
     const poll = () => {
       if (finished) return;
