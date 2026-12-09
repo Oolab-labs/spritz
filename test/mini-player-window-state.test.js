@@ -45,6 +45,8 @@ function harness(saved) {
     loadFile() {}
     show() {}
     isDestroyed() { return this.destroyed; }
+    isFullScreen() { return false; }
+    center() {}
     getBounds() { return { ...this.bounds }; }
     getNormalBounds() { return { ...this.bounds }; }
     setMinimumSize(w, h) { this.min = [w, h]; }

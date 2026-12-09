@@ -43,6 +43,8 @@ function harness() {
     getBounds() { return { ...this.bounds }; }
     getNormalBounds() { return { ...this.bounds }; }
     setMinimumSize() {}
+    isFullScreen() { return false; }
+    center() {}
     setSize(w, h) { this.bounds.width = w; this.bounds.height = h; }
     setBounds(b) { this.bounds = { ...this.bounds, ...b }; }
     setAlwaysOnTop(v) { this.onTop = !!v; }
