@@ -2,6 +2,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1920,height=1080">
 <title>Spritz Receiver</title>
+<script>document.documentElement.className += ' launching'; /* launch-anim.js: hide #home until the bubbles land */</script>
 <style>
   /* Television, not desktop: 10-foot distance, so nothing here is sized for a mouse. The palette
      is Spritz's own dark ground rather than a streaming-service gradient — this is a receiver, and
@@ -54,6 +55,10 @@
   @keyframes sweep { 0% { transform: translateX(-70%) scaleX(.6); } 50% { transform: translateX(75%) scaleX(1); } 100% { transform: translateX(220%) scaleX(.6); } }
   @media (prefers-reduced-motion: reduce) { .seek::after { left: 30%; transform: none; animation: breathe 2.4s ease-in-out infinite; } }
   @keyframes breathe { 50% { opacity: .35; } }
+  /* Launch animation (launch-anim.js): home is hidden until it lands. If the script never runs, the
+     home screen still appears after 4 s; launch-anim.js removes the class long before that. */
+  html.launching #home { opacity: 0; animation: launchreveal .3s 4s forwards; }
+  @keyframes launchreveal { to { opacity: 1; } }
 
   #statusline { position: absolute; left: var(--safe); right: var(--safe); bottom: 80px; display: flex; align-items: center; gap: 40px;
     font-size: 24px; color: var(--ink3); }
@@ -241,6 +246,7 @@
 </div>
 
 <script src="bubbles.js"></script>
+<script src="launch-anim.js"></script>
 <script src="hmac.js"></script>
 <script src="start-seek.js"></script>
 <script src="media-tracks.js"></script>
@@ -289,6 +295,13 @@ var el = function (id) { return document.getElementById(id); };
   c.width = c.height = size;
   try { SpritzBubbles.mark(c.getContext('2d'), size, 0, 0, { crisp: true, noField: true }); } catch (e) {}
 })();
+/* Once per launch: the bubbles rise and land on the mark above (launch-anim.js). A key or a cast skips it. */
+var launch = null;
+try {
+  launch = window.SpritzLaunch ? SpritzLaunch.play({ home: el('home'), mark: el('mark'), word: document.querySelector('#home .wordmark'),
+    text: [el('statusbox'), el('findbox'), el('statusline')], bubbles: window.SpritzBubbles }) : null;
+} catch (e) { launch = null; }
+if (!launch) { var rootEl = document.documentElement; if (rootEl) rootEl.className = String(rootEl.className || '').replace(/\blaunching\b/g, ''); }
 var video = el('v');
 var ws = null, sid = null, backoff = RECONNECT_MIN, posTimer = null, uiTimer = null;
 var media = { id: null, url: null, title: null };
@@ -1377,6 +1390,7 @@ function bindSubtitles(list, startSec, owner) {
 }
 
 function load(m) {
+  if (typeof launch !== 'undefined' && launch) launch.skip(); // a cast arriving at launch goes straight to the film
   if (subtitleLoader) subtitleLoader.stop();
   clearMetadataLoad();
   lastTrackSnapshot = null;
@@ -1679,6 +1693,7 @@ var KEY = { OK: 13, LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, BACK: 461,
 
 document.addEventListener('keydown', function (e) {
   var k = e.keyCode;
+  if (typeof launch !== 'undefined' && launch && launch.running()) { launch.skip(); e.preventDefault(); return; } // a key skips the launch animation
   /* Mid-film pairing overlay: it owns the remote while it is up. OK asks for a code, Back dismisses it
      and leaves the film playing; nothing reaches the film behind it (ui-ux-review #5). */
   var pb = el('pairbox');

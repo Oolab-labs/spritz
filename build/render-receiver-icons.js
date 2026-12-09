@@ -19,20 +19,12 @@ const draw = `
 // bubble: the webOS 24 launcher scales them up, and the soft glass read as blurry from the sofa even at
 // 2x source resolution (checked on an LG 55NANO80T6A, 2026-10-09).
 function icon(s) { const c = document.createElement('canvas'); c.width = c.height = s; SpritzBubbles.mark(c.getContext('2d'), s, 0, 0, { crisp: true }); return c.toDataURL('image/png'); }
-// Splash: the mark as a tile above the same wordmark the receiver's home screen shows, on its background.
+// Splash: a flat fill of the receiver page's ground (--ground in webos-receiver/index.html). webOS scales this
+// image, so the mark and wordmark it used to carry read as blurry; the page now animates the mark itself
+// (launch-anim.js) and the flat splash hands over to it without a jump.
 function splash() {
-  const c = document.createElement('canvas'); c.width = 1920; c.height = 1080; const x = c.getContext('2d'), B = SpritzBubbles;
-  let g = x.createLinearGradient(0, 0, 0, 1080); g.addColorStop(0, '#15171d'); g.addColorStop(1, '#0a0b0e');
-  x.fillStyle = g; x.fillRect(0, 0, 1920, 1080);
-  const T = 340, X = (1920 - T) / 2, Y = 270;
-  x.save(); x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 40; x.shadowOffsetY = 16; B.squircle(x, X, Y, T); x.fillStyle = '#0c0d11'; x.fill(); x.restore();
-  x.save(); B.squircle(x, X, Y, T); x.clip(); B.mark(x, T, X, Y);
-  g = x.createLinearGradient(0, Y, 0, Y + T * 0.45); g.addColorStop(0, 'rgba(255,255,255,0.18)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-  B.squircle(x, X, Y, T); x.strokeStyle = g; x.lineWidth = 2; x.stroke(); x.restore();
-  x.font = '200 72px "Helvetica Neue", Helvetica, Arial, sans-serif'; x.letterSpacing = '0.26em';
-  x.fillStyle = '#e6e6ea'; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
-  // letter-spacing trails the last glyph; shift by half of it so the word is optically centred
-  x.fillText('SPRITZ', 960 + 72 * 0.13, Y + T + 140);
+  const c = document.createElement('canvas'); c.width = 1920; c.height = 1080; const x = c.getContext('2d');
+  x.fillStyle = '#16161c'; x.fillRect(0, 0, 1920, 1080);
   return c.toDataURL('image/png');
 }`;
 const TARGETS = [['icon.png', 'icon(80)'], ['largeIcon.png', 'icon(130)'], ['splash.png', 'splash()']];

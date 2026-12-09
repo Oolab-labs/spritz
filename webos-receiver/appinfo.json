@@ -7,7 +7,7 @@
   "title": "Spritz Receiver",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",
-  "bgColor": "#0b0b0d",
+  "bgColor": "#16161c",
   "supportPortrait": false,
   "requiredPermissions": [
     "internet.access",
