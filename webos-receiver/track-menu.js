@@ -16,10 +16,18 @@
     if (index !== -1) next.index = index;
     return next;
   }
+  // One DisplayNames for the menu's life: building one per label() cost about two ICU constructions per
+  // row on every Up/Down, and a 40-track menu lagged on the TV.
+  var names = null;
   function label(item) {
     if (item.id === 'off') return 'Off';
     var language = item.lang && item.lang !== 'und' ? item.lang : '';
-    try { if (language && typeof Intl !== 'undefined' && Intl.DisplayNames) language = new Intl.DisplayNames(['en'], { type: 'language' }).of(language); } catch (e) {}
+    try {
+      if (language && typeof Intl !== 'undefined' && Intl.DisplayNames) {
+        names = names || new Intl.DisplayNames(['en'], { type: 'language' });
+        language = names.of(language);
+      }
+    } catch (e) {}
     return language || item.title || 'Track';
   }
   function detail(item) {
