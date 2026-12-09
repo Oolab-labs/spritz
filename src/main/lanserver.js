@@ -563,6 +563,11 @@ function probeRaw(input, cb) {
 function pipeFile(res, rs) {
   const kill = () => { try { rs.destroy(); } catch (e) {} };
   rs.on('error', () => { kill(); res.destroy(); });
+  // A deferred serve (the VOD ensureSegment / ensureSub callbacks) can get here after the receiver
+  // already aborted: 'close' has fired and will not fire again, a destroyed response emits no
+  // 'error' on write, and pipe() just pauses the reader forever — one leaked fd per abort. The error
+  // listener above stays attached so a failed open on the discarded reader is still handled.
+  if (res.destroyed) { kill(); return; }
   res.on('close', kill);
   res.on('error', kill);
   rs.pipe(res);
