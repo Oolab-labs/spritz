@@ -155,7 +155,7 @@ function dispatch(ev) {
   if (engine === 'receiver') return; // local clock must not overwrite the TV remote
   if (ev.type === 'file-loaded') {
     st.loaded = true; st.ended = false; advancing = false; // next item is up; re-enable auto-advance
-    closeUpNext();
+    closeUpNext(); releaseTvUpNext(); // a file opened over the card (drag-drop, Finder, magnet): the held TV goes home
     // loadfile starts PLAYING, so playback is active by definition here. This used to pass
     // !st.paused, but st.paused starts true and is only ever written by mpv's `pause`
     // property-change — which fires solely on a CHANGE. On the normal autoplay path pause is
@@ -466,7 +466,7 @@ async function openFileDialog() {
 function stop() {
   flushProgress(); // before the receiver, the cast or mpv lets go of the place
   clearHandBack();
-  closeUpNext();
+  closeUpNext(); releaseTvUpNext(); // a menu-bar Stop reaches no key or click handler: let a held TV go here
   clearTorrentNotice();
   clearErrorStop(); hideResume();
   if (engine === 'receiver') leaveReceiver(false);
