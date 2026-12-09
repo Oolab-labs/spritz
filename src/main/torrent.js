@@ -170,9 +170,12 @@ module.exports = function createTorrent(send, opts = {}) {
     if (disposed || gen !== generation) return null;
     if (!client) {
       // Higher peer caps than the default (55) — a 4K/HDR release is ~25 Mbps, which needs many
-      // peers to sustain so streaming playback can actually START and not buffer forever. (The old
-      // player also had uTP via utp-native; we're TCP-only, so wider TCP fan-out matters more.)
-      client = new WT({ maxConns: 200, dht: true });
+      // peers to sustain so streaming playback can actually START and not buffer forever.
+      // uTP off: utp-native loads, and webtorrent then dials every IPv4 peer over uTP first. uTP's
+      // congestion control yields to all other traffic, so the stream starved with peers to spare:
+      // measured on the same swarms, uTP-first 16–31 Mbps vs TCP 72–81 Mbps (line rate). See
+      // test/torrent-transport.test.js.
+      client = new WT({ maxConns: 200, dht: true, utp: false });
       const owner = client;
       client.on('error', (e) => { if (!disposed && client === owner && active) send('torrent:error', { message: msg(e) }); });
     }
