@@ -10,7 +10,7 @@ function fixture() {
   const ctx = { hlsGeneration: 0, hlsPreparation: null, hlsToken: null, hlsProc: null,
     hlsDir: null, hlsRoot: '/owned', hlsStartedAt: 0, hlsAnnounced: false,
     subProcs: [], hlsWatch: null, hlsWarned: false, hlsSubTasks: new Map(), receiverSubtitles: null, startSubExtract() {},
-    path, fs: { mkdirSync: (dir) => directories.push(dir), rmSync() {} },
+    path, fs: { mkdirSync: (dir) => directories.push(dir), rmSync() {} }, discardDir() {},
     onAirplayHlsGone() {}, clog() {}, whoCalled: () => 'test',
     lanAddress: () => '127.0.0.1', newToken: () => String(directories.length),
     ensure: (cb) => ready.push(cb),

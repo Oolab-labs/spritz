@@ -601,6 +601,21 @@ function sweepDeadOwners(parent) {
     }
   } catch (e) {} // no parent yet: nothing to sweep
 }
+
+// Remove a session directory without blocking the main process.
+//
+// A session directory is a whole remuxed film: -hls_time 2 makes thousands of segments, GBs in
+// all, and a recursive rmSync of that is an unlink walk on Electron's main thread at every file
+// switch and stop, stalling IPC, cast control and torrent bookkeeping (the same reason
+// startHlsWatch went async). The rename is one syscall and keeps the old semantics that matter:
+// the session path is gone at once, so the dead token's URLs 404 and its name is free. The walk
+// then runs on libuv's pool. If it fails, teardown's rmSync of the owner root, or the next
+// launch's sweepDeadOwners, still collects it.
+function discardDir(dir) {
+  let doomed = path.join(path.dirname(dir), '.dead-' + path.basename(dir) + '-' + Date.now());
+  try { fs.renameSync(dir, doomed); } catch (e) { doomed = dir; }
+  fs.promises.rm(doomed, { recursive: true, force: true }).catch(() => {});
+}
 // How many produced segments to keep. A segment is a few MB and a film is hundreds of them, so this
 // is the difference between a cache and a second copy of the movie. Generous enough that ordinary
 // linear playback never re-encodes anything it has just watched.
@@ -1118,7 +1133,7 @@ module.exports = function createLanServer(opts) {
     for (const p of subProcs) { try { p.kill('SIGKILL'); } catch (e) {} }
     subProcs = [];
     if (hlsWatch) { clearInterval(hlsWatch); hlsWatch = null; } hlsWarned = false;
-    if (hlsDir) { try { fs.rmSync(hlsDir, { recursive: true, force: true }); } catch (e) {} hlsDir = null; }
+    if (hlsDir) { discardDir(hlsDir); hlsDir = null; }
     hlsSubTasks = new Map(); startSubExtract = () => {}; // a dead session must not start extractors
     const had = !!hlsToken;
     hlsToken = null; hlsMasterShape = null; hlsFinish = null;
@@ -2977,7 +2992,7 @@ module.exports = function createLanServer(opts) {
     const waiters = [...dead.waiters.values(), ...dead.subWaiters.values()];
     dead.waiters.clear(); dead.subWaiters.clear();
     for (const list of waiters) for (const w of list) { try { w(false); } catch (e) {} }
-    try { fs.rmSync(dead.dir, { recursive: true, force: true }); } catch (e) {}
+    if (dead.dir) discardDir(dead.dir);
   }
 
   // Duration and keyframe times, the two things segmentsFromKeyframes needs. Both come from one

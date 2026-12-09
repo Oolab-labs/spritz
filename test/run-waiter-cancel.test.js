@@ -9,7 +9,7 @@ test('VOD run cancellation immediately drains polling and rejects queued callbac
   const timers = new Map(), results = [];
   const run = { proc: { kill() {} }, from: 0, count: 10 };
   const sess = { dir: '/owned', runs: new Map([['', run]]), procs: new Map(), subProcs: new Map(), waiters: new Map(), subWaiters: new Map() };
-  const ctx = { vod: sess, vodGen: 0, vodPreparations: new Set(), fs: { rmSync() {} },
+  const ctx = { vod: sess, vodGen: 0, vodPreparations: new Set(), fs: { rmSync() {} }, discardDir() {},
     segmentPath: () => '/owned/0.ts', safeStat: () => null, runSegmentReady: () => false,
     VOD_RUN_TIMEOUT: 10000, VOD_RUN_POLL_MS: 100,
     setTimeout: fn => { timers.set(1, fn); return 1; }, clearTimeout: id => timers.delete(id) };
