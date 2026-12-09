@@ -26,6 +26,7 @@ function torrentHarness({ pendingFile = null } = {}) {
   const ctx = { SpritzEpisodeKey: EK, torrentActive: true, torrentQueue: [], torrentIdx: -1, torrentBase: MAGNET, pendingTorrentFile: pendingFile,
     currentKey: MAGNET, currentTitle: 'Show.S01.1080p', lastSaveT: 9, resumeReady: true, advancing: false, st: { ended: false }, flushProgress() {},
     playerTitle: { textContent: '' }, hideResume() {}, clearTorrentNotice() {}, syncNavButtons() {}, showSpinner() {},
+    torrentFileOrder: new Intl.Collator(undefined, { numeric: true }), // module scope, just above the sliced block
     prettyBytes: String, torrentFileList: { innerHTML: '', appendChild() {} }, torrentModal: { classList: { add() {}, remove: () => calls.push('chooser') } },
     document: { createElement: () => ({ dataset: {}, addEventListener() {}, classList: classList() }) },
     soda: { power: { block() {}, unblock() {} }, history: { remove: (k) => removed.push(k) },

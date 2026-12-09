@@ -1,0 +1,46 @@
+'use strict';
+// rc19 stability hunt 2026-12-09. A torrent's playable files are natural-sorted twice when metadata arrives: in main
+// (torrent.js natSort) and again in the renderer (onMetadata). Both sorted with localeCompare(b, undefined, options),
+// and V8 only caches the collator when locales and options are both undefined, so every comparison built a fresh ICU
+// collator: ~10k of them per sort for a 1,000-episode pack (measured 25 ms vs 1 ms with one shared Intl.Collator, per
+// sort, per process). The order must stay exactly what it was: main is case/accent-insensitive, the renderer is not.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const torrentSrc = fs.readFileSync(path.join(__dirname, '../src/main/torrent.js'), 'utf8');
+const rendererSrc = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
+
+const NAMES = ['Show S01E10.mkv', 'show s01e2.mkv', 'Show S01E1.mkv', 'Show S01E03.mkv', 'Ébauche 2.mp4',
+  'ebauche 10.mp4', 'Ebauche 1.mp4', 'Show S01E2.mkv', 'Show S02E1.mkv', 'a.mkv', 'A.mkv', 'Á.mkv'];
+
+// A sandbox whose localeCompare is counted, with the module-scope collators the code may rely on.
+function sandbox(src) {
+  const calls = { localeCompare: 0 };
+  const ctx = vm.createContext({ Intl, __count: () => calls.localeCompare++ });
+  vm.runInContext('const lc = String.prototype.localeCompare; String.prototype.localeCompare = function (...a) { __count(); return lc.apply(this, a); };', ctx);
+  for (const m of src.matchAll(/^const (\w+) = new Intl\.Collator\([^\n]*\);/gm)) vm.runInContext(m[0], ctx);
+  return { ctx, calls };
+}
+
+test('main: torrent natSort uses a shared collator and keeps the case/accent-insensitive natural order', () => {
+  const line = torrentSrc.match(/^\s*const natSort = [^\n]*;$/m);
+  assert.ok(line, 'natSort exists');
+  const { ctx, calls } = sandbox(torrentSrc);
+  vm.runInContext(line[0], ctx);
+  const files = NAMES.map((name) => ({ name }));
+  const sorted = vm.runInContext('(f) => f.slice().sort(natSort).map((x) => x.name)', ctx)(files);
+  assert.equal(calls.localeCompare, 0, 'no localeCompare-with-options per comparison');
+  const expected = NAMES.slice().sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  assert.deepEqual([...sorted], expected);
+});
+
+test('renderer: onMetadata sorts playable files with a shared collator and keeps the same natural order', () => {
+  const stmt = rendererSrc.match(/const playable = \(m\.files \|\| \[\]\)\.filter\(\(f\) => f\.playable\)[\s\S]*?;\n/);
+  assert.ok(stmt, 'onMetadata playable sort exists');
+  const { ctx, calls } = sandbox(rendererSrc);
+  const m = { files: NAMES.map((name, index) => ({ name, index, playable: index !== 4 })) };
+  const sorted = vm.runInContext('(m) => { ' + stmt[0] + ' return playable.map((f) => f.name); }', ctx)(m);
+  assert.equal(calls.localeCompare, 0, 'no localeCompare-with-options per comparison');
+  const expected = NAMES.filter((_, i) => i !== 4).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  assert.deepEqual([...sorted], expected);
+});
