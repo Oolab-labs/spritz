@@ -1326,3 +1326,19 @@ test('the Mac lets go when the receiver app closes, once the TV had this film', 
   assert.equal(run({ id: 'lg-2', confirmed: true }), 0, 'another TV closing is not this one');
   assert.equal(run(null), 0);
 });
+
+// ---- Up Next on the TV (2026-12-09) ----------------------------------------------------------------
+
+test('Up Next reaches the TV, and the TV remote\'s answer comes back as an event', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const { c } = await authed(port, token, 'lg-1');
+    const r = svc.command('lg-1', 'upnext', { title: 'Show S01E02', detail: 'Next in this folder', left: 8, seconds: 8, still: false });
+    assert.equal(r.ok, true);
+    const m = await c.next('upnext');
+    assert.equal(m.title, 'Show S01E02');
+    assert.equal(m.left, 8);
+    const got = new Promise((res) => svc.once('upnext-choice', res));
+    c.send(proto.upnextChoice(m.sid, { choice: 'play' }));
+    assert.deepEqual(await got, { receiverId: 'lg-1', choice: 'play' });
+  }, { seed: 'lg-1' });
+});

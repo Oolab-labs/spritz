@@ -22,7 +22,7 @@ function sheet(inventory) {
   doc.createElement = () => make('');
   doc.body = el('body');
   const selected = [];
-  const ctx = { document: doc, el, window: {}, SpritzTrackMenu: require('../webos-receiver/track-menu'),
+  const ctx = { document: doc, el, window: {}, upNextUp: false, SpritzTrackMenu: require('../webos-receiver/track-menu'),
     media: { id: 'film', title: 'Show.S01E02.mp4' }, video: { currentTime: 10, paused: false, ended: false, readyState: 4 },
     pendingMetadataLoad: null, uiTimer: null, filmDuration: () => 100, filmTime: (t) => t, bufferedUntil: () => 50,
     selectMediaTrack: (kind, id) => selected.push(kind + ':' + id), stop() {}, hidePairing() {}, idleNav: () => false,

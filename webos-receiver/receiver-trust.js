@@ -24,7 +24,7 @@
   /* Messages from the Mac that are part of establishing trust, and so are allowed before it exists.
    * Everything else — every instruction about playback — waits until the Mac has proved itself. */
   var HANDSHAKE = { 'hello': 1, 'auth.ok': 1, 'auth.failed': 1, 'pair.challenge': 1, 'pair.declined': 1 };
-  var COMMANDS = { 'load': 1, 'play': 1, 'pause': 1, 'seek': 1, 'stop': 1, 'subtitles': 1, 'select-track': 1 };
+  var COMMANDS = { 'load': 1, 'play': 1, 'pause': 1, 'seek': 1, 'stop': 1, 'subtitles': 1, 'select-track': 1, 'upnext': 1 };
 
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 

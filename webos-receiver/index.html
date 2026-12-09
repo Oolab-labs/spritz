@@ -179,6 +179,21 @@
   #err:empty::before { content: none; }
   #err .notice-line { font-size: 26px; font-weight: 400; color: var(--ink2); }
   #home button:focus, #pairbox button:focus, #ui button:focus { outline: none; background: var(--ink); color: var(--on-ink); text-shadow: none; }
+  /* Up Next (design A): a card in the corner over the ended film's last frame, as on the Mac. upnext.js. */
+  #upnext { position: absolute; right: var(--safe); bottom: 112px; z-index: 4; width: 760px; padding: 44px 48px 40px; border-radius: 28px;
+    background: rgba(22,22,28,.92); box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+  #upnext[hidden] { display: none; }
+  #stage.upnext #ui, #stage.upnext #bigstate { visibility: hidden; }
+  #upnext .kicker { font-size: 24px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: var(--ink3);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #upnext-name { margin: 14px 0 6px; font-size: 46px; font-weight: 650; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #upnext-from { font-size: 26px; color: var(--ink2); }
+  #upnext-from:empty { display: none; }
+  #upnext .btns { display: flex; gap: 20px; margin-top: 36px; }
+  #upnext button { height: 72px; padding: 0 36px; border-radius: 36px; font-size: 28px; font-weight: 600; background: rgba(255,255,255,.12); color: var(--ink); white-space: nowrap; }
+  #upnext button:focus { outline: none; background: var(--ink); color: var(--on-ink); }
+  #upnext-bar { margin-top: 36px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.16); overflow: hidden; }
+  #upnext-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--blue); transition: width .9s linear; }
 
 </style>
 
@@ -212,6 +227,13 @@
   <!-- Notices: quiet cards top-right, never over the picture's centre. -->
   <div id="notices"><div id="badge"></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
   <div id="fail" class="body" hidden><div class="eyebrow fail" id="fail-eyebrow">Can’t play</div><h1 id="fail-title"></h1><div class="errcode" id="fail-code"></div><div class="failhint">Press Back for home</div></div>
+  <div id="upnext" hidden role="dialog" aria-labelledby="upnext-name">
+    <div class="kicker" id="upnext-k"></div>
+    <div id="upnext-name"></div>
+    <div id="upnext-from"></div>
+    <div class="btns"><button id="upnext-go" type="button"></button><button id="upnext-cancel" type="button"></button></div>
+    <div id="upnext-bar"><i id="upnext-fill"></i></div>
+  </div>
   <div id="ui">
     <div id="state-label" class="eyebrow"></div>
     <div id="title"></div>
@@ -253,6 +275,7 @@
 <script src="media-tracks.js"></script>
 <script src="subtitle-loader.js"></script>
 <script src="track-menu.js"></script>
+<script src="upnext.js"></script>
 <script src="home-flow.js"></script>
 <script src="loading.js"></script>
 <script src="receiver-trust.js"></script>
@@ -1024,6 +1047,7 @@ function onMessage(m) {
   if (m.type === 'pause') return void requestPlayback(false);
   if (m.type === 'seek') { seekTo(Number(m.toSec) || 0); return; }
   if (m.type === 'stop') return void stop();
+  if (m.type === 'upnext') return void showUpNext(m);
 }
 
 /* What the TV CLAIMS. device-profile.js ranks this below `observed`, and the Mac must keep it
@@ -1430,6 +1454,7 @@ function bindSubtitles(list, startSec, owner) {
 
 function load(m) {
   if (typeof launch !== 'undefined' && launch) launch.skip(); // a cast arriving at launch goes straight to the film
+  hideUpNext();
   if (subtitleLoader) subtitleLoader.stop();
   clearMetadataLoad();
   lastTrackSnapshot = null;
@@ -1481,7 +1506,44 @@ function load(m) {
   showUi();
 }
 
+/* Up Next (design A). The Mac holds the countdown and sends the card each second; this only shows it and
+ * answers. A countdown that stops arriving means the Mac went away: the card goes rather than hang there. */
+var upNextUp = false, upNextFocus = 0, upNextStale = null;
+function showUpNext(m) {
+  if (m.close || !media.id) { hideUpNext(); return; }
+  var v = SpritzUpNext.view(m), fresh = !upNextUp;
+  el('upnext-k').textContent = v.kicker;
+  el('upnext-name').textContent = v.name;
+  el('upnext-from').textContent = v.detail;
+  el('upnext-go').textContent = v.primary;
+  el('upnext-cancel').textContent = v.secondary;
+  el('upnext-bar').style.display = v.fill === null ? 'none' : '';
+  if (v.fill !== null) el('upnext-fill').style.width = v.fill;
+  if (fresh) { hideUi(); upNextFocus = 0; }
+  upNextUp = true;
+  el('upnext').hidden = false; el('stage').classList.add('upnext');
+  el(upNextFocus ? 'upnext-cancel' : 'upnext-go').focus();
+  clearTimeout(upNextStale);
+  if (!m.still) upNextStale = setTimeout(hideUpNext, 4000);
+}
+function hideUpNext() {
+  clearTimeout(upNextStale); upNextStale = null;
+  if (!upNextUp) return;
+  upNextUp = false;
+  el('upnext').hidden = true; el('stage').classList.remove('upnext');
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+}
+function answerUpNext(choice) {
+  hideUpNext();
+  send('upnext', { choice: choice }); // Play: the Mac loads the next episode here. Cancel: it sends this TV home.
+}
+el('upnext-go').addEventListener('click', function () { answerUpNext('play'); });
+el('upnext-cancel').addEventListener('click', function () { answerUpNext('cancel'); });
+el('upnext-go').addEventListener('focus', function () { upNextFocus = 0; });
+el('upnext-cancel').addEventListener('focus', function () { upNextFocus = 1; });
+
 function stop() {
+  hideUpNext();
   if (subtitleLoader) subtitleLoader.stop();
   clearSubtitles();
   clearMetadataLoad();
@@ -1741,6 +1803,14 @@ document.addEventListener('keydown', function (e) {
     else if (k === KEY.OK) el('new-code').click();
     else el('new-code').focus();
     e.preventDefault(); return;
+  }
+  /* Up Next owns the remote while it is up: Left/Right choose, OK answers, Back cancels. */
+  if (upNextUp) {
+    var names = {}; names[KEY.LEFT] = 'Left'; names[KEY.RIGHT] = 'Right'; names[KEY.OK] = 'Enter'; names[KEY.BACK] = 'Back'; names[27] = 'Back';
+    var act = SpritzUpNext.key(names[k], upNextFocus);
+    if (typeof act.focus === 'number') { upNextFocus = act.focus; el(act.focus ? 'upnext-cancel' : 'upnext-go').focus(); }
+    else if (act.choice) answerUpNext(act.choice);
+    e.preventDefault(); e.stopPropagation(); return;
   }
   if (!media.id) {
     if (idleNav(e)) return;

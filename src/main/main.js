@@ -416,6 +416,10 @@ if (!gotLock) {
     if (rendererReady) send('open-source', { src });
     else pendingOpen = src;
     if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); }
+    // macOS keeps the app running with no window. A Finder file, magnet or spritz: URL opened then was lost:
+    // nothing was there to receive it and nothing made one. Queued above; the new window's renderer:ready
+    // flushes it. Before app ready the whenReady handler makes the window instead (BrowserWindow throws).
+    else if (app.isReady()) createMainWindow();
   }
   const isOpenable = (a) => a && (/^(magnet:|spritz:|https?:)/i.test(a) || /\.(mp4|mkv|webm|mov|avi|m4v|flv|ts|wmv|mpg|mpeg|m3u8|m3u|pls|torrent)$/i.test(a));
   const fromArgv = (argv) => (argv || []).find(isOpenable);
@@ -522,7 +526,10 @@ if (!gotLock) {
 
     mainWindow.on('closed', () => {
       try { if (mpvAddon && mpvAddon.detach) mpvAddon.detach(); } catch (e) {}
-      try { torrent.teardown(); } catch (e) {}
+      // cancel, not teardown: on macOS the app outlives its window and the Dock re-creates it, but this
+      // one torrent instance is never rebuilt. teardown() disposes it for good, so every magnet opened in
+      // the reopened window sat on 'connecting…' forever with no error. before-quit still tears it down.
+      try { torrent.cancel(); } catch (e) {}
       try { if (receivers) receivers.stop(); } catch (e) {}
       try { lan.teardown(); } catch (e) {}
       try { cast.teardown(); } catch (e) {}
@@ -530,6 +537,9 @@ if (!gotLock) {
       // A window closed in mini mode takes the mini state with it: a window re-created on dock activate is
       // normal-sized, and must not inherit a flag that stops it being remembered (or a stale restore target).
       mini = false; prevBounds = null;
+      // The next window's renderer is not ready until it says so: left true, an open arriving now (or before the
+      // new page's listeners exist) was sent into nothing instead of being queued for renderer:ready.
+      rendererReady = false;
       mainWindow = null;
     });
   }
@@ -655,9 +665,18 @@ if (!gotLock) {
     // after Play while the item loads — resuming local mpv during that window makes the file play on BOTH
     // the TV and the computer (the double-playback bug). Only resume after a real PLAYING→STOPPED.
     let sawPlaying = false, dur = 0;
+    // One round of requests at a time, and a limit on silence. Each SOAP call has a 2.5 s budget, so a
+    // 1 s tick with no in-flight guard left ~5 requests open against a slow LG — piling onto the UPnP
+    // stack that was already struggling. And a TV switched off or off Wi-Fi only ever answered null,
+    // which was ignored: the Mac sat on 'casting' with a frozen scrubber for the rest of the session.
+    let busy = false, misses = 0;
     dlnaPoll = setInterval(() => {
+      if (busy) return;
+      let pending = 2; busy = true;
+      const answered = () => { if (--pending === 0) busy = false; };
       try {
         dlna.position((p) => {
+          answered();
           if (!p || castEngine !== 'dlna') return;
           lastAvTime = p.cur || lastAvTime;
           dur = p.dur || dur;
@@ -670,7 +689,13 @@ if (!gotLock) {
           send('dlna-event', { type: 'status', cur: p.cur, dur: p.dur });
         });
         dlna.transportState((s) => {
-          if (!s || castEngine !== 'dlna') return;
+          answered();
+          if (castEngine !== 'dlna') return;
+          if (!s) {
+            if (++misses >= DLNA_LOST_AFTER) { resumeLocalFromDlna(); send('dlna-event', { type: 'error', message: 'Lost contact with the TV' }); }
+            return;
+          }
+          misses = 0;
           if (s !== 'STOPPED' && s !== 'NO_MEDIA_PRESENT') sawPlaying = true; // PLAYING / TRANSITIONING / PAUSED_PLAYBACK
           // The TV finished the film: don't reload it on the Mac at its last frame. The renderer moves on to
           // the next episode and sends it to the same TV (dlnaLocation), or goes home.
@@ -680,9 +705,10 @@ if (!gotLock) {
           }
           else if (s === 'STOPPED' && sawPlaying) { resumeLocalFromDlna(); send('dlna-event', { type: 'stopped' }); }
         });
-      } catch (e) {}
+      } catch (e) { busy = false; }
     }, 1000);
   }
+  const DLNA_LOST_AFTER = 10; // consecutive unanswered GetTransportInfo — 10-25 s, depending on how the TV fails
   let dlnaLocation = null; // the TV the current DLNA cast went to, so the next episode can follow it
   function resumeLocalFromDlna() {
     setEngine('mpv'); stopDlnaPoll();
@@ -1970,6 +1996,7 @@ if (!gotLock) {
       retireReceiverRequest(receiverId);
       if (closed) send('receiver-event', { type: 'closed', receiverId }); // the app quit on the TV: no idle report will come
     });
+    receivers.on('upnext-choice', (e) => send('receiver-event', { type: 'upnext', receiverId: e.receiverId, choice: e.choice }));
     receivers.on('track-request-error', (e) => send('receiver-event', { type: 'track-error', ...e }));
     receivers.on('pairing', (pending) => send('receiver-event', { type: 'pairing', pending }));
     // A position is EPOCH-LOCAL as the television counts it. Translate to logical film time before
