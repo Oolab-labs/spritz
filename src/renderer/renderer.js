@@ -2260,6 +2260,14 @@ async function populateCastTracks() {
   }
   btnSubs.classList.toggle('hidden', subItems.length === 0);
 }
+// A cast that finished ends on Replay with the clock at the end, as a film that ends here does. An idle Cast
+// receiver's last status says 0, which stayed on the clock (rc.19 hardware pass: 0:00 / 0:45).
+function paintEndClock() {
+  const d = lastRemoteDur > 0 ? lastRemoteDur : 0;
+  if (!(d > 0)) return;
+  seek.max = d; seek.value = d; paint(seek, 100);
+  curEl.textContent = totEl.textContent = toPlayerTime(d);
+}
 function exitChromecast() {
   if (engine !== 'chromecast' && engine !== 'dlna') return;
   applyRouteHints();
@@ -2308,6 +2316,7 @@ soda.cast.onEvent((ev) => {
       if (engine === 'chromecast') {
         const host = castHost;
         exitChromecast();
+        paintEndClock();
         tvAdvance = host ? () => { castAdvanceHost = host; } : null;
         onEnded(true);
       }
@@ -2347,6 +2356,7 @@ soda.dlna.onEvent((ev) => {
     case 'ended': // the TV finished the film (main tells this from a Stop by the last position): same as Cast
       if (engine !== 'dlna') break;
       exitChromecast(); // main has already left DLNA; Up Next shows here, and the TV gets the next item if it is taken
+      paintEndClock();
       tvAdvance = ev.location ? () => { dlnaAdvanceRef = ev.location; } : null;
       onEnded(true);
       break;
