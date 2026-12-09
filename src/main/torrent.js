@@ -126,6 +126,11 @@ module.exports = function createTorrent(send, opts = {}) {
       // A failed close can leave live file handles; retain that instance's files.
       if (!err) cleanInstance();
     };
+    // webtorrent self-destroys on a store write failure or a bad .torrent, and destroy() on an
+    // already-destroyed torrent returns without calling back: retirement never finished, the session
+    // dir leaked and cleanInstance() was blocked for the rest of the session. Its store is already
+    // closed, so remove the session dir directly.
+    if (torrent.destroyed) { done(null); return; }
     try { torrent.destroy({ destroyStore: true }, done); }
     catch (e) { try { torrent.destroy(done); } catch (other) { done(other); } }
   }
