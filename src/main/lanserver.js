@@ -1855,11 +1855,23 @@ module.exports = function createLanServer(opts) {
         };
         startHlsWatch(myDir);
 
-        const ready = () => {
-          if (!(countSegs(myDir) > 0 && safeStat(m3u8))) return false;
+        // Resuming or switching audio mid-film keeps ready() false until the producer (which starts at 0)
+        // passes the requested position. The 250ms tick then walked the growing segment directory twice and
+        // re-read and re-parsed the whole playlist on main every time. The tick passes the count it already
+        // took, and the playlist is parsed again only when it, or the requested position, has changed.
+        let coverKey = null, coverResult = false;
+        const ready = (segs) => {
+          if (!((segs === undefined ? countSegs(myDir) : segs) > 0 && safeStat(m3u8))) return false;
           finalizePlaylist();
           if (!opts || typeof opts.receiverStartSec !== 'function') return true;
-          try { return require('./hls-start-position').coversPosition(fs.readFileSync(m3u8, 'utf8'), opts.receiverStartSec() - timelineOrigin); }
+          try {
+            const at = opts.receiverStartSec() - timelineOrigin, st = safeStat(m3u8);
+            const key = st ? st.size + ':' + st.mtimeMs + ':' + at : null;
+            if (key !== null && key === coverKey) return coverResult;
+            coverResult = require('./hls-start-position').coversPosition(fs.readFileSync(m3u8, 'utf8'), at);
+            coverKey = key;
+            return coverResult;
+          }
           catch (e) { return false; }
         };
 
@@ -1938,7 +1950,7 @@ module.exports = function createLanServer(opts) {
             let segs = 0; try { segs = countSegs(myDir); } catch (e) {}
             if (segs > 0 && firstSegmentMs === null) firstSegmentMs = Date.now() - hlsStartedAt;
             if (segs > lastSegs) { lastSegs = segs; lastProgressAt = Date.now(); }
-            if (ready()) succeed();
+            if (ready(segs)) succeed();
             else if (Date.now() - lastProgressAt > 25000) {
               const diagnostics = preparationDiagnostics.summarize({ bytes: 0 });
               let sourceWaiting = false;
