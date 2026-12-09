@@ -522,7 +522,10 @@ if (!gotLock) {
 
     mainWindow.on('closed', () => {
       try { if (mpvAddon && mpvAddon.detach) mpvAddon.detach(); } catch (e) {}
-      try { torrent.teardown(); } catch (e) {}
+      // cancel, not teardown: on macOS the app outlives its window and the Dock re-creates it, but this
+      // one torrent instance is never rebuilt. teardown() disposes it for good, so every magnet opened in
+      // the reopened window sat on 'connecting…' forever with no error. before-quit still tears it down.
+      try { torrent.cancel(); } catch (e) {}
       try { if (receivers) receivers.stop(); } catch (e) {}
       try { lan.teardown(); } catch (e) {}
       try { cast.teardown(); } catch (e) {}
