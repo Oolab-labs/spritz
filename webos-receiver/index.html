@@ -1712,11 +1712,15 @@ function paintUiClass() {
   el('bigstate').style.visibility = pointerMode || trackMenu ? 'hidden' : '';
 }
 
+/* The glyph last written: assigning innerHTML re-parses the SVG on every paint (once a second while
+   playing, more under the pointer) even when it has not changed. */
+var shownGlyph = null;
 function paint() {
   var d = filmDuration() || 0, t = filmTime(video.currentTime);
   el('cur').textContent = hhmmss(t);
   el('dur').textContent = d ? '\u2212' + hhmmss(Math.max(0, d - (t || 0))) : '—';
-  el('play-pause').innerHTML = playingIntent() && !filmEnded() ? GLYPH_PAUSE : GLYPH_PLAY;
+  var glyph = playingIntent() && !filmEnded() ? GLYPH_PAUSE : GLYPH_PLAY;
+  if (glyph !== shownGlyph) { el('play-pause').innerHTML = glyph; shownGlyph = glyph; }
   var b = bufferedUntil(), at = d ? (100 * t / d) + '%' : '0';
   el('pos').style.width = at;
   el('knob').style.left = at;
@@ -1787,7 +1791,16 @@ function backFromPlayback() {
 /* The Magic Remote: moving the pointer shows back-30 / play-pause / forward-30 (LG requires pointer
    support); an arrow key, or the pointer going away, hides them again. */
 var pointerIds = ['seek-back', 'play-pause', 'seek-forward'];
-document.addEventListener('mousemove', function () { if (!media.id) return; pointerMode = true; showUi(); });
+/* The gyro pointer sends mousemove at display rate while it moves, and each showUi() repaints the whole
+   overlay, so the slow TV's main thread was busy for as long as the pointer moved and keys lagged.
+   Already up in pointer mode, a move only needs to keep it up: at most one showUi() per 250 ms. */
+var pointerShownAt = 0;
+document.addEventListener('mousemove', function () {
+  if (!media.id) return;
+  if (uiShown && pointerMode && Date.now() - pointerShownAt < 250) return;
+  pointerShownAt = Date.now();
+  pointerMode = true; showUi();
+});
 document.addEventListener('cursorStateChange', function (e) {
   if (e && e.detail && e.detail.visibility === false && pointerMode) { pointerMode = false; paintUiClass(); }
 });
