@@ -85,10 +85,11 @@ const AUDIO_OK = new Set(['aac', 'mp3', 'alac']);
 
 // One-time probe of what the BUNDLED ffmpeg can actually do — gates burn-in / tonemap code paths so
 // they light up automatically if the binary is ever rebuilt with libass / zscale, and stay disabled
-// (graceful) otherwise. Synchronous, runs once at module load; failure → assume the feature is absent.
-// ONE ffmpeg run, shared by every filter check: main.js requires this module before the window is
-// created, so each run is launch latency — and it used to run once per filter, fetching the same
-// list twice back to back (more on a cold first launch, when Gatekeeper checks the binary).
+// (graceful) otherwise. Synchronous, runs once, on first use; failure → assume the feature is absent.
+// ONE ffmpeg run, shared by every filter check — and NOT at module load: main.js requires this
+// module before the window is created, so a load-time probe made every launch wait up to 8 s for
+// ffmpeg before the window appeared (worst on a cold first launch, when Gatekeeper checks the
+// binary). It also used to run once per filter, fetching the same list twice back to back.
 let ffmpegFilters = null;
 function ffmpegHasFilter(name) {
   if (ffmpegFilters === null) {
@@ -100,7 +101,11 @@ function ffmpegHasFilter(name) {
 }
 // (Bundled ffmpeg has no `subtitles`/libass filter → no burn-in; PGS/VOBSUB bitmap subs are skipped
 // and steered to the DLNA route, where the TV renders them. No `zscale` either → tonemap is gated.)
-const CAN_TONEMAP = ffmpegHasFilter('tonemap') && ffmpegHasFilter('zscale'); // proper HDR→SDR needs both
+let canTonemapMemo = null; // decided by the first plan that asks, then remembered
+function canTonemap() {
+  if (canTonemapMemo === null) canTonemapMemo = ffmpegHasFilter('tonemap') && ffmpegHasFilter('zscale'); // proper HDR→SDR needs both
+  return canTonemapMemo;
+}
 
 // Sniff a subtitle file's text encoding so ffmpeg can decode it to clean UTF-8 WebVTT instead of
 // mojibake (no charset-detector dependency in the app). BOM first, then a UTF-8 validity scan, then
@@ -1660,16 +1665,16 @@ module.exports = function createLanServer(opts) {
         // and a proven one to retreat to. Try the ambitious plan, keep it only if it buys a real 4K
         // copy, and otherwise recompute with the fallback so the shipped behaviour is reproduced
         // exactly rather than approximated. Every cast path passes no capsFallback and skips all of it.
-        let plan = planPlayback(info || {}, capsRaw, { canTonemap: CAN_TONEMAP });
+        let plan = planPlayback(info || {}, capsRaw, { canTonemap: canTonemap() });
         let capsUse = capsRaw;
         let took4k = false;
         if (capsFallback) {
           const d = decide4k(plan, info && info.height);
           clog('AirPlay 4K profile: ' + (d.take ? 'ACCEPTED — ' : 'declined, ') + d.why);
           if (d.take) took4k = true;
-          else { capsUse = capsFallback; plan = planPlayback(info || {}, capsUse, { canTonemap: CAN_TONEMAP }); }
+          else { capsUse = capsFallback; plan = planPlayback(info || {}, capsUse, { canTonemap: canTonemap() }); }
         }
-        let encPlan = planPlayback(info || {}, capsUse, { canTonemap: CAN_TONEMAP, forceTranscode: true });
+        let encPlan = planPlayback(info || {}, capsUse, { canTonemap: canTonemap(), forceTranscode: true });
         // The ambitious profile is only ever a COPY (decide4k refuses anything else), so its ENCODE
         // plan describes a re-encode nobody sanctioned: 3840x1920 10-bit HEVC. The software retry uses
         // exactly that, and libx265 at 4K cannot hold realtime — it emits no first segment, the launch
@@ -1680,8 +1685,8 @@ module.exports = function createLanServer(opts) {
           if (!took4k || !capsFallback) return false;
           took4k = false;
           capsUse = capsFallback;
-          plan = planPlayback(info || {}, capsUse, { canTonemap: CAN_TONEMAP });
-          encPlan = planPlayback(info || {}, capsUse, { canTonemap: CAN_TONEMAP, forceTranscode: true });
+          plan = planPlayback(info || {}, capsUse, { canTonemap: canTonemap() });
+          encPlan = planPlayback(info || {}, capsUse, { canTonemap: canTonemap(), forceTranscode: true });
           clog('AirPlay 4K copy did not produce a segment in time — retreating to the proven 1080p profile');
           return true;
         };
@@ -1803,7 +1808,7 @@ module.exports = function createLanServer(opts) {
           // tonemap needs zscale; without it (shipped build) fall back to a plain scale — slightly
           // washed-out but watchable and, crucially, DECODABLE H.264.
           const needTonemap = encPlan.tonemap;
-          const vf = needTonemap && CAN_TONEMAP
+          const vf = needTonemap && canTonemap()
             ? ['-vf', (needScale ? scaleExpr + ',' : '') + 'zscale=t=linear:npl=100,format=gbrpf32le,tonemap=tonemap=hable:desat=0,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p']
             : scale;
           // AirPlay 1080p H.264 bitrate (AP1): bumped 8M/12M → 16M/24M. The receiver is capped at H.264/SDR
@@ -2035,8 +2040,8 @@ module.exports = function createLanServer(opts) {
     // Same decision, same function as serveHls — that is the point of the extraction. `encPlan` (the
     // plan with the copy taken off the table) answers for the burn-in and transcode branches below,
     // which always re-encode.
-    const plan = planPlayback(info || {}, capsRaw, { canTonemap: CAN_TONEMAP });
-    const encPlan = planPlayback(info || {}, capsRaw, { canTonemap: CAN_TONEMAP, forceTranscode: true });
+    const plan = planPlayback(info || {}, capsRaw, { canTonemap: canTonemap() });
+    const encPlan = planPlayback(info || {}, capsRaw, { canTonemap: canTonemap(), forceTranscode: true });
     const isHevc = !!(info && info.vcodec === 'hevc'); // hvc1 tag on the copy path, not a decision
     // Unlike serveHls, this path has NO software-encoder retry of its own, so an unprobed source is
     // NOT started optimistically in copy mode here: an uncopyable VP9/AV1 would hard-fail with
@@ -2222,7 +2227,7 @@ module.exports = function createLanServer(opts) {
         // What is actually going out, as distinct from what the file is. Only this is evidence about
         // a receiver: a picture that was re-encoded or downscaled, or audio that was converted, says
         // nothing about what the device can decode. The caller records it if the stream plays.
-        const plan = planPlayback(info || {}, caps, { canTonemap: CAN_TONEMAP });
+        const plan = planPlayback(info || {}, caps, { canTonemap: canTonemap() });
         const chosenAudio = plan.audioTracks && plan.audioTracks[audioTrack];
         const burning = burnSub != null && burnSub >= 0;
         const videoCopied = !plan.speculative && plan.video === 'copy' && !burning;
@@ -3097,7 +3102,7 @@ module.exports = function createLanServer(opts) {
         // Superseded while probing. Telling the caller "no VOD playlist" is right: it has already
         // been replaced, and anything built here would be torn down by the newer request anyway.
         if (stale()) { clog('vod: superseded while probing tracks'); return cb(null, { outcome: 'cancelled' }); }
-        const plan = planPlayback(info || {}, o.caps, { canTonemap: CAN_TONEMAP });
+        const plan = planPlayback(info || {}, o.caps, { canTonemap: canTonemap() });
         const fit = vodEligible(plan, info);
         if (!fit.ok) { clog('vod: declined — ' + fit.why); return cb(null); }
         cancelShape = startVod(input, o, fit, info, stale, cb);

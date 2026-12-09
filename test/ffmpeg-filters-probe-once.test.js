@@ -1,7 +1,7 @@
 'use strict';
 
-// lanserver.js decides CAN_TONEMAP at module load, and main.js requires lanserver before
-// app.whenReady creates the window — so every ffmpeg run in that probe is launch latency. It used
+// lanserver.js decides whether it can tonemap with an ffmpeg probe (lazily since the launch fix,
+// see ffmpeg-probe-lazy.test.js), and every ffmpeg run in that probe is a synchronous wait. It used
 // to run `ffmpeg -hide_banner -filters` once per filter (tonemap, then zscale), synchronously, back
 // to back, fetching the identical list twice. One run is enough to answer both questions.
 
@@ -28,14 +28,14 @@ function probe(execFileSync) {
   const start = source.indexOf('// One-time probe of what the BUNDLED ffmpeg');
   const end = source.indexOf('// Sniff a subtitle file');
   assert.ok(start > 0 && end > start, 'probe block not found in lanserver.js');
-  vm.runInContext(source.slice(start, end).replace(/\bconst CAN_TONEMAP\b/, 'this.CAN_TONEMAP'), ctx);
+  vm.runInContext(source.slice(start, end) + '\nthis.CAN_TONEMAP = canTonemap();', ctx);
   return { calls, CAN_TONEMAP: ctx.CAN_TONEMAP };
 }
 
 test('the filter probe runs ffmpeg once, not once per filter', () => {
   const r = probe(() => FILTERS);
   assert.equal(r.CAN_TONEMAP, true);
-  assert.equal(r.calls.length, 1, 'ffmpeg -filters ran ' + r.calls.length + ' times at module load');
+  assert.equal(r.calls.length, 1, 'ffmpeg -filters ran ' + r.calls.length + ' times');
   assert.equal(JSON.stringify(r.calls[0].slice(0, 2)), JSON.stringify(['/bin/ffmpeg', ['-hide_banner', '-filters']])); // vm arrays are another realm's
 });
 
