@@ -291,7 +291,20 @@ module.exports = function createTorrent(send, opts = {}) {
     const go = () => {
       bindingListener = null;
       if (!current()) return;
-      try { active.files.forEach((f) => f.deselect()); } catch (e) {}
+      // One range deselect, not file.deselect() per file: each call is a full synchronous wire update
+      // (no requestIdleCallback in Node), so a pack with thousands of files paid that thousands of times
+      // per pick. A covering non-stream remove clears every non-stream selection, same as the loop did.
+      try { active.deselect(0, active.pieces.length - 1); } catch (e) {}
+      // deselect never touches STREAM selections. mpv's read of the episode being left stays open until
+      // torrent:ready hands it the new URL, and that read holds a priority-1 stream selection over the rest
+      // of the old file, which trySelectWire walks before the new file's p0 head: switching episodes
+      // mid-play sat on the spinner until PREBUFFER_TIMEOUT. Drop those selections but leave the reads
+      // open (destroying them would show mpv an early EOF before the handoff); when the read closes its
+      // own exact-match remove finds nothing. The chosen file's own reads (a re-select) keep theirs.
+      for (const f of active.files) {
+        if (f === file) continue;
+        for (const it of f._iterators || []) { try { active._deselect(it._startPiece, it._endPiece, true); } catch (e) {} }
+      }
       try { file.select(); } catch (e) {} // stream this file; webtorrent's sequential strategy downloads in order
       activeFile = file; // remember for the buffered-ranges viz
       aim.reset();       // new file — the old play position and any producer demand mean nothing now
