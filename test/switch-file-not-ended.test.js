@@ -21,7 +21,7 @@ function harness() {
     maybeOfferResume() {}, handBackAfterLoad() {}, updateNowPlaying() {}, fmtDelay: () => '', nextTarget: () => null,
     home: cls(), player: cls(), btnSubs: cls(), torrentStatus: cls(), controls: cls(), $: cls, document: { body: { style: {} } },
     soda: {
-      history: { remove() {} }, fullscreen: { toggle() { calls.fsToggle++; } }, power: { block() {} },
+      history: { remove() {} }, fullscreen: { toggle() { calls.fsToggle++; } }, power: { block() {}, unblock() {} },
       player: { load(src) { calls.load.push(src); }, playbackActive() {} },
     },
   };
