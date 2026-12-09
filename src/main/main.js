@@ -459,6 +459,10 @@ if (!gotLock) {
       // transparent + resizable hits Electron regression #49173).
       transparent: true,
       frame: true,
+      // A full-size content view: without it macOS keeps an invisible title-bar strip at the top, the
+      // window's rounded top corners sit in that empty strip, and the picture below starts with a square
+      // edge. Running the content to the real top puts it under the same rounded mask as the bottom.
+      titleBarStyle: 'hidden',
       backgroundColor: '#00000000',
       fullscreenable: true,
       show: false,
@@ -475,6 +479,8 @@ if (!gotLock) {
         backgroundThrottling: false
       }
     });
+    // The hidden title bar brings macOS's own traffic lights back over the page; the app draws its own (#winctl).
+    if (typeof mainWindow.setWindowButtonVisibility === 'function') mainWindow.setWindowButtonVisibility(false);
 
     // Remember size and position: debounced while the person drags or resizes, and once more on close. The
     // restored (normal) bounds are saved even in fullscreen. Nothing is saved while the mini player is on
