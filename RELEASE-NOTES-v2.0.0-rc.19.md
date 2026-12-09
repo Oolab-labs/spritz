@@ -39,6 +39,15 @@ Spritz Receiver 0.6.1:
   keyboard.
 - Picture and sound stay in sync on the built-in speakers, on AirPods, and when switching between them.
 - Torrents: a film's first 15 seconds downloaded at 72–81 Mbit/s on public swarms.
+- Mixed versions: this Mac app with receiver 0.6.0, and the rc.18 Mac app with receiver 0.6.1, cast and stop.
+- Updating from rc.18 keeps the TV pairing, settings and Continue Watching places. A fresh profile starts
+  cleanly, and the quarantined-download steps above work.
+- A season pack (three episodes, seeded locally): switching episodes mid-film, three times in three seconds.
+- An MKV on the Spritz TV app: switching between two audio tracks and two subtitle tracks from the Mac, with the
+  subtitles in time. A DLNA cast.
+- A 46-minute film on the Spritz TV app to its end: the TV stayed in step with the Mac, and Stop left no
+  converter running and no display lock held.
+- The new cast icons on Spritz Receiver, Google Cast and DLNA, an offline TV, and the hand-back note.
 
 ### New since rc.18
 **On the TV (Spritz Receiver 0.6.1)**
@@ -77,6 +86,9 @@ Spritz Receiver 0.6.1:
 - Playing a folder moves on only to the next episode of the **same series**, and stops on *Replay* at the end.
 
 **Casting**
+- **New cast icons.** One TV shape with a small badge for how you cast (AirPlay, Google Cast, DLNA or the
+  Spritz TV app), so every row in the cast menu has an icon and they line up. An offline TV is dashed, a
+  connection that failed last time is struck through, and the Cast button stays visible and lit while casting.
 - **A film brought back from the TV stays paused on the Mac** and says where it was. This now also holds when
   you stop a film on the Spritz Receiver partway through after it had once finished on the Mac.
 - **When a film finishes on the TV**, *Replay* plays it again in one press, and the Mac says *Finished on AirPlay*
