@@ -87,12 +87,16 @@ test('owned epoch disposal terminates a real child and stale disposal preserves 
   }
 });
 test('VOD cancellation drains epoch readiness and lingering timers immediately', () => {
-  const f = fixture(); f.open(); assert.equal(f.timers.size, 2);
+  // A ready epoch arms the linger of the one it replaced; a second preparation is still polling.
+  const f = fixture(); f.ctx.safeStat = () => true;
+  f.sess.epochs.noteFirstSegment = (_, __, cb) => cb();
+  f.open(); f.ctx.safeStat = () => null; f.open();
+  assert.equal(f.timers.size, 2); assert.equal(f.sess.lingering.size, 1);
   const callbacks = [...f.timers.values()]; f.ctx.cancel();
   assert.equal(f.timers.size, 0); assert.equal(f.sess.epochWaiters.size, 0);
-  assert.equal(f.sess.lingering.size, 0); assert.deepEqual(f.results, [null]);
+  assert.equal(f.sess.lingering.size, 0); assert.equal(f.results.length, 2); assert.equal(f.results[1], null);
   for (const callback of callbacks) callback();
-  assert.deepEqual(f.results, [null]);
+  assert.equal(f.results.length, 2);
 });
 test('multiple readiness waiters settle once when the session retires', () => {
   const f = fixture(); f.open(); f.open(); f.ctx.cancel(); f.ctx.cancel();

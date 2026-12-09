@@ -168,15 +168,19 @@ function createEpochs({ spawn, ffmpeg, root, namespace = null, probeFirstPts = (
     // going to watch from this transport), its files stay until retire() so a receiver mid-switch
     // still has them.
     const prev = currentId && epochs.get(currentId);
+    const prevRan = !!(prev && prev.proc);
     if (prev && prev.proc) { try { prev.proc.kill('SIGKILL'); } catch (e) {} prev.proc = null; }
-    if (prev) prev.state = 'superseded';
+    // What the previous epoch would be if this one is abandoned (see retire): a run that was killed
+    // here is stopped, a finished or failed one keeps its state.
+    if (prev) { prev.stateIfRestored = prevRan ? 'stopped' : prev.state; prev.state = 'superseded'; }
 
     const e = {
       id, mediaId: String(mediaId), input, dir,
       playlist: path.join(dir, 'media.m3u8'),
       logicalStart: start, requestedStart: start,
       firstPlayableSec: null, leadInSec: null, producedUntilSec: null,
-      state: 'producing', exitCode: null, startedAt: Date.now(), endedAt: null, proc: null
+      state: 'producing', exitCode: null, startedAt: Date.now(), endedAt: null, proc: null,
+      supersedes: prev ? prev.id : null
     };
     epochs.set(id, e);
     currentId = id;
@@ -259,7 +263,17 @@ function createEpochs({ spawn, ffmpeg, root, namespace = null, probeFirstPts = (
     try { fs.rmSync(e.dir, { recursive: true, force: true }); } catch (er) {}
     epochs.delete(id);
     if (e.measurement) e.measurement.cancel();
-    if (currentId === id) currentId = null;
+    // Retiring the current epoch is abandoning a seek that never got as far as the receiver (it was
+    // cancelled by the next seek, or its run failed): the receiver is still playing the epoch this
+    // one superseded, so that one is current again. Leaving no current epoch made the next seek
+    // send a logical position to an epoch-local clock.
+    // An epoch that superseded this one now falls back to whatever this one had superseded.
+    for (const other of epochs.values()) if (other.supersedes === id) other.supersedes = e.supersedes;
+    if (currentId === id) {
+      const prev = e.supersedes && epochs.get(e.supersedes);
+      currentId = prev ? prev.id : null;
+      if (prev && prev.state === 'superseded') prev.state = prev.stateIfRestored;
+    }
     reconsider();
   }
   function close() { for (const id of Array.from(epochs.keys())) retire(id); setActive(false); }
