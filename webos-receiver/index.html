@@ -1195,6 +1195,13 @@ function paintTrackMenu() {
   if (focused) { focused.focus(); if (focused.scrollIntoView) focused.scrollIntoView({ block: 'nearest' }); }
 }
 
+/* Up/Down only moves focus: the rows have not changed. Repainting here rebuilt both columns per press,
+ * and on a 40-track release the TV lagged and queued presses. */
+function focusTrackRow() {
+  var focused = trackList(trackMenu.kind).children[trackMenu.index];
+  if (focused) { focused.focus(); if (focused.scrollIntoView) focused.scrollIntoView({ block: 'nearest' }); }
+}
+
 function openTrackMenu(kind) {
   trackMenu = SpritzTrackMenu.open(kind, kind === 'audio' ? trackInventory.audio : trackInventory.subtitles);
   el('track-panel').hidden = false; showUi(); paintTrackMenu();
@@ -1833,7 +1840,7 @@ document.addEventListener('keydown', function (e) {
     showUi(); e.preventDefault(); return;
   }
   if (trackMenu) {
-    if (k === KEY.UP || k === KEY.DOWN) { SpritzTrackMenu.move(trackMenu, k === KEY.UP ? -1 : 1); paintTrackMenu(); }
+    if (k === KEY.UP || k === KEY.DOWN) { SpritzTrackMenu.move(trackMenu, k === KEY.UP ? -1 : 1); focusTrackRow(); }
     else if (k === KEY.LEFT || k === KEY.RIGHT) openTrackMenu(k === KEY.LEFT ? 'audio' : 'subtitle');
     else if (k === KEY.OK) { var item = SpritzTrackMenu.choice(trackMenu); if (item) selectMediaTrack(trackMenu.kind, item.id); closeTrackMenu(); }
     else if (k === KEY.BACK || k === 27) closeTrackMenu();
