@@ -65,6 +65,9 @@ To be written after the hardware run of the packaged candidate.
 - **When a TV asks to pair**, the box for its code is at the top of the home screen, with the cursor in it.
 
 **On the Mac**
+- **Torrents download about four times faster.** Spritz now connects to other peers the ordinary way (TCP)
+  instead of a gentler protocol that steps aside for all other traffic. On the same torrents, a film's first
+  15 seconds came in at 72–81 Mbit/s instead of 16–31, and pictures appear about a second and a half sooner.
 - The torrent speed badge stays hidden when the controls are hidden.
 - **Easier-to-read blue buttons.** *Resume*, *Play now* and the other blue buttons use a deeper blue, so their
   white text stays readable, also on hover. Up Next counts down with a thin bar under *Play now* instead of
