@@ -10,7 +10,7 @@ function fixture() {
   const epoch = { id: 'epoch-2', playlist: '/owned/playlist', dir: '/owned', running: true };
   const sess = { lingering: new Map(), procs: new Map(), subProcs: new Map(), waiters: new Map(), subWaiters: new Map(), dir: '/owned',
     epochs: { open: () => epoch, list: () => [{ id: 'epoch-1' }, epoch], get: () => epoch, retire: (key) => retired.push(key), close() {} } };
-  const ctx = { path, vod: sess, vodGen: 0, vodPreparations: new Set(), fs: { rmSync() {} }, safeStat: () => null,
+  const ctx = { path, vod: sess, vodGen: 0, vodPreparations: new Set(), fs: { rmSync() {} }, discardDir() {}, safeStat: () => null,
     VOD_EPOCH_PLAYLIST: () => 'event', VOD_EPOCH_LINGER_MS: 1000, VOD_EPOCH_PLAYLIST_TIMEOUT: 5000,
     setTimeout: (fn) => { timers.set(++id, fn); return id; }, clearTimeout: (key) => timers.delete(key) };
   vm.createContext(ctx);
