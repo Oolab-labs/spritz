@@ -349,7 +349,10 @@ module.exports = function createTorrent(send, opts = {}) {
       let metadataReady = false;
       // Pieces are already stored on disk. A twenty-piece read cache can duplicate
       // hundreds of MiB for large-piece 4K torrents alongside the player caches.
-      const t = c.add(src, { path: sessionDir, announce: BEST_TRACKERS, storeCacheSlots: 0 }, (torrent) => {
+      // deselect: webtorrent otherwise selects the whole torrent on metadata, so a season pack sitting
+      // in the file picker downloaded in piece order (episode 1, extras) before anything was chosen,
+      // and a picker left open could fill the disk to the reserve. go() selects the chosen file.
+      const t = c.add(src, { path: sessionDir, announce: BEST_TRACKERS, storeCacheSlots: 0, deselect: true }, (torrent) => {
         if (gen !== generation || disposed || metadataReady) return;
         metadataReady = true;
         if (metaTimer) { clearTimeout(metaTimer); metaTimer = null; }
@@ -360,14 +363,7 @@ module.exports = function createTorrent(send, opts = {}) {
           files: torrent.files.map((f, i) => ({ index: i, name: f.name, length: f.length, playable: isPlayable(f) }))
         });
         progressTimer = setInterval(() => { if (gen === generation && active === torrent) emitProgress(); }, 1000);
-        // Metadata arrived but if no bytes ever download, there are no data peers — warn.
-        stallTimer = setTimeout(() => {
-          if (gen === generation && active === torrent && active.downloaded === 0) {
-            console.error('[torrent] stalled — 0 bytes');
-            send('torrent:error', { message: 'Connected but no data is downloading — no seeders available for this torrent.' });
-          }
-        }, STALL_TIMEOUT);
-        if (playable.length === 1) startServerAndPlay(playable[0]);
+        if (playable.length === 1) { armStall(torrent); startServerAndPlay(playable[0]); }
         else if (playable.length === 0) send('torrent:error', { message: 'No playable video found in this torrent.' });
         // >1 → wait for selectFile from the renderer's file picker
       });
@@ -395,8 +391,22 @@ module.exports = function createTorrent(send, opts = {}) {
     }
   }
 
+  // Metadata arrived but if no bytes ever download, there are no data peers — warn. Armed when a
+  // file is selected, not at metadata: the torrent starts with nothing selected, so a pack waiting in
+  // the picker downloads nothing and would read as dead after STALL_TIMEOUT.
+  function armStall(torrent) {
+    if (stallTimer || torrent.downloaded > 0) return;
+    const gen = generation;
+    stallTimer = setTimeout(() => {
+      if (gen === generation && active === torrent && active.downloaded === 0) {
+        console.error('[torrent] stalled — 0 bytes');
+        send('torrent:error', { message: 'Connected but no data is downloading — no seeders available for this torrent.' });
+      }
+    }, STALL_TIMEOUT);
+  }
+
   function selectFile(index) {
-    if (active && active.files[index]) startServerAndPlay(active.files[index]);
+    if (active && active.files[index]) { armStall(active); startServerAndPlay(active.files[index]); }
   }
 
   // Read a byte range out of the active file. Small reads only — this exists to fetch box headers.
