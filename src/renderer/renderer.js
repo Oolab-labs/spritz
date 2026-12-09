@@ -59,6 +59,7 @@ function setPlaybackEngine(value) { clearErrorStop(); ++playbackTargetIntent; en
 function subtitleOwner() { return { source: sourceIntent, target: playbackTargetIntent }; }
 function ownsSubtitle(owner) { return owner.source === sourceIntent && owner.target === playbackTargetIntent; }
 let currentKey = null, currentTitle = '', lastSaveT = 0, resumeTimer = null, resumeReady = false; // watch-history / resume
+let lastRemotePos = 0, lastRemoteDur = 0; // the TV's last reported place, for flushProgress() during a cast
 // pendingResume: the source a Continue Watching card opened, resumed without asking.
 // resumeFloor: a resume offer's position; no history save goes below it until the user seeks.
 let pendingResume = null, resumeFloor = 0;
@@ -376,11 +377,19 @@ async function maybeOfferResume() {
 }
 // persist the resume position every ~5s of local playback, but only AFTER the resume offer has read
 // the old position (else we'd clobber it with ~0s on reload), and never below an unanswered offer
-function saveProgress(value) {
+function saveProgress(value, force) {
   if (!resumeReady || !currentKey || engine !== 'mpv' || !(st.duration > 0) || !(value > 1)) return;
-  if (value < resumeFloor || Date.now() - lastSaveT <= 5000) return;
+  if (value < resumeFloor || (!force && Date.now() - lastSaveT <= 5000)) return;
   lastSaveT = Date.now();
   soda.history.save(currentKey, value, st.duration, currentTitle);
+}
+// The exact place, now. The 5 s throttle above lost up to 5 s at Stop, at a file switch and at quit
+// (rc.19 hardware pass: stopped at 1:27, Continue Watching resumed at 1:22). Same guards, no throttle.
+function flushProgress() {
+  if (engine === 'mpv') { saveProgress(st.currentTime, true); return; }
+  if (!resumeReady || !currentKey || !(lastRemoteDur > 0) || !(lastRemotePos > 1)) return;
+  lastSaveT = Date.now();
+  soda.history.save(currentKey, lastRemotePos, lastRemoteDur, currentTitle);
 }
 let resumeOwner = null;
 function showResume(pos) {
@@ -421,6 +430,7 @@ async function openFileDialog() {
   }
 }
 function stop() {
+  flushProgress(); // before the receiver, the cast or mpv lets go of the place
   clearHandBack();
   closeUpNext();
   clearTorrentNotice();
@@ -1329,6 +1339,7 @@ function startTorrent(s) {
   soda.torrent.add(s);
 }
 function routeSource(src, fromQueue, opts) {
+  flushProgress(); // the file being left keeps its exact place
   clearTorrentNotice();
   if (engine === 'receiver') leaveReceiver(false);
   clearErrorStop();
@@ -1351,7 +1362,7 @@ function routeSource(src, fromQueue, opts) {
     if (!isTorrentSrc(s)) { torrentQueue = []; torrentIdx = -1; } // a new non-torrent open clears the torrent playlist (a new torrent repopulates via onMetadata)
   }
   currentLocalPath = /^\//.test(s) ? s : null; // folder auto-next only for local files
-  currentKey = s; currentTitle = titleFromSrc(s); lastSaveT = 0; resumeReady = false; resumeFloor = 0; // key resume/history by original source
+  currentKey = s; currentTitle = titleFromSrc(s); lastSaveT = 0; resumeReady = false; resumeFloor = 0; lastRemotePos = lastRemoteDur = 0; // key resume/history by original source
   // A Continue Watching card resumes without asking; for an episode of a pack, that episode's own key.
   const cardFile = opts && Number.isInteger(opts.fileIndex) ? opts.fileIndex : null;
   pendingResume = opts && opts.resume ? (cardFile !== null ? SpritzEpisodeKey.make(s, cardFile) : s) : null;
@@ -1569,6 +1580,8 @@ function exitCasting() {
 }
 function updateRemoteTime(cur, dur) {
   noteRemoteTime(cur);
+  if (cur > 0) lastRemotePos = cur;
+  if (dur > 0) lastRemoteDur = dur;
   if (cur > 0 && !airPreparing) castReached(); // the TV's clock moves: it is playing
   if (dur > 0) { seek.max = dur; totEl.textContent = toPlayerTime(dur); }
   if (!st.dragging) { seek.value = cur; paint(seek, dur ? cur / dur * 100 : 0); curEl.textContent = toPlayerTime(cur); }
@@ -2420,6 +2433,7 @@ soda.player.onEvent(dispatch);
 soda.onToast((m) => toast(m));
 soda.onOpenSource((src) => routeSource(src)); // "open with Spritz" / magnet / CLI (also signals renderer-ready)
 paint(volSlider, 100); updateVolIcon(); armIdle(); renderContinueWatching(); applySettings();
+window.addEventListener('beforeunload', () => flushProgress()); // quitting keeps the exact place too
 // Pre-warm device discovery at launch (AirPlay route detection is already always-on natively) so
 // Chromecast/DLNA devices are already found by the time a file/torrent loads — the cast button
 // then appears the instant the source becomes castable instead of waiting on a cold /24 sweep.
