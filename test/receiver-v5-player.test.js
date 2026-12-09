@@ -21,7 +21,7 @@ function player({ paused = false } = {}) {
   doc.body = el('body');
   let now = 0; const timers = [];
   const calls = [];
-  const ctx = { document: doc, el, window: {}, KEY_OVERRIDE: null, SpritzTrackMenu: require('../webos-receiver/track-menu'),
+  const ctx = { document: doc, el, window: {}, upNextUp: false, KEY_OVERRIDE: null, SpritzTrackMenu: require('../webos-receiver/track-menu'),
     media: { id: 'film', title: 'Show.S01E02.mp4', autoplay: !paused }, video: { currentTime: 962, paused, ended: false, readyState: 4 },
     pendingMetadataLoad: null, uiTimer: null, trackInventory: { audio: [{ id: 'a', selected: true }], subtitles: [] },
     filmDuration: () => 2532, filmTime: (t) => t, bufferedUntil: () => 1500, relativeSeekBase: () => 962,
