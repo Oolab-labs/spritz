@@ -1477,6 +1477,10 @@ soda.torrent.onMetadata((m) => {
 });
 // Select a file within the active torrent and track our position for the playlist + auto-advance.
 function selectTorrentFile(index) {
+  // The episode being left keeps its exact place, as routeSource() does: a pack switch never goes through
+  // routeSource(), so picking the next episode kept only the last 5 s-throttled save of this one. Not after a
+  // finish (Up Next, repeat-one, Replay showing): onEnded already removed that entry, and this would write it back.
+  if (!advancing && !st.ended) flushProgress();
   clearTorrentNotice();
   torrentIdx = torrentQueue.findIndex((t) => t.index === index);
   syncNavButtons();
