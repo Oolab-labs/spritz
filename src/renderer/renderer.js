@@ -1413,8 +1413,12 @@ function routeSource(src, fromQueue, opts) {
     // A manual open cancels any pending auto-next re-cast. The folder's next episode is not a manual open:
     // it must keep going on the TV that finished the last one (found on the LG over Spritz Receiver).
     if (!(opts && opts.autoNext)) { castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; tvAdvance = null; }
-    if (!isTorrentSrc(s)) { torrentQueue = []; torrentIdx = -1; } // a new non-torrent open clears the torrent playlist (a new torrent repopulates via onMetadata)
   }
+  // Any non-torrent source clears the torrent playlist (a new torrent repopulates via onMetadata). This used to
+  // run for user opens only, so a queue opened after a pack episode (multi-select, .m3u) kept the old episodes:
+  // nextTarget/playPrev took the torrent branch, selectFile went to the torrent cancelled above, and the spinner
+  // never stopped while the queue never moved on.
+  if (!isTorrentSrc(s)) { torrentQueue = []; torrentIdx = -1; }
   currentLocalPath = /^\//.test(s) ? s : null; // folder auto-next only for local files
   currentKey = s; currentTitle = titleFromSrc(s); lastSaveT = 0; resumeReady = false; resumeFloor = 0; lastRemotePos = lastRemoteDur = 0; // key resume/history by original source
   // A Continue Watching card resumes without asking; for an episode of a pack, that episode's own key.
