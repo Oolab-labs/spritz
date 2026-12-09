@@ -346,6 +346,12 @@ function createReceiverHub({ onLog, registry, onRegistryChange, maxConnections =
   hub.drop = drop;
   hub.sessions = () => [...conns.keys()];
   hub.receiverFor = (sessionId) => (conns.get(sessionId) || {}).receiver || null;
+  // Which of the Mac's addresses this television dialled. It is the one address proven reachable
+  // from that television, which a URL built earlier with lanAddress() is not (see receiver-service).
+  hub.localAddress = (sessionId) => {
+    const c = conns.get(sessionId);
+    return c && !c.dead ? { address: c.socket.localAddress || null, port: c.socket.localPort || null } : null;
+  };
   hub.teardown = () => {
     for (const server of attachedServers) server.removeListener('upgrade', handleUpgrade);
     attachedServers.clear();
