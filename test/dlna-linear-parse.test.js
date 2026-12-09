@@ -137,16 +137,48 @@ test('the real LG description and a SOAP fault parse as before', () => {
   assert.equal(X.tag(fault, 'errorCode'), '714');
 });
 
-test('1 MB of hostile input scans in well under 50 ms', () => {
+// Linear by count, not by clock: the 50 ms wall-clock limit failed on CI's Intel runners (106 ms, 134 ms) while
+// the scanner was linear (ci-cd-review-2026-12-09 #1). Every search the scanner makes is counted by how far it
+// moves through the input; the total must stay within a few passes of the input, and every pattern must be a plain
+// literal, so no single search can backtrack. A quadratic scanner fails the same check (last test below).
+function scanCost(run, doc) {
+  const exec = RegExp.prototype.exec, indexOf = String.prototype.indexOf;
+  let chars = 0; const patterns = new Set();
+  RegExp.prototype.exec = function (str) {
+    const from = this.lastIndex || 0, m = exec.call(this, str);
+    if (doc === undefined || String(str) === doc) patterns.add(this.source);   // not the tag-name escaping
+    chars += (m ? m.index + m[0].length : String(str).length) - from;
+    return m;
+  };
+  String.prototype.indexOf = function (needle, from) {
+    const f = Math.max(0, from || 0), r = indexOf.call(this, needle, f);
+    chars += (r === -1 ? this.length : r + String(needle).length) - f;
+    return r;
+  };
+  try { run(); } finally { RegExp.prototype.exec = exec; String.prototype.indexOf = indexOf; }
+  return { chars, patterns: [...patterns] };
+}
+const literal = (source) => !/(^|[^\\])[.*+?()[\]{}|^$]/.test(source);
+
+test('1 MB of hostile input is scanned in a few linear passes, with literal searches only', () => {
   const cases = [
-    () => X.tag('<friendlyName>'.repeat(Math.floor(1e6 / 14)), 'friendlyName'),
-    () => X.tag('<friendlyName '.repeat(Math.floor(1e6 / 14)), 'friendlyName'),
-    () => X.blocks('<service>'.repeat(Math.floor(1e6 / 9)), 'service'),
-    () => X.tag('<errorCode>'.repeat(Math.floor(1e6 / 11)) + '</errorCode>', 'errorCode')
+    ['<friendlyName>'.repeat(Math.floor(1e6 / 14)), (x) => X.tag(x, 'friendlyName')],
+    ['<friendlyName '.repeat(Math.floor(1e6 / 14)), (x) => X.tag(x, 'friendlyName')],
+    ['<service>'.repeat(Math.floor(1e6 / 9)), (x) => X.blocks(x, 'service')],
+    ['<errorCode>'.repeat(Math.floor(1e6 / 11)) + '</errorCode>', (x) => X.tag(x, 'errorCode')]
   ];
-  for (const run of cases) {
-    const t0 = process.hrtime.bigint(); run();
-    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
-    assert.ok(ms < 50, 'took ' + ms.toFixed(1) + ' ms');
+  for (const [xml, run] of cases) {
+    const cost = scanCost(() => run(xml), xml);
+    assert.ok(cost.chars <= 3 * xml.length, 'scanned ' + cost.chars + ' chars of ' + xml.length);
+    for (const p of cost.patterns) assert.ok(literal(p), 'not a literal search: /' + p + '/');
   }
+});
+
+test('the scan counter catches a quadratic scanner', () => {
+  // The shape the old regex had: from every opening tag, look for the closing one to the end.
+  const quadratic = (s) => { let at = -1; while ((at = s.indexOf('<service>', at + 1)) !== -1) s.indexOf('</service>', at); };
+  const xml = '<service>'.repeat(20000);
+  assert.ok(scanCost(() => quadratic(xml)).chars > 100 * xml.length);
+  assert.equal(literal('[^>]*'), false);
+  assert.equal(literal('<friendlyName'), true);
 });
