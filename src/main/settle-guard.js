@@ -7,15 +7,23 @@
 //
 // begin() when a re-cast starts; end(settleMs) when it finishes or fails, which keeps the guard shut for
 // a short settling period so the receiver's trailing reports are ignored too.
+//
+// begin() returns a token; pass it to end() and supersede(). supersede(token) when that re-cast sends its
+// LOAD: cast.js answers only the newest load(), so an older re-cast still waiting on its LOAD will never
+// call end(). Without this a second seek during the first re-cast's handshake left the guard shut for the
+// rest of the app session, and every subtitle pick made on the TV remote was ignored.
 function createSettleGuard(now = Date.now) {
-  let open = 0, until = 0;
+  let next = 0, until = 0;
+  const open = new Set();
   return {
-    begin() { open++; },
-    end(settleMs) {
-      open = Math.max(0, open - 1);
+    begin() { open.add(++next); return next; },
+    end(settleMs, token) {
+      if (token !== undefined) open.delete(token);
+      else if (open.size) open.delete(open.values().next().value); // untokened: release the oldest
       until = Math.max(until, now() + (Number(settleMs) > 0 ? Number(settleMs) : 0));
     },
-    active() { return open > 0 || now() < until; }
+    supersede(token) { for (const t of open) if (t < token) open.delete(t); },
+    active() { return open.size > 0 || now() < until; }
   };
 }
 

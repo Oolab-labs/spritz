@@ -17,7 +17,7 @@ function run(err) {
   const ctx = {
     castMkv: { host: 'tv', input: '/film.mkv', audioTrack: 0, caps: {} }, castEngine: 'chromecast', loadGen: 1,
     externalSubs: [], lastCastTitle: 'Film', lastIdleReason: null,
-    subGuard: { begin() {}, end() { calls.guardEnds++; } },
+    subGuard: { begin() {}, end() { calls.guardEnds++; }, supersede() {} },
     lan: { serveMkv: (_i, _o, cb) => cb('http://mac/mkv/b', [], [], 0, 5981, []), castMime: () => 'video/mp4' },
     cast: { connectedHost: () => 'tv', load: (_h, _m, cb) => cb(err) },
     send: (_ch, ev) => calls.sent.push(ev.type),
