@@ -157,8 +157,8 @@
   #ghost-by { color: var(--ink2); font-weight: 500; margin-left: 10px; }
   .reach { overflow: hidden; opacity: 0; transition: opacity .2s; }  /* clipped to [knob, ghost] by two slides, see paintSeekGhost */
   #reach-dash { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.55) 0 10px, transparent 10px 18px); }
-  .track.ghost .ghost-rail, .track.ghost .reach { opacity: 1; }
-  #ui.seeking .track.ghost #tip { display: none; }  /* the ghost carries the time while it is up */
+  .track.ghosting .ghost-rail, .track.ghosting .reach { opacity: 1; }
+  #ui.seeking .track.ghosting #tip { display: none; }  /* the ghost carries the time while it is up */
   .track.glide .knob-rail, .track.glide .lane .play { transition: transform .35s cubic-bezier(.2,.8,.2,1); }
   @media (prefers-reduced-motion: reduce) { .track .ghost-rail, .track .reach, .track .knob-rail, .track .lane .play { transition: none; } }
   button { font: inherit; color: inherit; cursor: pointer; border: 2px solid transparent; }
@@ -1892,7 +1892,7 @@ var SEEK_SETTLE_MS = 300, seekPending = null, seekTimer = null;
 function cancelPendingSeek() { clearTimeout(seekTimer); seekTimer = null; seekPending = null; setSeekGhost(false); }
 /* Seek ghost (mockups.html, 5): drawn from seekPending while a burst holds it back; see the CSS. */
 var seekGhost = false, seekGlide = false, seekGlideTimer = null;
-function paintTrackClass() { el('track').className = 'track' + (seekGhost ? ' ghost' : '') + (seekGlide ? ' glide' : ''); }
+function paintTrackClass() { el('track').className = 'track' + (seekGhost ? ' ghosting' : '') + (seekGlide ? ' glide' : ''); }
 function setSeekGhost(on) { if (seekGhost === on) return; seekGhost = on; paintTrackClass(); }
 function reducedMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
 /* Once per landing: the class is on for the .35s transition and taken off, so ordinary paints jump. */
