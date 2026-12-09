@@ -61,7 +61,7 @@ function harness(saved) {
     BrowserWindow: FakeWindow, ipcMain: { on: (ch, fn) => { ipc[ch] = fn; } },
     isAllowedNavigation: () => true, attachPlayer() {}, send() {},
     mpvAddon: null, torrent: { teardown() {} }, receivers: null, lan: { teardown() {} }, cast: { teardown() {} }, dlna: { teardown() {} },
-    mainWindow: null,
+    mainWindow: null, psbId: -1,
     setTimeout: (fn) => { const id = nextTimer++; timers.set(id, fn); return id; },
     clearTimeout: (id) => { timers.delete(id); }
   };

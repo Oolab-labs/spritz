@@ -25,7 +25,7 @@ function harness({ ready = true } = {}) {
   const ctx = {
     app: { setAsDefaultProtocolClient() {}, on: (ev, fn) => { appHandlers[ev] = fn; }, isReady: () => ctx.isReadyFlag },
     ipcMain: { on: (ch, fn) => { ipcHandlers[ch] = fn; } },
-    isReadyFlag: ready, mainWindow: null, mini: false, prevBounds: null, makeWin,
+    isReadyFlag: ready, mainWindow: null, mini: false, prevBounds: null, psbId: -1, makeWin,
     mpvAddon: null, torrent: { teardown() {} }, receivers: null, lan: { teardown() {} }, cast: { teardown() {} }, dlna: { teardown() {} }
   };
   vm.createContext(ctx);
