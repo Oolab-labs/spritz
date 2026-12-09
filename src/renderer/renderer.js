@@ -81,6 +81,9 @@ function scheduleErrorStop(delay) {
 }
 let detachedQueueSource = null;
 let playQueue = [], qIndex = -1, currentLocalPath = null, advancing = false; // playlist / queue / next-episode
+// mpvLive: mpv has a file loaded (file-loaded seen, its end-file not yet). replacingLive: a new source was asked
+// for while one was live, so the end-file mpv sends for the old one is the replace, not a Stop (see dispatch).
+let mpvLive = false, replacingLive = false;
 let torrentQueue = [], torrentIdx = -1; // multi-file torrent (episodes) — playlist switches via selectFile
 // torrentBase: the magnet being played. pendingTorrentFile: the episode a Continue Watching card asked for.
 let torrentBase = null, pendingTorrentFile = null;
@@ -162,6 +165,7 @@ function dispatch(ev) {
   if (engine === 'receiver') return; // local clock must not overwrite the TV remote
   if (ev.type === 'file-loaded') {
     st.loaded = true; st.ended = false; advancing = false; // next item is up; re-enable auto-advance
+    mpvLive = true; replacingLive = false;
     closeUpNext(); releaseTvUpNext(); // a file opened over the card (drag-drop, Finder, magnet): the held TV goes home
     // loadfile starts PLAYING, so playback is active by definition here. This used to pass
     // !st.paused, but st.paused starts true and is only ever written by mpv's `pause`
@@ -189,7 +193,15 @@ function dispatch(ev) {
     return;
   }
   // end-file reason: 0=EOF (genuine finish) vs 2=STOP / 5=REDIRECT (replace/stop) — authoritative
-  if (ev.type === 'end-file') { onEnded(ev.reason === 0); return; }
+  // Next, Prev, a queue item or a dropped file over a playing one is a `loadfile ... replace`, and mpv ends the
+  // replaced file with reason STOP. Taken as a Stop, showEnded() exited fullscreen and left Replay on the button
+  // for the whole new file, so the next Space restarted it from 0. Only the one end-file of the file being
+  // replaced is skipped: a new file that then fails to load still ends on Replay.
+  if (ev.type === 'end-file') {
+    const replaced = replacingLive; replacingLive = mpvLive = false;
+    if (replaced && ev.reason !== 0) return;
+    onEnded(ev.reason === 0); return;
+  }
   if (ev.type !== 'property-change') return;
 
   const { name, value } = ev;
@@ -453,6 +465,7 @@ function open(src, opts) {
   st.ended = false; showIcon('pause');
   home.classList.add('hidden'); player.classList.remove('hidden');
   showSpinner();
+  replacingLive = mpvLive;
   soda.player.load(src, { referer: opts && opts.referer }); // optional Referer for hotlink-protected web links
   soda.power.block();
 }
@@ -478,6 +491,7 @@ function stop() {
   clearErrorStop(); hideResume();
   if (engine === 'receiver') leaveReceiver(false);
   ++sourceIntent; ++folderIntent;
+  replacingLive = false; // a Stop's own end-file still ends on Replay, as before
   if (engine === 'airplay') { soda.airplay.stop(); soda.airplay.hideButton(); setPlaybackEngine('mpv'); document.body.classList.remove('casting'); castOverlay.classList.add('hidden'); pickerShown = false; airPreparing = false; }
   if (engine === 'chromecast') { soda.cast.stop(); exitChromecast(); }
   if (engine === 'dlna') { soda.dlna.stop(); exitChromecast(); }
@@ -1437,6 +1451,7 @@ function routeSource(src, fromQueue, opts) {
     st.ended = false; showIcon('pause');
     home.classList.add('hidden'); player.classList.remove('hidden');
     showSpinner(); soda.power.block();
+    replacingLive = mpvLive;
     soda.player.openSite(s);
   } else {
     open(s, opts); // local file or direct media URL (opts.referer for protected web links)
@@ -1509,7 +1524,7 @@ soda.torrent.onProgress((p) => {
   torrentStatus.replaceChildren(dot, document.createTextNode(model.text));
   torrentStatus.title = 'Torrent stream: ' + model.text;
 });
-soda.torrent.onReady(({ url }) => { if (torrentActive) soda.player.load(url); });
+soda.torrent.onReady(({ url }) => { if (torrentActive) { replacingLive = mpvLive; soda.player.load(url); } }); // an episode switch replaces a live file
 soda.torrent.onWarning(({ message }) => { if (torrentActive) showTorrentNotice(message); });
 soda.torrent.onError(({ message }) => {
   if (!torrentActive) return;
