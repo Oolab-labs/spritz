@@ -92,15 +92,22 @@ const showSpinner = () => spinner.classList.remove('hidden');
 // the TCP connection but never answers (an LG renderer wedged in TRANSITIONING/701 does exactly
 // this — even Stop times out) produces no event at all, so the spinner spins forever with no way
 // out. Arm a timer on the click; any hideSpinner() disarms it, since that means we stopped waiting.
+// The wait must outlast main's own worst case for the route, or a slow TV that is about to answer (or that
+// main is about to hand back to the Mac) gets told it isn't responding. Chromecast: 12 s connect, one wake
+// (arp up to 2 s, then 4 s) and 12 s again is 30 s, plus transcode startup. DLNA is longer: Stop 10 s, then
+// SetAVTransportURI 20 s, Play 20 s, a 2 s grace and GetTransportInfo 2.5 s is 54.5 s (dlna.js SOAP_TIMEOUT),
+// so the flat 45 s this used to be could fire on an LG that was still working through it.
+const CAST_WATCHDOG_MS = 45000;
+const DLNA_WATCHDOG_MS = 70000;
 let castWatchdog = null;
 function clearCastWatchdog() { if (castWatchdog) { clearTimeout(castWatchdog); castWatchdog = null; } }
-function armCastWatchdog(what) {
+function armCastWatchdog(what, ms = CAST_WATCHDOG_MS) {
   clearCastWatchdog();
   castWatchdog = setTimeout(() => {
     castWatchdog = null;
     spinner.classList.add('hidden');
     toast(what + ' isn’t responding — it may be busy or asleep. Try again, or restart the TV.', 6000);
-  }, 45000); // > the 12s cast connect timeout + transcode startup, so it only fires on a real hang
+  }, ms);
 }
 const hideSpinner = () => { clearCastWatchdog(); spinner.classList.add('hidden'); };
 // mpv's own events (a fresh frame, the end of a cache pause or a seek, the stop that hands the film to the
@@ -155,7 +162,7 @@ function dispatch(ev) {
   if (engine === 'receiver') return; // local clock must not overwrite the TV remote
   if (ev.type === 'file-loaded') {
     st.loaded = true; st.ended = false; advancing = false; // next item is up; re-enable auto-advance
-    closeUpNext();
+    closeUpNext(); releaseTvUpNext(); // a file opened over the card (drag-drop, Finder, magnet): the held TV goes home
     // loadfile starts PLAYING, so playback is active by definition here. This used to pass
     // !st.paused, but st.paused starts true and is only ever written by mpv's `pause`
     // property-change — which fires solely on a CHANGE. On the normal autoplay path pause is
@@ -466,7 +473,7 @@ async function openFileDialog() {
 function stop() {
   flushProgress(); // before the receiver, the cast or mpv lets go of the place
   clearHandBack();
-  closeUpNext();
+  closeUpNext(); releaseTvUpNext(); // a menu-bar Stop reaches no key or click handler: let a held TV go here
   clearTorrentNotice();
   clearErrorStop(); hideResume();
   if (engine === 'receiver') leaveReceiver(false);
@@ -1928,43 +1935,43 @@ function renderReceivers() {
   const pair = document.getElementById('receiver-pair');
   if (!section || !list || !pair) return;
 
-  list.innerHTML = '';
   section.classList.toggle('hidden', receiverTargets.length === 0);
   // A Spritz Receiver that is online supports everything (audio and subtitles from the Mac or the TV), so it leads.
   document.getElementById('menu-cast').classList.toggle('receiver-first', receiverTargets.some((r) => r.status === 'online'));
-  receiverTargets.forEach((r) => {
-    const li = document.createElement('li');
-    li.className = 'cast-dev receiver-dev';
-    const name = document.createElement('span');
-    name.textContent = r.name;
-    const right = document.createElement('span');
-    const status = document.createElement('span');
-    status.className = 'receiver-status' + (r.status === 'online' ? ' online' : '');
-    // What the television is actually doing, from its own clock. `stalled` is deliberately not
-    // shown: measured on this hardware it fires at every segment boundary while playback is perfect,
-    // and surfacing it would invent a problem the viewer does not have.
-    status.textContent = r.status === 'online'
-      ? (r.playback && r.playback.state && r.playback.state !== 'idle'
-        ? r.playback.state + (Number.isFinite(r.playback.currentTime) ? ' · ' + fmtTime(r.playback.currentTime) : '')
-        : 'ready')
-      : 'offline';
-    // No Forget here. This menu is for choosing where to play, and a Forget beside "ready" revoked the TV's only
-    // pairing on one misclick (rc.19 audit #4). Forgetting lives on the home Devices list, behind a confirm.
-    right.appendChild(status);
-    li.appendChild(name);
-    li.appendChild(right);
-    const detail = document.createElement('div'); detail.className = 'cast-detail receiver-detail';
-    detail.textContent = SpritzRouteHints.routeDetail('receiver');
-    li.appendChild(detail);
-    li.title = SpritzRouteHints.routeTooltip('receiver');
-    if (r.status === 'online') {
-      li.addEventListener('click', () => { closeMenus(); receiverAdvanceId = null; playOnReceiver(r); });
-    } else {
-      li.style.opacity = '.5';
-      li.title = 'This television is not connected to Spritz right now.';
-    }
-    list.appendChild(li);
-  });
+  const rowsKey = JSON.stringify(receiverTargets.map((r) => [r.id, r.name, r.status === 'online']));
+  if (rowsKey === receiverRowsKey) {
+    receiverTargets.forEach((r, i) => { receiverStatusEls[i].textContent = receiverStatusText(r); });
+  } else {
+    receiverRowsKey = rowsKey; receiverStatusEls = [];
+    list.innerHTML = '';
+    receiverTargets.forEach((r) => {
+      const li = document.createElement('li');
+      li.className = 'cast-dev receiver-dev';
+      const name = document.createElement('span');
+      name.textContent = r.name;
+      const right = document.createElement('span');
+      const status = document.createElement('span');
+      status.className = 'receiver-status' + (r.status === 'online' ? ' online' : '');
+      status.textContent = receiverStatusText(r);
+      receiverStatusEls.push(status);
+      // No Forget here. This menu is for choosing where to play, and a Forget beside "ready" revoked the TV's only
+      // pairing on one misclick (rc.19 audit #4). Forgetting lives on the home Devices list, behind a confirm.
+      right.appendChild(status);
+      li.appendChild(name);
+      li.appendChild(right);
+      const detail = document.createElement('div'); detail.className = 'cast-detail receiver-detail';
+      detail.textContent = SpritzRouteHints.routeDetail('receiver');
+      li.appendChild(detail);
+      li.title = SpritzRouteHints.routeTooltip('receiver');
+      if (r.status === 'online') {
+        li.addEventListener('click', () => { closeMenus(); receiverAdvanceId = null; playOnReceiver(r); });
+      } else {
+        li.style.opacity = '.5';
+        li.title = 'This television is not connected to Spritz right now.';
+      }
+      list.appendChild(li);
+    });
+  }
 
   // A television asking to be paired. Only one prompt at a time — pairing is a deliberate act, and a
   // queue of them would be a way to trick someone into approving the wrong screen.
@@ -1976,7 +1983,28 @@ function renderReceivers() {
   }
 }
 
+// What the television is actually doing, from its own clock. `stalled` is deliberately not
+// shown: measured on this hardware it fires at every segment boundary while playback is perfect,
+// and surfacing it would invent a problem the viewer does not have.
+function receiverStatusText(r) {
+  return r.status === 'online'
+    ? (r.playback && r.playback.state && r.playback.state !== 'idle'
+      ? r.playback.state + (Number.isFinite(r.playback.currentTime) ? ' · ' + fmtTime(r.playback.currentTime) : '')
+      : 'ready')
+    : 'offline';
+}
+// What the cast-menu rows were last built from. While a film plays on the TV, a position report arrives every
+// second and a 'targets' event on every waiting/stalled flag; rebuilding the rows for each one replaced the row
+// under the pointer, so a click whose mousedown and mouseup straddled a rebuild was lost. Only the status text
+// changes then, so only it is updated.
+let receiverRowsKey = null, receiverStatusEls = [];
+
 let homePairFocusedFor = null; // the pairing request whose code field has already been given focus
+// Every receiver event re-renders this block, several times a second while a film plays on the TV. The rows only
+// show names, versions and online state, so they are rebuilt only when that text changes: rebuilding them each
+// time replaced a Forget button under the pointer or keyboard focus. The address is asked of main (which walks
+// os.networkInterfaces()) at most every 30 s rather than on every event.
+let homeDevicesKey = null, homeAddressAt = -Infinity;
 
 // The home-screen Devices block. The cast menu is for CHOOSING where to play; this is for pairing,
 // status and forgetting — which must work with nothing open, because a television asking to pair
@@ -2004,43 +2032,48 @@ function renderHomeDevices() {
     });
   }
   const addr = document.getElementById('devices-address');
-  if (addr && window.soda && soda.receiver && soda.receiver.macAddress) {
+  if (addr && window.soda && soda.receiver && soda.receiver.macAddress && Date.now() - homeAddressAt >= 30000) {
+    homeAddressAt = Date.now();
     soda.receiver.macAddress().then((ip) => {
       addr.textContent = ip ? 'If your TV can\u2019t find this Mac, type this address on the TV: ' + ip : '';
-    }).catch(() => {});
+    }).catch(() => { homeAddressAt = -Infinity; });
   }
 
-  list.innerHTML = '';
-  receiverTargets.forEach((r) => {
-    const row = document.createElement('div');
-    row.className = 'device-row';
-    const left = document.createElement('div');
-    const name = document.createElement('div');
-    name.className = 'device-name';
-    name.textContent = r.name;
-    const meta = document.createElement('div');
-    meta.className = 'device-meta';
-    meta.textContent = 'Spritz Receiver' + (r.version ? ' ' + r.version : '') + ' · ' + (r.status === 'online' ? 'Paired • Online' : 'Paired • Offline') +
-      (r.status !== 'online' && Number.isFinite(r.lastSeen) && r.lastSeen > 0
-        ? ' · last seen ' + new Date(r.lastSeen).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '') +
-      (r.versionStatus === 'update' ? ' · older than this Spritz — reinstall the receiver from the same release' : '');
-    left.appendChild(name); left.appendChild(meta);
-    // A real button, so the keyboard reaches it, and a confirm first: there is no undo, and getting the TV back
-    // means walking to it for a new code.
-    const forget = document.createElement('button');
-    forget.type = 'button';
-    forget.className = 'receiver-forget';
-    forget.textContent = 'Forget';
-    forget.title = 'Revoke this television\u2019s credential. It will have to be paired again.';
-    forget.addEventListener('click', async () => {
-      if (!window.confirm('Forget ' + r.name + '? It will need a new pairing code.')) return;
-      await soda.receiver.forget(r.id);
-      await refreshReceiverState(false);
-      renderHomeDevices(); renderReceivers();
+  const devicesKey = JSON.stringify(receiverTargets.map((r) => [r.id, r.name, r.version, r.status, r.status !== 'online' && r.lastSeen, r.versionStatus]));
+  if (devicesKey !== homeDevicesKey) {
+    homeDevicesKey = devicesKey;
+    list.innerHTML = '';
+    receiverTargets.forEach((r) => {
+      const row = document.createElement('div');
+      row.className = 'device-row';
+      const left = document.createElement('div');
+      const name = document.createElement('div');
+      name.className = 'device-name';
+      name.textContent = r.name;
+      const meta = document.createElement('div');
+      meta.className = 'device-meta';
+      meta.textContent = 'Spritz Receiver' + (r.version ? ' ' + r.version : '') + ' · ' + (r.status === 'online' ? 'Paired • Online' : 'Paired • Offline') +
+        (r.status !== 'online' && Number.isFinite(r.lastSeen) && r.lastSeen > 0
+          ? ' · last seen ' + new Date(r.lastSeen).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '') +
+        (r.versionStatus === 'update' ? ' · older than this Spritz — reinstall the receiver from the same release' : '');
+      left.appendChild(name); left.appendChild(meta);
+      // A real button, so the keyboard reaches it, and a confirm first: there is no undo, and getting the TV back
+      // means walking to it for a new code.
+      const forget = document.createElement('button');
+      forget.type = 'button';
+      forget.className = 'receiver-forget';
+      forget.textContent = 'Forget';
+      forget.title = 'Revoke this television\u2019s credential. It will have to be paired again.';
+      forget.addEventListener('click', async () => {
+        if (!window.confirm('Forget ' + r.name + '? It will need a new pairing code.')) return;
+        await soda.receiver.forget(r.id);
+        await refreshReceiverState(false);
+        renderHomeDevices(); renderReceivers();
+      });
+      row.appendChild(left); row.appendChild(forget);
+      list.appendChild(row);
     });
-    row.appendChild(left); row.appendChild(forget);
-    list.appendChild(row);
-  });
+  }
 
   pair.classList.toggle('hidden', !pending);
   if (pending) {
@@ -2068,7 +2101,14 @@ async function initReceivers() {
   if (!window.soda || !soda.receiver) return;
   soda.receiver.onEvent((ev) => {
     if (!ev) return;
-    if (ev.type === 'targets') { ++receiverTargetRevision; receiverTargets = ev.targets || []; renderReceivers(); renderHomeDevices(); if (typeof renderCastMenu === 'function') renderCastMenu(); refreshCast(); if (typeof syncReceiverPlayback === 'function') syncReceiverPlayback(); }
+    if (ev.type === 'targets') {
+      // The cast menu depends on receivers only for its "No video receivers found" row, and a 'targets' event comes
+      // with every state report from a playing TV; rebuilding the menu each time replaced the row under the pointer.
+      const hadTargets = receiverTargets.length > 0;
+      ++receiverTargetRevision; receiverTargets = ev.targets || []; renderReceivers(); renderHomeDevices();
+      if (typeof renderCastMenu === 'function' && hadTargets !== (receiverTargets.length > 0)) renderCastMenu();
+      refreshCast(); if (typeof syncReceiverPlayback === 'function') syncReceiverPlayback();
+    }
     else if (ev.type === 'track-load' && activeReceiver && activeReceiver.id === ev.receiverId && activeReceiver.mediaId === ev.previousMediaId) {
       activeReceiver.mediaId = ev.mediaId; activeReceiver.trackSignature = null;
     } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500);
@@ -2151,13 +2191,14 @@ function renderCastMenu() {
     if (d.tooltip) li.title = d.tooltip;
     li.addEventListener('click', () => {
       closeMenus(); showSpinner(); armCastWatchdog(d.name);
-      if (d.kind === 'dlna') { soda.dlna.load(d.ref); return; }
+      if (d.kind === 'dlna') { armCastWatchdog(d.name, DLNA_WATCHDOG_MS); soda.dlna.load(d.ref); return; }
       lastCastAttempt = { name: d.name, host: d.host, hasDlna: !!dlnaRefForHost(d.host) };
       // Auto-prefer DLNA for a 4K LOCAL file when the SAME TV also exposes DLNA: the native route
       // plays it at full 4K/HDR/Dolby-Vision with no Mac-side transcode, where Chromecast downscales.
       const dref = dlnaRefForHost(d.host);
       if (dref && is4kSource() && currentLocalPath) {
         toast('4K → using DLNA for full quality (no downscale)', 3000);
+        armCastWatchdog(d.name, DLNA_WATCHDOG_MS);
         soda.dlna.load(dref);
       } else soda.cast.load(d.ref);
     });
@@ -2375,6 +2416,7 @@ soda.cast.onEvent((ev) => {
       console.warn('[cast]', ev.message);
       hideSpinner(); // a connect-timeout error fires before 'started' → spinner would hang
       if (engine === 'chromecast') { handBack(false); exitChromecast(); }
+      else if (ev.reloaded) castLoadFailed();
       if (SpritzCastRoutes.isConnectFailure(ev.message) && lastCastAttempt) {
         // Say what to try instead, and remember it so the menu stops offering this route first.
         castFailures[lastCastAttempt.host] = Date.now();
@@ -2410,6 +2452,7 @@ soda.dlna.onEvent((ev) => {
       console.warn('[dlna]', ev.message);
       hideSpinner(); // resolve/remux failure fires before 'started' → spinner would hang
       if (engine === 'dlna') { handBack(false); exitChromecast(); }
+      else if (ev.reloaded) castLoadFailed();
       toast('DLNA: ' + ev.message, 2600);
       break;
   }
@@ -2429,6 +2472,11 @@ function noteRemoteTime(cur) { if (cur > 0) lastRemoteAt = cur; }
 // stop's end-file can land before the engine switches (then showEnded() marks the film ended), which made a
 // mid-film Stop read as a film that had finished on the TV — Replay, no note (regression from #68, LG 2026-12-08).
 function castStarted() { lastRemoteAt = 0; st.ended = false; }
+// A Chromecast/DLNA cast whose first LOAD failed: main had already stopped mpv and reloads it paused, but the window
+// never switched engines ('started' never came), so no hand-back ran and file-loaded showed Pause over a paused film.
+// The film never reached the TV, so its place is where it was here, not a previous cast's; and the stop that handed
+// it over may have marked it ended, which would bring it back as Replay.
+function castLoadFailed() { castStarted(); noteRemoteTime(st.currentTime); handBack(false); }
 function handBack(byUser, reloads = true) { // reloads: main reloads the film (every cast type but Spritz Receiver)
   // A film that already finished on the TV (Replay here, the TV holding the last frame) comes back finished:
   // Replay, no note. It was coming back paused at its last second with a Play button that only ran into the end (F10a).

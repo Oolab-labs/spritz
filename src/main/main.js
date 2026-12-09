@@ -13,6 +13,8 @@ try { require('module').enableCompileCache?.(); } catch (e) {}
 
 const { app, BrowserWindow, ipcMain, dialog, powerSaveBlocker, Menu, shell, screen, clipboard } = require('electron');
 const { nextInSeries } = require('./series-next');
+// fs:siblings episode order (natural, case/accent-insensitive). Built once: see the handler.
+const siblingOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const { readClipboardText } = require('./clipboard-text');
 const path = require('path');
 const fs = require('fs');
@@ -553,6 +555,9 @@ if (!gotLock) {
       try { lan.teardown(); } catch (e) {}
       try { cast.teardown(); } catch (e) {}
       try { dlna.teardown(); } catch (e) {}
+      // The renderer's stop() is the only power:unblock, and closing the window mid-film never reaches it. The app
+      // stays alive windowless, so the prevent-display-sleep assertion was held until quit and the display never slept.
+      if (psbId >= 0) { try { powerSaveBlocker.stop(psbId); } catch (e) {} psbId = -1; }
       // A window closed in mini mode takes the mini state with it: a window re-created on dock activate is
       // normal-sized, and must not inherit a flag that stops it being remembered (or a stale restore target).
       mini = false; prevBounds = null;
@@ -825,7 +830,8 @@ if (!gotLock) {
         dlna.load(location, { url: durl, title: lastCastTitle, contentType: dlnaContentType(durl), subtitleUrl: subUrl, size: mediaSize, duration: mediaDur }, (err) => {
           if (gen !== loadGen) { try { dlna.stop(); } catch (e) {} setEngine('mpv'); return; } // superseded during load
           if (attempt !== castAttempt) return; // stopped or re-picked during load — don't report, poll, or resume
-          if (err) { resumeLocalFromDlna(); send('dlna-event', { type: 'error', message: err.message }); }
+          // reloaded: mpv was stopped above and resumeLocalFromDlna reloads it paused (see doCastLoad's failure).
+          if (err) { resumeLocalFromDlna(); send('dlna-event', { type: 'error', message: err.message, reloaded: true }); }
           else { dlnaLocation = location; send('dlna-event', { type: 'started', location, withSub: !!subUrl }); startDlnaPoll(); }
         });
       };
@@ -946,15 +952,21 @@ if (!gotLock) {
       // (which owns playback + every cast engine) with a gzip bomb. (Audit M2)
       let lu; try { lu = new URL(link); } catch (e) { return { ok: false, error: 'Bad subtitle link' }; }
       if (lu.protocol !== 'https:' || !/(^|\.)opensubtitles\.org$/i.test(lu.hostname)) return { ok: false, error: 'Untrusted subtitle host' };
+      // Bounded like xmlrpc above: a host that accepts the connection and then stalls (captive portal,
+      // VPN switch mid-download) otherwise left this pending forever, so subtitle:online never answered
+      // and the renderer showed neither a subtitle nor an error. A reset mid-body emits 'error' on the
+      // response, not the request; unheard, it went to the uncaughtException logger and still hung.
       const fetchGz = (u) => new Promise((resolve, reject) => {
-        https.get(u, { headers: { 'User-Agent': 'VLSub 0.10.2' } }, (res) => {
+        const req = https.get(u, { headers: { 'User-Agent': 'VLSub 0.10.2' } }, (res) => {
+          res.on('error', reject);
           // A non-200 body is an error page, not a subtitle; gunzip would fail on it several lines
           // later with something unhelpful.
           if (res.statusCode !== 200) { res.resume(); reject(new Error('subtitle download HTTP ' + res.statusCode)); return; }
           const chunks = []; let total = 0;
           res.on('data', (c) => { total += c.length; if (total > 8 * 1024 * 1024) { res.destroy(); reject(new Error('Subtitle download too large')); return; } chunks.push(c); });
           res.on('end', () => resolve(Buffer.concat(chunks)));
-        }).on('error', reject);
+        });
+        req.on('error', reject); req.setTimeout(15000, () => req.destroy(new Error('timeout')));
       });
       // OpenSubtitles will transcode to UTF-8 server-side if the download path asks for it — the old
       // player used this rather than guessing encodings locally, and a subtitle in the wrong charset
@@ -1114,7 +1126,7 @@ if (!gotLock) {
   ipcMain.handle('history:get', (_e, { src } = {}) => { try { return history.get(src); } catch (e) { return null; } });
   ipcMain.on('history:save', (_e, { src, pos, dur, title } = {}) => { try { history.save(src, pos, dur, title); } catch (e) {} });
   ipcMain.on('history:remove', (_e, { src } = {}) => { try { history.remove(src); } catch (e) {} });
-  ipcMain.handle('history:recents', (_e, { n } = {}) => { try { return markMissing(history.recents(n)); } catch (e) { return []; } });
+  ipcMain.handle('history:recents', async (_e, { n } = {}) => { try { return await markMissing(history.recents(n)); } catch (e) { return []; } });
   ipcMain.handle('pref:get', (_e, { key } = {}) => { try { return history.getPref(key); } catch (e) { return null; } });
   ipcMain.on('pref:save', (_e, { key, pref } = {}) => { try { history.setPref(key, pref); } catch (e) {} });
 
@@ -2098,12 +2110,14 @@ if (!gotLock) {
   });
 
   // Sibling video files in the same folder, natural-sorted — for "play next episode".
-  ipcMain.handle('fs:siblings', (_e, { path: p } = {}) => {
+  ipcMain.handle('fs:siblings', async (_e, { path: p } = {}) => {
     try {
       const dir = path.dirname(p), base = path.basename(p);
       const VID = /\.(mp4|mkv|webm|mov|avi|m4v|flv|ts|wmv|mpg|mpeg|ogv|m2ts)$/i;
-      const list = fs.readdirSync(dir).filter((f) => VID.test(f))
-        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+      // Async listing and one shared collator: readdirSync froze the main thread (libmpv events, casts, all IPC)
+      // for the whole listing, seconds on an SMB share, right at the episode hand-off; and localeCompare with
+      // options builds a fresh ICU collator per comparison, thousands of them for a large Downloads folder.
+      const list = (await fs.promises.readdir(dir)).filter((f) => VID.test(f)).sort(siblingOrder.compare);
       const i = list.indexOf(base);
       const next = i >= 0 ? nextInSeries(list, base) : null; // only the same series continues (see series-next.js)
       return { dir, files: list, index: i, next: next ? path.join(dir, next) : null };
@@ -2417,7 +2431,10 @@ if (!gotLock) {
         // properties was unacceptable, so it must not narrow anything (see device-memory.js).
         if (obsKey) deviceMemory.noteFailure(obsKey, Object.assign({ at: Date.now() }, (info && info.sent) || {}), err.message);
         pendingObservation = null;
-        resumeLocalFromChromecast(); send('cast-event', { type: 'error', message: err.message });
+        // reloaded: main stopped mpv for the handoff and resumeLocalFromChromecast reloads it PAUSED. The window
+        // has not switched to the cast engine yet ('started' never came), so without this it hands nothing back
+        // and file-loaded leaves it showing Pause over a paused film, with no note.
+        resumeLocalFromChromecast(); send('cast-event', { type: 'error', message: err.message, reloaded: true });
       }
       else send('cast-event', { type: 'started', host, audioTracks: (info && info.audioTracks) || [], audioActive: (info && info.audioTrack) || 0, isMkv: !!castMkv, subTracks: (info && info.menuSubs) || [], burnActive: null });
     });

@@ -126,6 +126,11 @@ module.exports = function createTorrent(send, opts = {}) {
       // A failed close can leave live file handles; retain that instance's files.
       if (!err) cleanInstance();
     };
+    // webtorrent self-destroys on a store write failure or a bad .torrent, and destroy() on an
+    // already-destroyed torrent returns without calling back: retirement never finished, the session
+    // dir leaked and cleanInstance() was blocked for the rest of the session. Its store is already
+    // closed, so remove the session dir directly.
+    if (torrent.destroyed) { done(null); return; }
     try { torrent.destroy({ destroyStore: true }, done); }
     catch (e) { try { torrent.destroy(done); } catch (other) { done(other); } }
   }
@@ -445,16 +450,27 @@ module.exports = function createTorrent(send, opts = {}) {
       if (have() >= total) return done('index already downloaded (' + total + ' pieces)');
       tlog('cast index: at byte ' + moov.offset + ' (' + Math.round(moov.size / 1048576) + 'MB, pieces ' + from + '-' + to + ') — fetching before cast');
       send('toast', { message: 'Fetching the file index before casting…' });
-      // Mark the needed range, but critical flags govern reservation recovery;
-      // they do not alone guarantee that a distant index is requested next.
-      try { t.select(from, to, 1); } catch (e) {}
-      try { t.critical(from, to); } catch (e) {}
+      // Pull the index with a read stream over exactly its bytes. This used to be t.select(from, to, 1)
+      // plus t.critical(from, to), and neither moved the tail: the whole file is already selected at
+      // priority 0, so webtorrent merged the range back into one whole-file selection walked
+      // head-first, and the next progress tick wiped the critical marks. The toast showed and the TV
+      // sat idle until the sequential download reached the tail or INDEX_TIMEOUT ran out. A read
+      // stream gets its own stream selection, which webtorrent never merges, so only these pieces
+      // are raised. Released on done, timeout and cancel so it does not outlive the wait.
+      let pull = null;
+      const release = () => { pendingReads.delete(release); if (pull) { try { pull.destroy(); } catch (e) {} pull = null; } };
+      try {
+        pull = file.createReadStream({ start: moov.offset, end: moov.offset + moov.size - 1 });
+        pull.on('error', () => {});
+        pull.resume();
+        pendingReads.add(release);
+      } catch (e) { pull = null; }
       const t0 = Date.now();
       const poll = () => {
-        if (!current()) return;
+        if (!current()) return release();
         const n = have();
-        if (n >= total) return done('index ready after ' + (Date.now() - t0) + 'ms');
-        if (Date.now() - t0 > INDEX_TIMEOUT) return done('index fetch timed out at ' + n + '/' + total + ' pieces — casting anyway');
+        if (n >= total) { release(); return done('index ready after ' + (Date.now() - t0) + 'ms'); }
+        if (Date.now() - t0 > INDEX_TIMEOUT) { release(); return done('index fetch timed out at ' + n + '/' + total + ' pieces — casting anyway'); }
         schedulePoll(poll, 400);
       };
       poll();
@@ -502,7 +518,12 @@ module.exports = function createTorrent(send, opts = {}) {
     setPlayhead(byteStart / file.length, mediaDuration);
 
     tlog('seek: byte ' + byteStart + ' needs pieces ' + win.at + '-' + win.end + ' — prioritising');
-    try { t.select(win.at, win.end, 1); } catch (e) {}
+    // Deliberately no t.select(win.at, win.end, 1) here. The window lies inside the whole-file p0
+    // selection, and webtorrent merges it into one whole-file selection at p1, still walked from the
+    // first missing head piece: the window came no sooner, and for the rest of the session the
+    // background download split peer slots with the TV's own read (same as the handoff tail select
+    // removed in 7e22248). The TV's GET, forwarded in parallel, makes its own p1 stream selection
+    // starting at this byte; that is the pull, and the critical marking below protects it.
     try { if (Array.isArray(t._critical)) t._critical.length = 0; } catch (e) {}
     try { t.critical(win.at, win.end); } catch (e) {}
 

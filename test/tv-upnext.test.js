@@ -170,3 +170,22 @@ test('the TV accepts Up Next only from a Mac that has proved itself, and wires t
   assert.match(html, /send\('upnext', \{ choice:/);
   assert.match(html, /id="upnext"/);
 });
+
+// Found by the second stability hunt (2026-12-09): a Stop from the menu bar, or a file opened by drag-drop, Finder
+// or a magnet handoff, closed the Mac card without a key or click on the page, so the held TV was never let go. It
+// stayed on the ended film (a "Still watching?" card stayed up for good), and the stale id sent the next local Up
+// Next card to that TV and let its remote answer it.
+test('Stop, or a new file loading, lets a held TV go', () => {
+  const stopBody = body(renderer, 'stop');
+  assert.match(stopBody, /closeUpNext\(\); releaseTvUpNext\(\);/, 'stop() releases the TV with the card');
+  const loaded = renderer.slice(renderer.indexOf("if (ev.type === 'file-loaded') {"), renderer.indexOf("if (ev.type === 'file-loaded') {") + 400);
+  assert.match(loaded, /closeUpNext\(\);\s*releaseTvUpNext\(\);/, 'a newly loaded file releases it too');
+});
+
+test('Play now does not stop the TV when the next file loads on the Mac first', () => {
+  const m = mac(); m.ctx.tvUpNext = 'lg-1';
+  m.api.offerUpNext({ title: 'E02', from: 'folder', go() {} });
+  m.api.acceptUpNext(false);
+  m.api.releaseTvUpNext(); // what file-loaded now runs as the next episode loads locally before it goes to the TV
+  assert.equal(m.sent.filter((s) => s[1] === 'stop').length, 0);
+});
