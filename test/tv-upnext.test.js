@@ -64,7 +64,7 @@ function mac() {
     st: {}, controls: { classList: { remove() {} } }, document: { body: { style: {} } },
     showIcon() {}, hideSpinner() {}, setInterval: () => 1, clearInterval() {}, idleText: () => '1 min',
     noteInput() {}, goNext: (t) => log.push('go ' + t.title), stop: () => log.push('local stop'),
-    soda: { receiver: { command: (id, what, arg) => { sent.push([id, what, arg]); return Promise.resolve({ ok: true }); } }, fullscreen: { toggle() {} } },
+    soda: { power: { block() {}, unblock() {} }, receiver: { command: (id, what, arg) => { sent.push([id, what, arg]); return Promise.resolve({ ok: true }); } }, fullscreen: { toggle() {} } },
   };
   vm.createContext(ctx);
   const names = ['countdownWidth', 'offerUpNext', 'tickUpNext', 'closeUpNext', 'acceptUpNext', 'cancelUpNext', 'showEnded', 'sendTvUpNext', 'releaseTvUpNext', 'tvUpNextChoice'];

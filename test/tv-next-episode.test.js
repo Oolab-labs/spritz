@@ -26,7 +26,7 @@ function handlers(next) {
     hideSpinner() {}, showSpinner() {}, toast() {}, dlnaDevices: [],
     exitChromecast: () => calls.push('exit'), paintEndClock() {}, exitCasting: () => calls.push('exit'), onEnded: (g) => calls.push(g ? 'up next' : 'replay'), stop: () => calls.push('stop'),
     playNext: () => { calls.push('next'); return next; },
-    soda: { history: { remove: (k) => calls.push('forget ' + k) }, cast: { load: (h) => calls.push('cast ' + h) },
+    soda: { power: { block() {}, unblock() {} }, history: { remove: (k) => calls.push('forget ' + k) }, cast: { load: (h) => calls.push('cast ' + h) },
       dlna: { onEvent: (fn) => { on.dlna = fn; }, load: (r) => calls.push('dlna ' + r) },
       airplay: { onEvent: (fn) => { on.airplay = fn; }, rejoin: () => calls.push('rejoin') } } };
   vm.createContext(ctx);
@@ -111,7 +111,7 @@ test('AirPlay: a folder with nothing after the last episode lets the TV go, and 
     showIcon: (i) => calls.push('icon ' + i), exitCasting: () => calls.push('exit'),
     nextTarget: () => 'folder', askFolderNext: (found, none) => none(), offerUpNext: () => calls.push('card'),
     playNext: () => true, // the folder is still being asked: what playNext reported before #63
-    soda: { history: { remove() {} }, fullscreen: { toggle() {} }, airplay: { onEvent: (fn) => { handler = fn; }, rejoin: () => calls.push('rejoin') }, cast: { load() {} } } };
+    soda: { power: { block() {}, unblock() {} }, history: { remove() {} }, fullscreen: { toggle() {} }, airplay: { onEvent: (fn) => { handler = fn; }, rejoin: () => calls.push('rejoin') }, cast: { load() {} } } };
   vm.createContext(ctx);
   vm.runInContext(slice('function onEnded(genuine) {', 'function showEnded()') + slice('function showEnded()', '\n}\n') + '\n}\n'
     + 'var tvAdvance = null;\n' + slice('soda.airplay.onEvent((ev) => {', 'castStop.addEventListener'), ctx);

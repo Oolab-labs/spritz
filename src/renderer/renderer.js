@@ -322,6 +322,9 @@ function showEnded() {
   st.ended = true; showIcon('replay'); hideSpinner();
   controls.classList.remove('idle'); document.body.style.cursor = 'default';
   if (st.fs) soda.fullscreen.toggle();
+  // Nothing is playing now, so the display may sleep. Only stop() let go of the lock before, so a Mac left on
+  // Replay never slept its display. Every way back into playback takes it again (Replay, a cast, another file).
+  soda.power.unblock();
 }
 
 // ---- Up Next: a short countdown before an automatic next item ----
@@ -548,14 +551,14 @@ playpause.addEventListener('click', () => {
     const r = engine === 'airplay' ? soda.airplay : engine === 'chromecast' ? soda.cast : soda.dlna;
     // Ended on the TV (AirPlay keeps the route at the end) → replay there, like the Mac does. This branch used to
     // treat Replay as Pause, so it took a second press.
-    if (!icReplay.classList.contains('hidden')) { st.ended = false; showIcon('pause'); remoteSeek(0); r.play(); }
+    if (!icReplay.classList.contains('hidden')) { st.ended = false; showIcon('pause'); remoteSeek(0); r.play(); soda.power.block(); }
     else if (!icPlay.classList.contains('hidden')) { r.play(); showIcon('pause'); }
     else { r.pause(); showIcon('play'); }
     return;
   }
   if (!st.loaded) return;
   if (!icReplay.classList.contains('hidden')) { // ended → replay
-    st.ended = false; showIcon('pause'); soda.player.seek(0); soda.player.play();
+    st.ended = false; showIcon('pause'); soda.player.seek(0); soda.player.play(); soda.power.block(); // showEnded let it go
   } else if (!icPlay.classList.contains('hidden')) {
     soda.player.play();
   } else {
@@ -1515,6 +1518,7 @@ function selectTorrentFile(index) {
   // finish (Up Next, repeat-one, Replay showing): onEnded already removed that entry, and this would write it back.
   if (!advancing && !st.ended) flushProgress();
   clearTorrentNotice();
+  soda.power.block(); // as open() does: an episode picked from Replay comes after showEnded let the lock go
   torrentIdx = torrentQueue.findIndex((t) => t.index === index);
   syncNavButtons();
   // In a pack each episode is its own entry: own key, title and resume point. The pack-wide entry that
@@ -1707,6 +1711,7 @@ soda.airplay.onEvent((ev) => {
       if (engine !== 'airplay') break;
       if (st.ended && ev.dur > 0 && ev.cur < ev.dur - 2) { // the TV is playing it again (Replay, or a seek back)
         st.ended = false; castOverlay.querySelector('.cast-text').textContent = 'Playing on AirPlay';
+        soda.power.block(); // showEnded let it go
       }
       updateRemoteTime(ev.cur, ev.dur);
       break;
@@ -2514,7 +2519,7 @@ function noteRemoteTime(cur) { if (cur > 0) lastRemoteAt = cur; }
 // A new cast must not inherit the previous film's place, nor an ended state: starting a cast stops mpv, and that
 // stop's end-file can land before the engine switches (then showEnded() marks the film ended), which made a
 // mid-film Stop read as a film that had finished on the TV — Replay, no note (regression from #68, LG 2026-12-08).
-function castStarted() { lastRemoteAt = 0; st.ended = false; }
+function castStarted() { lastRemoteAt = 0; st.ended = false; soda.power.block(); } // a cast from Replay: showEnded let it go
 // A Chromecast/DLNA cast whose first LOAD failed: main had already stopped mpv and reloads it paused, but the window
 // never switched engines ('started' never came), so no hand-back ran and file-loaded showed Pause over a paused film.
 // The film never reached the TV, so its place is where it was here, not a previous cast's; and the stop that handed
