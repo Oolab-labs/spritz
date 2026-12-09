@@ -480,6 +480,10 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         ev.emit('playback-stopped', { receiverId: s.receiverId, closed: true });
       }
       emitTargets();
+      // The hub cancels a dead socket's pairing code. Without telling the Mac, a TV that left
+      // mid-pairing kept its "is showing a pairing code" prompt and the Cast button up, and the code
+      // it had shown then failed with "no pending pairing matches that code".
+      ev.emit('pairing', targets.pendingFrom({ pending: h.pending() }));
     });
   }
 
