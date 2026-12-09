@@ -24,7 +24,7 @@ function el() {
 function noteHarness() {
   const els = {}, icons = [], active = [];
   const ctx = { $: (s) => (els[s] ||= el()), st: { paused: false }, sourceIntent: 1, toPlayerTime,
-    showIcon: (i) => icons.push(i), playpause: { click() {} }, soda: { player: { playbackActive: (v) => active.push(v) } } };
+    showIcon: (i) => icons.push(i), playpause: { click() {} }, soda: { power: { block() {}, unblock() {} }, player: { playbackActive: (v) => active.push(v) } } };
   vm.createContext(ctx);
   vm.runInContext(slice('// ---- hand-back', '// ---- end hand-back') +
     '\nthis.noteRemoteTime = noteRemoteTime; this.castStarted = castStarted; noteRemoteTime(252.4); this.handBack = handBack; this.afterLoad = handBackAfterLoad; this.played = handBackPlayed; this.time = handBackTime; this.clear = clearHandBack;', ctx);
@@ -86,7 +86,7 @@ function castHandlers(from, to) {
   const ctx = { engine: '', castHost: null, castAdvanceHost: null, currentKey: null, console: { warn() {} },
     handBack: (byUser) => calls.push(['handBack', byUser]), exitChromecast: () => calls.push('exit'), paintEndClock() {}, exitCasting: () => calls.push('exit'),
     enterCasting() {}, hideSpinner() {}, toast() {}, playNext: () => false, stop: () => calls.push('stop'), onEnded: () => calls.push('up next'), tvAdvance: null,
-    SpritzCastRoutes: { isConnectFailure: () => false }, soda: { history: { remove() {} },
+    SpritzCastRoutes: { isConnectFailure: () => false }, soda: { power: { block() {}, unblock() {} }, history: { remove() {} },
       cast: { onEvent: (fn) => { handler = fn; } }, dlna: { onEvent: (fn) => { handler = fn; } }, airplay: { onEvent: (fn) => { handler = fn; } } } };
   vm.createContext(ctx);
   vm.runInContext(slice(from, to), ctx);

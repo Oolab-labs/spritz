@@ -64,7 +64,7 @@ function rendererHarness(from, to) {
     $: (s) => (els[s] ||= el()), toPlayerTime: (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'),
     showIcon: (i) => icons.push(i), playpause: { click() {} }, console: { warn() {} },
     hideSpinner() {}, toast() {}, renderCastMenu() {}, exitChromecast() {}, SpritzCastRoutes: { isConnectFailure: () => false },
-    soda: { player: { playbackActive() {} }, cast: { onEvent: (fn) => { handler = fn; } }, dlna: { onEvent: (fn) => { handler = fn; } } }
+    soda: { power: { block() {}, unblock() {} }, player: { playbackActive() {} }, cast: { onEvent: (fn) => { handler = fn; } }, dlna: { onEvent: (fn) => { handler = fn; } } }
   };
   vm.createContext(ctx);
   // hand-back first: the cast handlers call it, as in the page (function declarations are hoisted there too)

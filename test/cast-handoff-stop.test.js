@@ -13,7 +13,7 @@ function harness(engine) {
   const icons = [];
   const ctx = { engine, castWatchdog: null, advancing: false, currentKey: 'k', tvAdvance: null, releaseTvUpNext() {}, st: { ended: false, fs: false },
     showIcon: (i) => icons.push(i), hideSpinner() {}, controls: { classList: { remove() {} } }, document: { body: { style: {} } },
-    soda: { history: { remove() {} }, fullscreen: { toggle() {} } }, nextTarget: () => null };
+    soda: { power: { block() {}, unblock() {} }, history: { remove() {} }, fullscreen: { toggle() {} } }, nextTarget: () => null };
   vm.createContext(ctx);
   vm.runInContext(slice('function onEnded(genuine) {', '\n// ---- Up Next'), ctx);
   return { ctx, icons };

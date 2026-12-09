@@ -28,7 +28,7 @@ function torrentHarness({ pendingFile = null } = {}) {
     playerTitle: { textContent: '' }, hideResume() {}, clearTorrentNotice() {}, syncNavButtons() {}, showSpinner() {},
     prettyBytes: String, torrentFileList: { innerHTML: '', appendChild() {} }, torrentModal: { classList: { add() {}, remove: () => calls.push('chooser') } },
     document: { createElement: () => ({ dataset: {}, addEventListener() {}, classList: classList() }) },
-    soda: { history: { remove: (k) => removed.push(k) },
+    soda: { power: { block() {}, unblock() {} }, history: { remove: (k) => removed.push(k) },
       torrent: { onMetadata: (fn) => { onMeta = fn; }, selectFile: (i) => calls.push(['select', i]) } } };
   vm.createContext(ctx);
   vm.runInContext(source.slice(source.indexOf('soda.torrent.onMetadata((m) => {'), source.indexOf('const seekBuffered =')) + '\nthis.select = selectTorrentFile;', ctx);
@@ -72,7 +72,7 @@ function cards(items) {
     Object.defineProperty(n, 'textContent', { set: (v) => { if (n.className === 'cw-name') names.push(v); }, get: () => '' }); return n; };
   const ctx = { SpritzEpisodeKey: EK, continueWatching: element(), cwRow: element(), titleFromSrc: (s) => s,
     routeSource: (...a) => calls.push(a), document: { createElement: element },
-    soda: { history: { recents: async () => items }, thumbAt: async () => null } };
+    soda: { power: { block() {}, unblock() {} }, history: { recents: async () => items }, thumbAt: async () => null } };
   vm.createContext(ctx);
   vm.runInContext(source.slice(source.indexOf('let continueWatchingRevision ='), source.indexOf('// ---- SponsorBlock')) + '\nthis.render = renderContinueWatching;', ctx);
   return { ctx, handlers, calls, names };

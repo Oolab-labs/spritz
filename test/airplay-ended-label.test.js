@@ -14,7 +14,7 @@ function harness(engine) {
   const ctx = { engine, airPreparing: false, castable: false, routesAvailable: true, castAdvanceHost: null, console: { warn() {} },
     castOverlay: { querySelector: () => text }, btnAudio: { classList: { contains: () => false } }, btnSubs: { classList: { contains: () => false } },
     refreshAir() {}, populateAirTracks() {}, updateRemoteTime() {}, enterCasting() {}, exitCasting() {}, hideSpinner() {}, showSpinner() {}, toast() {},
-    onEnded() {}, soda: { airplay: { onEvent: (fn) => { handler = fn; } }, cast: { load() {} } } };
+    onEnded() {}, soda: { power: { block() {}, unblock() {} }, airplay: { onEvent: (fn) => { handler = fn; } }, cast: { load() {} } } };
   vm.createContext(ctx);
   vm.runInContext(slice('soda.airplay.onEvent((ev) => {', 'castStop.addEventListener'), ctx);
   return { text, ctx, fire: (ev) => handler(ev) };

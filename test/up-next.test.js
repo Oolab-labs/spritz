@@ -29,7 +29,7 @@ function harness({ queue = ['/A.mp4', '/B.mp4'], index = 0, settings = {}, folde
     controls: el('controls'), showIcon() {}, hideSpinner() {}, showSpinner() {},
     titleFromSrc: (s) => s.split('/').pop().replace(/\.[^.]+$/, ''),
     routeSource: (s) => loads.push(s), selectTorrentFile: (i) => loads.push('file ' + i),
-    soda: { history: { remove() {} }, fullscreen: { toggle() {} }, fsSiblings: async () => folder },
+    soda: { power: { block() {}, unblock() {} }, history: { remove() {} }, fullscreen: { toggle() {} }, fsSiblings: async () => folder },
   };
   vm.createContext(ctx);
   vm.runInContext(slice('function onEnded(', '// ---- resume playback') +

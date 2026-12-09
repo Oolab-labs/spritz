@@ -14,7 +14,7 @@ function harness() {
   const el = { textContent: '', classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c) }, addEventListener() {} };
   const ctx = { st: { ended: true, paused: false }, sourceIntent: 'film', playpause: {}, // ended: the handoff's stop, landed early
     $: () => el, showIcon: (i) => calls.push('icon ' + i), showEnded: () => calls.push('ended'), toPlayerTime: (t) => String(t),
-    soda: { player: { playbackActive() {} } } };
+    soda: { power: { block() {}, unblock() {} }, player: { playbackActive() {} } } };
   vm.createContext(ctx);
   vm.runInContext(slice('const handBackEl = ', '// ---- end hand-back').replace(/^const |\nlet /g, (m) => m.replace(/const|let/, 'var')), ctx);
   return { ctx, calls, el, shown: () => !cls.has('hidden') };

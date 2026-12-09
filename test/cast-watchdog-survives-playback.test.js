@@ -24,7 +24,7 @@ function harness() {
     clearTimeout: (id) => { timers.delete(id); },
     toast: (t) => toasts.push(t), showIcon: (i) => icons.push(i),
     controls: { classList: { remove() {} } }, document: { body: { style: {} } },
-    soda: { history: { remove() {} }, fullscreen: { toggle() {} }, player: { stat: async () => null } },
+    soda: { power: { block() {}, unblock() {} }, history: { remove() {} }, fullscreen: { toggle() {} }, player: { stat: async () => null } },
     nextTarget: () => null, closeUpNext() {}, handBackTime() {}, saveProgress() {},
     performance: { now: () => 0 }, seek: {}, paint() {}, curEl: {}, toPlayerTime: () => '', sponsorSegments: [], skipSponsors: false,
   };
