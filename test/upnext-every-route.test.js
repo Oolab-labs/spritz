@@ -13,7 +13,7 @@ const slice = (from, to) => { const a = source.indexOf(from), b = source.indexOf
 function context(calls, extra) {
   const ctx = Object.assign({ engine: 'mpv', castHost: null, castAdvanceHost: null, receiverAdvanceId: null, tvAdvance: null,
     currentKey: '/Show/Show.S01E02.mp4', console: { warn() {} },
-    exitChromecast: () => calls.push('exit'), leaveReceiver: (resume) => calls.push('leave ' + resume),
+    exitChromecast: () => calls.push('exit'), paintEndClock() {}, leaveReceiver: (resume) => calls.push('leave ' + resume),
     onEnded: (g) => calls.push(g ? 'up next' : 'replay'), stop: () => calls.push('stop'),
     playNext: () => { calls.push('next now'); return true; }, handBack() {}, hideSpinner() {}, toast() {},
     soda: { history: { remove: (k) => calls.push('forget ' + k) } } }, extra);

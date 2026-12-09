@@ -84,7 +84,7 @@ function castHandlers(from, to) {
   const calls = [];
   let handler;
   const ctx = { engine: '', castHost: null, castAdvanceHost: null, currentKey: null, console: { warn() {} },
-    handBack: (byUser) => calls.push(['handBack', byUser]), exitChromecast: () => calls.push('exit'), exitCasting: () => calls.push('exit'),
+    handBack: (byUser) => calls.push(['handBack', byUser]), exitChromecast: () => calls.push('exit'), paintEndClock() {}, exitCasting: () => calls.push('exit'),
     enterCasting() {}, hideSpinner() {}, toast() {}, playNext: () => false, stop: () => calls.push('stop'), onEnded: () => calls.push('up next'), tvAdvance: null,
     SpritzCastRoutes: { isConnectFailure: () => false }, soda: { history: { remove() {} },
       cast: { onEvent: (fn) => { handler = fn; } }, dlna: { onEvent: (fn) => { handler = fn; } }, airplay: { onEvent: (fn) => { handler = fn; } } } };
