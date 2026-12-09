@@ -21,10 +21,19 @@ test('it is short: done by 2.5 s', () => {
   assert.equal(L.frame(L.DURATION - 0.05).done, false);
 });
 
-test('it opens on an empty screen: nothing visible at t=0, the home screen hidden', () => {
+test('it opens on an empty screen: no bubble, mark, wordmark or text visible at t=0', () => {
   const f = L.frame(0);
   assert.ok(f.bubbles.every((b) => b.alpha === 0 || b.y - b.r > 1080), JSON.stringify(f.bubbles));
-  assert.equal(f.home, 0); assert.equal(f.word, 0); assert.equal(f.text, 0);
+  assert.deepEqual([f.mark, f.word, f.text], [0, 0, 0]);
+});
+
+// Measured on the LG (2026-12-09): fading the full-screen #home (gradients, 4K layer) dropped the second half to
+// 20-30 fps. Its background stays put (the splash is the same ground); only the small pieces fade.
+test('the full-screen home layer is never faded; the page hides only its pieces', () => {
+  assert.equal(L.frame(0).home, undefined);
+  const css = page.slice(page.indexOf('<style>'), page.indexOf('</style>'));
+  assert.doesNotMatch(css, /html\.launching #home\s*\{/);
+  for (const sel of ['#mark', '.wordmark', '.body', '#statusline']) assert.match(css, new RegExp('html\\.launching #home ' + sel.replace('.', '\\.')), sel);
 });
 
 test('the three bubbles settle into the mark at the centre before the glide', () => {
@@ -50,9 +59,9 @@ test('the glide ends exactly on the Ready screen mark slot, which then takes ove
   assert.equal(end.mark, 1);
 });
 
-test('the home screen, wordmark and text are fully shown at the end', () => {
+test('the mark, wordmark and text are fully shown at the end', () => {
   const f = L.frame(L.DURATION);
-  assert.deepEqual([f.home, f.word, f.text, f.mark], [1, 1, 1, 1]);
+  assert.deepEqual([f.word, f.text, f.mark], [1, 1, 1]);
 });
 
 test('bubbles are never drawn larger than their sprite (no upscaling blur)', () => {

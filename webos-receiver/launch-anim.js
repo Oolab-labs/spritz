@@ -3,8 +3,8 @@
   /* The launch animation (concept A, "Rise", chosen 2026-12-09 from assessment-2026-12/tv-launch-anim).
    * The webOS splash is a flat fill of the page ground; the app then draws the mark's three bubbles itself,
    * sharp at the size they are shown: they rise from below the screen on a gentle sway, wobble as they settle
-   * into the mark at the centre, then glide to the Ready screen's 56px mark slot, which takes over; the home
-   * screen, wordmark and text fade in. Once per launch; a remote key or a cast skips to the end.
+   * into the mark at the centre, then glide to the Ready screen's 56px mark slot, which takes over; the
+   * wordmark and text fade in. Once per launch; a remote key or a cast skips to the end.
    *
    * frame(t) is pure (no DOM) so the choreography is unit-tested in node; play() is the browser runner.
    * Positions are in the page's 1920x1080 design space. ES5: this runs on the TV's web engine. */
@@ -24,7 +24,7 @@
   function place(i, ox, oy, size) { var k = size / 512, b = LAYOUT[i]; return { x: ox + b[0] * k, y: oy + b[1] * k, r: b[2] * k }; }
 
   function frame(t) {
-    var out = { bubbles: [], mark: 0, home: 0, word: 0, text: 0, wordX: -14, textY: 16, done: t >= DURATION };
+    var out = { bubbles: [], mark: 0, word: 0, text: 0, wordX: -14, textY: 16, done: t >= DURATION };
     var i, q;
     if (t < GLIDE[0]) {
       for (i = 0; i < 3; i++) {
@@ -40,15 +40,15 @@
       if (t < GLIDE[1]) for (i = 0; i < 3; i++) { q = place(i, ox, oy, size); out.bubbles.push({ i: i, x: q.x, y: q.y, r: q.r, alpha: 1, sx: 1, sy: 1 }); }
       out.mark = t >= GLIDE[1] ? 1 : clamp((g - 0.92) / 0.08); // hand-off to the page's own 56px mark
     }
-    out.home = easeOut(seg(t, 1.25, 1.90));
     out.word = easeOut(seg(t, 1.80, 2.30)); out.wordX = lerp(-14, 0, out.word);
     out.text = easeOut(seg(t, 1.92, DURATION)); out.textY = lerp(16, 0, out.text);
-    if (out.done) { out.bubbles = []; out.mark = out.home = out.word = out.text = 1; out.wordX = out.textY = 0; }
+    if (out.done) { out.bubbles = []; out.mark = out.word = out.text = 1; out.wordX = out.textY = 0; }
     return out;
   }
 
-  /* Browser runner. opts: { home, mark, word, text: [elements], bubbles: SpritzBubbles }.
-   * The page must already hide #home under html.launching (CSS), so nothing flashes before frame one. */
+  /* Browser runner. opts: { mark, word, text: [elements], bubbles: SpritzBubbles }.
+   * The page must already hide those under html.launching (CSS), so nothing flashes before frame one. The full-
+   * screen #home itself is never faded: on the LG that dropped the animation to 20-30 fps. */
   function play(opts) {
     /* Measured on the LG (2026-12-09): a full-screen canvas redrawn each frame is 3840x2160 there (dpr 2) and
      * ran at ~23 fps with 280 ms stalls. So each bubble is its own small canvas, drawn once, and frames only
@@ -57,7 +57,7 @@
     var scale = (root.innerWidth || W) / W, dpr = root.devicePixelRatio || 1;
     var layer = doc.createElement('div');
     layer.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;z-index:50;pointer-events:none';
-    var all = [opts.home, opts.mark, opts.word].concat(opts.text || []);
+    var all = [opts.mark, opts.word].concat(opts.text || []);
 
     function finish() {
       if (stopped) return;
@@ -89,7 +89,6 @@
         sp.c.style.transform = 'translate3d(' + (b.x * scale - sp.css / 2) + 'px,' + (b.y * scale - sp.css / 2) + 'px,0) scale(' + k * b.sx + ',' + k * b.sy + ')';
       });
       sprites.forEach(function (sp, i) { if (!seen[i]) sp.c.style.opacity = '0'; });
-      if (opts.home) opts.home.style.opacity = String(f.home);
       if (opts.mark) opts.mark.style.opacity = String(f.mark);
       if (opts.word) { opts.word.style.opacity = String(f.word); opts.word.style.transform = 'translate3d(' + f.wordX + 'px,0,0)'; }
       (opts.text || []).forEach(function (e) { if (e) { e.style.opacity = String(f.text); e.style.transform = 'translate3d(0,' + f.textY + 'px,0)'; } });
