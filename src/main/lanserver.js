@@ -2052,7 +2052,13 @@ module.exports = function createLanServer(opts) {
     const finish = (k) => {
       if (done) return; done = true;
       const o = k === null ? Math.floor(from) : k;
-      if (Number.isFinite(e.origin) && e.origin !== o) e.subCache = {}; // cues cut for the old origin no longer line up
+      // Cues cut for the old origin no longer line up, so the map is dropped. The files go with it:
+      // cancelMkv only unlinks what the current map names, so every .vtt from an earlier origin sat in
+      // remuxRoot/subs until quit. A serve already streaming one keeps its open descriptor.
+      if (Number.isFinite(e.origin) && e.origin !== o) {
+        for (const f of Object.values(e.subCache || {})) fs.unlink(f, () => {});
+        e.subCache = {};
+      }
       e.origin = o; e.originAt = from;
       clog(k === null ? 'stream origin: probe gave no keyframe, assuming ' + o + 's for a start at ' + from + 's'
         : 'stream origin ' + o + 's for a start at ' + from + 's');
