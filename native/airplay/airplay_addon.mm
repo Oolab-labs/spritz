@@ -212,6 +212,19 @@ Napi::Value SetEventListener(const Napi::CallbackInfo& info) {
   return env.Undefined();
 }
 
+// Put the picker in `content` (on top) at `frame`. On macOS the app outlives its window and the Dock
+// re-creates it; attachPicker then gets the NEW window's view. Only re-framing the picker left it in the
+// closed window (window == nil), so OpenPicker bailed and AirPlay was dead until Spritz was quit.
+// PICKER-PARENT-BEGIN
+static void parentPicker(NSView* picker, NSView* content, NSRect frame) {
+  if (picker.superview != content) {
+    [picker removeFromSuperview];
+    [content addSubview:picker positioned:NSWindowAbove relativeTo:nil];
+  }
+  picker.frame = frame;
+}
+// PICKER-PARENT-END
+
 // attachPicker(handle, x, y, w, h) — create the route detector + the overlaid picker.
 Napi::Value AttachPicker(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
@@ -233,10 +246,8 @@ Napi::Value AttachPicker(const Napi::CallbackInfo& info) {
       [gPicker setRoutePickerButtonColor:[NSColor whiteColor] forState:AVRoutePickerViewButtonStateNormal];
       gPicker.hidden = YES; // shown via updatePickerRect when the control-bar button is visible
       if (gPlayer) gPicker.player = gPlayer; // the one player, if prepare() ran first
-      [content addSubview:gPicker positioned:NSWindowAbove relativeTo:nil];
-    } else {
-      gPicker.frame = flipRect(content, x, y, w, h);
     }
+    parentPicker(gPicker, content, flipRect(content, x, y, w, h));
   });
   return env.Undefined();
 }
