@@ -50,58 +50,60 @@
   /* Browser runner. opts: { home, mark, word, text: [elements], bubbles: SpritzBubbles }.
    * The page must already hide #home under html.launching (CSS), so nothing flashes before frame one. */
   function play(opts) {
+    /* Measured on the LG (2026-12-09): a full-screen canvas redrawn each frame is 3840x2160 there (dpr 2) and
+     * ran at ~23 fps with 280 ms stalls. So each bubble is its own small canvas, drawn once, and frames only
+     * change CSS transform and opacity, which the compositor applies without repainting. */
     var doc = root.document, body = doc.body, stopped = false, start = null, safety = null;
     var scale = (root.innerWidth || W) / W, dpr = root.devicePixelRatio || 1;
-    var cv = doc.createElement('canvas');
-    cv.width = Math.round(W * scale * dpr); cv.height = Math.round(H * scale * dpr);
-    cv.style.cssText = 'position:fixed;left:0;top:0;width:' + W * scale + 'px;height:' + H * scale + 'px;z-index:50;pointer-events:none';
-    var ctx = cv.getContext && cv.getContext('2d');
+    var layer = doc.createElement('div');
+    layer.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;z-index:50;pointer-events:none';
     var all = [opts.home, opts.mark, opts.word].concat(opts.text || []);
 
     function finish() {
       if (stopped) return;
       stopped = true;
       if (safety) clearTimeout(safety);
-      if (cv.parentNode) cv.parentNode.removeChild(cv);
-      all.forEach(function (e) { if (e) { e.style.opacity = ''; e.style.transform = ''; } });
+      if (layer.parentNode) layer.parentNode.removeChild(layer);
+      all.forEach(function (e) { if (e) { e.style.opacity = ''; e.style.transform = ''; e.style.willChange = ''; } });
       var h = doc.documentElement; h.className = h.className.replace(/\blaunching\b/g, '').replace(/\s+/g, ' ').replace(/^ | $/g, '');
     }
-    if (!ctx || !opts.bubbles) { finish(); return { skip: finish, running: function () { return false; } }; }
+    var probe = doc.createElement('canvas');
+    if (!probe.getContext || !probe.getContext('2d') || !opts.bubbles) { finish(); return { skip: finish, running: function () { return false; } }; }
 
-    // Each bubble drawn once, at the largest size it is shown, in device pixels: moving and scaling down only.
+    // Each bubble drawn once, in device pixels, at the largest size it is shown; frames only move and shrink it.
     var sprites = LAYOUT.map(function (b) {
-      var R = b[2] * BIG / 512 * scale * dpr, pad = Math.ceil(R * 0.25), S = Math.ceil(R * 2 + pad * 2), c = doc.createElement('canvas');
+      var Rcss = b[2] * BIG / 512 * scale, R = Rcss * dpr, pad = Math.ceil(R * 0.25), S = Math.ceil(R * 2 + pad * 2);
+      var c = doc.createElement('canvas'), css = S / dpr;
       c.width = c.height = S; opts.bubbles.crispBubble(c.getContext('2d'), S / 2, S / 2, R);
-      return { c: c, R: R, S: S };
+      c.style.cssText = 'position:absolute;left:0;top:0;width:' + css + 'px;height:' + css + 'px;opacity:0;will-change:transform,opacity;transform-origin:50% 50%';
+      layer.appendChild(c);
+      return { c: c, Rcss: Rcss, css: css };
     });
+    all.forEach(function (e) { if (e) e.style.willChange = 'opacity, transform'; });
     function apply(f) {
+      var seen = [false, false, false];
+      f.bubbles.forEach(function (b) {
+        var sp = sprites[b.i], k = b.r * scale / sp.Rcss;
+        seen[b.i] = true;
+        sp.c.style.opacity = String(b.alpha);
+        sp.c.style.transform = 'translate3d(' + (b.x * scale - sp.css / 2) + 'px,' + (b.y * scale - sp.css / 2) + 'px,0) scale(' + k * b.sx + ',' + k * b.sy + ')';
+      });
+      sprites.forEach(function (sp, i) { if (!seen[i]) sp.c.style.opacity = '0'; });
       if (opts.home) opts.home.style.opacity = String(f.home);
       if (opts.mark) opts.mark.style.opacity = String(f.mark);
-      if (opts.word) { opts.word.style.opacity = String(f.word); opts.word.style.transform = 'translateX(' + f.wordX + 'px)'; }
-      (opts.text || []).forEach(function (e) { if (e) { e.style.opacity = String(f.text); e.style.transform = 'translateY(' + f.textY + 'px)'; } });
-    }
-    function draw(f) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
-      var k = scale * dpr;
-      f.bubbles.forEach(function (b) {
-        if (b.alpha <= 0) return;
-        var sp = sprites[b.i], d = sp.S * (b.r * k / sp.R);
-        ctx.globalAlpha = b.alpha;
-        ctx.setTransform(b.sx, 0, 0, b.sy, b.x * k, b.y * k);
-        ctx.drawImage(sp.c, -d / 2, -d / 2, d, d);
-      });
-      ctx.globalAlpha = 1;
+      if (opts.word) { opts.word.style.opacity = String(f.word); opts.word.style.transform = 'translate3d(' + f.wordX + 'px,0,0)'; }
+      (opts.text || []).forEach(function (e) { if (e) { e.style.opacity = String(f.text); e.style.transform = 'translate3d(0,' + f.textY + 'px,0)'; } });
     }
     function tick(now) {
       if (stopped) return;
       try {
         if (start === null) start = now;
         var f = frame((now - start) / 1000);
-        draw(f); apply(f);
+        apply(f);
         if (f.done) finish(); else root.requestAnimationFrame(tick);
       } catch (e) { finish(); }
     }
-    body.appendChild(cv);
+    body.appendChild(layer);
     apply(frame(0));
     safety = setTimeout(finish, (DURATION + 1.5) * 1000); // a stalled frame clock must never leave the screen hidden
     root.requestAnimationFrame(tick);
