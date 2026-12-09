@@ -12,7 +12,7 @@ function fixture() {
   const ctx = { loadGen: 1, cancelResolvers() {}, applyStreamCache() {}, castEngine: 'mpv',
     mpvAddon: { setProperty: (...args) => localPauses.push(args) }, recordErr() {},
     setTimeout: (fn, delay) => { timers.set(++timerId, { fn, delay }); return timerId; },
-    clearTimeout: (id) => timers.delete(id), mpvLastUrl: '/A.mp4', mpvPos: () => 10, lastAvTime: 0, require, path,
+    clearTimeout: (id) => timers.delete(id), mpvLastUrl: '/A.mp4', mpvPos: () => 10, lastAvTime: 0, require, path, receiverTitle: require('../src/main/receiver-title').receiverTitle,
     resolveCastable: (src, callback) => preparations.push(callback), console: { log() {} },
     ipcMain: { handle: (name, handler) => { handlers[name] = handler; } },
     startReceivers: () => ({ revoke: () => ({ ok: true }), command: (...args) => { commands.push(args); return { ok: true }; },
