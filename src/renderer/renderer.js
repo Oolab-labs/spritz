@@ -103,6 +103,11 @@ function armCastWatchdog(what) {
   }, 45000); // > the 12s cast connect timeout + transcode startup, so it only fires on a real hang
 }
 const hideSpinner = () => { clearCastWatchdog(); spinner.classList.add('hidden'); };
+// mpv's own events (a fresh frame, the end of a cache pause or a seek, the stop that hands the film to the
+// TV) say nothing about whether the TV answered, so they must not end that wait. Casting from active
+// playback, mpv plays on while main resolves the cast: every frame's time-pos went through hideSpinner(),
+// disarming the watchdog within one frame, so a wedged TV again got no message at all.
+const hideBufferSpinner = () => { if (!castWatchdog) spinner.classList.add('hidden'); };
 function showIcon(which) { // 'pause' | 'play' | 'replay'
   icPause.classList.toggle('hidden', which !== 'pause');
   icPlay.classList.toggle('hidden', which !== 'play');
@@ -115,7 +120,7 @@ let lastSeekPaint = 0; // throttles the scrubber/clock repaint away from mpv's f
 let posSeq = 0;        // bumped on every time-pos event — lets the async check below notice that
                        // fresh events arrived while it was awaiting (see the race note there)
 function armBufferWatchdog() {
-  hideSpinner();
+  hideBufferSpinner();
   clearTimeout(bufTimer);
   // Snapshot what this check is reasoning about. st.currentTime is mutated by incoming events, so
   // reading it again after an await compares the present against itself and always looks stalled.
@@ -230,10 +235,10 @@ function dispatch(ev) {
       if (value) seek.disabled = false;
       break;
     case 'seeking':
-      if (value) showSpinner(); else { hideSpinner(); st.seeking = false; }
+      if (value) showSpinner(); else { hideBufferSpinner(); st.seeking = false; }
       break;
     case 'paused-for-cache':
-      value ? showSpinner() : hideSpinner();
+      value ? showSpinner() : hideBufferSpinner();
       break;
     case 'eof-reached':
       // completion is driven by the end-file event's reason (above); avoid double-firing here
@@ -259,7 +264,9 @@ function onEnded(genuine) {
   if (genuine && currentKey) soda.history.remove(currentKey); // finished → no resume next time
   // Handing the film to a TV stops mpv, and that stop can land after the overlay is up: the film moved, it did
   // not end, so the controls stay as the TV route set them (it was showing Replay over AirPlay playback).
-  if (!genuine && engine !== 'mpv') return;
+  // Same while a Chromecast/DLNA handoff is still connecting: main stops mpv before the TV answers, and
+  // showEnded() here would put Replay up and disarm the cast watchdog (see hideBufferSpinner).
+  if (!genuine && (engine !== 'mpv' || castWatchdog)) return;
   if (!genuine) { showEnded(); return; }
   const t = nextTarget();
   if (t === 'folder') { // ask the folder for the next episode, then offer it
