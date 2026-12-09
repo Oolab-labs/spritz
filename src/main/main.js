@@ -617,6 +617,7 @@ if (!gotLock) {
   const { trustPosition, effectiveState } = require('./resume-point'); // which receiver clocks are worth believing
   const { playheadUpdate, isTorrentSource } = require('./receiver-playhead'); // aiming the torrent window at the RECEIVER's position; what is a torrent stream URL
   const history = require('./history')(); // resume positions / recents
+  const { markMissing } = require('./recent-files'); // Continue Watching hides files that are gone
   const deviceMemory = require('./device-memory-store')(); // what each receiver has been seen to play
   // The receiver's own opinion, which the app records nowhere. Until now the only trace of what the
   // TV thought was whether a resume marker survived — evidence destroyed by the very failure being
@@ -1063,7 +1064,7 @@ if (!gotLock) {
   ipcMain.handle('history:get', (_e, { src } = {}) => { try { return history.get(src); } catch (e) { return null; } });
   ipcMain.on('history:save', (_e, { src, pos, dur, title } = {}) => { try { history.save(src, pos, dur, title); } catch (e) {} });
   ipcMain.on('history:remove', (_e, { src } = {}) => { try { history.remove(src); } catch (e) {} });
-  ipcMain.handle('history:recents', (_e, { n } = {}) => { try { return history.recents(n); } catch (e) { return []; } });
+  ipcMain.handle('history:recents', (_e, { n } = {}) => { try { return markMissing(history.recents(n)); } catch (e) { return []; } });
   ipcMain.handle('pref:get', (_e, { key } = {}) => { try { return history.getPref(key); } catch (e) { return null; } });
   ipcMain.on('pref:save', (_e, { key, pref } = {}) => { try { history.setPref(key, pref); } catch (e) {} });
 
@@ -2059,6 +2060,8 @@ if (!gotLock) {
   });
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createMainWindow(); });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+  // The window's last save (flushProgress on beforeunload) arrives after before-quit has flushed; write it.
+  app.on('will-quit', () => { try { history.flush(); } catch (e) {} });
   app.on('before-quit', () => {
     invalidateLoad();
     try { history.flush(); } catch (e) {}

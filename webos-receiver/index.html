@@ -478,7 +478,7 @@ function sendPosition() {
  *      every-time path and costs a single request.
  *   2. a bounded sweep of the television's own /24, when WebRTC will tell us our own address
  *      (ownAddress), which turns "search the network" into "probe 254 addresses on one port";
- *      otherwise a sweep of a few common home subnets.
+ *      only when it will not, a sweep of a few common home subnets.
  *   3. ask the human, on screen.
  *
  * A hardcoded address is deliberately NOT in that list any more.
@@ -490,13 +490,13 @@ var PROBE_CONCURRENCY = 24;      // enough to sweep a /24 in about a second, few
 /* A probe succeeds only if Spritz answers AND has a control channel ready. `port: null` means
  * lanserver has not listened yet — "not ready", not "not here" — so the sweep keeps looking rather
  * than latching onto a Spritz that cannot yet be connected to. */
-function probe(ip, ok, fail) {
+function probe(ip, ok, fail, timeoutMs) {
   var x = new XMLHttpRequest();
   var done = false;
   var finish = function (good, port) { if (done) return; done = true; good ? ok(ip, port) : fail(); };
   try {
     x.open('GET', 'http://' + ip + ':' + BEACON_PORT + '/spritz/hello', true);
-    x.timeout = PROBE_TIMEOUT_MS;
+    x.timeout = timeoutMs || PROBE_TIMEOUT_MS;
     x.onreadystatechange = function () {
       if (x.readyState !== 4) return;
       var j = null;
@@ -595,6 +595,10 @@ function sweep(selfIp, done, stopped) {
 /* The remembered Mac is usually just restarting. While the sweep runs, ask it again every few seconds:
  * one failed probe used to commit the TV to the whole sweep, about 45 s on the LG (rc.19 audit #5). */
 var RECHECK_MS = 3000;
+/* The remembered Mac gets longer. While the sweep keeps 24 probes in flight its answer took 500 ms to over 900 ms
+ * on the LG, so the 900 ms limit aborted a Mac that was up, and reconnecting waited out the sweep (27.6 s with the
+ * Mac answering after 0.5 s; rc.19 hardware pass). */
+var REMEMBERED_TIMEOUT_MS = 2500;
 
 function host(done) {
   var remembered = null;
@@ -610,9 +614,14 @@ function host(done) {
   if (remembered) {
     say('Reconnecting to ' + remembered + '…');
     return probe(remembered, finish, function () {
-      recheck = setInterval(function () { probe(remembered, finish, function () {}); }, RECHECK_MS);
+      var asking = false;   // one re-ask at a time: a slow answer must not stack up behind the next
+      recheck = setInterval(function () {
+        if (asking || settled) return;
+        asking = true;
+        probe(remembered, function (h, port) { asking = false; finish(h, port); }, function () { asking = false; }, REMEMBERED_TIMEOUT_MS);
+      }, RECHECK_MS);
       fromSweep();
-    });
+    }, REMEMBERED_TIMEOUT_MS);
   }
   fromSweep();
 
@@ -621,7 +630,9 @@ function host(done) {
       if (settled) return;
       var m = /^(\d+\.\d+\.\d+\.)\d+$/.exec(String(ip || ''));
       ownBase = m && m[1];
-      if (ip) return sweep(ip, function (h, port) { if (h) return finish(h, port); commonSweep(0); }, isSettled);
+      /* Own address known: sweep that /24 only. Probing off-network /24s cut the TV off from its own network
+       * while they ran (rc.19 hardware pass: a Mac that came back waited ~9 s more). A Mac elsewhere can be typed in. */
+      if (ip) return sweep(ip, function (h, port) { finish(h || null, port); }, isSettled);
       commonSweep(0);
     });
   }
@@ -799,7 +810,8 @@ function connect() {
        * that cannot find Spritz should tell the person in the room what is wrong. */
       setConn(false, 'No Spritz found on this network');
       showFind();
-      return retry();
+      retry();
+      return watchRemembered();
     }
     rememberHost(h);
     var url = 'ws://' + h + ':' + PORT + '/receiver';
@@ -831,6 +843,27 @@ function connect() {
     sock.onclose = function () { if (ws !== sock) return; setConn(false, 'Reconnecting…'); retry(); };
     sock.onerror = function () { try { sock.close(); } catch (e) {} };
   });
+}
+
+/* While the backoff runs (up to 15 s) the TV asked nobody, so a Mac back after a long absence waited it out: 8-13 s
+ * on the LG after a 2-minute gap (rc.19 hardware pass). Re-ask the remembered Mac meanwhile; any new connect ends it. */
+function watchRemembered() {
+  var h = null;
+  try { h = localStorage.getItem(HOST_KEY); } catch (e) {}
+  if (!h) return;
+  var attempt = connectAttempt, asking = false;
+  var iv = setInterval(function () {
+    if (attempt !== connectAttempt) return clearInterval(iv);
+    if (asking) return;
+    asking = true;
+    probe(h, function () {
+      asking = false;
+      clearInterval(iv);
+      if (attempt !== connectAttempt) return;
+      clearTimeout(retryTimer);
+      connect();
+    }, function () { asking = false; }, REMEMBERED_TIMEOUT_MS);
+  }, RECHECK_MS);
 }
 
 function retry() {
@@ -1245,6 +1278,11 @@ function checkStartStall() {
   var t = filmTime(video.currentTime);
   if (video.paused || video.seeking || media.autoplay === false) { startWatch = null; return; }
   if (t !== null && t - startWatch.at > 0.5) { startWatch = null; return; }
+  /* Moving is playing, even behind the target: an mp4 resumed mid-GOP settles at the target, then the LG snaps
+   * back to the keyframe and plays on from there. Judged only by "past the target", that was reloaded twice,
+   * about 7 s skipped (rc.19 hardware pass). So any movement restarts the stuck window. */
+  if (t !== null && typeof startWatch.last === 'number' && Math.abs(t - startWatch.last) > 0.1) startWatch.since = Date.now();
+  if (t !== null) startWatch.last = t;
   if (Date.now() - startWatch.since < START_STALL_MS) return;
   if ((bufferedUntil() || 0) - (t || 0) < START_STALL_BUFFER) return;
   var retries = media.startRetries || 0;

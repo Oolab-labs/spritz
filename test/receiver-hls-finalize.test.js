@@ -64,7 +64,8 @@ test('a non-string playlist is not complete, with or without vod', () => {
 test('the server serves finished playlists once the producer has exited', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'main', 'lanserver.js'), 'utf8');
   const serve = src.slice(src.indexOf('function serveHlsFile('), src.indexOf('function deliverFile('));
-  assert.ok(/hlsFinish/.test(serve) && /completedPlaylist\([^;]*\{ vod: true \}\)/.test(serve));
-  assert.ok(serve.indexOf('const start = ') < serve.indexOf('completedPlaylist('), 'it must come after `start` is defined');
+  // Through servedPlaylist(), which finishes with { vod: true } (receiver-hls-served-vod.test.js covers what it serves).
+  assert.ok(/hlsFinish/.test(serve) && /servedPlaylist\(/.test(serve));
+  assert.ok(serve.indexOf('const start = ') < serve.indexOf('servedPlaylist('), 'it must come after `start` is defined');
   assert.ok(/hlsFinish = \{ token: tok/.test(src), 'the producer exit records it');
 });

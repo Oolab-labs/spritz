@@ -24,7 +24,7 @@ function handlers(next) {
     castable: false, routesAvailable: true, console: { warn() {} }, castOverlay: { querySelector: () => ({}) }, btnAudio: { classList: { contains: () => false } }, btnSubs: { classList: { contains: () => false } },
     refreshAir() {}, populateAirTracks() {}, updateRemoteTime() {}, renderDiscoveryStatus() {}, renderCastMenu() {}, refreshCast() {}, enterChromecast() {}, enterCasting() {},
     hideSpinner() {}, showSpinner() {}, toast() {}, dlnaDevices: [],
-    exitChromecast: () => calls.push('exit'), exitCasting: () => calls.push('exit'), onEnded: (g) => calls.push(g ? 'up next' : 'replay'), stop: () => calls.push('stop'),
+    exitChromecast: () => calls.push('exit'), paintEndClock() {}, exitCasting: () => calls.push('exit'), onEnded: (g) => calls.push(g ? 'up next' : 'replay'), stop: () => calls.push('stop'),
     playNext: () => { calls.push('next'); return next; },
     soda: { history: { remove: (k) => calls.push('forget ' + k) }, cast: { load: (h) => calls.push('cast ' + h) },
       dlna: { onEvent: (fn) => { on.dlna = fn; }, load: (r) => calls.push('dlna ' + r) },
@@ -63,7 +63,7 @@ test('AirPlay: the end of the film offers Up Next on AirPlay; taking it leaves t
 });
 
 function route(opts) {
-  const ctx = { engine: 'mpv', clearErrorStop() {}, clearTorrentNotice() {}, applyRouteHints() {}, sourceIntent: 0, folderIntent: 0,
+  const ctx = { engine: 'mpv', clearErrorStop() {}, clearTorrentNotice() {}, flushProgress() {}, applyRouteHints() {}, sourceIntent: 0, folderIntent: 0,
     st: {}, paintBuffered() {}, updateQuality() {}, isPlaylistFile: () => false, isTorrentSrc: () => false,
     playQueue: [], receiverAdvanceId: 'lg', castAdvanceHost: '192.168.1.5', dlnaAdvanceRef: 'loc', airplayAdvance: true, tvAdvance: () => {} };
   vm.createContext(ctx);
