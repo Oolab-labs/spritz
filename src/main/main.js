@@ -346,9 +346,15 @@ if (!gotLock) {
     handOffToAirplay('the route was already engaged from a previous file');
   }
   const isCasting = () => castEngine === 'airplay' || castEngine === 'chromecast' || castEngine === 'dlna';
+  // Identity of the latest cast intent. loadGen only changes with the SOURCE, so it cannot tell a DLNA
+  // load the user has since stopped, re-picked, or replaced with another engine from the live one — the
+  // slow LG answering late then sent 'started' and polled while main was on mpv, or reloaded the Mac on
+  // top of the newer cast. Bumped by every new cast intent and by DLNA's return to local.
+  let castAttempt = 0;
   // Tear down whatever is currently casting, then enter 'pending' for the new kind. Called at intent,
   // synchronously, so a concurrent AirPlay-engage / other cast sees "busy" and backs off.
   function beginCast() {
+    ++castAttempt;
     if (castEngine === 'airplay') { try { if (apAddon) apAddon.stopAirplay(); } catch (e) {} }
     else if (castEngine === 'chromecast') { try { cast.stop(); } catch (e) {} }
     else if (castEngine === 'dlna') { try { dlna.stop(); } catch (e) {} stopDlnaPoll(); }
@@ -729,6 +735,7 @@ if (!gotLock) {
   const DLNA_LOST_AFTER = 10; // consecutive unanswered GetTransportInfo — 10-25 s, depending on how the TV fails
   let dlnaLocation = null; // the TV the current DLNA cast went to, so the next episode can follow it
   function resumeLocalFromDlna() {
+    ++castAttempt; // an in-flight DLNA load is over too — see castAttempt
     setEngine('mpv'); stopDlnaPoll();
     try { dlna.stop(); } catch (e) {}
     if (mpvLastUrl) { try { mpvAddon.command('loadfile', mpvLastUrl, 'replace', '-1', loadOpts(lastAvTime, true)); } catch (e) {} }
@@ -808,17 +815,21 @@ if (!gotLock) {
     const mediaSize = localPath ? safeFileSize(localPath) : 0;
     const mediaDur = !wasCasting ? mpvDur() : 0;
     beginCast();     // synchronously claim the engine ('pending') + tear down any current cast (Audit M4)
+    const attempt = castAttempt; // stopped / re-picked / another engine since → this load is not ours to finish
     resolveDlna(mpvLastUrl, (durl) => {
       if (gen !== loadGen) { setEngine('mpv'); return; } // source changed mid-resolve (player:load handles mpv)
+      if (attempt !== castAttempt) return; // superseded: the newer intent owns castEngine and mpv
       if (!durl) return castFailedLocal(wasCasting, 'dlna-event', 'This source can’t be cast to a DLNA TV (a still-downloading torrent isn’t a complete file DLNA can play — try AirPlay).');
       // Advertise any user-added external subtitle as a sidecar the TV loads (SRT; ASS/VTT converted).
       // Embedded subs need nothing — the LG reads them from the untouched original file itself.
       const go = (subUrl) => {
         if (gen !== loadGen) { setEngine('mpv'); return; }
+        if (attempt !== castAttempt) return;
         try { mpvAddon.command('stop'); } catch (e) {}
         setEngine('dlna');
         dlna.load(location, { url: durl, title: lastCastTitle, contentType: dlnaContentType(durl), subtitleUrl: subUrl, size: mediaSize, duration: mediaDur }, (err) => {
           if (gen !== loadGen) { try { dlna.stop(); } catch (e) {} setEngine('mpv'); return; } // superseded during load
+          if (attempt !== castAttempt) return; // stopped or re-picked during load — don't report, poll, or resume
           // reloaded: mpv was stopped above and resumeLocalFromDlna reloads it paused (see doCastLoad's failure).
           if (err) { resumeLocalFromDlna(); send('dlna-event', { type: 'error', message: err.message, reloaded: true }); }
           else { dlnaLocation = location; send('dlna-event', { type: 'started', location, withSub: !!subUrl }); startDlnaPoll(); }

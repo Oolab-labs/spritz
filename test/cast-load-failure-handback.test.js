@@ -40,7 +40,7 @@ test('DLNA: a failed first LOAD tells the window main reloaded the film here', (
   let resumed = 0, handler;
   const { ctx, sent } = mainCtx({
     ipcMain: { on: (ch, fn) => { if (ch === 'dlna:load') handler = fn; } },
-    isCasting: () => false, captureTracks() {}, dlnaLocalPath: () => null, safeFileSize: () => 0, mpvDur: () => 0, beginCast() {},
+    castAttempt: 0, isCasting: () => false, captureTracks() {}, dlnaLocalPath: () => null, safeFileSize: () => 0, mpvDur: () => 0, beginCast() {},
     resolveDlna: (_u, cb) => cb('http://mac/dlna/film.mkv'), castFailedLocal() { throw new Error('not this path'); },
     dlnaContentType: () => 'video/x-matroska', startDlnaPoll() {},
     dlna: { load: (_l, _m, cb) => cb(new Error('UPnP 701')), stop() {} },
