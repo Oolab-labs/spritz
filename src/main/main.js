@@ -891,7 +891,14 @@ if (!gotLock) {
       const payload = `<?xml version="1.0"?><methodCall><methodName>${method}</methodName><params>${body}</params></methodCall>`;
       const req = https.request({ host: 'api.opensubtitles.org', path: '/xml-rpc', method: 'POST',
         headers: { 'Content-Type': 'text/xml', 'Content-Length': Buffer.byteLength(payload), 'User-Agent': 'VLSub 0.10.2' } },
-        (res) => { let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => resolve(d)); });
+        (res) => {
+          // A server that sends headers and then closes before the body ends gets the response destroyed
+          // with an 'aborted' error and no 'end'; Node emits that error only if something listens, and the
+          // request's timeout dies with the socket, so the search sat on 'Searching OpenSubtitles…' forever.
+          // Same listener fetchGz has below.
+          res.on('error', reject);
+          let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => resolve(d));
+        });
       req.on('error', reject); req.setTimeout(15000, () => req.destroy(new Error('timeout'))); req.write(payload); req.end();
     });
   }
