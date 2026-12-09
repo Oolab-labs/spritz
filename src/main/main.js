@@ -655,9 +655,18 @@ if (!gotLock) {
     // after Play while the item loads — resuming local mpv during that window makes the file play on BOTH
     // the TV and the computer (the double-playback bug). Only resume after a real PLAYING→STOPPED.
     let sawPlaying = false, dur = 0;
+    // One round of requests at a time, and a limit on silence. Each SOAP call has a 2.5 s budget, so a
+    // 1 s tick with no in-flight guard left ~5 requests open against a slow LG — piling onto the UPnP
+    // stack that was already struggling. And a TV switched off or off Wi-Fi only ever answered null,
+    // which was ignored: the Mac sat on 'casting' with a frozen scrubber for the rest of the session.
+    let busy = false, misses = 0;
     dlnaPoll = setInterval(() => {
+      if (busy) return;
+      let pending = 2; busy = true;
+      const answered = () => { if (--pending === 0) busy = false; };
       try {
         dlna.position((p) => {
+          answered();
           if (!p || castEngine !== 'dlna') return;
           lastAvTime = p.cur || lastAvTime;
           dur = p.dur || dur;
@@ -670,7 +679,13 @@ if (!gotLock) {
           send('dlna-event', { type: 'status', cur: p.cur, dur: p.dur });
         });
         dlna.transportState((s) => {
-          if (!s || castEngine !== 'dlna') return;
+          answered();
+          if (castEngine !== 'dlna') return;
+          if (!s) {
+            if (++misses >= DLNA_LOST_AFTER) { resumeLocalFromDlna(); send('dlna-event', { type: 'error', message: 'Lost contact with the TV' }); }
+            return;
+          }
+          misses = 0;
           if (s !== 'STOPPED' && s !== 'NO_MEDIA_PRESENT') sawPlaying = true; // PLAYING / TRANSITIONING / PAUSED_PLAYBACK
           // The TV finished the film: don't reload it on the Mac at its last frame. The renderer moves on to
           // the next episode and sends it to the same TV (dlnaLocation), or goes home.
@@ -680,9 +695,10 @@ if (!gotLock) {
           }
           else if (s === 'STOPPED' && sawPlaying) { resumeLocalFromDlna(); send('dlna-event', { type: 'stopped' }); }
         });
-      } catch (e) {}
+      } catch (e) { busy = false; }
     }, 1000);
   }
+  const DLNA_LOST_AFTER = 10; // consecutive unanswered GetTransportInfo — 10-25 s, depending on how the TV fails
   let dlnaLocation = null; // the TV the current DLNA cast went to, so the next episode can follow it
   function resumeLocalFromDlna() {
     setEngine('mpv'); stopDlnaPoll();
