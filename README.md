@@ -20,7 +20,7 @@ Everything runs on your own machine and your own network. No account, nothing up
 no telemetry. The only time Spritz contacts GitHub (api.github.com) is when you choose **Help → Check for Updates…**; nothing is checked or downloaded automatically. Spritz ships **no** content, catalog, or index of any kind — every file,
 link and stream comes from you.
 
-> Status: `2.0.0-rc.18` (release candidate) — macOS 27+ on Apple Silicon (arm64). Read [Status & known limitations](#status--known-limitations) before relying on it.
+> Status: `2.0.0-rc.19` (release candidate) — macOS 27+ on Apple Silicon (arm64). Read [Status & known limitations](#status--known-limitations) before relying on it.
 
 ## What it does
 
@@ -172,6 +172,8 @@ Spritz Receiver is a small web app that runs on an LG webOS TV and plays what yo
 
 **The TV checks the Mac too (receiver 0.6.0 and later).** Each time they connect, the Mac has to prove it holds the same pairing as the TV, and until it does the TV ignores its commands and reports nothing. A Mac older than Spritz 2.0.0-rc.18 can't do this, so a 0.6.0 TV refuses it with *Update Spritz on your Mac*. **Update the Mac app first, then the TV.** A new Mac still works with an older receiver, but the TV only gets this protection once it runs 0.6.0, and **Devices** flags a TV still on 0.5.x.
 
+**Receiver 0.6.1 (with Spritz 2.0.0-rc.19)** is a redesign of the TV app's screens plus fixes; the connection between Mac and TV is unchanged, so rc.19 and 0.6.1 each work with the other's previous version and the update order does not matter. **Devices** does not flag a 0.6.0 TV.
+
 **Updating the receiver over an installed copy keeps its pairing** (checked going from 0.5.0 to 0.6.0). **Removing and reinstalling it, or a lapsed Developer Mode session, can change the TV's identity**, so you may have to pair again, and the Mac then lists the old entry as an offline duplicate (it shows when it was last seen). **Forget** the stale one. Developer Mode apps are removed when a session lapses, so expect this.
 
 **If the TV can't find your Mac:** it searches its own network first, then a short list of common home ranges (`192.168.1.x`, `192.168.0.x`, `10.0.0.x`, `10.0.1.x`). A TV on a guest network, a separate VLAN, or an unusual range won't find the Mac. Put both on the same network. If the search finds nothing (it can take about a minute), the TV shows **Can't find Spritz** with a box for the Mac's address, which Spritz shows under **Devices**.
@@ -212,10 +214,15 @@ live. That responsibility is not transferred by this notice — see
 - Playback from a **cold, very large remux** (a long delay before the first frame is expected).
 - **A video freeze that needed a TV reboot** (HDMI) was seen once during development and is not understood.
 - That picture, sound and subtitles stay **aligned by eye** over a full film. Automated checks read the TV's own player state; they cannot see or hear.
-- The **first-launch steps** above, on a Mac that has never run Spritz.
+- The **first-launch steps** above, on a Mac that has never run Spritz. (A fresh profile and the steps for a quarantined download were checked for rc.19, but on a Mac that had run Spritz before.)
 - **AirPlay** reported "Cannot Decode" once, the first time it was started partway through a film; starting it again worked. Not understood.
 
-- **Closing the window without quitting disconnects Spritz Receiver** until you quit and reopen Spritz; the TV may then need *Search again*. Quit Spritz rather than closing its window while you use the receiver.
+- **On Google Cast, AirPlay and DLNA, Up Next and *Still watching?* show on the Mac only.** On the Spritz TV app they show on both. Keys pressed on the TV remote during a film don't count as activity for *Still watching?*.
+- **When casting starts or AirPlay hands over**, the TV can start a few seconds before where you were. **DLNA** casts can start from the beginning.
+- **Google Cast:** the LG sometimes closes Spritz's Cast connection mid-film. Spritz reconnects, which can restart the picture once or twice at the same spot.
+- **Holding an arrow key on the TV remote** jumps once when you let go, but on a busy TV it can jump once or twice more on the way.
+- **A Mac on Wi-Fi and Ethernet at once** can hand a TV an address it cannot reach. Use one connection.
+- **A season pack larger than your free disk space** can stop partway: episodes already watched stay on disk until you close the torrent.
 
 **AirPlay Stop**
 - After you stop an AirPlay cast, the TV stays on its AirPlay screen until you quit Spritz or leave AirPlay with the TV's remote. macOS ends the playback but keeps the connection to the TV. The film comes back to the Mac paused where the TV was, with a note saying so; press Space or Play to carry on. This is the same for every kind of TV when a cast ends.
@@ -418,7 +425,7 @@ Developer account ($99/yr):
    [GPL binaries and corresponding source](#gpl-binaries-and-corresponding-source)) and
    `SHA256SUMS`; use `RELEASE-NOTES-v<version>.md` as the notes:
    ```sh
-   V=2.0.0-rc.18
+   V=2.0.0-rc.19
    gh release create v$V --target <build-commit> --prerelease --title "Spritz $V" \
      --notes-file RELEASE-NOTES-v$V.md \
      dist/Spritz-$V-arm64.dmg dist/Spritz-$V-arm64-mac.zip \
