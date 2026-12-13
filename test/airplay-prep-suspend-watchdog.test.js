@@ -52,7 +52,7 @@ function sandbox() {
     'const retreatFrom4k = () => false, countSegs = () => 0, ready = () => false, finalizePlaylist = () => {};\n' +
     between('  function cancelHls() {', '  // Pause the AirPlay preparation') +
     between('  function suspendAirplayPrep() {', '  // Only hold a completed preparation') +
-    between('        function launch(mode) {', '        launch(primaryMode);') +
+    between('        function launch(mode) {', '        const resumeFrom = receiverInputStart();') +
     '\nthis.lan = { launch, cancelHls, suspend: suspendAirplayPrep, resume: resumeAirplayPrep,\n' +
     '  setToken: (t) => { hlsToken = t; } };', ctx);
   ctx.tick = () => { for (const f of [...ticks]) f(); };

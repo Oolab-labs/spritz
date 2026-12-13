@@ -1838,7 +1838,7 @@ module.exports = function createLanServer(opts) {
         function buildArgs(mode) {
           const vArgs = videoArgs(mode), aArgs = audioArgs();
           if (multi) {
-            const args = ['-loglevel', 'error', '-y', ...inOpts, '-i', producerInput, '-map', '0:v:0'];
+            const args = ['-loglevel', 'error', '-y', ...originSeekArgs(mode), ...inOpts, '-i', producerInput, '-map', '0:v:0'];
             info.audio.forEach((a) => args.push('-map', '0:a:' + a.idx));
             args.push(...vArgs, ...aArgs, ...hlsOpts);
             const vm = ['v:0,agroup:aud'];
@@ -1849,7 +1849,7 @@ module.exports = function createLanServer(opts) {
           }
           // single audio. EXPLICIT maps so ffmpeg doesn't also segment a subtitle stream as junk
           // per-segment WebVTT (we carry subs via sidecar renditions). NO -ac 2 → channel layout survives.
-          return ['-loglevel', 'error', '-y', ...inOpts, '-i', producerInput, '-map', '0:v:0', '-map', '0:a:' + (sourceAudio ? sourceAudio.index : 0),
+          return ['-loglevel', 'error', '-y', ...originSeekArgs(mode), ...inOpts, '-i', producerInput, '-map', '0:v:0', '-map', '0:a:' + (sourceAudio ? sourceAudio.index : 0),
             ...vArgs, ...aArgs, ...hlsOpts, '-f', 'hls',
             '-hls_segment_filename', path.join(hlsDir, 'seg%05d.m4s'), path.join(hlsDir, 'index.m3u8')];
         }
@@ -1858,10 +1858,29 @@ module.exports = function createLanServer(opts) {
         const myDir = hlsDir, tok = myToken, m3u8 = path.join(myDir, playlist);
         const primaryMode = transcode ? 'hw' : 'copy';
         let settled = false, triedFallback = false;
-        // Preparation always starts at the head of the source, so the transport timeline begins at 0.
-        // It is still announced: Spritz Receiver 0.4.0 validates timelineOrigin in the load message.
-        const timelineOrigin = 0;
+        // Where the transport's clock reads zero, in film time. It is announced with sourceDuration in
+        // the load message, and the receiver adds it to every position and subtracts it from every
+        // subtitle cue (webos-receiver: filmTime, shiftSubtitleCues).
+        //
+        // 0 for everything but a TORRENT resumed on a receiver. Preparation used to start at the head
+        // of the source and announce only once the playlist covered the viewer's position (ready()).
+        // From a local disk that is quick; from a torrent it is bounded by the download, and a 4K
+        // film resumed at 1:43:31 had produced 72 s when playToReceiver's 60 s deadline cancelled it,
+        // so nothing ever reached the TV. A torrent now starts at the keyframe at or before the
+        // position (receiverInputStart, resolved before launch), the same origin rule the Chromecast
+        // path uses (resolveOrigin / castSeekArgs). See test/receiver-torrent-resume-origin.test.js.
+        let timelineOrigin = 0;
         let producerExit = null;
+        const receiverInputStart = () => {
+          if (!sourceAudio || !opts || typeof opts.receiverStartSec !== 'function' || !isTorrentSource(input)) return 0;
+          let at = NaN;
+          try { at = Number(opts.receiverStartSec()); } catch (e) { return 0; }
+          const dur = info && info.dur;
+          return Number.isFinite(at) && at > 0 && Number.isFinite(dur) && at < dur ? at : 0;
+        };
+        // A copy cannot start between keyframes, so it seeks just past the origin and lands ON it (see
+        // castSeekArgs). An encode starts exactly where it is told, so it is told the origin itself.
+        const originSeekArgs = (mode) => !(timelineOrigin > 0) ? [] : mode === 'copy' ? castSeekArgs(timelineOrigin) : subSeekArgs(timelineOrigin);
         const finalizePlaylist = () => {
           if (!finalizeReceiver || !producerExit || hlsToken !== tok) return;
           try {
@@ -1890,6 +1909,30 @@ module.exports = function createLanServer(opts) {
           }
           catch (e) { return false; }
         };
+
+        // Find the keyframe the producer will start on before starting it: the origin is announced
+        // and the readiness check (ready) measures the viewer's position against it. A probe that
+        // cannot answer (the torrent has not delivered that region yet) falls back to the whole
+        // second, as resolveOrigin does: wrong by under one GOP, where 0 is wrong by the whole film.
+        function launchAtReceiverOrigin(resumeFrom) {
+          let originProbe = null, originSettled = false, probeOut = '';
+          const settleOrigin = (keyframe) => {
+            if (originSettled) return;
+            originSettled = true;
+            if (cancelled || hlsToken !== tok) return cb(null);
+            timelineOrigin = keyframe === null ? Math.floor(resumeFrom) : keyframe;
+            clog('receiver HLS origin ' + timelineOrigin + 's for a torrent resume at ' + resumeFrom + 's' +
+              (keyframe === null ? ' (probe gave no keyframe; assumed)' : ''));
+            launch(primaryMode);
+          };
+          cancelTracks = () => { originSettled = true; try { if (originProbe) originProbe.kill('SIGKILL'); } catch (e) {} };
+          try { originProbe = spawn(FFPROBE, keyframeProbeArgs(input, resumeFrom), { timeout: 15000 }); }
+          catch (e) { settleOrigin(null); return; }
+          originProbe.stdout.on('data', (d) => { probeOut += d; });
+          originProbe.stderr.on('data', () => {});
+          originProbe.on('error', () => settleOrigin(null));
+          originProbe.on('close', () => settleOrigin(lastKeyframeAtOrBefore(probeOut, resumeFrom)));
+        }
 
         // Spawn ffmpeg for a mode and watch for readiness. On a failure BEFORE the stream is ready
         // (videotoolbox session error, or an uncopyable codec the primary tried to copy), retry ONCE
@@ -2010,6 +2053,8 @@ module.exports = function createLanServer(opts) {
             fail('producer-exit', code, signal);
           });
         }
+        const resumeFrom = receiverInputStart();
+        if (resumeFrom > 0) return launchAtReceiverOrigin(resumeFrom);
         launch(primaryMode);
       });
       if (cancelled && typeof cancelTracks === 'function') { try { cancelTracks(); } catch (e) {} cancelTracks = null; }
