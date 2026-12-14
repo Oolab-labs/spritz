@@ -51,7 +51,7 @@ const loopback = (proxyUrl, port) => 'http://127.0.0.1:' + port + new URL(proxyU
 // documented race-condition smell, and the linter is right that a shared global deserves the care.
 function setSeek(on) {
   const prev = process.env.SPRITZ_TORRENT_SEEK;
-  if (on) process.env.SPRITZ_TORRENT_SEEK = '1'; else delete process.env.SPRITZ_TORRENT_SEEK;
+  process.env.SPRITZ_TORRENT_SEEK = on ? '1' : '0';
   return prev;
 }
 function restoreSeek(prev) {

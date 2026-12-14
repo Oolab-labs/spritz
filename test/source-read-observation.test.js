@@ -203,7 +203,7 @@ test('a producer seek is NOT a viewer seek: it reaches the producer lease, never
 // process.env after an await trips require-atomic-updates, and the linter is right.
 function setSeek(on) {
   const prev = process.env.SPRITZ_TORRENT_SEEK;
-  if (on) process.env.SPRITZ_TORRENT_SEEK = '1'; else delete process.env.SPRITZ_TORRENT_SEEK;
+  process.env.SPRITZ_TORRENT_SEEK = on ? '1' : '0';
   return prev;
 }
 function restoreSeek(prev) {
