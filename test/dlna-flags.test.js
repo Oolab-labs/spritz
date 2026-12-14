@@ -11,7 +11,7 @@ const { STATIC, LIVE, flagsFor } = require('../src/main/dlna-flags');
 
 const withSeek = (on, fn) => {
   const prev = process.env.SPRITZ_TORRENT_SEEK;
-  if (on) process.env.SPRITZ_TORRENT_SEEK = '1'; else delete process.env.SPRITZ_TORRENT_SEEK;
+  process.env.SPRITZ_TORRENT_SEEK = on ? '1' : '0';
   try { fn(); } finally {
     if (prev === undefined) delete process.env.SPRITZ_TORRENT_SEEK; else process.env.SPRITZ_TORRENT_SEEK = prev;
   }
@@ -31,8 +31,16 @@ test('a complete file is always advertised as seekable', () => {
   });
 });
 
-test('the torrent proxy is NOT seekable by default', () => {
-  // The default must stay the conservative one: OP=00 is why the LG stopped dropping mid-play.
+test('the torrent proxy is seekable by default (rc.20)', () => {
+  // LG 2026-12-14: with OP=00 the TV could not seek a torrent at all — a DLNA resume started at 0:00
+  // and seeks landed 25 s off (6 of 7 runs failed). Byte-range seeking passed 7 of 7, at 1 and 5 MB/s.
+  const prev = process.env.SPRITZ_TORRENT_SEEK;
+  delete process.env.SPRITZ_TORRENT_SEEK;
+  try { assert.equal(flagsFor('http://192.168.1.9:5000/dlna/tok/Film.mkv'), STATIC); }
+  finally { if (prev !== undefined) process.env.SPRITZ_TORRENT_SEEK = prev; }
+});
+
+test('SPRITZ_TORRENT_SEEK=0 turns it back off: the conservative read-straight-through profile', () => {
   withSeek(false, () => {
     assert.equal(flagsFor('http://192.168.1.9:5000/dlna/tok/Film.mkv'), LIVE);
   });

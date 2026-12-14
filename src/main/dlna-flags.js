@@ -10,27 +10,26 @@
 //
 //   STATIC — a complete, fully seekable source. OP=01 (byte-range seek) plus
 //            STREAMING|BACKGROUND|CONNECTION_STALL|DLNA_V15.
-//   LIVE   — a still-downloading torrent served through the /dlna/ proxy. OP=00, NO byte-seek, so
-//            the television reads linearly and never seeks onto pieces that have not arrived; plus
-//            S0_INCREASE|SN_INCREASE, a source with no fixed end. This is the conservative answer,
-//            and it costs the viewer the scrubber for the whole film.
+//   LIVE   — a still-downloading torrent served through the /dlna/ proxy, read straight through: OP=00, NO
+//            byte-seek, plus S0_INCREASE|SN_INCREASE, a source with no fixed end. The television can then
+//            never seek onto pieces that have not arrived — and cannot seek at all: no scrubber, and a cast
+//            from mid-film starts at 0:00. Now only the fallback (SPRITZ_TORRENT_SEEK=0).
 //
 // CI=0 in both: not transcoded.
 const STATIC = 'DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000';
 const LIVE = 'DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=0D500000000000000000000000000000';
 
-// Letting the television seek inside a still-downloading torrent.
+// Letting the television seek inside a still-downloading torrent. ON BY DEFAULT since rc.20.
 //
-// OFF BY DEFAULT AND UNVERIFIED ON HARDWARE. The claim it makes to the TV — this source is complete
-// and you may byte-seek anywhere in it — is only true because the proxy prioritises the pieces
-// behind a range before serving it (see seek-window.js and torrent.js's ensureBytes). If that
-// priority does not land fast enough on a real swarm, the failure is the mid-play drop OP=00 was
-// chosen to avoid, so it stays opt-in until it has been watched on the LG.
+// The claim it makes to the TV — this source is complete and you may byte-seek anywhere in it — holds
+// because the proxy prioritises the pieces behind a range before serving it (seek-window.js and torrent.js's
+// ensureBytes). Checked on the LG 2026-12-14 against a local seeder capped at 1 and 5 MB/s: resume at 9:00,
+// seek back, seek forward and a plain start all passed (7 of 7, start error under 1.4 s); with it off, 6 of
+// 7 failed — resumes never started and seeks landed 25 s off. Not yet watched on a real public swarm.
 //
-//   SPRITZ_TORRENT_SEEK=1
+//   SPRITZ_TORRENT_SEEK=0   back to the read-straight-through profile (LIVE)
 //
-// Rollback is removing the variable: without it not one byte of the advertised profile changes.
-const SEEK_ENABLED = () => process.env.SPRITZ_TORRENT_SEEK === '1';
+const SEEK_ENABLED = () => process.env.SPRITZ_TORRENT_SEEK !== '0';
 
 // Which profile a URL gets. The /dlna/ path is the torrent proxy and nothing else — every other URL
 // this app hands a renderer is a complete file served by /file/.
