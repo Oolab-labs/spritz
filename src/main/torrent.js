@@ -32,9 +32,10 @@ const fileOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'ba
 const META_TIMEOUT = 45000;  // no torrent metadata in this long → dead magnet / no peers
 const STALL_TIMEOUT = 40000; // metadata OK but zero bytes downloaded this long → no data peers
 
-// Curated public-tracker announce list, merged into every magnet/.torrent (webtorrent concats + de-dupes,
-// honoring `private`). A bare info-hash magnet with no trackers relies on DHT alone and often shows "no
-// peers"; these UDP trackers widen the swarm enough to actually start + sustain a 4K stream.
+// Curated public-tracker announce list, merged into every public magnet/.torrent (webtorrent concats and
+// de-dupes, and skips this client-level list for a .torrent flagged private — see getClient). A bare
+// info-hash magnet with no trackers relies on DHT alone and often shows "no peers"; these UDP trackers
+// widen the swarm enough to actually start + sustain a 4K stream.
 // Snapshot of ngosang/trackerslist "best" (refresh occasionally from that repo's trackers_best.txt).
 const BEST_TRACKERS = [
   'udp://tracker.opentrackr.org:1337/announce',
@@ -183,7 +184,10 @@ module.exports = function createTorrent(send, opts = {}) {
       // congestion control yields to all other traffic, so the stream starved with peers to spare:
       // measured on the same swarms, uTP-first 16–31 Mbps vs TCP 72–81 Mbps (line rate). See
       // test/torrent-transport.test.js.
-      client = new WT({ maxConns: 200, dht: true, utp: false });
+      // The public trackers are the client's DEFAULT list, not a per-torrent `announce` option: webtorrent
+      // appends a per-torrent list even to a private torrent (BEP 27), but skips the client default list for
+      // one, so a private torrent only ever talks to the trackers inside it (and, being private, never DHT/PEX).
+      client = new WT({ maxConns: 200, dht: true, utp: false, tracker: { announce: BEST_TRACKERS } });
       const owner = client;
       client.on('error', (e) => { if (!disposed && client === owner && active) send('torrent:error', { message: msg(e) }); });
     }
@@ -368,7 +372,7 @@ module.exports = function createTorrent(send, opts = {}) {
       // deselect: webtorrent otherwise selects the whole torrent on metadata, so a season pack sitting
       // in the file picker downloaded in piece order (episode 1, extras) before anything was chosen,
       // and a picker left open could fill the disk to the reserve. go() selects the chosen file.
-      const t = c.add(src, { path: sessionDir, announce: BEST_TRACKERS, storeCacheSlots: 0, deselect: true }, (torrent) => {
+      const t = c.add(src, { path: sessionDir, storeCacheSlots: 0, deselect: true }, (torrent) => {
         if (gen !== generation || disposed || metadataReady) return;
         metadataReady = true;
         if (metaTimer) { clearTimeout(metaTimer); metaTimer = null; }
