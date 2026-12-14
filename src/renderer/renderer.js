@@ -1367,7 +1367,9 @@ function setInterpolation(on) { settings.interpolation = !!on; soda.player.setIn
 function setAnime4k(mode) { settings.anime4k = mode || ''; soda.player.setShaders(mode || null); $('#set-anime4k').value = settings.anime4k; saveSettings(); }
 function setSkipSponsors(on) {
   settings.skipSponsors = !!on; skipSponsors = !!on; $('#set-sponsors').checked = !!on; saveSettings();
-  if (on && !sponsorSegments.length && currentKey) { const v = youtubeId(currentKey); if (v) soda.sponsorSegments(v).then((s) => { sponsorSegments = s || []; }); }
+  // Only if the same source is still playing when the reply lands (it can take 6 s): applied to whatever
+  // was opened meanwhile, another video's segments would seek it past arbitrary stretches.
+  if (on && !sponsorSegments.length && currentKey) { const key = currentKey, v = youtubeId(key); if (v) soda.sponsorSegments(v).then((s) => { if (currentKey === key) sponsorSegments = s || []; }); }
 }
 function applySettings() {
   setInterpolation(settings.interpolation); setAnime4k(settings.anime4k); setSkipSponsors(settings.skipSponsors);
