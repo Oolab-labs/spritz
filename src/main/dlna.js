@@ -382,7 +382,7 @@ module.exports = function createDlna() {
       '<res protocolInfo="http-get:*:' + (contentType || 'video/mp4') + ':' + dlnaFlags + '"' + resAttrs + '>' + xmlEsc(url) + '</res>' + sub + '</item></DIDL-Lite>';
   }
 
-  // load(location, media, cb) — media = {url, title, contentType, subtitleUrl}
+  // load(location, media, cb) — media = {url, title, contentType, subtitleUrl, size, duration, startSec}
   function load(location, media, cb) {
     const dev = devices.get(location); if (!dev) return cb && cb(new Error('device gone'));
     current = dev;
@@ -438,26 +438,43 @@ module.exports = function createDlna() {
           return setTimeout(() => transportState((tstate) => {
             if (tstate && tstate !== 'STOPPED' && tstate !== 'NO_MEDIA_PRESENT') {
               dlog('[dlna] ...TV reports ' + tstate + ' — the cast DID start; treating as success');
+              seekToStart(dev, media.startSec);
               return cb && cb();
             }
             fail(tstate);
           }), Math.max(50, Math.round(2000 * TSCALE))); // scaled with the SOAP budgets, see TSCALE
         }
         dlog('[dlna] SetAVTransportURI + Play OK');
+        seekToStart(dev, media.startSec);
         cb && cb();
       });
     });
     }
   }
+  // A cast from mid-film: the DIDL has no start offset a TV honours, so Play starts at 0:00 and a Seek
+  // to the Mac's position follows. The LG answers 701 "Transition not available" to a Seek in the first
+  // seconds while it is still TRANSITIONING, so a refused Seek is retried, a second apart, a few times.
+  // Given up silently: main's dlnaStartGate then lets the TV's real clock through after 30 s.
+  const SEEK_TRIES = 8;
+  function seekToStart(dev, startSec, attempt = 1) {
+    if (!(startSec >= 2) || current !== dev) return;
+    soap(dev.avControl, AVT, 'Seek', { InstanceID: 0, Unit: 'REL_TIME', Target: relTime(startSec) }, (err, body) => {
+      const fault = err ? err.message : soapFault(body);
+      if (!fault) return dlog('[dlna] start Seek to ' + relTime(startSec) + ' OK (try ' + attempt + ')');
+      if (current !== dev || attempt >= SEEK_TRIES) return dlog('[dlna] start Seek to ' + relTime(startSec) + ' gave up: ' + fault);
+      setTimeout(() => seekToStart(dev, startSec, attempt + 1), Math.max(50, Math.round(1000 * TSCALE)));
+    });
+  }
   const withAv = (action, args) => { if (current) soap(current.avControl, AVT, action, Object.assign({ InstanceID: 0 }, args), () => {}); };
   function play() { withAv('Play', { Speed: 1 }); }
   function pause() { withAv('Pause', {}); }
   function stop() { withAv('Stop', {}); current = null; }
-  function seek(t) { // REL_TIME hh:mm:ss
+  function relTime(t) { // REL_TIME hh:mm:ss
     const s = Math.max(0, Math.floor(t)), hh = String(Math.floor(s / 3600)).padStart(2, '0'),
       mm = String(Math.floor(s % 3600 / 60)).padStart(2, '0'), ss = String(s % 60).padStart(2, '0');
-    withAv('Seek', { Unit: 'REL_TIME', Target: hh + ':' + mm + ':' + ss });
+    return hh + ':' + mm + ':' + ss;
   }
+  function seek(t) { withAv('Seek', { Unit: 'REL_TIME', Target: relTime(t) }); }
   function setVolume(f) { if (current && current.rcControl) soap(current.rcControl, RCS, 'SetVolume', { InstanceID: 0, Channel: 'Master', DesiredVolume: Math.round(f * 100) }, () => {}); }
   const hmsToSec = (s) => { const m = /(\d+):(\d{2}):(\d{2})/.exec(s || ''); return m ? (+m[1] * 3600 + +m[2] * 60 + +m[3]) : 0; };
   // GetPositionInfo → elapsed/duration so the renderer's remote scrubber actually advances during

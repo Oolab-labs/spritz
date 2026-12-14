@@ -20,7 +20,7 @@ function harness() {
     ipcMain: { on: (ch, fn) => { handlers[ch] = fn; } },
     send: (ch, m) => sent.push(Object.assign({ ch }, m)),
     setEngine: (e) => { ctx.castEngine = e; },
-    captureTracks() {}, dlnaLocalPath: () => null, safeFileSize: () => 0, mpvDur: () => 100,
+    captureTracks() {}, dlnaLocalPath: () => null, safeFileSize: () => 0, mpvDur: () => 100, mpvPos: () => 0,
     dlnaContentType: () => 'video/x-matroska', loadOpts: () => ({}),
     resolveDlna: (url, cb) => resolves.push(cb),
     castFailedLocal: (wasCasting, ch, msg) => { ctx.setEngine('mpv'); ctx.send(ch, { type: 'error', message: msg }); },
