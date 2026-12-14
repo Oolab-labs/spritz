@@ -1979,7 +1979,7 @@ async function leaveReceiver(resumeLocal, holdTv) {
 }
 // The receiver is already idle, so this is Return to Mac without the Stop command. A Return to Mac
 // still awaiting its reply sees activeReceiver !== owner and does nothing more.
-function releaseFromReceiver() {
+function releaseFromReceiver(lost = false) {
   const owner = activeReceiver;
   if (!owner) return;
   activeReceiver = null;
@@ -1988,16 +1988,16 @@ function releaseFromReceiver() {
   refreshCast();
   if (owner.source === sourceIntent) {
     if (typeof restoreLocalTrackMenus === 'function') restoreLocalTrackMenus();
-    restoreReceiverPosition(owner.position, false);
+    restoreReceiverPosition(owner.position, false, lost);
   }
 }
 // The receiver app was quit on the TV mid-film: it closed its session, so no idle report will come. Same as
 // Stop on its remote, once it had reported holding this film.
 function receiverClosed(id, lost) {
   if (!(activeReceiver && activeReceiver.id === id && activeReceiver.confirmed)) return;
-  releaseFromReceiver();
-  // Switched off, or off the network, for two minutes (receiver-service.js LOST_AFTER_MS): say why the film is back here.
-  if (lost) toast('Lost contact with the TV — playing here instead', 5000, 'info');
+  // lost: switched off, or off the network, for two minutes (receiver-service.js LOST_AFTER_MS). The hand-back
+  // note says so; a toast on top of it said "playing here instead" while the film came back paused (review rx-2).
+  releaseFromReceiver(!!lost);
 }
 // The TV finished this film. As DLNA and Google Cast (F3 part A, rc.19): release the finished session, then Up
 // Next on the Mac. If the next item is taken, it is sent to the same TV once it has loaded here
@@ -2023,9 +2023,9 @@ async function playOnReceiver(r) {
   if (!res || !res.ok) { toast((res && res.why) || 'Could not send to that receiver', 3500, 'error'); flashCastError(); }
   else enterReceiver(r, res.mediaId);
 }
-function restoreReceiverPosition(position, byUser) {
+function restoreReceiverPosition(position, byUser, lost = false) {
   soda.player.pause(); soda.player.seek(position); st.paused = true; showIcon('play');
-  noteRemoteTime(position); handBack(byUser, false); // the film never left mpv, so no reload follows
+  noteRemoteTime(position); handBack(byUser, false, lost); // the film never left mpv, so no reload follows
 }
 let receiverTargets = [];
 let receiverPending = [];
@@ -2619,11 +2619,11 @@ function castLoadFailed() {
   if (engine === 'airplay') { handBack(false); exitCasting(); return; }
   castStarted(); noteRemoteTime(st.currentTime); handBack(false);
 }
-function handBack(byUser, reloads = true) { // reloads: main reloads the film (every cast type but Spritz Receiver)
+function handBack(byUser, reloads = true, lost = false) { // reloads: main reloads the film (every cast type but Spritz Receiver)
   // A film that already finished on the TV (Replay here, the TV holding the last frame) comes back finished:
   // Replay, no note. It was coming back paused at its last second with a Play button that only ran into the end (F10a).
   const finished = !!st.ended;
-  handBackNote = { source: sourceIntent, at: lastRemoteAt, byUser: !!byUser, loaded: !reloads, finished };
+  handBackNote = { source: sourceIntent, at: lastRemoteAt, byUser: !!byUser, loaded: !reloads, finished, lost: !!lost };
   if (finished) { if (!reloads) { clearHandBack(); showEnded(); } return; }
   showHandBack();
 }
@@ -2631,7 +2631,7 @@ function showHandBack() {
   const n = handBackNote;
   st.paused = true; showIcon('play');
   try { soda.player.playbackActive(false); } catch (e) {}
-  handBackText.textContent = (n.byUser ? 'Back on this Mac. ' : 'The TV stopped. ') + 'Paused here at ' + toPlayerTime(n.at) + '.';
+  handBackText.textContent = (n.byUser ? 'Back on this Mac. ' : n.lost ? 'Lost contact with the TV. ' : 'The TV stopped. ') + 'Paused here at ' + toPlayerTime(n.at) + '.';
   // Chosen (a laptop, arrow home) and unexpected (the TV with a stop badge) look different, not just read different.
   if (handBackIc) handBackIc.innerHTML = SpritzCastIcons.svg(n.byUser ? 'return-mac' : 'device-stopped');
   handBackEl.classList.remove('hidden');
