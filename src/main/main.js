@@ -757,7 +757,11 @@ if (!gotLock) {
             setEngine('mpv'); stopDlnaPoll();
             send('dlna-event', { type: 'ended', location: dlnaLocation });
           }
-          else if (s === 'STOPPED' && sawPlaying) { resumeLocalFromDlna(); send('dlna-event', { type: 'stopped' }); }
+          // NO_MEDIA_PRESENT once it has played is the TV dropping the item mid-film (some renderers say
+          // that rather than STOPPED when the viewer leaves the player). Before it has played it is the
+          // start-up blip above, and in the last seconds it is the end; in between it matched nothing and
+          // the Mac sat on "casting" for good (sweep 2026-12-14).
+          else if ((s === 'STOPPED' || s === 'NO_MEDIA_PRESENT') && sawPlaying) { resumeLocalFromDlna(); send('dlna-event', { type: 'stopped' }); }
         });
       } catch (e) { busy = false; }
     }, 1000);
