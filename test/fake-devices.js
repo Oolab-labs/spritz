@@ -58,7 +58,9 @@ function fakeEureka({ port = 8008, name = 'Fake webOS TV', delayMs = 0, failFirs
 //   giant     never stop writing the description body, to exhaust memory in the fetcher.
 //   description(base)  serve exactly this body as the description (crafted XML).
 function fakeRenderer({ port = 0, behaviour = 'ok', name = 'Fake DLNA Renderer',
-  urlBase = null, giant = false, description = null, seekFaults = 0 } = {}) {
+  urlBase = null, giant = false, description = null, seekFaults = 0, cutOff = [] } = {}) {
+  // cutOff: SOAP actions answered with headers and half a body, then the connection is dropped —
+  // what a TV whose UPnP stack restarts or that drops off Wi-Fi mid-reply does.
   // seekFaults: answer the first N Seeks with 701 "Transition not available", as the LG does in the
   // first seconds after Play while it is still TRANSITIONING.
   let state = 'STOPPED';
@@ -96,6 +98,11 @@ function fakeRenderer({ port = 0, behaviour = 'ok', name = 'Fake DLNA Renderer',
         res.writeHead(200, { 'Content-Type': 'text/xml' });
         res.end(`<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>${inner || ''}</s:Body></s:Envelope>`);
       };
+      if (cutOff.includes(action)) {
+        res.writeHead(200, { 'Content-Type': 'text/xml', 'Content-Length': '4096' });
+        res.write('<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Bo');
+        return setImmediate(() => req.socket.destroy());
+      }
       if (behaviour === 'wedged') return fault(701, 'Transition not available');
       if (action === 'SetAVTransportURI') { state = 'TRANSITIONING'; return ok(); }
       if (action === 'Play') {
