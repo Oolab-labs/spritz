@@ -58,9 +58,11 @@ function fakeEureka({ port = 8008, name = 'Fake webOS TV', delayMs = 0, failFirs
 //   giant     never stop writing the description body, to exhaust memory in the fetcher.
 //   description(base)  serve exactly this body as the description (crafted XML).
 function fakeRenderer({ port = 0, behaviour = 'ok', name = 'Fake DLNA Renderer',
-  urlBase = null, giant = false, description = null } = {}) {
+  urlBase = null, giant = false, description = null, seekFaults = 0 } = {}) {
+  // seekFaults: answer the first N Seeks with 701 "Transition not available", as the LG does in the
+  // first seconds after Play while it is still TRANSITIONING.
   let state = 'STOPPED';
-  const calls = [];
+  const calls = [], seeks = [];
   const srv = http.createServer((req, res) => {
     const url = req.url || '';
     if (req.method === 'GET') { // description XML
@@ -102,13 +104,18 @@ function fakeRenderer({ port = 0, behaviour = 'ok', name = 'Fake DLNA Renderer',
         return ok();
       }
       if (action === 'Stop') { state = 'STOPPED'; return ok(); }
+      if (action === 'Seek') {
+        seeks.push((/<Target>([^<]*)<\/Target>/.exec(body) || [])[1] || '');
+        if (seekFaults > 0) { seekFaults--; return fault(701, 'Transition not available'); }
+        return ok();
+      }
       if (action === 'GetTransportInfo') return ok(`<CurrentTransportState>${state}</CurrentTransportState>`);
       return ok();
     });
   });
   return new Promise((resolve) => srv.listen(port, lanAddr(), () => resolve({
     srv, port: srv.address().port, location: 'http://' + lanAddr() + ':' + srv.address().port + '/',
-    state: () => state, calls: () => calls.slice()
+    state: () => state, calls: () => calls.slice(), seeks: () => seeks.slice()
   })));
 }
 

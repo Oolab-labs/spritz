@@ -26,6 +26,7 @@ const { presentTargets } = require('./receiver-presentation');
 const { runtimeIdentity } = require('./runtime-identity');
 const { localMediaPath, readTextCapped, httpUrl } = require('./ipc-validate'); // renderer-supplied values
 const { finishedOnTv } = require('./dlna-end'); // a DLNA TV stopping at the end is the film finishing, not Stop
+const { dlnaStartGate } = require('./dlna-start'); // a mid-film DLNA cast: hold the TV's clock until it reaches the start
 const { isAllowedNavigation } = require('./nav-guard'); // window navigation policy
 
 // Safety net: the main process continuously parses UNTRUSTED LAN input (mDNS/SSDP/DLNA/cast
@@ -696,8 +697,10 @@ if (!gotLock) {
   function stopDlnaPoll() { if (dlnaPoll) { clearInterval(dlnaPoll); dlnaPoll = null; } }
   // Poll GetPositionInfo + GetTransportInfo so the remote scrubber advances and a stop-on-TV
   // returns control to local playback (DLNA has no push events).
-  function startDlnaPoll() {
+  function startDlnaPoll(startSec) {
     stopDlnaPoll();
+    // Until the TV reaches the start position its clock reads ~0: not the viewer's place (dlna-start.js).
+    const startReached = dlnaStartGate(startSec);
     // Don't treat the TV's transport state as "user stopped playback" until we've FIRST seen it actually
     // start. Many webOS firmwares briefly report STOPPED / NO_MEDIA_PRESENT in the second or two right
     // after Play while the item loads — resuming local mpv during that window makes the file play on BOTH
@@ -716,6 +719,7 @@ if (!gotLock) {
         dlna.position((p) => {
           answered();
           if (!p || castEngine !== 'dlna') return;
+          if (!startReached(p.cur)) return; // lastAvTime still holds the start position for a hand-back
           lastAvTime = p.cur || lastAvTime;
           dur = p.dur || dur;
           // The LG reading a still-downloading torrent through the DLNA proxy is exactly the case
@@ -828,6 +832,9 @@ if (!gotLock) {
     const localPath = dlnaLocalPath(mpvLastUrl);
     const mediaSize = localPath ? safeFileSize(localPath) : 0;
     const mediaDur = !wasCasting ? mpvDur() : 0;
+    // Where the viewer is, read before teardown like every other route (doCastLoad, the receiver): the TV
+    // starts at 0:00 and is sent here after Play. Kept in lastAvTime until the TV gets there.
+    const startSec = mpvPos() || lastAvTime || 0;
     beginCast();     // synchronously claim the engine ('pending') + tear down any current cast (Audit M4)
     const attempt = castAttempt; // stopped / re-picked / another engine since → this load is not ours to finish
     resolveDlna(mpvLastUrl, (durl) => {
@@ -841,12 +848,13 @@ if (!gotLock) {
         if (attempt !== castAttempt) return;
         try { mpvAddon.command('stop'); } catch (e) {}
         setEngine('dlna');
-        dlna.load(location, { url: durl, title: lastCastTitle, contentType: dlnaContentType(durl), subtitleUrl: subUrl, size: mediaSize, duration: mediaDur }, (err) => {
+        lastAvTime = startSec;
+        dlna.load(location, { url: durl, title: lastCastTitle, contentType: dlnaContentType(durl), subtitleUrl: subUrl, size: mediaSize, duration: mediaDur, startSec }, (err) => {
           if (gen !== loadGen) { try { dlna.stop(); } catch (e) {} setEngine('mpv'); return; } // superseded during load
           if (attempt !== castAttempt) return; // stopped or re-picked during load — don't report, poll, or resume
           // reloaded: mpv was stopped above and resumeLocalFromDlna reloads it paused (see doCastLoad's failure).
           if (err) { resumeLocalFromDlna(); send('dlna-event', { type: 'error', message: err.message, reloaded: true }); }
-          else { dlnaLocation = location; send('dlna-event', { type: 'started', location, withSub: !!subUrl }); startDlnaPoll(); }
+          else { dlnaLocation = location; send('dlna-event', { type: 'started', location, withSub: !!subUrl }); startDlnaPoll(startSec); }
         });
       };
       const sub = externalSubs[0];
