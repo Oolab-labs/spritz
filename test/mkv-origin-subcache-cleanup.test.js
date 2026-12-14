@@ -9,7 +9,7 @@ const body = source.slice(start, source.indexOf('\n  }\n', start) + 4);
 function load(removed, keyframe) {
   const ctx = {
     clog() {}, FFPROBE: 'ffprobe', keyframeProbeArgs: () => [],
-    lastKeyframeAtOrBefore: () => keyframe,
+    originFromProbe: () => keyframe,
     fs: { unlinkSync: (f) => removed.push(f), unlink: (f, cb) => { removed.push(f); if (cb) cb(null); } },
     spawn: () => {
       const on = (ev, fn) => { if (ev === 'close') setImmediate(fn); };
