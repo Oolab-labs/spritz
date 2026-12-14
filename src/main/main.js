@@ -2088,9 +2088,10 @@ if (!gotLock) {
     });
     // The renderer is told about targets and pending pairings; it is never told a credential.
     receivers.on('targets', (list) => send('receiver-event', { type: 'targets', targets: presentTargets(list, receiverTimelineTransport().vodLogical, receiverTimelineTransport().vodSourceDuration) }));
-    receivers.on('playback-stopped', ({ receiverId, closed }) => {
+    receivers.on('playback-stopped', ({ receiverId, closed, lost }) => {
       retireReceiverRequest(receiverId);
-      if (closed) send('receiver-event', { type: 'closed', receiverId }); // the app quit on the TV: no idle report will come
+      // The app quit on the TV, or the TV has been gone too long (lost): no idle report will come.
+      if (closed) send('receiver-event', { type: 'closed', receiverId, ...(lost ? { lost: true } : {}) });
     });
     receivers.on('upnext-choice', (e) => send('receiver-event', { type: 'upnext', receiverId: e.receiverId, choice: e.choice }));
     receivers.on('track-request-error', (e) => send('receiver-event', { type: 'track-error', ...e }));

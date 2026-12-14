@@ -1993,8 +1993,11 @@ function releaseFromReceiver() {
 }
 // The receiver app was quit on the TV mid-film: it closed its session, so no idle report will come. Same as
 // Stop on its remote, once it had reported holding this film.
-function receiverClosed(id) {
-  if (activeReceiver && activeReceiver.id === id && activeReceiver.confirmed) releaseFromReceiver();
+function receiverClosed(id, lost) {
+  if (!(activeReceiver && activeReceiver.id === id && activeReceiver.confirmed)) return;
+  releaseFromReceiver();
+  // Switched off, or off the network, for two minutes (receiver-service.js LOST_AFTER_MS): say why the film is back here.
+  if (lost) toast('Lost contact with the TV — playing here instead', 5000, 'info');
 }
 // The TV finished this film. As DLNA and Google Cast (F3 part A, rc.19): release the finished session, then Up
 // Next on the Mac. If the next item is taken, it is sent to the same TV once it has loaded here
@@ -2236,7 +2239,7 @@ async function initReceivers() {
       activeReceiver.mediaId = ev.mediaId; activeReceiver.trackSignature = null;
     } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500, 'info');
     else if (ev.type === 'track-error') toast(ev.why || 'Track selection failed', 3500, 'error');
-    else if (ev.type === 'closed') receiverClosed(ev.receiverId);
+    else if (ev.type === 'closed') receiverClosed(ev.receiverId, ev.lost);
     else if (ev.type === 'upnext') tvUpNextChoice(ev);
     else if (ev.type === 'pairing') { ++receiverPairingRevision; receiverPending = ev.pending || []; renderReceivers(); renderHomeDevices(); refreshCast(); }
     else if (ev.type === 'position') {

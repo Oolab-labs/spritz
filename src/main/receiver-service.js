@@ -56,8 +56,14 @@ function clearPlayback(s) {
 // process would log a line nobody reads, and discovery would silently stop working.
 const BEACON_PORT = 7737;
 
-function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelectTrack } = {}) {
+// How long a TV that dropped off mid-film (switched off, off the Wi-Fi: no close frame) may take to come back
+// before it is lost contact and the Mac takes the film back. The outage is waited out on purpose — a TV that
+// returns resumes — but it was waited out forever: "casting" with a frozen clock until the viewer pressed Stop.
+const LOST_AFTER_MS = 2 * 60 * 1000;
+function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelectTrack, lostAfterMs = LOST_AFTER_MS } = {}) {
   const clock = now || (() => Date.now());
+  const lostTimers = new Map(); // receiverId -> timer, while a TV holding the film is away
+  const cancelLost = (id) => { const t = lostTimers.get(id); if (t) { clearTimeout(t); lostTimers.delete(id); } };
   const log = (m) => { try { if (onLog) onLog('receiver: ' + m); } catch (e) {} };
   const ev = new EventEmitter();
 
@@ -295,6 +301,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     h.on('hello', ({ sessionId, msg }) => {
       const s = sessions.get(sessionId);
       if (!s || !trusted(sessionId)) return;
+      cancelLost(s.receiverId); // it came back
       // Record what the receiver says it is holding BEFORE deciding anything. This is knowledge
       // about the television, worth having even when the application has no plans for it — without
       // it, re-picking the film already on screen looked like "holding nothing" and restarted it.
@@ -507,6 +514,18 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       if (s && s.receiverId && why === 'closed by receiver' && desired.has(s.receiverId)) {
         clearPlayback(s); desired.delete(s.receiverId);
         ev.emit('playback-stopped', { receiverId: s.receiverId, closed: true });
+      } else if (s && s.receiverId && desired.has(s.receiverId) && !sessionFor(s.receiverId)) {
+        const id = s.receiverId;
+        cancelLost(id);
+        const t = setTimeout(() => {
+          lostTimers.delete(id);
+          if (sessionFor(id) || !desired.has(id)) return; // it came back, or the film was stopped meanwhile
+          log(R.short(id) + ' did not come back within ' + Math.round(lostAfterMs / 1000) + ' s — lost contact; the Mac takes the film back');
+          desired.delete(id);
+          ev.emit('playback-stopped', { receiverId: id, closed: true, lost: true });
+        }, lostAfterMs);
+        if (t && t.unref) t.unref();
+        lostTimers.set(id, t);
       }
       emitTargets();
       // The hub cancels a dead socket's pairing code. Without telling the Mac, a TV that left
@@ -653,6 +672,8 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     hub = null;
     sessions.clear();
     desired.clear();
+    for (const t of lostTimers.values()) clearTimeout(t);
+    lostTimers.clear();
     // Written on the way out as well as on change: a pairing made moments before quit must not be
     // the one that gets lost.
     persist();
