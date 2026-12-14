@@ -124,7 +124,7 @@ async function withService(fn, opts) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const seed = (opts && opts.seed) ? seeded(dir, opts.seed) : { file: path.join(dir, 'receivers.json'), token: null };
   const logs = [];
-  const svc = createReceiverService({ storePath: seed.file, lan: fakeLan(server), onLog: (m) => logs.push(m), beaconPort: 0, onSelectTrack: opts && opts.onSelectTrack });
+  const svc = createReceiverService({ storePath: seed.file, lan: fakeLan(server), onLog: (m) => logs.push(m), beaconPort: 0, onSelectTrack: opts && opts.onSelectTrack, ...(opts && opts.lostAfterMs ? { lostAfterMs: opts.lostAfterMs } : {}) });
   svc.start();
   try {
     await fn({ svc, server, port: server.address().port, token: seed.token, file: seed.file, logs, dir });
@@ -1313,18 +1313,55 @@ test('a dropped socket is still an outage, not a stop', async () => {
   }, { seed: 'lg-1' });
 });
 
+// Sweep 2026-12-14: a TV switched off, or off the Wi-Fi, mid-film sends no close frame. The dropped socket is
+// rightly treated as an outage the TV may come back from, but nothing bounded it: the Mac showed "casting"
+// with a frozen clock until the viewer pressed Stop. Two minutes without the TV coming back is lost contact.
+test('a TV that does not come back within the limit is lost contact, and the Mac takes the film back', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const first = await authed(port, token, 'lg-1', null);
+    svc.play('lg-1', { mediaId: 'm1', url: 'http://mac/a.m3u8' });
+    await first.c.next('load');
+    const stopped = [];
+    svc.on('playback-stopped', (e) => stopped.push(e));
+    first.c.close();
+    await new Promise((r) => setTimeout(r, 400));
+    assert.deepEqual(stopped, [{ receiverId: 'lg-1', closed: true, lost: true }]);
+    const again = await authed(port, token, 'lg-1', null); // the TV is switched on again later
+    assert.equal(await again.c.quiet('load'), true, 'a film the Mac took back was sent to the TV again');
+    again.c.close();
+  }, { seed: 'lg-1', lostAfterMs: 150 });
+});
+
+test('a TV that comes back within the limit keeps the film, and is not later called lost', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const first = await authed(port, token, 'lg-1', null);
+    svc.play('lg-1', { mediaId: 'm1', url: 'http://mac/a.m3u8' });
+    await first.c.next('load');
+    const stopped = [];
+    svc.on('playback-stopped', (e) => stopped.push(e));
+    first.c.close();
+    const again = await authed(port, token, 'lg-1', { mediaId: 'm1', currentTime: 100, state: 'playing' });
+    await new Promise((r) => setTimeout(r, 600));
+    assert.deepEqual(stopped, []);
+    again.c.close();
+  }, { seed: 'lg-1', lostAfterMs: 300 });
+});
+
 test('the Mac lets go when the receiver app closes, once the TV had this film', () => {
   const fs = require('fs'), vm = require('vm');
   const src = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
   const a = src.indexOf('function receiverClosed('), b = src.indexOf('\n}\n', a);
   assert.ok(a >= 0 && b > a);
-  assert.match(src, /ev\.type === 'closed'\) receiverClosed\(ev\.receiverId\)/);
-  const run = (active) => { let released = 0; const ctx = { activeReceiver: active, releaseFromReceiver: () => released++ };
+  assert.match(src, /ev\.type === 'closed'\) receiverClosed\(ev\.receiverId, ev\.lost\)/);
+  const run = (active) => { let released = 0; const ctx = { activeReceiver: active, releaseFromReceiver: () => released++, toast() {} };
     vm.createContext(ctx); vm.runInContext(src.slice(a, b + 2) + "receiverClosed('lg-1')", ctx); return released; };
   assert.equal(run({ id: 'lg-1', confirmed: true }), 1);
   assert.equal(run({ id: 'lg-1', confirmed: false }), 0, 'not before the TV reported holding it');
   assert.equal(run({ id: 'lg-2', confirmed: true }), 0, 'another TV closing is not this one');
   assert.equal(run(null), 0);
+  const toasts = []; const ctx = { activeReceiver: { id: 'lg-1', confirmed: true }, releaseFromReceiver() {}, toast: (m) => toasts.push(m) };
+  vm.createContext(ctx); vm.runInContext(src.slice(a, b + 2) + "receiverClosed('lg-1', true)", ctx);
+  assert.deepEqual(toasts, ['Lost contact with the TV — playing here instead'], 'a lost TV says why the film came back');
 });
 
 // ---- Up Next on the TV (2026-12-09) ----------------------------------------------------------------
