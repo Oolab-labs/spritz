@@ -71,19 +71,28 @@ const MAX_BODY = 1024 * 1024;
 // search, before anything is known about the sender, and is re-fetched from the cache on every
 // discovery; real ones are a few KB. 64 KB is still an order of magnitude of headroom.
 const MAX_DESCRIPTION = 64 * 1024;
+// A reply whose connection drops after the headers (the TV's UPnP stack restarting, Wi-Fi, standby) emits
+// neither the response's 'end' nor the request's 'error', and the socket timeout goes with the socket — so
+// the caller never heard back. The DLNA poll waits for both of its requests before the next round, and one
+// such reply stopped it for the rest of the cast (sweep 2026-12-14). The response's own 'error'/'close'
+// now answer too, and `done` keeps it to one answer whichever of them comes first.
 function httpReq(opts, body, cb, timeoutMs, maxBody) {
   const limit = maxBody || MAX_BODY;
+  let answered = false;
+  const done = (...a) => { if (answered) return; answered = true; cb(...a); };
   const req = http.request(opts, (res) => {
-    let d = '', n = 0, over = false;
+    let d = '', n = 0, over = false, ended = false;
     res.on('data', (c) => {
       if (over) return;
       n += c.length;
       if (n > limit) { over = true; req.destroy(new Error('response too large')); return; }
       d += c;
     });
-    res.on('end', () => { if (!over) cb(null, res, d); });
+    res.on('end', () => { ended = true; if (!over) done(null, res, d); });
+    res.on('error', (e) => done(e));
+    res.on('close', () => { if (!ended) done(new Error(over ? 'response too large' : 'connection closed mid-reply')); });
   });
-  req.on('error', (e) => cb(e)); req.setTimeout(timeoutMs || 6000, () => req.destroy(new Error('timeout')));
+  req.on('error', (e) => done(e)); req.setTimeout(timeoutMs || 6000, () => req.destroy(new Error('timeout')));
   if (body) req.write(body); req.end();
   return req;
 }
