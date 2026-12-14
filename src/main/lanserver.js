@@ -187,10 +187,27 @@ function subSeekArgs(originSec) {
   const o = Number(originSec);
   return Number.isFinite(o) && o > 0 ? ['-ss', String(+o.toFixed(3))] : [];
 }
+// The origin is the last keyframe at or before the start ONLY if the probe read as far as the start. One
+// killed part-way (its 15 s timeout, over a slow torrent) has seen only the head of its window, and the
+// last keyframe there was taken as the origin: casts started 10-25 s early (cast audit 2026-12-14,
+// "stream origin 516s for a start at 540.02s"). Null then, and the caller assumes the whole second —
+// wrong by under one GOP. Half a second of slack: a keyframe missed in it costs no more than that.
+function originFromProbe(csv, sec) {
+  let reached = -Infinity;
+  for (const line of String(csv || '').split('\n')) {
+    const n = Number(line.trim().split(',')[0]);
+    if (line.trim() !== '' && Number.isFinite(n) && n > reached) reached = n;
+  }
+  return reached >= sec - 0.5 ? lastKeyframeAtOrBefore(csv, sec) : null;
+}
 const KEYFRAME_WINDOW_SEC = 30; // long enough to hold the longest GOP a release is likely to use
+// Over the network every second of the window is downloaded first: 30 s of a 6 Mb/s film is ~22 MB,
+// longer than the 15 s the probe gets over a 1 MB/s torrent. 12 s still holds a 10 s GOP (x264's default
+// keyint at 24 fps); a longer one finds no keyframe and falls back to the whole second.
+const REMOTE_KEYFRAME_WINDOW_SEC = 12;
 function keyframeProbeArgs(input, sec) {
-  const from = Math.max(0, Math.floor(sec) - KEYFRAME_WINDOW_SEC);
   const remote = /^https?:\/\//i.test(String(input));
+  const from = Math.max(0, Math.floor(sec) - (remote ? REMOTE_KEYFRAME_WINDOW_SEC : KEYFRAME_WINDOW_SEC));
   return ['-v', 'error', ...(remote ? ['-rw_timeout', '8000000'] : []), '-select_streams', 'v:0',
     '-show_entries', 'packet=pts_time,flags', '-of', 'csv=p=0', '-read_intervals', from + '%' + (sec + 1), input];
 }
@@ -1931,7 +1948,7 @@ module.exports = function createLanServer(opts) {
           originProbe.stdout.on('data', (d) => { probeOut += d; });
           originProbe.stderr.on('data', () => {});
           originProbe.on('error', () => settleOrigin(null));
-          originProbe.on('close', () => settleOrigin(lastKeyframeAtOrBefore(probeOut, resumeFrom)));
+          originProbe.on('close', () => settleOrigin(originFromProbe(probeOut, resumeFrom)));
         }
 
         // Spawn ffmpeg for a mode and watch for readiness. On a failure BEFORE the stream is ready
@@ -2184,7 +2201,7 @@ module.exports = function createLanServer(opts) {
     ps.stdout.on('data', (d) => { out += d; });
     ps.stderr.on('data', () => {});
     ps.on('error', () => finish(null));
-    ps.on('close', () => finish(lastKeyframeAtOrBefore(out, from)));
+    ps.on('close', () => finish(originFromProbe(out, from)));
   }
   // serveMkv(input, opts, cb) → cb(url, sideloadSubs, audioTracks, audioTrack, dur, menuSubs).
   // opts = {caps, audioTrack, startSec, extraSubs, burnSub}
@@ -3938,6 +3955,7 @@ module.exports.isCompleteMaster = isCompleteMaster;
 module.exports.canSynthesizeMaster = canSynthesizeMaster;
 module.exports.CAST_PIPE_MUXFLAGS = CAST_PIPE_MUXFLAGS;
 module.exports.lastKeyframeAtOrBefore = lastKeyframeAtOrBefore;
+module.exports.originFromProbe = originFromProbe;
 module.exports.castSeekArgs = castSeekArgs;
 module.exports.subSeekArgs = subSeekArgs;
 module.exports.CAST_HYGIENE = CAST_HYGIENE;

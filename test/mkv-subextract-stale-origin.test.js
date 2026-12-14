@@ -21,7 +21,7 @@ function fixture(kind) {
     mkvSubProcs: [], path, remuxRoot: '/tmp/test', newToken: () => 'old-origin', clog() {}, Date,
     fs: { mkdirSync() {}, unlinkSync: f => unlinked.push(f), unlink: (f, cb) => { unlinked.push(f); cb && cb(); } },
     safeStat: () => ({ size: 20 }), shiftVtt() {}, sniffCharenc: () => 'UTF-8',
-    subSeekArgs: o => ['-ss', String(o)], keyframeProbeArgs: () => [], lastKeyframeAtOrBefore: () => 196,
+    subSeekArgs: o => ['-ss', String(o)], keyframeProbeArgs: () => [], originFromProbe: () => 196,
     FFMPEG: 'ffmpeg', FFPROBE: 'ffprobe', SUB_BUDGET_MS: 60000, SUB_GRACE_MS: 1000,
     spawn: bin => { const c = mk(); children[bin].push(c); return c; },
     setTimeout: () => 0, clearTimeout() {}, serveFile: (_q, _r, f) => served.push(f),
