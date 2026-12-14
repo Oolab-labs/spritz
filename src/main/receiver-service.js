@@ -605,7 +605,17 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     if (what === 'seek' && (!Number.isFinite(arg) || arg < 0)) return { ok: false, why: 'invalid seek position' };
     if (!hub) return { ok: false, why: 'receiver service not started' };
     const found = sessionFor(receiverId);
-    if (!found) return { ok: false, why: 'receiver is not connected' };
+    if (!found) {
+      // A Stop while the TV is away (switched off, off the Wi-Fi) still stops: the TV is not told, but it must
+      // not be sent the film again when it comes back. It used to return before clearing that (review rx-1).
+      if (what === 'stop') {
+        cancelLost(receiverId);
+        desired.delete(receiverId);
+        if (lan && typeof lan.cancelActive === 'function') { try { lan.cancelActive(); } catch (e) {} }
+        log(R.short(receiverId) + ' stopped while away; it will not be sent the film again');
+      }
+      return { ok: false, why: 'receiver is not connected' };
+    }
     const sid = found.sessionId;
     if (what === 'select-track') {
       log(R.short(receiverId) + ' track request: ' + (arg && arg.kind) + ' ' + String(arg && arg.trackId).slice(0, 32));

@@ -1332,6 +1332,25 @@ test('a TV that does not come back within the limit is lost contact, and the Mac
   }, { seed: 'lg-1', lostAfterMs: 150 });
 });
 
+// Review 2026-12-14 (REVIEW-fixes-188-199, rx-1): Stop on the Mac while the TV is away (switched off, off the
+// Wi-Fi) answered "not connected" before it cleared the film the TV should hold. The TV, back inside the two
+// minutes, was sent the film the viewer had already taken back — and #199's timer, its only other cleanup, was
+// cancelled by that same return.
+test('Stop while the TV is away sticks: a TV that comes back is not sent the film again', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const first = await authed(port, token, 'lg-1', null);
+    svc.play('lg-1', { mediaId: 'm1', url: 'http://mac/a.m3u8' });
+    await first.c.next('load');
+    const gone = new Promise((res) => svc.once('targets', res));
+    first.c.close();
+    await gone;
+    svc.command('lg-1', 'stop');
+    const again = await authed(port, token, 'lg-1', null); // the TV is switched on again within the limit
+    assert.equal(await again.c.quiet('load'), true, 'the film the viewer stopped was sent to the TV again');
+    again.c.close();
+  }, { seed: 'lg-1', lostAfterMs: 60000 });
+});
+
 test('a TV that comes back within the limit keeps the film, and is not later called lost', async () => {
   await withService(async ({ svc, port, token }) => {
     const first = await authed(port, token, 'lg-1', null);
