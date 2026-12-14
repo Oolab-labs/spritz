@@ -1359,9 +1359,31 @@ test('the Mac lets go when the receiver app closes, once the TV had this film', 
   assert.equal(run({ id: 'lg-1', confirmed: false }), 0, 'not before the TV reported holding it');
   assert.equal(run({ id: 'lg-2', confirmed: true }), 0, 'another TV closing is not this one');
   assert.equal(run(null), 0);
-  const toasts = []; const ctx = { activeReceiver: { id: 'lg-1', confirmed: true }, releaseFromReceiver() {}, toast: (m) => toasts.push(m) };
-  vm.createContext(ctx); vm.runInContext(src.slice(a, b + 2) + "receiverClosed('lg-1', true)", ctx);
-  assert.deepEqual(toasts, ['Lost contact with the TV — playing here instead'], 'a lost TV says why the film came back');
+});
+
+// Review 2026-12-14 (REVIEW-fixes-188-199, rx-2): the lost-contact toast said "playing here instead" while the
+// film came back PAUSED, under a hand-back note that said "The TV stopped. Paused here at …". One note, and true:
+// the hand-back note itself says contact was lost; no toast on top of it.
+test('a TV lost for two minutes hands back with one true note: lost contact, paused here', () => {
+  const fs = require('fs'), vm = require('vm');
+  const src = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
+  const fn = (name) => { const a = src.indexOf('function ' + name + '('), b = src.indexOf('\n}\n', a); assert.ok(a >= 0 && b > a, name); return src.slice(a, b + 2); };
+  const toasts = [], released = [];
+  const ctx = { activeReceiver: { id: 'lg-1', confirmed: true }, releaseFromReceiver: (lost) => released.push(lost), toast: (m) => toasts.push(m) };
+  vm.createContext(ctx); vm.runInContext(fn('receiverClosed') + "receiverClosed('lg-1', true)", ctx);
+  assert.deepEqual(toasts, [], 'a second message on top of the hand-back note');
+  assert.deepEqual(released, [true], 'the hand-back was not told the TV was lost');
+
+  const shown = (note) => {
+    const el = { textContent: '', classList: { remove() {} } };
+    const c = { handBackNote: note, st: {}, showIcon() {}, soda: { player: { playbackActive() {} } }, handBackText: el, handBackIc: null,
+      handBackEl: { classList: { remove() {} } }, toPlayerTime: (t) => '0:02:21', SpritzCastIcons: { svg: () => '' } };
+    vm.createContext(c); vm.runInContext(fn('showHandBack') + 'showHandBack()', c);
+    return el.textContent;
+  };
+  assert.equal(shown({ at: 141, byUser: false, lost: true }), 'Lost contact with the TV. Paused here at 0:02:21.');
+  assert.equal(shown({ at: 141, byUser: false }), 'The TV stopped. Paused here at 0:02:21.', 'other hand-backs changed');
+  assert.equal(shown({ at: 141, byUser: true }), 'Back on this Mac. Paused here at 0:02:21.');
 });
 
 // ---- Up Next on the TV (2026-12-09) ----------------------------------------------------------------
