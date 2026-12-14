@@ -452,16 +452,19 @@ module.exports = function createDlna() {
           if (!timedOut) return fail(null);
           dlog('[dlna] Play timed out — verifying what the TV is ACTUALLY doing before giving up');
           return setTimeout(() => transportState((tstate) => {
+            // Stopped, or a newer cast went to this TV, during the wait: the state read here is that
+            // cast's, not this one's, and this load's position must not be sent to it.
+            if (gen !== loadGen || current !== dev) return cb && cb(new Error('superseded'));
             if (tstate && tstate !== 'STOPPED' && tstate !== 'NO_MEDIA_PRESENT') {
               dlog('[dlna] ...TV reports ' + tstate + ' — the cast DID start; treating as success');
-              seekToStart(dev, media.startSec);
+              seekToStart(dev, media.startSec, gen);
               return cb && cb();
             }
             fail(tstate);
           }), Math.max(50, Math.round(2000 * TSCALE))); // scaled with the SOAP budgets, see TSCALE
         }
         dlog('[dlna] SetAVTransportURI + Play OK');
-        seekToStart(dev, media.startSec);
+        seekToStart(dev, media.startSec, gen);
         cb && cb();
       });
     });
@@ -471,14 +474,17 @@ module.exports = function createDlna() {
   // to the Mac's position follows. The LG answers 701 "Transition not available" to a Seek in the first
   // seconds while it is still TRANSITIONING, so a refused Seek is retried, a second apart, a few times.
   // Given up silently: main's dlnaStartGate then lets the TV's real clock through after 30 s.
+  // Tied to the load (gen), not just the TV: after a Stop and a newer cast to the same TV, `current` is
+  // that TV again, and a retry left over from the old cast sent the new film to the old film's position.
   const SEEK_TRIES = 8;
-  function seekToStart(dev, startSec, attempt = 1) {
-    if (!(startSec >= 2) || current !== dev) return;
+  function seekToStart(dev, startSec, gen, attempt = 1) {
+    const stale = () => current !== dev || gen !== loadGen;
+    if (!(startSec >= 2) || stale()) return;
     soap(dev.avControl, AVT, 'Seek', { InstanceID: 0, Unit: 'REL_TIME', Target: relTime(startSec) }, (err, body) => {
       const fault = err ? err.message : soapFault(body);
       if (!fault) return dlog('[dlna] start Seek to ' + relTime(startSec) + ' OK (try ' + attempt + ')');
-      if (current !== dev || attempt >= SEEK_TRIES) return dlog('[dlna] start Seek to ' + relTime(startSec) + ' gave up: ' + fault);
-      setTimeout(() => seekToStart(dev, startSec, attempt + 1), Math.max(50, Math.round(1000 * TSCALE)));
+      if (stale() || attempt >= SEEK_TRIES) return dlog('[dlna] start Seek to ' + relTime(startSec) + ' gave up: ' + fault);
+      setTimeout(() => seekToStart(dev, startSec, gen, attempt + 1), Math.max(50, Math.round(1000 * TSCALE)));
     });
   }
   const withAv = (action, args) => { if (current) soap(current.avControl, AVT, action, Object.assign({ InstanceID: 0 }, args), () => {}); };
