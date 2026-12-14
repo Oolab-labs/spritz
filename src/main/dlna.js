@@ -392,9 +392,16 @@ module.exports = function createDlna() {
   }
 
   // load(location, media, cb) — media = {url, title, contentType, subtitleUrl, size, duration, startSec}
+  // Every load and stop bumps this. A load's failure is still its caller's (cb), but the module-wide
+  // 'error' — which main hands to the renderer, which tears down whatever cast is CURRENT — is raised
+  // only by the latest load still in force: a stale fault arriving after a Stop or a newer load showed
+  // "TV rejected the file", or handed a newer, playing cast back to the Mac (sweep 2026-12-14).
+  let loadGen = 0;
   function load(location, media, cb) {
     const dev = devices.get(location); if (!dev) return cb && cb(new Error('device gone'));
     current = dev;
+    const gen = ++loadGen;
+    const report = (e) => { if (gen === loadGen && current === dev) ev.emit('error', e); else dlog('[dlna] stale load failure not reported: ' + e.message); };
     const meta = didl(media.url, media.title, media.contentType, media.subtitleUrl, media.size, media.duration);
     dlog('[dlna] load "' + (media.title || '') + '" ct=' + media.contentType + ' url=' + String(media.url).slice(0, 90));
     dlog('[dlna] DIDL=' + meta);
@@ -414,7 +421,7 @@ module.exports = function createDlna() {
         // 701 after the Stop above means the renderer is genuinely wedged, not that the file is bad.
         // Say so, because "TV rejected the file" sends the user hunting the wrong problem entirely.
         const wedged = /^701\b/.test(fault);
-        ev.emit('error', { message: wedged
+        report({ message: wedged
           ? 'The TV’s DLNA player is stuck and won’t accept new media. Stop playback on the TV, or restart it, then try again.'
           : 'TV rejected the file (' + fault + ')' });
         return cb && cb(new Error(fault));
@@ -439,7 +446,7 @@ module.exports = function createDlna() {
           const timedOut = !!(e2 && /timeout/i.test(e2.message || ''));
           const fail = (tstate) => {
             dlog('[dlna] Play REJECTED: ' + f2 + (tstate ? ' (TV state=' + tstate + ')' : ''));
-            ev.emit('error', { message: 'TV could not start playback (' + f2 + ')' });
+            report({ message: 'TV could not start playback (' + f2 + ')' });
             cb && cb(new Error(f2));
           };
           if (!timedOut) return fail(null);
@@ -477,7 +484,7 @@ module.exports = function createDlna() {
   const withAv = (action, args) => { if (current) soap(current.avControl, AVT, action, Object.assign({ InstanceID: 0 }, args), () => {}); };
   function play() { withAv('Play', { Speed: 1 }); }
   function pause() { withAv('Pause', {}); }
-  function stop() { withAv('Stop', {}); current = null; }
+  function stop() { withAv('Stop', {}); current = null; loadGen++; }
   function relTime(t) { // REL_TIME hh:mm:ss
     const s = Math.max(0, Math.floor(t)), hh = String(Math.floor(s / 3600)).padStart(2, '0'),
       mm = String(Math.floor(s % 3600 / 60)).padStart(2, '0'), ss = String(s % 60).padStart(2, '0');
