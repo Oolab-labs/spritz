@@ -1299,6 +1299,15 @@ if (!gotLock) {
   cast.on('ended', () => {
     castLog('receiver reported the media FINISHED' + (castMkv && castMkv.dur ? ' (stream was ' + Math.round(castMkv.dur) + 's long)' : '') + ' — tearing the session down and clearing resume');
     if (castEngine !== 'chromecast') return;
+    // FINISHED is how the receiver reads a stream that ENDED CLEANLY — and the live pipe ends cleanly
+    // when its torrent source closes or stalls mid-film: ffmpeg logs "Error during demuxing" and still
+    // exits 0 (checked with the bundled build, 2026-12-14). Far from the end of the film that is a lost
+    // stream, not the end: recover it rather than clear resume and offer Up Next. A direct cast is the
+    // file itself, which nothing here can cut short.
+    if (castMkv && !castMkv.direct && castMkv.dur > 0 && !finishedOnTv(lastCastPos, castMkv.dur)) {
+      castLog('FINISHED at ' + Math.round(lastCastPos || 0) + 's of ' + Math.round(castMkv.dur) + 's — the stream was cut short, not the film; recovering');
+      return recoverCast('stream ended early');
+    }
     setEngine('mpv'); castMkv = null;
     try { cast.stop(); } catch (e) {}
     send('cast-event', { type: 'ended' });
