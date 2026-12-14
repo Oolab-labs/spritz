@@ -1252,11 +1252,6 @@ if (!gotLock) {
     // and the cast screen would sit on a session that has nothing loaded.
     if (castEngine === 'chromecast' && s.playerState === 'IDLE' && castRecovery.endedByViewer(s.idleReason)) return endCastByViewer(s.idleReason);
     confirmObservation(s);
-    // Subtitles can also be changed on the TV's own remote, which never reaches our IPC. Since every
-    // track but the selected one is served as a stub, not noticing that would hand the remote a list
-    // of tracks that are selectable and permanently blank — worse than offering none. The receiver
-    // reporting a different activeTrackId IS the selection; treat it exactly like one made in our UI.
-    adoptReceiverSub(s);
     // Only believe the clock while the receiver is actually showing the film. It reports
     // currentTime 0 during IDLE and BUFFERING, and taking that at face value wipes the resume
     // position — observed: a recast triggered while paused at 3876s relaunched at 3391s, minutes
@@ -1276,6 +1271,16 @@ if (!gotLock) {
     // does on any stall, and which we do not control — this is what stops the restart being served
     // from the original seek point, minutes behind where it is playing.
     if (castMkv && believable) { try { lan.noteCastPosition(s.currentTime); } catch (e) {} }
+    // Subtitles can also be changed on the TV's own remote, which never reaches our IPC. Since every
+    // track but the selected one is served as a stub, not noticing that would hand the remote a list
+    // of tracks that are selectable and permanently blank — worse than offering none. The receiver
+    // reporting a different activeTrackId IS the selection; treat it exactly like one made in our UI.
+    //
+    // AFTER this status's position is taken: the re-cast starts from lastCastPos. A TV carries the subtitle
+    // left on in the previous cast into the next one, so its very first PLAYING already names a track —
+    // and read before the position, that re-cast used the 0 lastCastPos is reset to at cast start: a cast
+    // resumed at 1:00 restarted at 0:00 (cast audit 2026-12-14).
+    adoptReceiverSub(s);
     const dur = (castMkv && castMkv.dur) || (s.media && s.media.duration) || 0; // MKV stream length is the source's
     // And tell the TORRENT engine, so its critical piece window travels with the receiver the way it
     // already travels with mpv. Without this the window froze wherever local playback last left it
