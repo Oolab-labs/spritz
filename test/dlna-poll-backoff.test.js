@@ -15,7 +15,7 @@ function harness() {
   let tick = null, stops = 0;
   const ctx = {
     castEngine: 'dlna', castAttempt: 0, lastAvTime: 100, mpvLastUrl: '/film.mkv', torrent: { setPlayhead() {} },
-    playheadUpdate: () => null, finishedOnTv: () => false, loadOpts: () => ({}), dlnaStartGate: () => () => true,
+    playheadUpdate: () => null, finishedOnTv: () => false, loadOpts: () => ({}), dlnaStartGate: () => () => true, dlnaFrozenWatch: () => () => false, dlnaLocalPath: () => '/film.mkv', dlnaPausedByUs: false,
     setInterval: (fn) => { tick = fn; return 1; }, clearInterval: () => { tick = null; },
     send: (ch, m) => sent.push(m), setEngine: (e) => { ctx.castEngine = e; },
     mpvAddon: { command: (...a) => loads.push(a) },

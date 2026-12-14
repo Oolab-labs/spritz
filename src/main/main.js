@@ -27,6 +27,7 @@ const { runtimeIdentity } = require('./runtime-identity');
 const { localMediaPath, readTextCapped, httpUrl } = require('./ipc-validate'); // renderer-supplied values
 const { finishedOnTv } = require('./dlna-end'); // a DLNA TV stopping at the end is the film finishing, not Stop
 const { dlnaStartGate } = require('./dlna-start'); // a mid-film DLNA cast: hold the TV's clock until it reaches the start
+const { dlnaFrozenWatch } = require('./dlna-frozen'); // an LG on its home screen says PLAYING with a frozen clock
 const { isAllowedNavigation } = require('./nav-guard'); // window navigation policy
 
 // Safety net: the main process continuously parses UNTRUSTED LAN input (mDNS/SSDP/DLNA/cast
@@ -711,6 +712,11 @@ if (!gotLock) {
     // stack that was already struggling. And a TV switched off or off Wi-Fi only ever answered null,
     // which was ignored: the Mac sat on 'casting' with a frozen scrubber for the rest of the session.
     let busy = false, misses = 0;
+    // The TV says PLAYING but its clock has stopped (Home on an LG): hand back, for local files only. A torrent
+    // whose download stalls freezes the same way and must keep waiting (dlna-frozen.js).
+    const frozen = dlnaLocalPath(mpvLastUrl) ? dlnaFrozenWatch({ pausedByUs: () => dlnaPausedByUs }) : () => false;
+    let tvCur = null; // the TV's own last position, before the start gate
+    dlnaPausedByUs = false; // a new cast starts playing
     dlnaPoll = setInterval(() => {
       if (busy) return;
       let pending = 2; busy = true;
@@ -719,6 +725,7 @@ if (!gotLock) {
         dlna.position((p) => {
           answered();
           if (!p || castEngine !== 'dlna') return;
+          tvCur = p.cur;
           if (!startReached(p.cur)) return; // lastAvTime still holds the start position for a hand-back
           lastAvTime = p.cur || lastAvTime;
           dur = p.dur || dur;
@@ -738,6 +745,11 @@ if (!gotLock) {
             return;
           }
           misses = 0;
+          if (frozen(s, tvCur)) {
+            resumeLocalFromDlna();
+            send('dlna-event', { type: 'error', message: 'The TV stopped playing (it may have gone to its home screen). Playing here instead.' });
+            return;
+          }
           if (s !== 'STOPPED' && s !== 'NO_MEDIA_PRESENT') sawPlaying = true; // PLAYING / TRANSITIONING / PAUSED_PLAYBACK
           // The TV finished the film: don't reload it on the Mac at its last frame. The renderer moves on to
           // the next episode and sends it to the same TV (dlnaLocation), or goes home.
@@ -879,8 +891,9 @@ if (!gotLock) {
       m2ts: 'video/mp2t', mov: 'video/quicktime', m4v: 'video/x-m4v', wmv: 'video/x-ms-wmv',
       flv: 'video/x-flv', mpg: 'video/mpeg', mpeg: 'video/mpeg', ogv: 'video/ogg' }[(ext || '').toLowerCase()]) || 'video/mp4';
   }
-  ipcMain.on('dlna:play', () => { try { dlna.play(); } catch (e) {} });
-  ipcMain.on('dlna:pause', () => { try { dlna.pause(); } catch (e) {} });
+  let dlnaPausedByUs = false; // a Pause from the Mac: the frozen-clock check must not take it for Home on the TV
+  ipcMain.on('dlna:play', () => { dlnaPausedByUs = false; try { dlna.play(); } catch (e) {} });
+  ipcMain.on('dlna:pause', () => { dlnaPausedByUs = true; try { dlna.pause(); } catch (e) {} });
   ipcMain.on('dlna:seek', (_e, { t } = {}) => { try { dlna.seek(t); } catch (e) {} });
   ipcMain.on('dlna:setVolume', (_e, { f } = {}) => { try { dlna.setVolume(f); } catch (e) {} });
   ipcMain.on('dlna:stop', () => { resumeLocalFromDlna(); send('dlna-event', { type: 'stopped' }); });
