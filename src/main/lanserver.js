@@ -2407,7 +2407,7 @@ module.exports = function createLanServer(opts) {
     const sub = mkvEntry.subs.find((s) => s.name === base);
     if (!sub) { res.writeHead(404); res.end(); return; }
     const cached = mkvEntry.subCache[base];
-    if (cached && safeStat(cached)) return serveFile(req, res, cached);
+    if (cached && safeStat(cached) && !subIsPartial(cached)) return serveFile(req, res, cached);
     if (req.method === 'HEAD') {
       res.writeHead(200, { 'Content-Type': 'text/vtt; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
       res.end(); return;
@@ -2441,6 +2441,9 @@ module.exports = function createLanServer(opts) {
     } catch (x) {}
   }
 
+  // A track cut off at its deadline (see runSubExtract) — served once, never reused as the whole track.
+  function subIsPartial(file) { return !!(mkvEntry && mkvEntry.subPartials && mkvEntry.subPartials[file]); }
+
   function runSubExtract(req, res, token, name, finished) {
     const done = (() => { let called = false; return () => { if (!called) { called = true; finished(); } }; })();
     // Waiting in the queue takes time, and the receiver may have given up during it. Extracting for a
@@ -2451,7 +2454,7 @@ module.exports = function createLanServer(opts) {
     const sub = mkvEntry.subs.find((s) => s.name === base);
     if (!sub) { try { res.writeHead(404); res.end(); } catch (x) {} return done(); }
     const cached = mkvEntry.subCache[base];
-    if (cached && safeStat(cached)) { serveFile(req, res, cached); return done(); }
+    if (cached && safeStat(cached) && !subIsPartial(cached)) { serveFile(req, res, cached); return done(); }
     try { fs.mkdirSync(path.join(remuxRoot, 'subs'), { recursive: true }); } catch (e) {}
     const out = path.join(remuxRoot, 'subs', newToken() + '.vtt');
     // Embedded subtitles start at the position the cast started from, with absolute timestamps.
@@ -2551,14 +2554,35 @@ module.exports = function createLanServer(opts) {
       // A clean exit means the file is complete. A killed one may end mid-cue, so it is trimmed back
       // to the last complete cue — a receiver that rejects a malformed tail drops the whole track,
       // which would turn "some subtitles" into "no subtitles".
+      // A retry of a track that was cut off before can come back with less (a stalled torrent): the
+      // earlier partial is then still the best this cast has, so it is served again rather than nothing.
+      const earlier = mkvEntry.subCache[base];
+      const keepEarlier = () => {
+        clog('sub extract ' + base + ': retry got no more than before — serving the earlier partial track');
+        try { fs.unlinkSync(out); } catch (x) {}
+        serveFile(req, res, earlier); done();
+      };
+      const hasEarlier = earlier && earlier !== out && subIsPartial(earlier) && safeStat(earlier);
       if (code !== 0) {
         let salvaged = null;
         try { salvaged = trimToCompleteCues(fs.readFileSync(out, 'utf8')); } catch (x) {}
+        if (!salvaged && hasEarlier) return keepEarlier();
         if (!salvaged) { clog('sub extract ' + base + ': nothing usable extracted'); return fail(); }
+        if (hasEarlier) {
+          let before = 0; try { before = coverageEnd(fs.readFileSync(earlier, 'utf8')); } catch (x) {}
+          if (coverageEnd(salvaged) <= before) return keepEarlier();
+        }
         try { fs.writeFileSync(out, salvaged); } catch (x) { return fail(); }
         clog('sub extract ' + base + ': serving partial track covering to ' + Math.round(coverageEnd(salvaged)) + 's');
       }
       if (!safeStat(out)) return fail();
+      // A partial track is served to this request but not kept as THE track: it stays in subCache only
+      // so the usual cleanup finds it, flagged so the next request for the track extracts again — by
+      // then the torrent has more of the film. It used to be cached like a complete one, and every later
+      // fetch in the cast (track off and on, a receiver re-fetch) got the same few minutes of cues.
+      const prev = mkvEntry.subCache[base];
+      if (prev && prev !== out && subIsPartial(prev)) { try { fs.unlinkSync(prev); } catch (x) {} }
+      if (code !== 0) (mkvEntry.subPartials || (mkvEntry.subPartials = {}))[out] = true;
       shiftVtt(out, mkvEntry.subDelay); mkvEntry.subCache[base] = out; serveFile(req, res, out);
       done();
     });
