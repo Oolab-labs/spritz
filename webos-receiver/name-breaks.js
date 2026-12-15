@@ -8,7 +8,15 @@
     var s = typeof name === 'string' ? name : '';
     return s.replace(/([._\-\])])(?=\S)/g, '$1' + ZWSP);
   }
-  var api = { soft: soft };
+  /* A name with an episode code, split at the code (mockup next-ui `long-upnext`): the show part, then from the code
+   * on. Each is a line of its own, so the code is never what the clamp cuts. One part when there is no code, or
+   * nothing before it. */
+  function episodeLines(name) {
+    var s = typeof name === 'string' ? name : '';
+    var i = s.search(/S\d\dE\d\d/i);
+    return i > 0 ? [s.slice(0, i), s.slice(i)] : [s];
+  }
+  var api = { soft: soft, episodeLines: episodeLines };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpritzNameBreaks = api;
 })(typeof window !== 'undefined' ? window : this);

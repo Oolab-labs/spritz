@@ -49,7 +49,7 @@
   /* Few, large actions, reachable with arrows + OK: the person is on a sofa with a remote. */
   .btnrow { display: flex; gap: 20px; margin-top: 56px; }
   /* "You stopped here" (mockup next/tv-next.html carryon): the last film on this TV, under "Ready to play". */
-  #carry { margin-top: 64px; width: 1040px; box-sizing: border-box; display: flex; gap: 40px; align-items: center;
+  #carry { margin-top: 64px; width: 1180px; box-sizing: border-box; display: flex; gap: 40px; align-items: center;
     padding: 30px; border-radius: 28px; background: rgba(255,255,255,.05); border: 1.5px solid var(--line); }
   #carry .p[hidden], #carry button[hidden] { display: none; }
   #carry[hidden], #carry .pic[hidden] { display: none; }
@@ -57,7 +57,7 @@
   #carry .pic { width: 360px; height: 202px; border-radius: 18px; flex: none; background: #000; overflow: hidden; }
   #carry .pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
   #carry .k { font-size: 22px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--ink3); }
-  #carry .n { font-size: 40px; font-weight: 650; margin-top: 10px; letter-spacing: -.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #carry .n { font-size: 38px; font-weight: 650; margin-top: 10px; letter-spacing: -.3px; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   #carry .w { font-size: 26px; color: var(--ink2); margin-top: 10px; font-variant-numeric: tabular-nums; }
   #carry .p { width: 360px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.18); margin-top: 18px; overflow: hidden; }
   #carry .p i { display: block; height: 100%; width: 0; background: var(--blue); }
@@ -301,6 +301,9 @@
   #stage.upnext #ui, #stage.upnext #bigstate { visibility: hidden; }
   #upnext .kicker { font-size: 24px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: var(--ink3);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* A name with an episode code: one line for the show part, one from the code on (mockup next-ui long-upnext). */
+  #upnext-name.split { display: block; }
+  #upnext-name.split span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #upnext-name { margin: 14px 0 6px; font-size: 46px; font-weight: 650; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   #upnext-from { font-size: 26px; color: var(--ink2); }
   #upnext-from:empty { display: none; }
@@ -1005,7 +1008,7 @@ function paintCarry() {
   var box = el('carry'), was = !box.hidden;
   box.hidden = !show;
   if (!show) return;
-  el('carry-name').textContent = v.title;
+  el('carry-name').textContent = typeof SpritzNameBreaks === 'undefined' ? v.title : SpritzNameBreaks.soft(v.title);
   el('carry-when').textContent = v.line;
   var next = v.kind === 'next';
   el('carry-k').textContent = next ? 'Up next' : 'You stopped here';
@@ -1868,12 +1871,20 @@ var UPNEXT_LIFT_MS = 500, NOWTITLE_LAG_MS = 250, NOWTITLE_HOLD_MS = 2400, UPNEXT
 function reducedMotion() {
   try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
 }
+function paintUpNextName(name) {
+  var box = el('upnext-name');
+  var parts = typeof SpritzNameBreaks === 'undefined' ? [name || ''] : SpritzNameBreaks.episodeLines(name);
+  while (box.firstChild) box.removeChild(box.firstChild);
+  if (parts.length < 2) { box.className = ''; box.textContent = typeof SpritzNameBreaks === 'undefined' ? (name || '') : SpritzNameBreaks.soft(name); return; }
+  box.className = 'split';
+  for (var i = 0; i < parts.length; i++) { var line = document.createElement('span'); line.textContent = parts[i]; box.appendChild(line); }
+}
 function showUpNext(m) {
   if (m.close) { liftUpNext(); return; } // the Mac took Play now: the next film's load follows
   if (!media.id) { hideUpNext(); return; }
   var v = SpritzUpNext.view(m), fresh = !upNextUp, card = el('upnext');
   el('upnext-k').textContent = v.kicker;
-  el('upnext-name').textContent = v.name;
+  paintUpNextName(v.name);
   el('upnext-from').textContent = v.detail;
   el('upnext-go').textContent = v.primary;
   el('upnext-cancel').textContent = v.secondary;
