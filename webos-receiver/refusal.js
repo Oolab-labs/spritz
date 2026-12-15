@@ -16,7 +16,17 @@
       conn: mac + ' · not paired' };
   }
 
-  var api = { view: view };
+  /* A Mac whose discovery reply or messages speak a newer protocol than this TV (mockup next-ui `tvupdate`). The
+   * link named is the Mac's own (Devices, "Show the TV installer in Finder"). */
+  function tvUpdate(macName) {
+    var mac = typeof macName === 'string' && macName ? macName : 'Spritz';
+    return { h1: 'Update Spritz Receiver on this TV',
+      lede: 'Spritz on ' + mac + ' is newer than this TV\u2019s receiver. Install the receiver from the same release: in Spritz, Devices, Show the TV installer in Finder.',
+      conn: mac + ' \u00b7 newer Spritz', eyebrow: 'Almost there', tone: 'wait' };
+  }
+  function newerProtocol(theirs, ours) { return typeof theirs === 'number' && theirs > ours; }
+
+  var api = { view: view, tvUpdate: tvUpdate, newerProtocol: newerProtocol };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpritzRefusal = api;
 })(typeof window !== 'undefined' ? window : this);

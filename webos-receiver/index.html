@@ -664,6 +664,22 @@ var PROBE_CONCURRENCY = 24;      // enough to sweep a /24 in about a second, few
 /* A probe succeeds only if Spritz answers AND has a control channel ready. `port: null` means
  * lanserver has not listened yet — "not ready", not "not here" — so the sweep keeps looking rather
  * than latching onto a Spritz that cannot yet be connected to. */
+/* What each Spritz said about itself in its discovery reply: its protocol (to catch a newer Mac before a socket hangs
+ * on it; mockup next-ui tvupdate) and its name. */
+var beacons = {};
+function noteBeacon(ip, j) { beacons[ip] = { protocol: j.protocol, name: typeof j.name === 'string' ? j.name.slice(0, 64) : '' }; }
+function beaconNewer(h) { var b = beacons[h]; return !!b && SpritzRefusal.newerProtocol(b.protocol, PROTOCOL_VERSION); }
+function V_NEWER(v) { return SpritzRefusal.newerProtocol(v, PROTOCOL_VERSION); }
+/* A newer Mac: say so instead of "Connecting…", and keep checking (this TV may be updated, or the Mac rolled back). */
+function showTvUpdate(h) {
+  refusalView = SpritzRefusal.tvUpdate(macNameText() || (beacons[h] && beacons[h].name) || '');
+  refusal = refusalView.h1;
+  refusalOffersRepair = false;
+  hideFind();
+  setConn(false, refusal);
+  refreshIdleActions();
+  retry();
+}
 function probe(ip, ok, fail, timeoutMs) {
   var x = new XMLHttpRequest();
   var done = false;
@@ -675,6 +691,7 @@ function probe(ip, ok, fail, timeoutMs) {
       if (x.readyState !== 4) return;
       var j = null;
       try { j = JSON.parse(x.responseText); } catch (e) {}
+      if (x.status === 200 && j && j.spritz === true) noteBeacon(ip, j);
       finish(x.status === 200 && j && j.spritz === true && !!j.port, j && j.port);
     };
     x.ontimeout = function () { finish(false); };
@@ -1036,6 +1053,7 @@ function connect() {
       return watchRemembered();
     }
     rememberHost(h);
+    if (beaconNewer(h)) return showTvUpdate(h);
     var url = 'ws://' + h + ':' + PORT + '/receiver';
     setConn(false, 'Connecting to ' + h + '…');
     if (ws) { var old = ws; ws = null; try { old.close(); } catch (e) {} }
@@ -1057,6 +1075,7 @@ function connect() {
     sock.onmessage = function (ev) {
       var m = null;
       try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m && typeof m.v === 'number' && V_NEWER(m.v)) { showTvUpdate(h); try { sock.close(); } catch (e) {} return; }
       if (!m || m.v !== PROTOCOL_VERSION) return;
       onMessage(m);
     };
@@ -1126,12 +1145,13 @@ function setConn(on, text) {
   el('home').className = on || refusal ? '' : 'waiting';
   function words() {
     el('conn').textContent = on ? (macNameText() ? 'Connected to ' + macNameText() : 'Connected') : (refusal || text || 'Disconnected');
-    el('eyebrow').textContent = on ? 'Connected' : refusal ? 'Not connected' : 'Spritz Receiver';
-    el('hint').textContent = on ? (media.id ? 'Playing' : 'Ready to play') : (refusal || 'Waiting for Spritz');
     var rv = !on && refusal && refusalView && refusalView.h1 === refusal ? refusalView : null;
+    el('eyebrow').textContent = rv && rv.eyebrow ? rv.eyebrow : on ? 'Connected' : refusal ? 'Not connected' : 'Spritz Receiver';
+    el('hint').textContent = on ? (media.id ? 'Playing' : 'Ready to play') : (refusal || 'Waiting for Spritz');
     el('lede').textContent = rv ? rv.lede : '';
     el('lede').hidden = !rv;
-    el('eyebrow').className = 'eyebrow' + (rv ? ' warn' : '');
+    el('eyebrow').className = 'eyebrow' + (rv && rv.tone !== 'wait' ? ' warn' : '');
+    if (rv && rv.tone === 'wait') el('dot').className = 'dot wait';
     if (rv) el('conn').textContent = rv.conn;
     if (typeof paintCarry === 'function') paintCarry();
   }
