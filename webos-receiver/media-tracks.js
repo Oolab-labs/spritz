@@ -74,6 +74,7 @@
       ['id', 'vertical', 'snapToLines', 'line', 'lineAlign', 'position', 'positionAlign', 'size', 'align', 'pauseOnExit'].forEach(function (key) {
         if (cue[key] !== undefined) { try { copy[key] = cue[key]; } catch (e) {} }
       });
+      if (cue.spritzBase) copy.spritzBase = cue.spritzBase; // a subtitle offset stays undoable (subtitle-timing.js)
       next.addCue(copy); count++;
     }
     return count;

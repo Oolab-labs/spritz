@@ -1,7 +1,9 @@
 (function (root) {
   'use strict';
-  function open(kind, tracks) {
+  /* opts.timing: the current subtitle offset, as a label. When given, Subtitles ends with a "Timing" row. */
+  function open(kind, tracks, opts) {
     var items = kind === 'subtitle' ? [{ id: 'off', title: 'Off', selected: !tracks.some(function (t) { return t.selected; }) }].concat(tracks) : tracks.slice();
+    if (kind === 'subtitle' && opts && opts.timing) items.push({ id: 'timing', timing: true, value: opts.timing });
     var selected = items.findIndex(function (t) { return t.selected; });
     return { kind: kind, items: items, index: Math.max(0, selected) };
   }
@@ -10,8 +12,8 @@
     return menu.items[menu.index] || null;
   }
   function choice(menu) { return menu.items[menu.index] || null; }
-  function refresh(menu, tracks) {
-    var item = choice(menu), next = open(menu.kind, tracks);
+  function refresh(menu, tracks, opts) {
+    var item = choice(menu), next = open(menu.kind, tracks, opts);
     var index = item ? next.items.findIndex(function (t) { return t.id === item.id; }) : -1;
     if (index !== -1) next.index = index;
     return next;
@@ -20,6 +22,7 @@
   // row on every Up/Down, and a 40-track menu lagged on the TV.
   var names = null;
   function label(item) {
+    if (item.timing) return 'Timing';
     if (item.id === 'off') return 'Off';
     var language = item.lang && item.lang !== 'und' ? item.lang : '';
     try {
@@ -31,6 +34,7 @@
     return language || item.title || 'Track';
   }
   function detail(item) {
+    if (item.timing) return item.value || '';
     if (item.id === 'off') return 'No subtitles';
     var parts = [], title = item.title || '';
     if (title && title.toLowerCase() !== label(item).toLowerCase()) parts.push(title);
