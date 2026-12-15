@@ -2570,6 +2570,7 @@ var loadingSince = 0;
 var downloadNews = null, downloadZeroSince = null, downloadFor = null;
 function noteDownload(m) {
   if (!media.id) return;
+  if (typeof m.mediaId === 'string' && m.mediaId !== media.id) return; /* news about a film this TV no longer plays */
   if (downloadFor !== media.id) { downloadZeroSince = null; downloadFor = media.id; }
   downloadNews = { rate: Number(m.rate) || 0, sources: Number(m.sources) || 0, at: Date.now() };
   downloadZeroSince = SpritzWaiting.zeroSince(downloadZeroSince, downloadNews, downloadNews.at);

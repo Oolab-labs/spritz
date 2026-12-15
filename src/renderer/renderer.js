@@ -1587,7 +1587,8 @@ function forwardDownload(p, now) {
   if (engine !== 'receiver' || !activeReceiver || !p || now - lastDownloadSentAt < 2000) return;
   lastDownloadSentAt = now;
   const sources = Number.isInteger(p.senders) ? p.senders : (Number.isInteger(p.peers) ? p.peers : 0);
-  soda.receiver.command(activeReceiver.id, 'download', { rate: Math.max(0, Math.round(Number(p.speed) || 0)), sources }).catch(() => {});
+  soda.receiver.command(activeReceiver.id, 'download', { rate: Math.max(0, Math.round(Number(p.speed) || 0)), sources,
+    ...(typeof activeReceiver.mediaId === 'string' ? { mediaId: activeReceiver.mediaId } : {}) }).catch(() => {});
 }
 soda.torrent.onProgress((p) => {
   if (!torrentActive) return; // a queued tick must not resurrect a failed/stopped stream
