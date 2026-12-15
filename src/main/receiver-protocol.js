@@ -164,7 +164,9 @@ const subdelay = (sessionId, { mediaId, sec, now } = {}) => envelope('subdelay',
 const lastwatched = (sessionId, { kind, title, positionSec, durationSec, finished, at, frame, now } = {}) => envelope('lastwatched', sessionId,
   typeof title !== 'string' ? {} : Object.assign(kind === 'next' ? { kind, title, finished, at } : { title, positionSec, durationSec, at },
     typeof frame === 'string' ? { frame } : {}), now);
-const download = (sessionId, { rate, sources, now } = {}) => envelope('download', sessionId, { rate, sources }, now);
+// mediaId: the film the news is about, so a report in flight when the film changes is not shown on the next one
+// (review 2026-12-15). Optional: an older Mac sends none.
+const download = (sessionId, { rate, sources, mediaId, now } = {}) => envelope('download', sessionId, { rate, sources, ...(typeof mediaId === 'string' ? { mediaId } : {}) }, now);
 
 // Absolute seconds, never a delta. A relative seek would have to be resolved against a position the
 // Mac only knows second-hand, and the ±30s remote keys are resolved on the TV where the true clock
@@ -354,7 +356,7 @@ function parse(text) {
   if (m.type === 'lastwatched' && has(m, 'title') && !has(m, 'kind') && (typeof m.title !== 'string' || m.title.length > 256 || !isFiniteNum(m.positionSec) || !isFiniteNum(m.durationSec) ||
     m.positionSec < 0 || m.durationSec <= 0 || m.positionSec >= m.durationSec || !isFiniteNum(m.at))) return { ok: false, why: 'invalid lastwatched' };
   if (m.type === 'lastwatched' && has(m, 'frame') && !require('./carry-frame').valid(m.frame)) return { ok: false, why: 'invalid lastwatched frame' };
-  if (m.type === 'download' && (!isFiniteNum(m.rate) || m.rate < 0 || !Number.isInteger(m.sources) || m.sources < 0 || m.sources > 100000)) return { ok: false, why: 'invalid download' };
+  if (m.type === 'download' && (!isFiniteNum(m.rate) || m.rate < 0 || !Number.isInteger(m.sources) || m.sources < 0 || m.sources > 100000 || (has(m, 'mediaId') && (typeof m.mediaId !== 'string' || m.mediaId.length > 256)))) return { ok: false, why: 'invalid download' };
   if (m.type === 'position' && has(m, 'seeking') && typeof m.seeking !== 'boolean') return { ok: false, why: 'invalid seeking' };
   if (m.type === 'position' && has(m, 'paused') && typeof m.paused !== 'boolean') return { ok: false, why: 'invalid paused' };
   return { ok: true, msg: m };
