@@ -22,7 +22,10 @@ function selectSourceAudio(info, requested, hint) {
       id: 'source-audio-' + track.idx,
       title: String(track.name || 'Audio ' + (track.idx + 1)).slice(0, 128),
       lang: String(track.lang || 'und').slice(0, 64),
-      selected: track.idx === index
+      selected: track.idx === index,
+      // For the TV's list ("5.1 · E-AC-3", mockup next-ui tracks-next). Only values the protocol accepts.
+      ...(Number.isInteger(track.channels) && track.channels >= 1 && track.channels <= 16 ? { channels: track.channels } : {}),
+      ...(typeof track.codec === 'string' && /^[a-z0-9_]{1,16}$/.test(track.codec) ? { codec: track.codec } : {})
     })),
     // Plan audio compatibility against the chosen track, including its codec/channels.
     info: { ...info, audio: [selected] }

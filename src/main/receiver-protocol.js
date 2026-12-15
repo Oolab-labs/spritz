@@ -311,7 +311,9 @@ function parse(text) {
   if (m.type === 'load' && has(m, 'subtitles') && !validSubtitleList(m.subtitles)) return { ok: false, why: 'invalid subtitles' };
   if (m.type === 'subtitles' && (typeof m.mediaId !== 'string' || !validSubtitleList(m.subtitles) || !m.subtitles.length)) return { ok: false, why: 'invalid subtitles' };
   if (m.type === 'select-track' && (!['audio', 'subtitle'].includes(m.kind) || typeof m.trackId !== 'string' || m.trackId.length > 32 || (m.kind === 'subtitle' && !validSubtitleId(m.trackId)) || typeof m.mediaId !== 'string')) return { ok: false, why: 'invalid track selection' };
-  if (m.type === 'load' && has(m, 'audioCatalog') && (!Array.isArray(m.audioCatalog) || m.audioCatalog.length > 32 || m.audioCatalog.some(t => !t || typeof t.id !== 'string' || t.id.length > 32 || !/^source-audio-\d+$/.test(t.id) || typeof t.title !== 'string' || t.title.length > 128 || typeof t.lang !== 'string' || t.lang.length > 64 || typeof t.selected !== 'boolean'))) return { ok: false, why: 'invalid source audio catalog' };
+  if (m.type === 'load' && has(m, 'audioCatalog') && (!Array.isArray(m.audioCatalog) || m.audioCatalog.length > 32 || m.audioCatalog.some(t => !t || typeof t.id !== 'string' || t.id.length > 32 || !/^source-audio-\d+$/.test(t.id) || typeof t.title !== 'string' || t.title.length > 128 || typeof t.lang !== 'string' || t.lang.length > 64 || typeof t.selected !== 'boolean' ||
+    (has(t, 'channels') && (!Number.isInteger(t.channels) || t.channels < 1 || t.channels > 16)) ||
+    (has(t, 'codec') && (typeof t.codec !== 'string' || !/^[a-z0-9_]{1,16}$/.test(t.codec)))))) return { ok: false, why: 'invalid source audio catalog' };
   if (m.type === 'load' && has(m, 'subtitleTrackId') && !validSubtitleId(m.subtitleTrackId)) return { ok: false, why: 'invalid subtitle selection' };
   if (m.type === 'load' && has(m, 'picture') && !['hdr10', 'sdr-converted'].includes(m.picture)) return { ok: false, why: 'invalid picture' };
   if (m.type === 'tracks') {

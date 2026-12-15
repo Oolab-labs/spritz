@@ -259,6 +259,7 @@
   .track-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .track-detail { font-size: 24px; font-weight: 400; color: inherit; opacity: .6; white-space: nowrap; }
   .track-detail:empty { display: none; }
+  .track-fmt { margin-left: auto; flex-shrink: 0; font-size: 24px; font-weight: 500; opacity: .6; white-space: nowrap; font-variant-numeric: tabular-nums; }
   #ui.sheet > :not(#track-panel) { visibility: hidden; }
   #ui { z-index: 1; }
   /* Notices: cards top-right, stacked, never over the picture's centre. */
@@ -1515,6 +1516,8 @@ function paintTrackColumn(kind, menu) {
     var tagged = typeof SpritzTrackMenu.tags === 'function' ? SpritzTrackMenu.tags(item) : [];
     for (var t = 0; t < tagged.length; t++) { var tag = document.createElement('span'); tag.className = 'track-tag'; tag.textContent = tagged[t]; button.appendChild(tag); }
     button.appendChild(detail);
+    var format = kind === 'audio' && typeof SpritzTrackMenu.audioFormat === 'function' ? SpritzTrackMenu.audioFormat(item) : '';
+    if (format) { var fmt = document.createElement('span'); fmt.className = 'track-fmt'; fmt.textContent = format; button.appendChild(fmt); }
     if (item.timing) button.className = 'timing';
     button.onclick = function () {
       if (!trackMenu) return;
