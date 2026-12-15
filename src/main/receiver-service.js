@@ -408,6 +408,13 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       ev.emit('upnext-choice', { receiverId: s.receiverId, choice: msg.choice });
     });
 
+    // The TV remote was used. Only the receiverId leaves here: the renderer decides whether that TV is the one
+    // playing for this Mac.
+    h.on('activity', ({ sessionId }) => {
+      const s = sessions.get(sessionId);
+      if (s) ev.emit('activity', { receiverId: s.receiverId });
+    });
+
     h.on('state', ({ sessionId, msg }) => {
       const s = sessions.get(sessionId);
       if (!s || !ownsReport(s, msg)) return;

@@ -368,6 +368,12 @@ function tvUpNextChoice(ev) {
 }
 function goNext(t) { const tv = tvAdvance; tvAdvance = null; if (tv) tv(); t.go(); }
 function noteInput() { lastInputAt = Date.now(); autoAdvances = 0; }
+// The TV remote was used on the Spritz TV app playing for this Mac (or holding its Up Next card): someone is
+// watching, as much as a key pressed here. Another TV on the network says nothing about who is watching this.
+function tvRemoteActivity(ev) {
+  if (!ev) return;
+  if ((activeReceiver && activeReceiver.id === ev.receiverId) || (tvUpNext && tvUpNext === ev.receiverId)) noteInput();
+}
 function idleText(ms) { const m = Math.floor(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min' : m + ' min'; }
 function offerUpNext(t) {
   closeUpNext();
@@ -2241,6 +2247,7 @@ async function initReceivers() {
     else if (ev.type === 'track-error') toast(ev.why || 'Track selection failed', 3500, 'error');
     else if (ev.type === 'closed') receiverClosed(ev.receiverId, ev.lost);
     else if (ev.type === 'upnext') tvUpNextChoice(ev);
+    else if (ev.type === 'activity') tvRemoteActivity(ev);
     else if (ev.type === 'pairing') { ++receiverPairingRevision; receiverPending = ev.pending || []; renderReceivers(); renderHomeDevices(); refreshCast(); }
     else if (ev.type === 'position') {
       if (!ev.position || !Number.isFinite(ev.position.currentTime) || ev.position.currentTime < 0) return;

@@ -2094,6 +2094,7 @@ if (!gotLock) {
       if (closed) send('receiver-event', { type: 'closed', receiverId, ...(lost ? { lost: true } : {}) });
     });
     receivers.on('upnext-choice', (e) => send('receiver-event', { type: 'upnext', receiverId: e.receiverId, choice: e.choice }));
+    receivers.on('activity', (e) => send('receiver-event', { type: 'activity', receiverId: e.receiverId }));
     receivers.on('track-request-error', (e) => send('receiver-event', { type: 'track-error', ...e }));
     receivers.on('pairing', (pending) => send('receiver-event', { type: 'pairing', pending }));
     // A position is EPOCH-LOCAL as the television counts it. Translate to logical film time before

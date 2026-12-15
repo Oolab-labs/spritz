@@ -1405,6 +1405,15 @@ test('a TV lost for two minutes hands back with one true note: lost contact, pau
   assert.equal(shown({ at: 141, byUser: true }), 'Back on this Mac. Paused here at 0:02:21.');
 });
 
+test('remote use on the TV comes back as an activity event', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const { c, hello } = await authed(port, token, 'lg-1');
+    const got = new Promise((res) => svc.once('activity', res));
+    c.send(proto.activity(hello.sid));
+    assert.deepEqual(await got, { receiverId: 'lg-1' });
+  }, { seed: 'lg-1' });
+});
+
 // ---- Up Next on the TV (2026-12-09) ----------------------------------------------------------------
 
 test('Up Next reaches the TV, and the TV remote\'s answer comes back as an event', async () => {
