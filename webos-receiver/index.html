@@ -62,7 +62,7 @@
   #carry .p { width: 360px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.18); margin-top: 18px; overflow: hidden; }
   #carry .p i { display: block; height: 100%; width: 0; background: var(--blue); }
   #carry .btnrow { margin-top: 28px; gap: 16px; }
-  #home button, #pairbox button { height: 76px; padding: 0 40px; border-radius: 38px; font-size: 28px; font-weight: 600;
+  #home button, #pairbox button, #fail button { height: 76px; padding: 0 40px; border-radius: 38px; font-size: 28px; font-weight: 600;
     background: rgba(255,255,255,.08); color: var(--ink); border: 2px solid transparent; }
 
   /* The one moving thing on a waiting screen. Transform-only, so it stays smooth on the TV's engine. */
@@ -230,7 +230,10 @@
   .errcode { font: 24px/1.4 ui-monospace, Menlo, monospace; color: var(--ink3); margin-top: 18px; }
   /* Not an error code: what happened and what to do (the Mac went away, rc.19 audit #9). */
   .errcode.plain { font-family: inherit; font-size: 28px; font-weight: 500; color: var(--ink2); }
-  .failhint { font-size: 24px; color: var(--ink3); margin-top: 40px; }
+  /* A long file name drops to 60 px over three lines on a 1500 px column (mockup next-ui long-error). */
+  #fail-title.fname { font-size: 60px; line-height: 1.12; letter-spacing: -.6px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  #fail.wide h1, #fail.wide .lede { max-width: 1500px; }
+  #fail .btnrow { margin-top: 48px; }
   /* Audio & subtitles: one bottom sheet, both lists side by side (v5 "tracks"). */
   #track-panel.sheet { position: fixed; left: 0; right: 0; bottom: 0; top: 480px; padding: 70px var(--safe) 60px; box-sizing: border-box;
     background: rgba(22,22,28,.94); display: grid; grid-template-columns: 1fr 1fr; column-gap: 48px; z-index: 3; text-shadow: none; }
@@ -293,7 +296,7 @@
   #fmt .fmt-d { font-size: 24px; color: var(--ink2); }
   #fmt .fmt-d b { color: #fff; font-weight: 600; }
   #err .notice-line, #waitcard .notice-line { font-size: 26px; font-weight: 400; color: var(--ink2); }
-  #home button:focus, #pairbox button:focus, #ui button:focus { outline: none; background: var(--ink); color: var(--on-ink); text-shadow: none; }
+  #home button:focus, #pairbox button:focus, #ui button:focus, #fail button:focus { outline: none; background: var(--ink); color: var(--on-ink); text-shadow: none; }
   /* Up Next (design A): a card in the corner over the ended film's last frame, as on the Mac. upnext.js. */
   #upnext { position: absolute; right: var(--safe); bottom: 112px; z-index: 4; width: 760px; padding: 44px 48px 40px; border-radius: 28px;
     background: rgba(22,22,28,.92); box-shadow: 0 24px 60px rgba(0,0,0,.5); }
@@ -359,7 +362,7 @@
   <div id="dbg" hidden aria-hidden="true"></div>
   <div id="nudge" hidden><div class="k">Subtitle timing</div><div class="v"><span class="arr"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="num"><span id="nudge-num">0.0</span><small>s</small></span><span class="arr"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><div class="lbls"><span>Earlier</span><span>Later</span></div><div class="foot"><kbd>OK</kbd> keep · <kbd>Back</kbd> undo</div></div>
   <div id="notices"><div id="fmt" hidden><span class="fmt-badge" id="fmt-badge"></span><span class="fmt-d" id="fmt-d"></span></div><div id="badge"></div><div id="waitcard" hidden><div id="wait-t1"></div><div class="notice-line" id="wait-t2"></div><div class="acts" id="wait-acts" hidden><button id="wait-keep" type="button">Keep waiting</button><button id="wait-stop" type="button">Stop</button></div></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
-  <div id="fail" class="body" hidden><div class="eyebrow fail" id="fail-eyebrow">Can’t play</div><h1 id="fail-title"></h1><div class="errcode" id="fail-code"></div><div class="failhint">Press Back for home</div></div>
+  <div id="fail" class="body" hidden><div class="eyebrow fail" id="fail-eyebrow">Can’t play</div><h1 id="fail-title"></h1><p class="lede" id="fail-lede" hidden></p><div class="errcode" id="fail-code"></div><div class="btnrow"><button id="fail-back" type="button">Back</button></div></div>
   <div id="upnext" hidden role="dialog" aria-labelledby="upnext-name">
     <div class="kicker" id="upnext-k"></div>
     <div id="upnext-name"></div>
@@ -1829,6 +1832,7 @@ function load(m) {
   el('title').textContent = (typeof SpritzNameBreaks === 'undefined' ? (media.title || '') : SpritzNameBreaks.soft(media.title || ''));
   el('err').textContent = '';
   el('fail').hidden = true;
+  failUp = false;
   pointerMode = false; backArmedUntil = 0; el('notice-back').hidden = true;
   report('loading');
   clearSubtitles();
@@ -1958,6 +1962,7 @@ function stop() {
   media = { id: null, url: null, title: null };
   el('stage').style.display = 'none';
   el('fail').hidden = true;
+  failUp = false;
   el('home').style.display = 'flex';
   el('hint').textContent = 'Ready to play';
   report('idle');
@@ -2267,16 +2272,24 @@ function seekBy(sec) {
 }
 
 /* A film this TV cannot play: say so on its own screen. Back leaves it for home. */
+var failUp = false;
 function showFailure(title, code, why) {
   el('fail-eyebrow').textContent = why ? why.eyebrow : 'Can\u2019t play';
   el('fail-eyebrow').className = 'eyebrow' + (why ? '' : ' fail');
-  el('fail-title').textContent = title || 'This film';
+  var long = String(title || '').length > 40;
+  el('fail').className = 'body' + (long ? ' wide' : '');
+  el('fail-title').className = long ? 'fname' : '';
+  el('fail-title').textContent = typeof SpritzNameBreaks === 'undefined' ? (title || 'This film') : SpritzNameBreaks.soft(title || 'This film');
+  el('fail-lede').textContent = 'This TV stopped with an error. Choose the file again in Spritz, or play it on the Mac.';
+  el('fail-lede').hidden = !!why;
   el('fail-code').textContent = code || '';
   el('fail-code').className = 'errcode' + (why ? ' plain' : '');
   el('badge').textContent = '';
   el('fail').hidden = false;
   el('loading').hidden = true;
   hideUi();
+  failUp = true;
+  var fb = el('fail-back'); if (fb && typeof fb.focus === 'function') fb.focus();
 }
 /* The element can fire `error` again after the handler has released the film (seen on the LG): a
  * later report with no title must not rename a failure already on screen. No message, no dash. */
@@ -2337,6 +2350,7 @@ function noteRemoteActivity() {
   if (!remoteActivity) remoteActivity = SpritzRemoteActivity.create(function () { return send('activity', {}); });
   remoteActivity.note(Date.now());
 }
+(function () { var b = el('fail-back'); if (b && b.addEventListener) b.addEventListener('click', function () { stop(); }); })();
 document.addEventListener('keydown', function (e) {
   noteRemoteActivity();
   var k = e.keyCode;
@@ -2358,6 +2372,12 @@ document.addEventListener('keydown', function (e) {
     if (typeof act.focus === 'number') { upNextFocus = act.focus; el(act.focus ? 'upnext-cancel' : 'upnext-go').focus(); }
     else if (act.choice) answerUpNext(act.choice);
     e.preventDefault(); e.stopPropagation(); return;
+  }
+  if (typeof failUp !== 'undefined' && failUp && !el('fail').hidden) {
+    /* "Can't play": Back, OK on the Back button, or the pointer all go home. */
+    if (k === KEY.BACK || k === 27 || (k === KEY.OK && document.activeElement === el('fail-back'))) { stop(); e.preventDefault(); return; }
+    el('fail-back').focus();
+    if (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN) { e.preventDefault(); return; }
   }
   if (!media.id) {
     if (idleNav(e)) return;
