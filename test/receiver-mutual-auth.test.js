@@ -115,7 +115,7 @@ function page({ token } = {}) {
   const calls = [];
   const rec = (name) => (...a) => { calls.push([name, ...a]); };
   const ctx = {
-    window: { SpritzHmac: H }, SpritzReceiverTrust: T, SpritzHomeFlow: require('../webos-receiver/home-flow'),
+    window: { SpritzHmac: H }, SpritzReceiverTrust: T, SpritzHomeFlow: require('../webos-receiver/home-flow'), SpritzRefusal: require('../webos-receiver/refusal'), refusalView: null,
     sid: null, NONCE: null, CHALLENGE: null, authed: false, pairRequested: false, lastCodeRequestAt: 0,
     refusal: null, backoff: 1000, RECONNECT_MIN: 1000,
     media: { id: null }, video: { currentTime: 0, paused: true, ended: false }, lastState: 'idle',
@@ -170,7 +170,9 @@ test('page: auth.failed keeps the credential and waits for the person, instead o
   p.msg({ type: 'auth.failed', reason: 'bad proof' });
   assert.equal(p.store.token, 'the-real-token', 'auth.failed from an unproven Mac wiped the credential');
   assert.equal(p.sent('pair.request').length, 0, 'the TV asked to pair without anyone pressing a button');
-  assert.equal(p.did('showPairing').length, 1, 'the person is not told pairing is needed');
+  // No film up: the home screen says why (refusal.js, tv-refusal-screens.test.js) instead of the pairing box.
+  assert.equal(p.ctx.refusal, 'Spritz doesn\u2019t know this TV', 'the person is not told why');
+  assert.equal(p.did('showPairing').length, 0);
   // ...and a pair.accepted now, still unasked, is ignored.
   p.msg({ type: 'pair.accepted', receiverId: 'lg-1', token: 'attacker-token' });
   assert.equal(p.store.token, 'the-real-token');
@@ -180,6 +182,17 @@ test('page: auth.failed keeps the credential and waits for the person, instead o
   p.msg({ type: 'pair.accepted', receiverId: 'lg-1', token: 'fresh-token' });
   assert.equal(p.store.token, 'fresh-token');
   assert.equal(p.ctx.authed, true);
+});
+
+test('page: over a film, auth.failed keeps today\'s overlay and the credential', () => {
+  const p = page({ token: 'the-real-token' });
+  p.msg({ type: 'hello', sid: 's1', nonce: 'n1' });
+  p.ctx.media = { id: 'film' };
+  p.msg({ type: 'auth.failed', reason: 'revoked' });
+  assert.equal(p.store.token, 'the-real-token');
+  assert.equal(p.did('showPairing').length, 1, 'the overlay over the film');
+  assert.equal(p.ctx.refusal, null, 'the home screen is not changed under a film');
+  assert.equal(p.sent('pair.request').length, 0);
 });
 
 test('page: the real Mac proves itself and is obeyed', () => {
@@ -233,7 +246,7 @@ function livePage({ token } = {}) {
   const els = {}, wire = [];
   const el = (id) => (els[id] = els[id] || { textContent: '', className: '', hidden: false, style: {} });
   const ctx = {
-    window: { SpritzHmac: H }, SpritzReceiverTrust: T, SpritzHomeFlow: require('../webos-receiver/home-flow'),
+    window: { SpritzHmac: H }, SpritzReceiverTrust: T, SpritzHomeFlow: require('../webos-receiver/home-flow'), SpritzRefusal: require('../webos-receiver/refusal'), refusalView: null,
     JSON, Object, Date, PROTOCOL_VERSION: 1, RECONNECT_MIN: 1000, RECONNECT_MAX: 15000, backoff: 1000,
     sid: 's', NONCE: null, CHALLENGE: null, authed: false, pairRequested: false, lastCodeRequestAt: 0,
     media: { id: null }, video: { currentTime: 0, paused: true, ended: false }, lastState: 'idle', macLinked: false,
