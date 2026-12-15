@@ -154,7 +154,19 @@ test('pendingList shows who is waiting, without the code', () => {
   const p = R.pendingList(reg);
   assert.equal(p.length, 1);
   assert.equal(p[0].receiverId, 'lg-1');
-  assert.ok(!JSON.stringify(p).includes(b.code), 'the pairing code leaked into the pending listing');
+  assert.ok(!leaksCode(p, b.code), 'the pairing code leaked into the pending listing');
+});
+
+// The code is 4 digits, so a substring check of the JSON failed about 1 run in 1,000 when those digits happened to sit
+// inside expiresAt (seen in CI on #236). Look at the values themselves instead.
+function leaksCode(list, code) {
+  return list.some((entry) => Object.keys(entry).some((k) => /code/i.test(k) || String(entry[k]) === String(code)));
+}
+
+test('the leak check catches a leaked code and ignores digits inside a timestamp', () => {
+  assert.equal(leaksCode([{ receiverId: 'lg-1', expiresAt: 1797358369067 }], '5836'), false, 'digits inside expiresAt are not a leak');
+  assert.equal(leaksCode([{ receiverId: 'lg-1', pin: '5836' }], '5836'), true);
+  assert.equal(leaksCode([{ receiverId: 'lg-1', code: 'x' }], '5836'), true);
 });
 
 test('identifiers are truncated consistently for logs', () => {
