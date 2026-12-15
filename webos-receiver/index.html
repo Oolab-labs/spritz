@@ -138,6 +138,12 @@
   #ui.show { opacity: 1; pointer-events: auto; }
   #state-label:empty { display: none; }
   #state-label { margin-bottom: 14px; }
+  /* Format chips (mockup hdrchip): beside the state word, for the whole film. */
+  .metarow { display: flex; align-items: baseline; gap: 20px; }
+  #chips { display: flex; gap: 12px; margin-bottom: 14px; }
+  #chips:empty { display: none; }
+  #chips span { font-size: 20px; font-weight: 600; letter-spacing: .6px; padding: 4px 12px; border-radius: 8px;
+    border: 1.5px solid rgba(255,255,255,.35); color: var(--ink2); }
   #title { font-size: 52px; font-weight: 650; letter-spacing: -.5px; margin-bottom: 36px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Read from the sofa: 20px grey was reported unreadable on the 1920x1080 surface. */
   .times { display: flex; justify-content: space-between; margin-top: 18px; }
@@ -344,7 +350,7 @@
   </div>
   <div id="nowtitle" aria-hidden="true"><small>Now playing</small><span id="nowtitle-name"></span></div>
   <div id="ui">
-    <div id="state-label" class="eyebrow"></div>
+    <div class="metarow"><div id="state-label" class="eyebrow"></div><div id="chips"></div></div>
     <div id="title"></div>
     <div class="track" id="track"><div class="buf" id="buf"></div><div class="lane"><div class="play" id="pos"></div></div>
       <div class="reach" id="reach"><div id="reach-dash"></div></div>
@@ -1715,6 +1721,7 @@ function load(m) {
   media.subDelay = 0;
   if (typeof timingOpen !== 'undefined' && timingOpen) closeTiming(true); // a new film: the panel was the old one's
   media.picture = m.picture || null;
+  if (typeof paintChips === 'function') paintChips();
   media.loadMsg = m; // what checkStartStall reloads, a little later, if the start freezes
   startWatch = null;
   var owner = media;
@@ -1912,7 +1919,7 @@ function seekTo(t) {
     /* An initial currentTime assignment can complete before playback and then be overridden by the
      * EVENT live edge at `playing`. Do not accept that pre-play `seeked` as arrival. Once playback
      * has started, either a corrective seek completion or the recurring clock can settle it. */
-    if (name === 'playing') { if (!startSawPlaying) showPictureFormat(); startSawPlaying = true; checkPendingStart(); }
+    if (name === 'playing') { if (!startSawPlaying) showPictureFormat(); startSawPlaying = true; paintChips(); checkPendingStart(); }
     else if (name === 'seeked' && (startSawPlaying || media.autoplay === false)) checkPendingStart();
     else if ((name === 'loadeddata' || name === 'canplay') && media.autoplay === false) checkPendingStart();
     if (name === 'loadedmetadata') {
@@ -1983,6 +1990,14 @@ var GLYPH_PAUSE = '<svg width="26" height="26" viewBox="0 0 22 22"><rect x="5" y
 /* The viewer's intent, not the element's momentary state: before metadata the element is paused
    whatever LOAD asked for. */
 /* Ended natively, or an HLS clock that ran out (checkRanOut). */
+/* Format chips in the controls (picture-format.js chips()). Text only, never HTML. */
+function paintChips() {
+  var box = el('chips');
+  if (!box) return;
+  var list = typeof SpritzPictureFormat === 'undefined' ? [] : SpritzPictureFormat.chips(media.picture, video.videoWidth, video.videoHeight);
+  while (box.firstChild) box.removeChild(box.firstChild);
+  for (var i = 0; i < list.length; i++) { var c = document.createElement('span'); c.textContent = list[i]; box.appendChild(c); }
+}
 /* Picture format (picture-format.js): once, when a film first starts. Text only, never HTML. */
 var fmtTimer = null;
 function showPictureFormat() {

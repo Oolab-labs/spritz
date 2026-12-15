@@ -21,7 +21,19 @@
     return null;
   }
 
-  var api = { view: view, is4k: is4k, SHOW_MS: SHOW_MS };
+  /* Chips in the controls (mockup `hdrchip`), for the whole film: the size of the picture being decoded (judged by
+   * either side, for scope films), then the picture the Mac said it sent. A plain SDR film gets no picture chip. */
+  function chips(picture, width, height) {
+    var w = Number(width) || 0, h = Number(height) || 0, out = [];
+    if (is4k(w, h)) out.push('4K');
+    else if (w >= 1800 || h >= 1000) out.push('1080p');
+    else if (w >= 1200 || h >= 700) out.push('720p');
+    if (picture === 'hdr10') out.push('HDR10');
+    else if (picture === 'sdr-converted') out.push('HDR10 → SDR');
+    return out;
+  }
+
+  var api = { view: view, chips: chips, is4k: is4k, SHOW_MS: SHOW_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpritzPictureFormat = api;
 })(typeof window !== 'undefined' ? window : this);
