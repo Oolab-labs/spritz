@@ -12,7 +12,7 @@ const classList = (...init) => { const s = new Set(init); return { add: (...c) =
 function harness(controlsIdle) {
   let onProgress;
   const torrentStatus = { classList: classList('controls-hidden'), replaceChildren() {}, title: '' };
-  const ctx = { engine: 'mpv', torrentActive: true, paintBuffered() {}, torrentStatus, controls: { classList: controlsIdle ? classList('idle') : classList() },
+  const ctx = { engine: 'mpv', torrentActive: true, forwardDownload() {}, paintBuffered() {}, torrentStatus, controls: { classList: controlsIdle ? classList('idle') : classList() },
     st: { loaded: true, paused: false }, prettyBytes: String,
     document: { createElement: () => ({ className: '' }), createTextNode: (t) => t },
     SpritzTorrentStatus: { model: () => ({ complete: false, dot: 'good', text: '2.1 MB/s · 17 peers' }) },

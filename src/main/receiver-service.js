@@ -642,6 +642,8 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     }
     // Up Next: the card only, so it records no desire and touches no media.
     if (what === 'upnext') return { ok: hub.send(sid, proto.upnext(sid, arg || {})) };
+    // Torrent progress for the TV's waiting card: news only, it records no desire and touches no media.
+    if (what === 'download') return { ok: hub.send(sid, proto.download(sid, arg || {})) };
     const msg = what === 'play' ? proto.play(sid)
       : what === 'pause' ? proto.pause(sid)
         : what === 'stop' ? proto.stop(sid)

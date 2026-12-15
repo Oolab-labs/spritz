@@ -1571,8 +1571,18 @@ function paintBuffered(ranges) {
   seekBuffered.innerHTML = (ranges || []).map(([a, b]) =>
     `<span class="seg" style="left:${(a * 100).toFixed(2)}%;width:${Math.max(0, (b - a) * 100).toFixed(2)}%"></span>`).join('');
 }
+// While a torrent plays on the Spritz TV app, tell it how the download is going (at most every 2 s), so a TV that
+// runs out of film can say why instead of only spinning (2026-12-15, mockup next/tv-next.html `waitdata`).
+let lastDownloadSentAt = 0;
+function forwardDownload(p, now) {
+  if (engine !== 'receiver' || !activeReceiver || !p || now - lastDownloadSentAt < 2000) return;
+  lastDownloadSentAt = now;
+  const sources = Number.isInteger(p.senders) ? p.senders : (Number.isInteger(p.peers) ? p.peers : 0);
+  soda.receiver.command(activeReceiver.id, 'download', { rate: Math.max(0, Math.round(Number(p.speed) || 0)), sources }).catch(() => {});
+}
 soda.torrent.onProgress((p) => {
   if (!torrentActive) return; // a queued tick must not resurrect a failed/stopped stream
+  forwardDownload(p, Date.now());
   paintBuffered(p.buffered);
   const model = SpritzTorrentStatus.model(p, { loaded: st.loaded, paused: st.paused, prettyBytes });
   if (model.complete) { torrentStatus.classList.add('hidden'); return; }
