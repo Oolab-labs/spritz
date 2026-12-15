@@ -24,6 +24,13 @@
       lede: 'Spritz on ' + mac + ' is newer than this TV\u2019s receiver. Install the receiver from the same release: in Spritz, Devices, Show the TV installer in Finder.',
       conn: mac + ' \u00b7 newer Spritz', eyebrow: 'Almost there', tone: 'wait' };
   }
+  /* A Mac at its connection limit (mockup next-ui `full`). The TV keeps trying, so it connects by itself. */
+  function macFull(macName) {
+    var mac = typeof macName === 'string' && macName ? macName : 'Spritz';
+    return { h1: 'Spritz can\u2019t take another TV right now',
+      lede: mac + ' has as many TVs and devices connected as it can take. Close Spritz Receiver on a TV you aren\u2019t using and this one connects by itself.',
+      conn: mac + ' \u00b7 full', eyebrow: 'Not connected', tone: 'wait', sweep: true };
+  }
   function newerProtocol(theirs, ours) { return typeof theirs === 'number' && theirs > ours; }
 
   /* Over a film (mockup next-ui `removedfilm`; decision 2026-12-15: the film carries on). Same headline. */
@@ -31,7 +38,7 @@
     return { h1: view(reason, macName).h1, lede: 'The film keeps playing. Pair again to control it from that Mac.' };
   }
 
-  var api = { view: view, overFilm: overFilm, tvUpdate: tvUpdate, newerProtocol: newerProtocol };
+  var api = { view: view, overFilm: overFilm, tvUpdate: tvUpdate, macFull: macFull, newerProtocol: newerProtocol };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpritzRefusal = api;
 })(typeof window !== 'undefined' ? window : this);

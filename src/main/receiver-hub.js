@@ -340,6 +340,8 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
 
   hub.confirmPairing = confirmPairing;
   hub.revoke = revoke;
+  // At the connection limit: the next upgrade is refused with a 503 the TV's page cannot see, so the beacon says it.
+  hub.isFull = () => conns.size >= maxConnections;
   hub.pending = () => R.pendingList(reg);
   hub.isAuthenticated = (sessionId) => (conns.get(sessionId) || {}).state === STATE.AUTHENTICATED;
   hub.attach = attach;
