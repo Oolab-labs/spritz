@@ -154,7 +154,9 @@
   #chips:empty { display: none; }
   #chips span { font-size: 20px; font-weight: 600; letter-spacing: .6px; padding: 4px 12px; border-radius: 8px;
     border: 1.5px solid rgba(255,255,255,.35); color: var(--ink2); }
-  #title { font-size: 52px; font-weight: 650; letter-spacing: -.5px; margin-bottom: 36px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Two lines, not one with an ellipsis: a long release name lost its episode number (mockup next-ui long-playing).
+   * name-breaks.js lets it wrap after . _ - ] ). */
+  #title { font-size: 52px; font-weight: 650; letter-spacing: -.5px; margin-bottom: 36px; color: var(--ink); line-height: 1.12; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   /* Read from the sofa: 20px grey was reported unreadable on the 1920x1080 surface. */
   .times { display: flex; justify-content: space-between; margin-top: 18px; }
   .time { font-size: 28px; font-weight: 500; color: #ffffff; font-variant-numeric: tabular-nums; letter-spacing: .02em;
@@ -220,6 +222,8 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .ring { animation-duration: 3s; } }
   .center .cap { font-size: 28px; color: var(--ink2); text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+  /* The loading caption wraps in a column, three lines at most (mockup next-ui long-loading). */
+  #loading-line { max-width: 1200px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   /* A film the TV cannot play: its own screen over the dimmed picture. */
   #fail { position: absolute; inset: 0; width: auto; padding: 380px var(--safe) 0; background: rgba(0,0,0,.62); z-index: 2; }
   #fail .eyebrow.fail { color: #ff6b6b; }
@@ -421,6 +425,7 @@
 <script src="waiting.js"></script>
 <script src="carry-on.js"></script>
 <script src="refusal.js"></script>
+<script src="name-breaks.js"></script>
 <script src="receiver-trust.js"></script>
 <script>
 /* Spritz Receiver — a THIN playback endpoint.
@@ -1821,7 +1826,7 @@ function load(m) {
   flags = {};
   el('home').style.display = 'none';
   el('stage').style.display = 'block';
-  el('title').textContent = media.title || '';
+  el('title').textContent = (typeof SpritzNameBreaks === 'undefined' ? (media.title || '') : SpritzNameBreaks.soft(media.title || ''));
   el('err').textContent = '';
   el('fail').hidden = true;
   pointerMode = false; backArmedUntil = 0; el('notice-back').hidden = true;
@@ -2468,7 +2473,7 @@ setInterval(function () {
   setWaitAsking(!!(wait && wait.ask));
   el('loading').hidden = v === 'none' || !!wait;
   el('loading-line').hidden = v !== 'ring+line';
-  if (v === 'ring+line') el('loading-line').textContent = (startSawPlaying ? 'Loading ' : 'Starting ') + (media.title || '');
+  if (v === 'ring+line') el('loading-line').textContent = (startSawPlaying ? 'Loading ' : 'Starting ') + (typeof SpritzNameBreaks === 'undefined' ? (media.title || '') : SpritzNameBreaks.soft(media.title || ''));
 }, 250);
 
 /* The version comes from appinfo.json (one source of truth). Best effort: if it cannot be read the
