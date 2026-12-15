@@ -21,7 +21,9 @@
   // One DisplayNames for the menu's life: building one per label() cost about two ICU constructions per
   // row on every Up/Down, and a 40-track menu lagged on the TV.
   var names = null;
-  function label(item) {
+  /* `number`: the track's place in its list, so an unnamed one reads "Track 4", not a second "Track" (mockup
+   * next-ui tracks-next). */
+  function label(item, number) {
     if (item.timing) return 'Timing';
     if (item.id === 'off') return 'Off';
     var language = item.lang && item.lang !== 'und' ? item.lang : '';
@@ -31,18 +33,32 @@
         language = names.of(language);
       }
     } catch (e) {}
-    return language || item.title || 'Track';
+    return language || item.title || ('Track' + (number ? ' ' + number : ''));
+  }
+  /* Forced and SDH as tags (2026-12-15, mockup tracks-next): from the Mac's flags when it sends them, else from words
+   * in the title. They are then left out of the detail. */
+  var FORCED = /\bforced\b/i, SDH = /\b(sdh|cc|hearing[ -]impaired)\b/i;
+  function tags(item) {
+    if (!item || item.timing || item.id === 'off') return [];
+    var title = item.title || '', out = [];
+    if (item.forced === true || FORCED.test(title)) out.push('FORCED');
+    if (item.sdh === true || SDH.test(title)) out.push('SDH');
+    return out;
+  }
+  function plainTitle(title) {
+    return title.replace(/[\[(]\s*(forced|sdh|cc)\s*[\])]/ig, ' ').replace(/\b(forced|sdh|cc|hearing[ -]impaired)\b/ig, ' ')
+      .replace(/[\s\-\u2013\u00b7,]+$/, '').replace(/^[\s\-\u2013\u00b7,]+/, '').replace(/\s{2,}/g, ' ');
   }
   function detail(item) {
     if (item.timing) return item.value || '';
     if (item.id === 'off') return 'No subtitles';
-    var parts = [], title = item.title || '';
+    var parts = [], title = plainTitle(item.title || '');
     if (title && title.toLowerCase() !== label(item).toLowerCase()) parts.push(title);
     if (item.selected) parts.push(item.readyState === 1 ? 'Preparing…' : item.readyState === 3 ? 'Unavailable · select to retry' : '');
     // Unselected rows need no repeated instruction; OK already selects the focused row.
     return parts.filter(function (part) { return !!part; }).join(' · ');
   }
-  var api = { open: open, move: move, choice: choice, refresh: refresh, label: label, detail: detail };
+  var api = { open: open, move: move, choice: choice, refresh: refresh, label: label, detail: detail, tags: tags };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpritzTrackMenu = api;
 })(typeof window !== 'undefined' ? window : this);
