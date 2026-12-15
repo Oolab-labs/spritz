@@ -15,13 +15,14 @@
     var d = s.download;
     if (!(Number(s.now) - Number(d.at) <= FRESH_MS)) return null;
     if (s.zeroSince != null && Number(s.now) - Number(s.zeroSince) >= STUCK_MS) {
-      return { kind: 'stuck', t1: 'Nothing has arrived for a minute',
-        t2: 'No one is sharing this part of the film right now. Press Back to stop.' };
+      /* It asks (Keep waiting / Stop) instead of naming a key. */
+      return { kind: 'stuck', ask: true, t1: 'Nothing has arrived for a minute',
+        t2: 'No one is sharing this part of the film right now.' };
     }
     var t2 = d.rate > 0
       ? 'Downloading at ' + mbps(d.rate) + ' from ' + d.sources + (d.sources === 1 ? ' source' : ' sources')
       : 'Nothing is arriving right now';
-    return { kind: 'waiting', t1: 'Waiting for more of the film', t2: t2 };
+    return { kind: 'waiting', ask: false, t1: 'Waiting for more of the film', t2: t2 };
   }
 
   /* When the reports started saying nothing arrives; null while data flows. */
@@ -30,7 +31,16 @@
     return prev == null ? now : prev;
   }
 
-  var api = { view: view, zeroSince: zeroSince, FRESH_MS: FRESH_MS, STUCK_MS: STUCK_MS };
+  /* The stuck card's buttons (mockup waitstuck): 0 Keep waiting, 1 Stop. Left/Right choose, OK answers. Anything
+   * else is not the card's: Back stays the two-press stop and the media keys keep working. */
+  function key(name, focus) {
+    if (name === 'Left') return { focus: 0 };
+    if (name === 'Right') return { focus: 1 };
+    if (name === 'Enter') return { choice: focus === 1 ? 'stop' : 'keep' };
+    return null;
+  }
+
+  var api = { view: view, zeroSince: zeroSince, key: key, FRESH_MS: FRESH_MS, STUCK_MS: STUCK_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpritzWaiting = api;
 })(typeof window !== 'undefined' ? window : this);

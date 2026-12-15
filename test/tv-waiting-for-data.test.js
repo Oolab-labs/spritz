@@ -58,7 +58,7 @@ test('after a minute with nothing arriving it says so', () => {
   const v = W.view({ loading: true, playedOnce: true, download: d, zeroSince: 40000, now: 100000 });
   assert.equal(v.kind, 'stuck');
   assert.equal(v.t1, 'Nothing has arrived for a minute');
-  assert.equal(v.t2, 'No one is sharing this part of the film right now. Press Back to stop.');
+  assert.equal(v.t2, 'No one is sharing this part of the film right now.'); // it now asks: tv-wait-buttons.test.js
 });
 
 test('zeroSince starts at the first empty report and clears when data flows', () => {
