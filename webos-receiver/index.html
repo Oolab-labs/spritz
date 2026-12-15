@@ -1569,6 +1569,13 @@ function applySubtitleDelay() {
 var timingOpen = false, timingStart = 0;
 function paintTiming() { el('nudge-num').textContent = SpritzSubtitleTiming.number(media.subDelay || 0); }
 function openTiming() { timingOpen = true; timingStart = media.subDelay || 0; hideUi(); paintTiming(); el('nudge').hidden = false; }
+/* A film ending or being replaced takes its own panel and notices with it. An open timing change was never confirmed, so
+ * it is dropped, not sent: by now media may be the next film (review 2026-12-15). */
+function dropFilmPanels() {
+  if (typeof timingOpen !== 'undefined' && timingOpen) { timingOpen = false; el('nudge').hidden = true; }
+  if (typeof clearToast === 'function') clearToast();
+  if (typeof switchingAudio !== 'undefined') switchingAudio = null;
+}
 function closeTiming(keep) {
   if (!keep && (media.subDelay || 0) !== timingStart) { media.subDelay = timingStart; applySubtitleDelay(); }
   /* A kept change goes to the Mac, which remembers it for this film's folder (receiver-sub-delay.js). */
@@ -1866,7 +1873,7 @@ function load(m) {
   media.audioCatalog = m.audioCatalog || null;
   media.autoplay = m.autoplay !== false;
   media.subDelay = typeof m.subDelay === 'number' ? m.subDelay : 0;
-  if (typeof timingOpen !== 'undefined' && timingOpen) closeTiming(true); // a new film: the panel was the old one's
+  if (typeof dropFilmPanels === 'function') dropFilmPanels(); // a new film: the panel and notices were the old one's
   media.picture = m.picture || null;
   if (typeof paintChips === 'function') paintChips();
   media.loadMsg = m; // what checkStartStall reloads, a little later, if the start freezes
@@ -2012,6 +2019,7 @@ function stop() {
   clearSubtitles();
   clearMetadataLoad();
   cancelPendingStart('stop');
+  if (typeof dropFilmPanels === 'function') dropFilmPanels();
   try { video.pause(); } catch (e) {}
   try { video.removeAttribute('src'); video.load(); } catch (e) {}
   media = { id: null, url: null, title: null };
@@ -2019,7 +2027,10 @@ function stop() {
   el('fail').hidden = true;
   failUp = false;
   el('home').style.display = 'flex';
-  el('hint').textContent = 'Ready to play';
+  /* Removed (or refused) while the film played: the socket stays open on purpose, so nothing else repaints home. It keeps
+   * the reason and offers Pair again (review 2026-12-15). */
+  if (refusal) setConn(macLinked, null); else el('hint').textContent = 'Ready to play';
+  if (typeof refreshIdleActions === 'function') refreshIdleActions();
   report('idle');
 }
 
@@ -2329,6 +2340,7 @@ function seekBy(sec) {
 /* A film this TV cannot play: say so on its own screen. Back leaves it for home. */
 var failUp = false;
 function showFailure(title, code, why) {
+  if (typeof dropFilmPanels === 'function') dropFilmPanels(); // nothing of the film's sits over "Can't play"
   el('fail-eyebrow').textContent = why ? why.eyebrow : 'Can\u2019t play';
   el('fail-eyebrow').className = 'eyebrow' + (why ? '' : ' fail');
   var long = String(title || '').length > 40;
