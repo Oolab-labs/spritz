@@ -28,9 +28,9 @@ test('the remote: Left/Right choose, OK answers, anything else is not the card\'
 
 test('the TV wires it: buttons on the card, keys routed while it asks, Keep waiting restarts the minute', () => {
   assert.match(html, /<div class="acts" id="wait-acts" hidden><button id="wait-keep" type="button">Keep waiting<\/button><button id="wait-stop" type="button">Stop<\/button><\/div>/);
-  assert.match(html, /if \(typeof waitAsking !== 'undefined' && waitAsking\) \{\n\s*var wk = SpritzWaiting\.key\(/);
+  assert.match(html, /if \(typeof waitAsking !== 'undefined' && waitAsking && !timingOpen && !trackMenu\) \{\n[^\n]*\n\s*var wk = SpritzWaiting\.key\(/);
   assert.match(html, /function keepWaiting\(\) \{\n\s*downloadZeroSince = Date\.now\(\);/);
   assert.match(html, /el\('wait-stop'\)\.addEventListener\('click', function \(\) \{ stop\(\); \}\);/);
-  const keys = html.indexOf("if (typeof waitAsking !== 'undefined' && waitAsking) {"), media = html.indexOf('// Dedicated media keys always work');
+  const keys = html.indexOf("if (typeof waitAsking !== 'undefined' && waitAsking && !timingOpen && !trackMenu) {"), media = html.indexOf('// Dedicated media keys always work');
   assert.ok(media > 0 && keys > media, 'the media keys come first');
 });
