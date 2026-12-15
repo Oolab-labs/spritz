@@ -4,7 +4,7 @@
    * Positive is later. The TV draws Spritz's subtitles from cue lists it loaded itself, so it moves them itself:
    * each cue remembers where it was before any offset (`spritzBase`) and is set from that, never nudged from
    * where it is now, so going back to 0 returns every cue exactly. Pure and ES5, tested in node. */
-  var STEP = 0.1, MAX = 10;
+  var STEP = 0.1, MAX = 30; // the same ±30 s as the Mac and the protocol (review 2026-12-15)
 
   function step(delay, dir) {
     var next = Math.round((Number(delay) || 0) * 10 + (dir > 0 ? 1 : -1)) / 10;
