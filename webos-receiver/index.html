@@ -697,8 +697,19 @@ var PROBE_CONCURRENCY = 24;      // enough to sweep a /24 in about a second, few
 /* What each Spritz said about itself in its discovery reply: its protocol (to catch a newer Mac before a socket hangs
  * on it; mockup next-ui tvupdate) and its name. */
 var beacons = {};
-function noteBeacon(ip, j) { beacons[ip] = { protocol: j.protocol, name: typeof j.name === 'string' ? j.name.slice(0, 64) : '' }; }
+function noteBeacon(ip, j) { beacons[ip] = { protocol: j.protocol, full: j.full === true, name: typeof j.name === 'string' ? j.name.slice(0, 64) : '' }; }
 function beaconNewer(h) { var b = beacons[h]; return !!b && SpritzRefusal.newerProtocol(b.protocol, PROTOCOL_VERSION); }
+function beaconFull(h) { var b = beacons[h]; return !!b && b.full; }
+/* A Mac at its limit: say so instead of "Reconnecting…", and keep trying; a TV closed elsewhere frees a place. */
+function showMacFull(h) {
+  refusalView = SpritzRefusal.macFull(macNameText() || (beacons[h] && beacons[h].name) || '');
+  refusal = refusalView.h1;
+  refusalOffersRepair = false;
+  hideFind();
+  setConn(false, refusal);
+  refreshIdleActions();
+  retry();
+}
 function V_NEWER(v) { return SpritzRefusal.newerProtocol(v, PROTOCOL_VERSION); }
 /* A newer Mac: say so instead of "Connecting…", and keep checking (this TV may be updated, or the Mac rolled back). */
 function showTvUpdate(h) {
@@ -1086,6 +1097,7 @@ function connect() {
     }
     rememberHost(h);
     if (beaconNewer(h)) return showTvUpdate(h);
+    if (beaconFull(h)) return showMacFull(h);
     var url = 'ws://' + h + ':' + PORT + '/receiver';
     setConn(false, 'Connecting to ' + h + '…');
     if (ws) { var old = ws; ws = null; try { old.close(); } catch (e) {} }
@@ -1184,6 +1196,7 @@ function setConn(on, text) {
     el('lede').hidden = !rv;
     el('eyebrow').className = 'eyebrow' + (rv && rv.tone !== 'wait' ? ' warn' : '');
     if (rv && rv.tone === 'wait') el('dot').className = 'dot wait';
+    if (rv && rv.sweep) el('home').className = 'waiting';
     if (rv) el('conn').textContent = rv.conn;
     if (typeof paintCarry === 'function') paintCarry();
   }

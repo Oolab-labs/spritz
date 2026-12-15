@@ -232,6 +232,9 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         spritz: true,
         name: os.hostname().replace(/\.local$/, ''),
         protocol: 1,
+        // At the connection limit (2026-12-15): the TV cannot see the handshake's 503, so it reads this and says the
+        // Mac is full instead of "Reconnecting…". Only while true, so the reply stays as small as it was.
+        ...(hub && hub.isFull() ? { full: true } : {}),
         // Where the control channel actually is. Null until lanserver has listened, which a
         // receiver should treat as "not ready yet" rather than as an address.
         port: (lan && typeof lan.serverPort === 'function') ? lan.serverPort() : null
