@@ -58,7 +58,18 @@
     // Unselected rows need no repeated instruction; OK already selects the focused row.
     return parts.filter(function (part) { return !!part; }).join(' · ');
   }
-  var api = { open: open, move: move, choice: choice, refresh: refresh, label: label, detail: detail, tags: tags };
+  /* "5.1 · E-AC-3" for an audio track, from what the Mac probed (mockup tracks-next). Nothing when it sent neither. */
+  var CODECS = { aac: 'AAC', ac3: 'AC-3', eac3: 'E-AC-3', dts: 'DTS', truehd: 'TrueHD', flac: 'FLAC', opus: 'Opus', mp3: 'MP3', mp2: 'MP2', pcm_s16le: 'PCM', pcm_s24le: 'PCM' };
+  var LAYOUTS = { 1: 'Mono', 2: '2.0', 6: '5.1', 8: '7.1' }; // 3 could be 2.1 or 3.0: shown as a count
+  function audioFormat(item) {
+    var parts = [];
+    var ch = item && item.channels;
+    if (typeof ch === 'number' && ch >= 1) parts.push(LAYOUTS[ch] || ch + ' ch');
+    var c = item && typeof item.codec === 'string' ? item.codec : '';
+    if (c) parts.push(CODECS[c] || c.toUpperCase());
+    return parts.join(' \u00b7 ');
+  }
+  var api = { open: open, move: move, choice: choice, refresh: refresh, label: label, detail: detail, tags: tags, audioFormat: audioFormat };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpritzTrackMenu = api;
 })(typeof window !== 'undefined' ? window : this);
