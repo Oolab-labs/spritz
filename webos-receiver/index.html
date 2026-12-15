@@ -340,6 +340,7 @@
 <script src="subtitle-loader.js"></script>
 <script src="track-menu.js"></script>
 <script src="upnext.js"></script>
+<script src="remote-activity.js"></script>
 <script src="connected-anim.js"></script>
 <script src="home-flow.js"></script>
 <script src="loading.js"></script>
@@ -1994,6 +1995,7 @@ var pointerIds = ['seek-back', 'play-pause', 'seek-forward'];
    Already up in pointer mode, a move only needs to keep it up: at most one showUi() per 250 ms. */
 var pointerShownAt = 0;
 document.addEventListener('mousemove', function () {
+  noteRemoteActivity();
   if (!media.id) return;
   if (uiShown && pointerMode && Date.now() - pointerShownAt < 250) return;
   pointerShownAt = Date.now();
@@ -2015,7 +2017,16 @@ var controlIds = ['tracks-choice'];
 var KEY = { OK: 13, LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, BACK: 461,
   PLAY: 415, PAUSE: 19, PLAYPAUSE: 179, STOP: 413, FF: 417, RW: 412 };
 
+/* Remote use tells the Mac someone is watching, so "Still watching?" does not ask them (at most every 30 s).
+   Without remote-activity.js nothing is reported; the remote itself must never depend on it. */
+var remoteActivity = null;
+function noteRemoteActivity() {
+  if (typeof SpritzRemoteActivity === 'undefined') return;
+  if (!remoteActivity) remoteActivity = SpritzRemoteActivity.create(function () { return send('activity', {}); });
+  remoteActivity.note(Date.now());
+}
 document.addEventListener('keydown', function (e) {
+  noteRemoteActivity();
   var k = e.keyCode;
   if (typeof launch !== 'undefined' && launch && launch.running()) { launch.skip(); e.preventDefault(); return; } // a key skips the launch animation
   /* Mid-film pairing overlay: it owns the remote while it is up. OK asks for a code, Back dismisses it

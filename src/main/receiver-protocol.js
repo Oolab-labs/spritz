@@ -28,7 +28,11 @@ const COMMANDS = ['hello', 'load', 'play', 'pause', 'seek', 'stop',
 // TV -> Mac. These are OBSERVATIONS. The receiver reports what its own player did; it does not
 // assert what Spritz should do next.
 const EVENTS = ['hello', 'ready', 'loaded', 'state', 'position', 'error', 'capabilities',
-  'tracks', 'select-track', 'pair.request', 'auth', 'upnext'];
+  'tracks', 'select-track', 'pair.request', 'auth', 'upnext',
+  // The TV remote was used (2026-12-15), at most every 30 s. It carries nothing: it only tells the Mac someone is
+  // there, so "Still watching?" does not ask a viewer who has been using the TV remote all along. An older Mac logs
+  // it as an unknown type and ignores it.
+  'activity'];
 
 // What an UNAUTHENTICATED socket may say. Everything else is refused before it reaches a listener.
 //
@@ -136,6 +140,7 @@ const upnext = (sessionId, { title, detail, left, seconds, still, close, now } =
   close ? { close: true } : { title: String(title || '').slice(0, 256), detail: String(detail || '').slice(0, 256),
     left: Number.isInteger(left) ? left : 0, seconds: Number.isInteger(seconds) ? seconds : 0, still: !!still }, now);
 const upnextChoice = (sessionId, { choice, now } = {}) => envelope('upnext', sessionId, { choice }, now);
+const activity = (sessionId, { now } = {}) => envelope('activity', sessionId, {}, now);
 
 // Absolute seconds, never a delta. A relative seek would have to be resolved against a position the
 // Mac only knows second-hand, and the ±30s remote keys are resolved on the TV where the true clock
@@ -321,6 +326,6 @@ module.exports = {
   PROTOCOL_VERSION, STATES, PRE_AUTH_ALLOWED, POST_AUTH_ONLY,
   pairChallenge, pairAccepted, pairDeclined, auth, authOk, authFailed,
   envelope, parse, serialize,
-  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice,
+  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, activity,
   helloFrom, loaded, state, position, error, capabilities
 };

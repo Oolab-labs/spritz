@@ -27,7 +27,7 @@ function idlePage({ media = { id: null } } = {}) {
   const calls = [];
   const ctx = { document: doc, el, media, authed: false, refusal: null, macLinked: false, KEY, SpritzHomeFlow: require('../webos-receiver/home-flow'),
     stopPairCountdown() {}, togglePlayback() { calls.push('toggle'); }, stop() { calls.push('stop'); }, seekTo() { calls.push('seek'); },
-    requestPlayback() { calls.push('play'); }, showUi() {}, relativeSeekBase: () => 0, trackMenu: null, controlIds: [], window: {} };
+    requestPlayback() { calls.push('play'); }, showUi() {}, noteRemoteActivity() {}, relativeSeekBase: () => 0, trackMenu: null, controlIds: [], window: {} };
   vm.createContext(ctx);
   cut(ctx, 'function showPairing(message, code)', 'function receiverId()');
   cut(ctx, 'function showFind(message)', '/* Typed address');

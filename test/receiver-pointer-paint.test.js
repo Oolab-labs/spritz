@@ -20,7 +20,7 @@ function fixture() {
   };
   const video = { paused: false, ended: false, currentTime: 10 };
   const ctx = {
-    el, video, media: { id: 'film', ranOut: false }, pendingMetadataLoad: false, trackMenu: null, controlIds: [],
+    el, video, noteRemoteActivity() {}, media: { id: 'film', ranOut: false }, pendingMetadataLoad: false, trackMenu: null, controlIds: [],
     filmDuration: () => 100, filmTime: t => t, hhmmss: String, bufferedUntil: () => 20,
     relativeSeekBase: () => 0, seekTo() {}, togglePlayback() {}, openTrackMenu() {}, stop() {}, macLinked: true,
     uiTimer: null, setTimeout: () => 1, clearTimeout() {},
