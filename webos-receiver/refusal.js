@@ -26,7 +26,12 @@
   }
   function newerProtocol(theirs, ours) { return typeof theirs === 'number' && theirs > ours; }
 
-  var api = { view: view, tvUpdate: tvUpdate, newerProtocol: newerProtocol };
+  /* Over a film (mockup next-ui `removedfilm`; decision 2026-12-15: the film carries on). Same headline. */
+  function overFilm(reason, macName) {
+    return { h1: view(reason, macName).h1, lede: 'The film keeps playing. Pair again to control it from that Mac.' };
+  }
+
+  var api = { view: view, overFilm: overFilm, tvUpdate: tvUpdate, newerProtocol: newerProtocol };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpritzRefusal = api;
 })(typeof window !== 'undefined' ? window : this);

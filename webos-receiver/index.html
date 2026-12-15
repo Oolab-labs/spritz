@@ -131,6 +131,12 @@
   /* Its own position, not .body: showPairing() owns this element's className ('over' or ''). */
   #pairbox { position: fixed; z-index: 5; left: var(--safe); top: 260px; width: 1200px; }
   /* Over a film: the picture dimmed behind it, same column. */
+  #rmover { position: fixed; z-index: 50; inset: 0; padding: 260px var(--safe) 0; background: rgba(0,0,0,.72); }
+  #rmover[hidden] { display: none; }
+  #rmover .eyebrow.warn { color: #ffb547; }
+  #rmover button { height: 76px; padding: 0 40px; border-radius: 38px; font-size: 28px; font-weight: 600;
+    background: rgba(255,255,255,.08); color: var(--ink); border: 2px solid transparent; }
+  #rmover button:focus { outline: none; background: var(--ink); color: var(--on-ink); }
   #pairbox.over { z-index: 50; inset: 0; left: 0; top: 0; width: auto; padding: 260px var(--safe) 0; background: rgba(0,0,0,.72); }
 
   /* v5 player. Remote mode has no on-screen transport: OK plays and pauses, Left/Right seek 30 s, Down
@@ -385,6 +391,8 @@
 
 <!-- Outside #home on purpose: #home is hidden while a film plays, and a TV revoked mid-film must still
      show its new code over the picture (ui-ux-review #5). -->
+<!-- Removed while a film plays (mockup next-ui removedfilm): over the film, which carries on. -->
+<div id="rmover" hidden><div class="eyebrow warn">Not connected</div><h1 id="rm-h1"></h1><p class="lede" id="rm-lede"></p><div class="btnrow"><button id="rm-later" type="button">Not now</button><button id="rm-pair" type="button">Pair again</button></div></div>
 <div id="pairbox" style="display:none">
   <div class="eyebrow">Pair this TV with Spritz</div>
   <h1 id="pairhint">Enter this code in Spritz on your Mac</h1>
@@ -521,6 +529,28 @@ function paintCodeTiles(code) {
     document.getElementById('codetiles').innerHTML = html;
   } catch (e) {}
 }
+/* Removed while a film plays: the card over the film. The film is not touched. Not now closes the card; the home screen
+ * keeps the reason for when the film ends. */
+var rmOverUp = false, rmFocus = 0;
+function showRemovedOver(reason) {
+  var v = SpritzRefusal.overFilm(reason, macNameText());
+  el('rm-h1').textContent = v.h1;
+  el('rm-lede').textContent = v.lede;
+  refusalView = SpritzRefusal.view(reason, macNameText());
+  refusal = refusalView.h1;
+  refusalOffersRepair = true;
+  setConn(false, refusal);
+  el('rmover').hidden = false;
+  rmOverUp = true; rmFocus = 0;
+  try { el('rm-later').focus(); } catch (e) {}
+}
+function hideRemovedOver() {
+  if (!rmOverUp) return;
+  rmOverUp = false;
+  el('rmover').hidden = true;
+  try { if (document.activeElement) document.activeElement.blur(); } catch (e) {}
+}
+function pairAgainOverFilm() { hideRemovedOver(); pairAgain(); }
 function hidePairing() {
   stopPairCountdown();
   var box = document.getElementById('pairbox');
@@ -945,6 +975,8 @@ el('addr-go').addEventListener('click', connectToTyped);
 el('find-again').addEventListener('click', searchAgain);
 el('new-code').addEventListener('click', function () { if (SpritzHomeFlow.canRequestCode(lastCodeRequestAt, Date.now())) { el('paircount').textContent = 'Getting a new code\u2026'; requestPairingCode(); } });
 el('pair-again').addEventListener('click', pairAgain);
+el('rm-later').addEventListener('click', function () { hideRemovedOver(); });
+el('rm-pair').addEventListener('click', function () { pairAgainOverFilm(); });
 el('change-mac').addEventListener('click', changeMac);
 
 /* "You stopped here" (2026-12-15). The Mac offers the last film this TV played (`lastwatched`); Resume / Start over
@@ -1234,6 +1266,7 @@ function onMessage(m) {
       return;
     }
     authed = true;
+    if (typeof hideRemovedOver === 'function') hideRemovedOver();
     rememberMacName(m.macName);
     refusal = null;
     backoff = RECONNECT_MIN;   // only a PROVEN Mac earns a fast reconnect; see sock.onopen
@@ -1252,7 +1285,7 @@ function onMessage(m) {
     authed = false;
     pairRequested = false;
     /* No film up: the home screen says which Mac and why, with Pair again (focused; the credential is already
-     * refused) and Change Mac. Over a film, the overlay below, as before. */
+     * refused) and Change Mac. Over a film: a card says the same, and the film carries on (decision 2026-12-15). */
     if (!media.id && readToken()) {
       refusalView = SpritzRefusal.view(m.reason, macNameText());
       refusal = refusalView.h1;
@@ -1263,12 +1296,9 @@ function onMessage(m) {
       try { el('pair-again').focus(); } catch (e) {}
       return;
     }
-    if (readToken()) {
-      showPairing('Spritz on this Mac did not accept this TV. Choose \u201cGet a new code\u201d to pair again.');
-    } else {
-      showPairing('Pairing needed');
-      requestPairingCode();
-    }
+    if (media.id && readToken()) { showRemovedOver(m.reason); return; }
+    showPairing('Pairing needed');
+    requestPairingCode();
     return;
   }
   if (m.type === 'pair.challenge') {
@@ -1898,6 +1928,7 @@ el('upnext-cancel').addEventListener('focus', function () { upNextFocus = 1; });
 
 function stop() {
   hideUpNext();
+  if (typeof hideRemovedOver === 'function') hideRemovedOver();
   upNextHandoff = false; clearNowTitle();
   cancelPendingSeek();
   if (subtitleLoader) subtitleLoader.stop();
@@ -2329,6 +2360,13 @@ document.addEventListener('keydown', function (e) {
     else if (k === KEY.STOP) stop();
     else { seekBy(k === KEY.FF ? 30 : -30); e.preventDefault(); return; }
     showUi(); e.preventDefault(); return;
+  }
+  /* The removed card owns Left/Right/OK/Back while it is up; the media keys above still reach the film. */
+  if (typeof rmOverUp !== 'undefined' && rmOverUp) {
+    if (k === KEY.LEFT || k === KEY.RIGHT) { rmFocus = k === KEY.RIGHT ? 1 : 0; el(rmFocus ? 'rm-pair' : 'rm-later').focus(); }
+    else if (k === KEY.OK) { if (rmFocus) { pairAgainOverFilm(); } else { hideRemovedOver(); } }
+    else if (k === KEY.BACK || k === 27) hideRemovedOver();
+    e.preventDefault(); e.stopPropagation(); return;
   }
   /* The stuck card owns Left/Right/OK while it asks; Back and the media keys keep their meaning. */
   if (typeof waitAsking !== 'undefined' && waitAsking) {
