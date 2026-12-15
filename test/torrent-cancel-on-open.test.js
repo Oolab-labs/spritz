@@ -18,11 +18,12 @@ function el(hidden) { return { classList: classList(hidden ? ['hidden'] : []), t
 
 function fixture() {
   const handlers = {};
-  const calls = { load: [], cancel: 0, add: [], stop: 0, opened: [] };
+  const calls = { load: [], cancel: 0, add: [], stop: 0, opened: [], langReset: 0 };
   const on = (name) => (fn) => { handlers[name] = fn; };
   const ctx = {
     engine: 'mpv', sourceIntent: 0, folderIntent: 0, torrentActive: false, mpvLive: false, replacingLive: false, settings: {}, st: {},
     playQueue: [], torrentQueue: [], torrentIdx: -1, pendingTorrentFile: null, torrentBase: null,
+    resetLangPrefForNewFile: () => { calls.langReset++; },
     flushProgress() {}, clearTorrentNotice() {}, clearErrorStop() {}, leaveReceiver() {}, paintBuffered() {}, updateQuality() {},
     applyRouteHints() {}, isPlaylistFile: () => false, titleFromSrc: (s) => s, hideResume() {}, syncNavButtons() {},
     youtubeId: () => null, skipSponsors: false, showIcon() {}, showSpinner() {}, toast() {}, showTorrentNotice() {},
@@ -62,6 +63,7 @@ test('opening a local file while a magnet connects cancels the torrent and ignor
 
   handlers.ready({ url: 'http://127.0.0.1:9/torrent/0' });
   assert.deepEqual(calls.load, [], 'a late torrent:ready must not replace the file the user opened');
+  assert.equal(calls.langReset, 0, 'nor reset the language guards of the file the user opened');
   handlers.metadata(META);
   assert.equal(ctx.torrentModal.classList.contains('hidden'), true, 'late metadata must not pop the episode picker');
   handlers.error({ message: 'No peers' });
@@ -75,6 +77,7 @@ test('a torrent that is still the current source keeps its picker and its ready 
   assert.equal(ctx.torrentModal.classList.contains('hidden'), false);
   handlers.ready({ url: 'http://127.0.0.1:9/torrent/0' });
   assert.deepEqual(calls.load, ['http://127.0.0.1:9/torrent/0']);
+  assert.equal(calls.langReset, 1, 'the loaded episode gets the show language again (a pack switch skips routeSource)');
   // one magnet replacing another is main's torrent:add to retire, not a cancel from here
   ctx.route('magnet:?xt=urn:btih:BBB');
   assert.equal(calls.cancel, 0);

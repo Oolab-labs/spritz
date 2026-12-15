@@ -922,13 +922,18 @@ function onTrackList(tracks) {
 }
 // ---- per-show audio/subtitle language memory (A5) ----
 // "Show" = the file's folder, so every episode in a season keeps the language you picked once.
+// For an episode of a torrent season pack the pack is the show. A single-file torrent or a plain
+// stream has no show to group by, so it keeps no memory.
 function showKeyOf() {
-  if (!currentLocalPath) return null; // local files only (folder = show); streams/torrents skipped
+  if (!currentLocalPath) { const ep = SpritzEpisodeKey.split(currentKey); return ep.fileIndex !== null ? ep.src : null; }
   const i = currentLocalPath.lastIndexOf('/');
   return i > 0 ? currentLocalPath.slice(0, i) : null;
 }
 let prefAppliedFor = null; // owned preference lookup and per-kind reconciliation
 let manualLangChoice = { audio: false, sub: false };
+// A new file is in mpv: its tracks get the show's saved language again and no pick on the last one counts.
+// A pack's next episode keeps the source intent and the show key, so it calls this when mpv loads it.
+function resetLangPrefForNewFile() { manualLangChoice = { audio: false, sub: false }; prefAppliedFor = null; }
 function recordLangPref(kind, lang) {
   manualLangChoice[kind] = true;
   const key = showKeyOf(); if (!key) return;
@@ -1599,7 +1604,9 @@ soda.torrent.onProgress((p) => {
   torrentStatus.replaceChildren(dot, document.createTextNode(model.text));
   torrentStatus.title = 'Torrent stream: ' + model.text;
 });
-soda.torrent.onReady(({ url }) => { if (torrentActive) { replacingLive = mpvLive; soda.player.load(url); } }); // an episode switch replaces a live file
+// A pack's episode switch reaches mpv here, not through routeSource(): reset the language guards now, when
+// the next track list is this episode's, not at selectTorrentFile() while the last one still plays.
+soda.torrent.onReady(({ url }) => { if (torrentActive) { replacingLive = mpvLive; resetLangPrefForNewFile(); soda.player.load(url); } }); // an episode switch replaces a live file
 soda.torrent.onWarning(({ message }) => { if (torrentActive) showTorrentNotice(message); });
 soda.torrent.onError(({ message }) => {
   if (!torrentActive) return;
