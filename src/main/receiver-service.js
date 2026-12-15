@@ -420,6 +420,15 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       ev.emit('upnext-choice', { receiverId: s.receiverId, choice: msg.choice });
     });
 
+    // "You stopped here": the viewer chose Resume or Start over. Only the receiverId and that word leave here; main
+    // looks up what it offered this TV.
+    h.on('carryon', ({ sessionId, msg }) => {
+      const s = sessions.get(sessionId);
+      if (!s || !s.receiverId || (msg.from !== 'resume' && msg.from !== 'start')) return;
+      log(R.short(s.receiverId) + ' carry on: ' + msg.from);
+      ev.emit('carryon', { receiverId: s.receiverId, from: msg.from });
+    });
+
     // The TV remote was used. Only the receiverId leaves here: the renderer decides whether that TV is the one
     // playing for this Mac.
     h.on('activity', ({ sessionId }) => {

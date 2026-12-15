@@ -44,6 +44,15 @@
   .hint { color: var(--ink3); font-size: 24px; }
   /* Few, large actions, reachable with arrows + OK: the person is on a sofa with a remote. */
   .btnrow { display: flex; gap: 20px; margin-top: 56px; }
+  /* "You stopped here" (mockup next/tv-next.html carryon): the last film on this TV, under "Ready to play". */
+  #carry { margin-top: 64px; max-width: 1040px; }
+  #carry[hidden] { display: none; }
+  #carry .k { font-size: 22px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--ink3); }
+  #carry .n { font-size: 40px; font-weight: 650; margin-top: 10px; letter-spacing: -.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #carry .w { font-size: 26px; color: var(--ink2); margin-top: 10px; font-variant-numeric: tabular-nums; }
+  #carry .p { width: 360px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.18); margin-top: 18px; overflow: hidden; }
+  #carry .p i { display: block; height: 100%; width: 0; background: var(--blue); }
+  #carry .btnrow { margin-top: 28px; gap: 16px; }
   #home button, #pairbox button { height: 76px; padding: 0 40px; border-radius: 38px; font-size: 28px; font-weight: 600;
     background: rgba(255,255,255,.08); color: var(--ink); border: 2px solid transparent; }
 
@@ -305,6 +314,8 @@
     <h1 id="hint">Waiting for Spritz</h1>
     <div class="seek" aria-hidden="true"></div>
     <div class="btnrow" id="statusactions" hidden><button id="pair-again" type="button">Pair again</button><button id="change-mac" type="button">Change Mac</button></div>
+    <div id="carry" hidden><div class="k">You stopped here</div><div class="n" id="carry-name"></div><div class="w" id="carry-when"></div><div class="p"><i id="carry-bar"></i></div>
+      <div class="btnrow"><button id="carry-resume" type="button">Resume</button><button id="carry-start" type="button">Start over</button></div></div>
   </div>
   <div id="statusline"><span><span id="dot" class="dot wait"><span id="conn-bubble" class="pop" aria-hidden="true"></span></span><span id="conn">Connecting…</span></span><span class="right" id="who">—</span></div>
 </div>
@@ -380,6 +391,7 @@
 <script src="debug-overlay.js"></script>
 <script src="picture-format.js"></script>
 <script src="waiting.js"></script>
+<script src="carry-on.js"></script>
 <script src="receiver-trust.js"></script>
 <script>
 /* Spritz Receiver — a THIN playback endpoint.
@@ -884,6 +896,7 @@ function pairAgain() {
 function changeMac() {
   try { localStorage.removeItem(HOST_KEY); localStorage.removeItem(MAC_NAME_KEY); } catch (e) {}
   authed = false;
+  lastOffer = null; paintCarry(); // another Mac's film is not this one's to offer
   refreshIdleActions();
   showFind();
   try { if (ws) ws.close(); } catch (e) {}
@@ -894,12 +907,42 @@ el('find-again').addEventListener('click', searchAgain);
 el('new-code').addEventListener('click', function () { if (SpritzHomeFlow.canRequestCode(lastCodeRequestAt, Date.now())) { el('paircount').textContent = 'Getting a new code\u2026'; requestPairingCode(); } });
 el('pair-again').addEventListener('click', pairAgain);
 el('change-mac').addEventListener('click', changeMac);
+
+/* "You stopped here" (2026-12-15). The Mac offers the last film this TV played (`lastwatched`); Resume / Start over
+ * ask it to play that film here. The TV says only which: the Mac opens what it offered. Shown on the ready screen
+ * only, while connected and nothing is playing. If the Mac does not start it (busy), the card comes back. */
+var lastOffer = null, carryRetry = null;
+function paintCarry() {
+  var v = window.SpritzCarryOn ? SpritzCarryOn.view(lastOffer, Date.now()) : null;
+  var show = !!(v && macLinked && authed && !media.id && !refusal);
+  var box = el('carry'), was = !box.hidden;
+  box.hidden = !show;
+  if (!show) return;
+  el('carry-name').textContent = v.title;
+  el('carry-when').textContent = v.line;
+  el('carry-bar').style.width = Math.round(v.progress * 1000) / 10 + '%';
+  if (!was && (!document.activeElement || document.activeElement === document.body)) { try { el('carry-resume').focus(); } catch (e) {} }
+}
+function noteLastWatched(m) {
+  clearTimeout(carryRetry); carryRetry = null;
+  lastOffer = typeof m.title === 'string' ? { title: m.title, positionSec: m.positionSec, durationSec: m.durationSec, at: m.at } : null;
+  paintCarry();
+}
+function carryOn(from) {
+  var offer = lastOffer;
+  if (!offer || !send('carryon', { from: from })) return;
+  lastOffer = null; paintCarry();
+  clearTimeout(carryRetry);
+  carryRetry = setTimeout(function () { carryRetry = null; if (!media.id && !lastOffer) { lastOffer = offer; paintCarry(); } }, 10000);
+}
+el('carry-resume').addEventListener('click', function () { carryOn('resume'); });
+el('carry-start').addEventListener('click', function () { carryOn('start'); });
 el('addr').addEventListener('keydown', function (e) { if (e.keyCode === 13) { e.preventDefault(); connectToTyped(); } });
 
 /* Remote navigation on these screens: arrows move between the visible controls, OK activates (a
  * focused button already turns Enter into a click). Not active while a film is up. */
 function idleControls() {
-  var ids = ['addr', 'addr-go', 'find-again', 'new-code', 'pair-again', 'change-mac'], out = [];
+  var ids = ['addr', 'addr-go', 'find-again', 'new-code', 'pair-again', 'change-mac', 'carry-resume', 'carry-start'], out = [];
   for (var i = 0; i < ids.length; i++) {
     var n = el(ids[i]), box = n.parentNode;
     var hidden = false;
@@ -1053,6 +1096,7 @@ function setConn(on, text) {
     el('conn').textContent = on ? (macNameText() ? 'Connected to ' + macNameText() : 'Connected') : (refusal || text || 'Disconnected');
     el('eyebrow').textContent = on ? 'Connected' : refusal ? 'Not connected' : 'Spritz Receiver';
     el('hint').textContent = on ? (media.id ? 'Playing' : 'Ready to play') : (refusal || 'Waiting for Spritz');
+    if (typeof paintCarry === 'function') paintCarry();
   }
   /* Only the change to connected earns the moment; a repaint while connected just writes the words. */
   if (on && !was) connMoment = connectedMoment(words);
@@ -1197,6 +1241,7 @@ function onMessage(m) {
   if (m.type === 'stop') return void stop();
   if (m.type === 'upnext') return void showUpNext(m);
   if (m.type === 'download') return void noteDownload(m);
+  if (m.type === 'lastwatched') return void noteLastWatched(m);
 }
 
 /* What the TV CLAIMS. device-profile.js ranks this below `observed`, and the Mac must keep it

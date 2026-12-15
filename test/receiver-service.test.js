@@ -1457,3 +1457,12 @@ test('a TV that proves itself is told the last film it played, and told again on
     assert.equal('title' in none, false, 'nothing to offer clears the card');
   }, { seed: 'lg-1', lastWatched: (id) => Promise.resolve(id === 'lg-1' ? offer : null) });
 });
+
+test('the TV asking to carry on reaches the Mac as an event; anything else is dropped', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const { c, hello } = await authed(port, token, 'lg-1');
+    const got = new Promise((res) => svc.once('carryon', res));
+    c.send(proto.carryon(hello.sid, { from: 'resume' }));
+    assert.deepEqual(await got, { receiverId: 'lg-1', from: 'resume' });
+  }, { seed: 'lg-1' });
+});

@@ -52,13 +52,26 @@ function createStore(file) {
   };
 }
 
+// How the card names it: an episode as "Show Name · S01E03" (the marker series-next.js reads), a film as it is.
+// The title arrives as a file name, so dots and underscores between words become spaces and what follows the
+// episode marker (quality, release group) is dropped.
+function displayTitle(title) {
+  const s = String(title || '').replace(/\.[a-z0-9]{2,4}$/i, '');
+  const m = s.match(/^(.*?)(?<![a-z\d])s(\d{1,2})[\s._-]*e(\d{1,3})(?!\d)/i);
+  if (!m) return s;
+  const show = m[1].replace(/[._]+/g, ' ').replace(/[\s-]+$/, '').trim();
+  const code = 'S' + String(+m[2]).padStart(2, '0') + 'E' + String(+m[3]).padStart(2, '0');
+  return show ? show + ' · ' + code : code;
+}
+
 // What the TV is offered, or null. The same rule Continue Watching follows: a place worth resuming (not in the
 // first 30 s, not in the last 20 s) of a film that can still be opened.
 function offer(e, hist, missing) {
   if (!e || !hist || missing) return null;
   const pos = Number(hist.pos), dur = Number(hist.dur);
   if (!Number.isFinite(pos) || !Number.isFinite(dur) || dur <= 0 || pos < 30 || pos > dur - 20) return null;
-  return { title: e.title || (typeof hist.title === 'string' ? hist.title.slice(0, 256) : ''), positionSec: pos, durationSec: dur, at: e.at };
+  const title = e.title || (typeof hist.title === 'string' ? hist.title : '');
+  return { title: displayTitle(title).slice(0, 256), positionSec: pos, durationSec: dur, at: e.at };
 }
 
-module.exports = { createStore, offer, MAX_TVS };
+module.exports = { createStore, offer, displayTitle, MAX_TVS };

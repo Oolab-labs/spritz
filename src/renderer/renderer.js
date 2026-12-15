@@ -64,7 +64,7 @@ let currentKey = null, currentTitle = '', lastSaveT = 0, resumeTimer = null, res
 let lastRemotePos = 0, lastRemoteDur = 0; // the TV's last reported place, for flushProgress() during a cast
 // pendingResume: the source a Continue Watching card opened, resumed without asking.
 // resumeFloor: a resume offer's position; no history save goes below it until the user seeks.
-let pendingResume = null, resumeFloor = 0;
+let pendingResume = null, pendingFresh = null, resumeFloor = 0;
 let sourceIntent = 0, folderIntent = 0;
 let errorStopTimer = null, errorStopSerial = 0;
 function clearErrorStop() {
@@ -449,10 +449,13 @@ function titleFromSrc(s) {
 async function maybeOfferResume() {
   const owner = subtitleOwner(), key = currentKey;
   const direct = pendingResume === key; pendingResume = null;
+  const fresh = typeof pendingFresh !== 'undefined' && pendingFresh === key; // "Start over" from the TV: no offer to resume here
+  if (fresh) pendingFresh = null;
   if (!currentKey || engine !== 'mpv') { resumeReady = true; return; }
   let e = null; try { e = await soda.history.get(key); } catch (err) {}
   if (!ownsSubtitle(owner) || currentKey !== key || engine !== 'mpv') return;
   resumeReady = true; // saving may now resume (we've read the old position)
+  if (fresh) return 0;
   if (!e || !e.pos) return;
   const dur = st.duration || e.dur || 0;
   if (e.pos < 30 || (dur && e.pos > dur - 20)) return; // skip if near the start or the end
@@ -1482,6 +1485,7 @@ function routeSource(src, fromQueue, opts) {
   // A Continue Watching card resumes without asking; for an episode of a pack, that episode's own key.
   const cardFile = opts && Number.isInteger(opts.fileIndex) ? opts.fileIndex : null;
   pendingResume = opts && opts.resume ? (cardFile !== null ? SpritzEpisodeKey.make(s, cardFile) : s) : null;
+  pendingFresh = opts && opts.fresh ? (cardFile !== null ? SpritzEpisodeKey.make(s, cardFile) : s) : null;
   torrentBase = isTorrentSrc(s) ? s : null; pendingTorrentFile = torrentBase ? cardFile : null;
   playerTitle.textContent = currentTitle; // show the title in the control bar (centered; hidden bar = hidden title)
   hideResume();
@@ -2025,6 +2029,25 @@ function receiverFinished(target) {
   tvAdvance = () => { receiverAdvanceId = target.id; };
   onEnded(true); // forgets the resume point, and counts toward "Still watching?" if the card plays on
 }
+// "You stopped here" on the TV (2026-12-15): the viewer chose Resume or Start over there. `ev.key` is the film this
+// Mac offered that TV (main/receiver-last.js), never a name the TV chose. A TV does not take over a Mac that is
+// playing something, or a film already on a TV.
+function carryOnFromTv(ev) {
+  const r = receiverTargets.find((t) => t.id === ev.receiverId);
+  if (!r || r.status !== 'online') return;
+  const busy = activeReceiver || (currentKey && engine === 'mpv' && !st.paused && !st.ended);
+  if (busy) { toast((r.name || 'The TV') + ' asked to play ' + (ev.title || 'a film') + ', but something is playing', 4000, 'info'); return; }
+  if (currentKey === ev.key && engine === 'mpv') { // the film the Mac holds (the TV stopped it): straight back
+    soda.player.pause();
+    playOnReceiver(r, { startSec: ev.resume ? st.currentTime : 0 });
+    return;
+  }
+  const ek = SpritzEpisodeKey.split(ev.key);
+  const opts = ev.resume ? { resume: true } : { fresh: true };
+  if (ek.fileIndex !== null) opts.fileIndex = ek.fileIndex;
+  receiverAdvanceId = ev.receiverId; // once it loads, continueOnReceiver hands it to this TV (#214)
+  routeSource(ek.src, false, opts);
+}
 async function continueOnReceiver(startAt) {
   const id = receiverAdvanceId; receiverAdvanceId = null;
   if (!id) return;
@@ -2259,6 +2282,7 @@ async function initReceivers() {
     else if (ev.type === 'closed') receiverClosed(ev.receiverId, ev.lost);
     else if (ev.type === 'upnext') tvUpNextChoice(ev);
     else if (ev.type === 'activity') tvRemoteActivity(ev);
+    else if (ev.type === 'carryon') carryOnFromTv(ev);
     else if (ev.type === 'pairing') { ++receiverPairingRevision; receiverPending = ev.pending || []; renderReceivers(); renderHomeDevices(); refreshCast(); }
     else if (ev.type === 'position') {
       if (!ev.position || !Number.isFinite(ev.position.currentTime) || ev.position.currentTime < 0) return;
