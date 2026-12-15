@@ -10,13 +10,13 @@ const T = require('../webos-receiver/subtitle-timing');
 const M = require('../webos-receiver/track-menu');
 const MT = require('../webos-receiver/media-tracks');
 
-test('steps of 0.1 s, no float drift, clamped to ±10 s', () => {
+test('steps of 0.1 s, no float drift, clamped to ±30 s', () => {
   let d = 0;
   for (let i = 0; i < 3; i++) d = T.step(d, 1);
   assert.equal(d, 0.3);
   assert.equal(T.step(0.1, -1), 0);
-  assert.equal(T.step(10, 1), 10);
-  assert.equal(T.step(-10, -1), -10);
+  assert.equal(T.step(30, 1), 30);
+  assert.equal(T.step(-30, -1), -30);
 });
 
 test('labels', () => {
@@ -66,4 +66,15 @@ test('the TV wires it', () => {
   assert.equal((html.match(/applySubtitleDelayTo\((node|track)\);/g) || []).length, 2, 'both kinds of subtitle track get the offset when they load');
   assert.match(html, /if \(timingOpen\) \{/);
   assert.match(html, /SpritzTrackMenu\.open\(kind, kind === 'audio' \? trackInventory\.audio : trackInventory\.subtitles, timingOption\(\)\)/);
+});
+
+// Review 2026-12-15 (bug 4): the TV capped at ±10 s while the Mac, the protocol and the per-folder memory allow ±30, so
+// a 15 s delay from the Mac jumped to 10 on the first press.
+test('the TV allows the same ±30 s as the Mac', () => {
+  const T = require('../webos-receiver/subtitle-timing');
+  const D = require('../src/main/receiver-sub-delay');
+  assert.equal(T.step(15, 1), 15.1);
+  assert.equal(T.step(30, 1), 30);
+  assert.equal(T.step(-30, -1), -30);
+  assert.equal(D.forLoad({ subDelay: 25 }), 25);
 });

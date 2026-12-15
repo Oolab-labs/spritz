@@ -258,6 +258,21 @@ test('selecting media for a receiver holding nothing DOES load', async () => {
   }, { seed: 'lg-1' });
 });
 
+// Review 2026-12-15 (bug 3): main passed the remembered subtitle delay to play(), but the load the service built
+// dropped it, so it never reached the TV.
+test('the remembered subtitle delay reaches the TV with the load', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const { c } = await authed(port, token, 'lg-1', null);
+    svc.play('lg-1', { mediaId: 'm1', url: 'http://mac/a.m3u8', startSec: 0, subDelay: 1.5 });
+    const load = await c.next('load');
+    assert.equal(load.subDelay, 1.5);
+    svc.play('lg-1', { mediaId: 'm2', url: 'http://mac/b.m3u8', startSec: 0 });
+    const plain = await c.next('load');
+    assert.equal('subDelay' in plain, false, 'no delay, no field');
+    c.close();
+  }, { seed: 'lg-1' });
+});
+
 test('selecting DIFFERENT media DOES load', async () => {
   await withService(async ({ svc, port, token }) => {
     const { c } = await authed(port, token, 'lg-1', { mediaId: 'm1', currentTime: 500, state: 'playing' });

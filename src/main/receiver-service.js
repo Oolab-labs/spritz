@@ -596,6 +596,8 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       ...(plan && typeof plan.subtitleTrackId === 'string' ? { subtitleTrackId: plan.subtitleTrackId, subtitleSelectionPending: true } : {}),
       ...(plan && plan.timelineOrigin !== undefined ? { timelineOrigin: plan.timelineOrigin, sourceDuration: plan.sourceDuration } : {}),
       ...(plan && typeof plan.picture === 'string' ? { picture: plan.picture } : {}),
+      // The remembered subtitle delay (#221). It was dropped here, so it never reached the TV (review 2026-12-15).
+      ...(Number.isFinite(plan && plan.subDelay) && plan.subDelay !== 0 ? { subDelay: plan.subDelay } : {}),
       title: (plan && plan.title) || null,
       startSec: Number.isFinite(plan && plan.startSec) ? plan.startSec : 0,
       autoplay: !(plan && plan.autoplay === false)
