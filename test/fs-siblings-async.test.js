@@ -10,12 +10,13 @@ const src = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8')
 const { nextInSeries } = require('../src/main/series-next');
 
 function handler() {
-  const start = src.indexOf("ipcMain.handle('fs:siblings', ");
-  assert.notEqual(start, -1, 'fs:siblings handler exists');
-  const from = start + "ipcMain.handle('fs:siblings', ".length;
-  let depth = 0, i = src.indexOf('{', src.indexOf('=>', from));
+  // The handler is a one-liner over siblingsOf(), which "Up next" on the TV shares (receiver-last.choose()).
+  assert.match(src, /ipcMain\.handle\('fs:siblings', \(_e, \{ path: p \} = \{\}\) => siblingsOf\(p\)\);/);
+  const start = src.indexOf('async function siblingsOf(');
+  assert.notEqual(start, -1, 'the fs:siblings lookup exists');
+  let depth = 0, i = src.indexOf('{', start);
   for (; i < src.length; i++) { if (src[i] === '{') depth++; else if (src[i] === '}' && --depth === 0) break; }
-  return src.slice(from, i + 1);
+  return src.slice(start, i + 1);
 }
 
 const FILES = ['Show S01E10.mkv', 'notes.txt', 'show s01e2.mkv', 'Show S01E1.mkv', 'Show S01E03.mkv', 'Ébauche.mp4', 'cover.jpg'];
@@ -36,7 +37,7 @@ function run(files) {
   const collator = src.match(/^const (\w+) = new Intl\.Collator\([^\n]*\);/m);
   if (collator) vm.runInContext(collator[0], ctx);
   const fn = vm.runInContext('(' + handler() + ')', ctx);
-  return { calls, result: fn(null, { path: '/media/Show/Show S01E03.mkv' }) };
+  return { calls, result: fn('/media/Show/Show S01E03.mkv') };
 }
 
 test('fs:siblings lists the folder without blocking the main thread', async () => {
@@ -66,6 +67,8 @@ test('fs:siblings answers null when the folder cannot be read', async () => {
   vm.createContext(ctx);
   const collator = src.match(/^const (\w+) = new Intl\.Collator\([^\n]*\);/m);
   if (collator) vm.runInContext(collator[0], ctx);
+  let asked = 0; ctx.fs.promises.readdir = async () => { asked++; throw new Error('EACCES'); };
   const fn = vm.runInContext('(' + handler() + ')', ctx);
-  assert.equal(await fn(null, { path: '/gone/x.mkv' }), null);
+  assert.equal(await fn('/gone/x.mkv'), null);
+  assert.equal(asked, 1, 'it did try the folder');
 });

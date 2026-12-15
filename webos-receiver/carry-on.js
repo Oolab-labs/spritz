@@ -17,6 +17,11 @@
   }
   function finite(v) { return typeof v === 'number' && isFinite(v); }
   function view(offer, now) {
+    /* "Up next" (mockup carrynext): the next episode after one watched to its end. Nothing of it watched: no bar. */
+    if (offer && offer.kind === 'next') {
+      if (typeof offer.title !== 'string' || !offer.title || !finite(offer.at)) return null;
+      return { kind: 'next', title: offer.title, line: 'You finished ' + (offer.finished || 'the last episode') + ' ' + when(offer.at, now), progress: null };
+    }
     if (!offer || typeof offer.title !== 'string' || !finite(offer.positionSec) || !finite(offer.durationSec) ||
         offer.durationSec <= 0 || !finite(offer.at)) return null;
     return {

@@ -12,7 +12,11 @@ const str = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max
 function entry(v) {
   if (!v || typeof v !== 'object' || !str(v.key, 4096) || typeof v.title !== 'string' || v.title.length > 256 ||
       typeof v.at !== 'number' || !Number.isFinite(v.at)) return null;
-  return { key: v.key, title: v.title, at: v.at };
+  const e = { key: v.key, title: v.title, at: v.at };
+  // The next episode of a torrent pack, noted by the window (it alone knows the pack's files). A folder's next
+  // episode is found when offered instead (choose()).
+  if (v.next && typeof v.next === 'object' && str(v.next.key, 4096) && typeof v.next.title === 'string' && v.next.title.length <= 256) e.next = { key: v.next.key, title: v.next.title };
+  return e;
 }
 
 function createStore(file) {
@@ -33,8 +37,8 @@ function createStore(file) {
     try { fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, file); return true; }
     catch (e) { try { fs.unlinkSync(tmp); } catch (err) {} return false; }
   }
-  function note(receiverId, key, title, at) {
-    const e = entry({ key, title: typeof title === 'string' ? title.slice(0, 256) : '', at });
+  function note(receiverId, key, title, at, next) {
+    const e = entry({ key, title: typeof title === 'string' ? title.slice(0, 256) : '', at, next });
     if (!str(receiverId, 128) || !e) return false;
     data[receiverId] = e;
     const ids = Object.keys(data);
@@ -64,6 +68,50 @@ function displayTitle(title) {
   return show ? show + ' · ' + code : code;
 }
 
+// "S01E03" from a display title, or null.
+function episodeCode(display) {
+  const m = /(?:^|· )(S\d{2}E\d{2,3})$/.exec(String(display || ''));
+  return m ? m[1] : null;
+}
+
+// Watched to its end: the same 20 s Continue Watching uses.
+const finished = (h) => !!h && Number.isFinite(Number(h.pos)) && Number(h.dur) > 0 && Number(h.pos) > Number(h.dur) - 20;
+const NEXT_FRAME_SEC = 90; // a frame from early in an episode nobody has watched yet: past most cold opens' black
+
+// What this TV is offered, and the film that Resume / Play opens: { offer, key, next } or null.
+// - A place worth resuming: "You stopped here" (offer() below), with a frame for a local file.
+// - Watched to its end and a next episode exists: "Up next" (mockup next/tv-next.html carrynext), opened with its own
+//   history so a next episode already begun resumes. A folder's next episode comes from deps.nextLocal, a torrent
+//   pack's from what the window noted.
+// deps: historyGet(key), check(src) -> { missing, slow }, nextLocal(path) -> { key, title } | null, frame(path, sec).
+async function choose(e, deps) {
+  if (!e) return null;
+  const split = require('../renderer/episode-key').split;
+  const hist = deps.historyGet(e.key);
+  const src = split(e.key).src;
+  const c = (await deps.check(src)) || {};
+  const local = (p) => typeof p === 'string' && p.startsWith('/');
+  const resume = offer(e, hist, !!c.missing);
+  if (resume) {
+    const frame = local(src) && !c.slow ? await deps.frame(src, resume.positionSec) : null;
+    if (frame) resume.frame = frame;
+    return { offer: resume, key: e.key, next: false };
+  }
+  if (!finished(hist)) return null;
+  let next = null;
+  if (local(src)) next = c.slow ? null : await deps.nextLocal(src);
+  else if (e.next) next = e.next;
+  if (!next || !str(next.key, 4096)) return null;
+  const nsrc = split(next.key).src;
+  const nc = local(nsrc) ? ((await deps.check(nsrc)) || {}) : {};
+  if (nc.missing) return null;
+  const lastTitle = displayTitle(e.title || (hist && hist.title) || '');
+  const out = { kind: 'next', title: displayTitle(next.title).slice(0, 256), finished: (episodeCode(lastTitle) || lastTitle).slice(0, 64), at: e.at };
+  const frame = local(nsrc) && !nc.slow ? await deps.frame(nsrc, NEXT_FRAME_SEC) : null;
+  if (frame) out.frame = frame;
+  return { offer: out, key: next.key, next: true };
+}
+
 // What the TV is offered, or null. The same rule Continue Watching follows: a place worth resuming (not in the
 // first 30 s, not in the last 20 s) of a film that can still be opened.
 function offer(e, hist, missing) {
@@ -74,4 +122,4 @@ function offer(e, hist, missing) {
   return { title: displayTitle(title).slice(0, 256), positionSec: pos, durationSec: dur, at: e.at };
 }
 
-module.exports = { createStore, offer, displayTitle, MAX_TVS };
+module.exports = { createStore, offer, choose, displayTitle, episodeCode, MAX_TVS };

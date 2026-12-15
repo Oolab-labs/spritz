@@ -1901,7 +1901,7 @@ function dlnaRefForHost(host) {
 let receiverSelection = 0, activeReceiver = null;
 function enterReceiver(target, mediaId) {
   activeReceiver = { id: target.id, mediaId, source: sourceIntent, position: st.currentTime };
-  if (typeof currentKey !== 'undefined' && currentKey && soda.receiver.noteLast) soda.receiver.noteLast(target.id, currentKey, currentTitle); // "You stopped here" on this TV
+  if (typeof currentKey !== 'undefined' && currentKey && soda.receiver.noteLast) soda.receiver.noteLast(target.id, currentKey, currentTitle, tvNextEpisode()); // "You stopped here" / "Up next" on this TV
   if (typeof castStarted === 'function') castStarted(); // playing on the TV is not ended: a mid-film stop there must come back paused (rc.19 audit #13)
   setPlaybackEngine('receiver');
   soda.player.pause();
@@ -2028,6 +2028,13 @@ function receiverFinished(target) {
   leaveReceiver(false, true);
   tvAdvance = () => { receiverAdvanceId = target.id; };
   onEnded(true); // forgets the resume point, and counts toward "Still watching?" if the card plays on
+}
+// "Up next" on the TV: the next episode of the torrent pack now playing, which only the window knows, or null.
+// A folder's next episode the Mac finds itself.
+function tvNextEpisode() {
+  if (typeof torrentQueue === 'undefined' || !torrentBase || torrentQueue.length < 2 || torrentIdx < 0 || torrentIdx >= torrentQueue.length - 1) return null;
+  const f = torrentQueue[torrentIdx + 1];
+  return { key: SpritzEpisodeKey.make(torrentBase, f.index), title: f.name };
 }
 // "You stopped here" on the TV (2026-12-15): the viewer chose Resume or Start over there. `ev.key` is the film this
 // Mac offered that TV (main/receiver-last.js), never a name the TV chose. A TV does not take over a Mac that is
