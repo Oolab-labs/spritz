@@ -670,6 +670,7 @@ if (!gotLock) {
   const history = require('./history')(); // resume positions / recents
   // "You stopped here" on the TV (receiver-last.js): the last film each TV played, offered while it can still resume.
   const receiverLast = require('./receiver-last');
+  const carryFrames = require('./carry-frame').createCache(8);
   const lastStore = receiverLast.createStore(path.join(app.getPath('userData'), 'receiver-last.json'));
   async function lastWatchedOffer(receiverId) {
     const e = lastStore.get(receiverId);
@@ -677,7 +678,11 @@ if (!gotLock) {
     const hist = history.get(e.key);
     const src = require('../renderer/episode-key').split(e.key).src;
     const checked = await markMissing([{ src }]);
-    return receiverLast.offer(e, hist, !!(checked[0] && checked[0].missing));
+    const offer = receiverLast.offer(e, hist, !!(checked[0] && checked[0].missing));
+    if (!offer) return null;
+    // The frame from that spot, for a local file on a disk that answered in time; anything else shows no frame.
+    const frame = src.startsWith('/') && checked[0] && !checked[0].slow ? await carryFrames.frame(src, offer.positionSec, { spawn, ffmpeg: FFMPEG }) : null;
+    return frame ? Object.assign(offer, { frame }) : offer;
   }
   ipcMain.on('receiver:note-last', (_e, { receiverId, key, title } = {}) => {
     try { lastStore.note(String(receiverId || ''), String(key || ''), String(title || ''), Date.now()); } catch (e) {}
