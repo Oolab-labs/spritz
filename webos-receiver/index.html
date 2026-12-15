@@ -1622,7 +1622,7 @@ function selectMediaTrack(kind, id, localIntent) {
     send('select-track', { mediaId: media.id, epoch: media.epoch, kind: kind, trackId: id });
     /* The Mac rebuilds the stream for another source audio track: the loading caption names the language. */
     var chosen = media.audioCatalog.filter(function (t) { return t.id === id; })[0];
-    if (chosen && !chosen.selected) switchingAudio = SpritzTrackMenu.label(chosen);
+    if (chosen && !chosen.selected) switchingAudio = chosen.lang && chosen.lang !== 'und' ? SpritzTrackMenu.label(chosen) : true;
     showUi(); return;
   }
   if (kind === 'subtitle') {

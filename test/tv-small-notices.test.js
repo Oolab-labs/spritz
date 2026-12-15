@@ -27,6 +27,14 @@ test('the TV shows them where it happens', () => {
   assert.match(resume, /showToast\(SpritzNotices\.resumeFailed\(media\.startSec, hhmmss\)\); showUi\(\);/);
   assert.match(html, /if \(name === 'playing'\) \{ if \(!startSawPlaying\) showPictureFormat\(\); startSawPlaying = true; paintChips\(\); checkPendingStart\(\); if \(typeof clearToast === 'function'\) clearToast\('play'\); switchingAudio = null; \}/);
   const sel = html.slice(html.indexOf('function selectMediaTrack('), html.indexOf('function selectMediaTrack(') + 900);
-  assert.match(sel, /switchingAudio = SpritzTrackMenu\.label\(/);
+  assert.match(sel, /switchingAudio = chosen\.lang && chosen\.lang !== 'und' \? SpritzTrackMenu\.label\(chosen\) : true;/);
   assert.match(html, /el\('loading-line'\)\.textContent = SpritzNotices\.loadingLine\(\{ started: startSawPlaying, title: /);
+});
+
+// Found loading the combined page in Chrome (2026-12-15): a track with no language read "Switching to Track audio…",
+// and with the Mac's real titles "Switching to Audio 2 audio…". Only a language goes in the sentence.
+test('switching to a track with no language says so plainly', () => {
+  assert.equal(N.loadingLine({ started: true, title: 'x', audio: true }), 'Switching audio…');
+  const sel = html.slice(html.indexOf('function selectMediaTrack('), html.indexOf('function selectMediaTrack(') + 900);
+  assert.match(sel, /switchingAudio = chosen\.lang && chosen\.lang !== 'und' \? SpritzTrackMenu\.label\(chosen\) : true;/);
 });

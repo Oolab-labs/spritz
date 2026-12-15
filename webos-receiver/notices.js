@@ -11,6 +11,8 @@
   }
   /* The caption under the loading ring. A source-audio switch reloads the stream: say so, not "Loading {file}". */
   function loadingLine(o) {
+    /* true = a track with no language: "Switching to Audio 2 audio" read badly, so no name at all. */
+    if (o && o.audio === true) return 'Switching audio…';
     if (o && o.audio) return 'Switching to ' + o.audio + ' audio…';
     return (o && o.started ? 'Loading ' : 'Starting ') + ((o && o.title) || '');
   }
