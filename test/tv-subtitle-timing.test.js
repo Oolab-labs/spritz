@@ -62,7 +62,7 @@ const html = fs.readFileSync(path.join(__dirname, '../webos-receiver/index.html'
 test('the TV wires it', () => {
   assert.match(html, /<script src="subtitle-timing\.js"><\/script>/);
   assert.match(html, /<div id="nudge" hidden>/);
-  assert.match(html, /media\.subDelay = 0;/);
+  assert.match(html, /media\.subDelay = typeof m\.subDelay === 'number' \? m\.subDelay : 0;/); // a new film starts with the Mac's remembered delay, or none (receiver-sub-delay-sync.test.js)
   assert.equal((html.match(/applySubtitleDelayTo\((node|track)\);/g) || []).length, 2, 'both kinds of subtitle track get the offset when they load');
   assert.match(html, /if \(timingOpen\) \{/);
   assert.match(html, /SpritzTrackMenu\.open\(kind, kind === 'audio' \? trackInventory\.audio : trackInventory\.subtitles, timingOption\(\)\)/);

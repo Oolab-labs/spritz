@@ -1449,6 +1449,8 @@ function paintTiming() { el('nudge-num').textContent = SpritzSubtitleTiming.numb
 function openTiming() { timingOpen = true; timingStart = media.subDelay || 0; hideUi(); paintTiming(); el('nudge').hidden = false; }
 function closeTiming(keep) {
   if (!keep && (media.subDelay || 0) !== timingStart) { media.subDelay = timingStart; applySubtitleDelay(); }
+  /* A kept change goes to the Mac, which remembers it for this film's folder (receiver-sub-delay.js). */
+  if (keep && (media.subDelay || 0) !== timingStart) send('subdelay', { mediaId: media.id, sec: media.subDelay || 0 });
   timingOpen = false; el('nudge').hidden = true;
 }
 /* Subtitle progress and failure: a notice card, a title and one line under it. The receiver's own words. */
@@ -1722,7 +1724,7 @@ function load(m) {
   media.subtitleBindings = [];
   media.audioCatalog = m.audioCatalog || null;
   media.autoplay = m.autoplay !== false;
-  media.subDelay = 0;
+  media.subDelay = typeof m.subDelay === 'number' ? m.subDelay : 0;
   if (typeof timingOpen !== 'undefined' && timingOpen) closeTiming(true); // a new film: the panel was the old one's
   media.picture = m.picture || null;
   if (typeof paintChips === 'function') paintChips();
