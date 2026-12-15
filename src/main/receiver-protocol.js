@@ -107,7 +107,7 @@ const hello = (sessionId, { name, nonce, now } = {}) =>
 // seek can replace it while the film (mediaId) stays the same; the receiver echoes it back beside
 // mediaId so that receiver-session.shouldLoad() can tell "same film, older transport" from "same
 // film, same transport". See transport-epoch.js. Null when the URL is not epoch-backed.
-const load = (sessionId, { mediaId, epoch, url, title, startSec, autoplay, subtitles, audioCatalog, subtitleTrackId, timelineOrigin, sourceDuration, now } = {}) =>
+const load = (sessionId, { mediaId, epoch, url, title, startSec, autoplay, subtitles, audioCatalog, subtitleTrackId, timelineOrigin, sourceDuration, picture, now } = {}) =>
   envelope('load', sessionId, {
     mediaId: mediaId == null ? null : String(mediaId),
     epoch: epoch == null ? null : String(epoch),
@@ -118,7 +118,9 @@ const load = (sessionId, { mediaId, epoch, url, title, startSec, autoplay, subti
     ...(timelineOrigin !== undefined ? { timelineOrigin, sourceDuration } : {}),
     ...(Array.isArray(subtitles) && subtitles.length ? { subtitles: subtitles.slice() } : {}),
     ...(Array.isArray(audioCatalog) ? { audioCatalog: audioCatalog.slice(0, 32) } : {}),
-    ...(typeof subtitleTrackId === 'string' ? { subtitleTrackId } : {})
+    ...(typeof subtitleTrackId === 'string' ? { subtitleTrackId } : {}),
+    // The picture the Mac sent, for the TV's format notice (2026-12-15): 'hdr10' kept, 'sdr-converted' from HDR.
+    ...(typeof picture === 'string' ? { picture } : {})
   }, now);
 
 // Subtitles for the film ALREADY loaded, learned after the load was sent. A torrent MP4 keeps its
@@ -293,6 +295,7 @@ function parse(text) {
   if (m.type === 'select-track' && (!['audio', 'subtitle'].includes(m.kind) || typeof m.trackId !== 'string' || m.trackId.length > 32 || (m.kind === 'subtitle' && !validSubtitleId(m.trackId)) || typeof m.mediaId !== 'string')) return { ok: false, why: 'invalid track selection' };
   if (m.type === 'load' && has(m, 'audioCatalog') && (!Array.isArray(m.audioCatalog) || m.audioCatalog.length > 32 || m.audioCatalog.some(t => !t || typeof t.id !== 'string' || t.id.length > 32 || !/^source-audio-\d+$/.test(t.id) || typeof t.title !== 'string' || t.title.length > 128 || typeof t.lang !== 'string' || t.lang.length > 64 || typeof t.selected !== 'boolean'))) return { ok: false, why: 'invalid source audio catalog' };
   if (m.type === 'load' && has(m, 'subtitleTrackId') && !validSubtitleId(m.subtitleTrackId)) return { ok: false, why: 'invalid subtitle selection' };
+  if (m.type === 'load' && has(m, 'picture') && !['hdr10', 'sdr-converted'].includes(m.picture)) return { ok: false, why: 'invalid picture' };
   if (m.type === 'tracks') {
     if (typeof m.mediaId !== 'string' || !m.tracks || !['audio', 'subtitles'].every(kind => Array.isArray(m.tracks[kind]) && m.tracks[kind].length <= (kind === 'subtitles' ? 128 : 32) && m.tracks[kind].every(t => t && typeof t.id === 'string' && t.id.length <= 32 && (kind !== 'subtitles' || validSourceSubtitleId(t.id) && validSubtitleMetadata(t)) && typeof t.title === 'string' && t.title.length <= 128 && typeof t.lang === 'string' && t.lang.length <= 64 && typeof t.selected === 'boolean'))) return { ok: false, why: 'invalid tracks' };
   }
