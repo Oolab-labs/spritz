@@ -429,6 +429,13 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       ev.emit('carryon', { receiverId: s.receiverId, from: msg.from });
     });
 
+    // Subtitle timing the viewer kept on the TV. main saves it only for the film it sent this TV.
+    h.on('subdelay', ({ sessionId, msg }) => {
+      const s = sessions.get(sessionId);
+      if (!s || !s.receiverId) return;
+      ev.emit('subdelay', { receiverId: s.receiverId, mediaId: msg.mediaId, sec: msg.sec });
+    });
+
     // The TV remote was used. Only the receiverId leaves here: the renderer decides whether that TV is the one
     // playing for this Mac.
     h.on('activity', ({ sessionId }) => {

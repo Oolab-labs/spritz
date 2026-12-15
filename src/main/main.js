@@ -25,6 +25,7 @@ const mpvGuard = require('./mpv-guard'); // allow lists for renderer-driven mpv 
 const { presentTargets } = require('./receiver-presentation');
 const { runtimeIdentity } = require('./runtime-identity');
 const { localMediaPath, readTextCapped, httpUrl } = require('./ipc-validate'); // renderer-supplied values
+const subDelayStore = require('./receiver-sub-delay'); // subtitle timing shared with a Spritz Receiver
 const { finishedOnTv } = require('./dlna-end'); // a DLNA TV stopping at the end is the film finishing, not Stop
 const { dlnaStartGate } = require('./dlna-start'); // a mid-film DLNA cast: hold the TV's clock until it reaches the start
 const { dlnaFrozenWatch } = require('./dlna-frozen'); // an LG on its home screen says PLAYING with a frozen clock
@@ -1796,6 +1797,13 @@ if (!gotLock) {
     catch (e) { return null; }
   }
   // opts.startSec: where the renderer settled the film (a resume it just made); else where mpv is.
+  // The subtitle delay the Mac remembers for a local film's folder, for the TV to start with.
+  function subDelayFor(src) {
+    try {
+      const file = localMediaPath(src);
+      return file ? subDelayStore.forLoad(history.getPref(path.dirname(file))) : undefined;
+    } catch (e) { return undefined; } // never in the way of playback
+  }
   function playToReceiver(receiverId, opts) {
     const intent = retireReceiverIntent(), generation = loadGen;
     const svc = startReceivers();
@@ -1893,7 +1901,7 @@ if (!gotLock) {
             if (!current()) return finish({ ok: false, why: 'receiver playback superseded' });
             if (!validReceiverTransport(epochId, url2, localStart)) return finish({ ok: false, why: 'invalid receiver transport plan' });
             receiverPlan = { receiverId, mediaId, title, epoch: epochId, url: url2, src, transport: mediaLan, autoplay: cancel.autoplay };
-            finish(svc.play(receiverId, { mediaId, epoch: epochId, url: url2, title, startSec: localStart, autoplay: cancel.autoplay }));
+            finish(svc.play(receiverId, { mediaId, epoch: epochId, url: url2, title, startSec: localStart, autoplay: cancel.autoplay, subDelay: subDelayFor(src) }));
           };
           if (startSec > 0) {
             disposeEpoch = mediaLan.vodSeek(startSec, protect((r) => {
@@ -1915,7 +1923,7 @@ if (!gotLock) {
         let playStart = startSec;
         try { playStart = require('./airplay-start-snap').safeStartOnTimeline(startSec, mediaLan.airplayMediaPlaylist(), metadata && metadata.timelineOrigin); } catch (e) {}
         if (playStart !== startSec) console.log('[spritz] receiver start ' + startSec.toFixed(1) + 's is late in its segment; starting at ' + playStart.toFixed(1) + 's');
-        const played = svc.play(receiverId, { mediaId, url, title, startSec: playStart, subtitles, subtitleTrackId, picture: metadata && metadata.picture, timelineOrigin: metadata && metadata.timelineOrigin, sourceDuration: metadata && metadata.sourceDuration, audioCatalog: metadata && metadata.audio, autoplay: cancel.autoplay });
+        const played = svc.play(receiverId, { mediaId, url, title, startSec: playStart, subtitles, subtitleTrackId, subDelay: subDelayFor(src), picture: metadata && metadata.picture, timelineOrigin: metadata && metadata.timelineOrigin, sourceDuration: metadata && metadata.sourceDuration, audioCatalog: metadata && metadata.audio, autoplay: cancel.autoplay });
         if (played.ok && metadata && metadata.lateSubtitles && typeof mediaLan.prepareLateReceiverSubtitles === 'function') {
           // A torrent MP4: its track list arrives with the TV's own read of the index at the end of the
           // file. Ask for it in the background; the cast has already started without waiting.
@@ -2124,6 +2132,11 @@ if (!gotLock) {
     receivers.on('activity', (e) => send('receiver-event', { type: 'activity', receiverId: e.receiverId }));
     // "You stopped here": the TV chose Resume or Start over. The film is the one this Mac offered that TV, checked
     // again now; if it can no longer be offered, the TV is told so (its card goes) instead of being sent anything.
+    // Subtitle timing kept on the TV: saved where the Mac keeps its own, so the Mac and the next episode use it.
+    receivers.on('subdelay', (e) => {
+      const save = subDelayStore.toSave(receiverPlan, e, localMediaPath);
+      if (save) try { history.setPref(save.key, save.pref); } catch (err) {}
+    });
     receivers.on('carryon', async (e) => {
       const chosen = await lastWatchedChoice(e.receiverId).catch(() => null);
       if (!chosen) { receivers.announceLast(e.receiverId); return; }

@@ -40,7 +40,10 @@ const EVENTS = ['hello', 'ready', 'loaded', 'state', 'position', 'error', 'capab
   'activity',
   // "You stopped here" (2026-12-15): the viewer chose Resume or Start over on the card. Only that word: the Mac
   // opens what it offered to this TV, so a TV can never name a file. An older Mac ignores it.
-  'carryon'];
+  'carryon',
+  // Subtitle timing the viewer kept on the TV (2026-12-15), for the film it is playing. The Mac saves it where it
+  // keeps its own subtitle delay. An older Mac ignores it.
+  'subdelay'];
 
 // What an UNAUTHENTICATED socket may say. Everything else is refused before it reaches a listener.
 //
@@ -112,7 +115,7 @@ const hello = (sessionId, { name, nonce, now } = {}) =>
 // seek can replace it while the film (mediaId) stays the same; the receiver echoes it back beside
 // mediaId so that receiver-session.shouldLoad() can tell "same film, older transport" from "same
 // film, same transport". See transport-epoch.js. Null when the URL is not epoch-backed.
-const load = (sessionId, { mediaId, epoch, url, title, startSec, autoplay, subtitles, audioCatalog, subtitleTrackId, timelineOrigin, sourceDuration, picture, now } = {}) =>
+const load = (sessionId, { mediaId, epoch, url, title, startSec, autoplay, subtitles, audioCatalog, subtitleTrackId, timelineOrigin, sourceDuration, picture, subDelay, now } = {}) =>
   envelope('load', sessionId, {
     mediaId: mediaId == null ? null : String(mediaId),
     epoch: epoch == null ? null : String(epoch),
@@ -125,7 +128,9 @@ const load = (sessionId, { mediaId, epoch, url, title, startSec, autoplay, subti
     ...(Array.isArray(audioCatalog) ? { audioCatalog: audioCatalog.slice(0, 32) } : {}),
     ...(typeof subtitleTrackId === 'string' ? { subtitleTrackId } : {}),
     // The picture the Mac sent, for the TV's format notice (2026-12-15): 'hdr10' kept, 'sdr-converted' from HDR.
-    ...(typeof picture === 'string' ? { picture } : {})
+    ...(typeof picture === 'string' ? { picture } : {}),
+    // The subtitle delay the Mac remembers for this film's folder (2026-12-15). None when 0.
+    ...(subDelay !== undefined && subDelay !== 0 ? { subDelay } : {})
   }, now);
 
 // Subtitles for the film ALREADY loaded, learned after the load was sent. A torrent MP4 keeps its
@@ -152,6 +157,7 @@ const upnext = (sessionId, { title, detail, left, seconds, still, close, now } =
 const upnextChoice = (sessionId, { choice, now } = {}) => envelope('upnext', sessionId, { choice }, now);
 const activity = (sessionId, { now } = {}) => envelope('activity', sessionId, {}, now);
 const carryon = (sessionId, { from, now } = {}) => envelope('carryon', sessionId, { from }, now);
+const subdelay = (sessionId, { mediaId, sec, now } = {}) => envelope('subdelay', sessionId, { mediaId, sec }, now);
 // No title means "nothing to offer": the TV clears its card.
 // `frame`, optional: a JPEG data URL of that spot (carry-frame.js). Never a link: the TV fetches nothing for it.
 // `kind: 'next'` (2026-12-15): "Up next" after a finished episode: the next one's title and what was finished, no position.
@@ -339,6 +345,8 @@ function parse(text) {
     if (['still', 'close'].some(k => has(m, k) && typeof m[k] !== 'boolean')) return { ok: false, why: 'invalid upnext flag' };
   }
   if (m.type === 'carryon' && m.from !== 'resume' && m.from !== 'start') return { ok: false, why: 'invalid carryon' };
+  if (m.type === 'subdelay' && (typeof m.mediaId !== 'string' || !m.mediaId || m.mediaId.length > 256 || !isFiniteNum(m.sec) || Math.abs(m.sec) > 30)) return { ok: false, why: 'invalid subdelay' };
+  if (m.type === 'load' && has(m, 'subDelay') && (!isFiniteNum(m.subDelay) || Math.abs(m.subDelay) > 30)) return { ok: false, why: 'invalid load subDelay' };
   if (m.type === 'lastwatched' && has(m, 'kind') && (m.kind !== 'next' || typeof m.title !== 'string' || m.title.length > 256 ||
     typeof m.finished !== 'string' || m.finished.length > 64 || !isFiniteNum(m.at))) return { ok: false, why: 'invalid lastwatched' };
   if (m.type === 'lastwatched' && has(m, 'title') && !has(m, 'kind') && (typeof m.title !== 'string' || m.title.length > 256 || !isFiniteNum(m.positionSec) || !isFiniteNum(m.durationSec) ||
@@ -356,6 +364,6 @@ module.exports = {
   PROTOCOL_VERSION, STATES, PRE_AUTH_ALLOWED, POST_AUTH_ONLY,
   pairChallenge, pairAccepted, pairDeclined, auth, authOk, authFailed,
   envelope, parse, serialize,
-  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, activity, download, lastwatched, carryon,
+  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, activity, download, lastwatched, carryon, subdelay,
   helloFrom, loaded, state, position, error, capabilities
 };
