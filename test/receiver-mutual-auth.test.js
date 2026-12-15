@@ -123,7 +123,7 @@ function page({ token } = {}) {
     ws: { close: rec('ws.close') },
     send: (type, fields) => { calls.push(['send', type, fields]); return true; },
     readToken: () => store.token, writeToken: (t) => { store.token = t; }, clearToken: () => { store.token = null; },
-    showPairing: rec('showPairing'), hidePairing: rec('hidePairing'), refreshIdleActions() {}, rememberMacName() {}, macNameText: () => null,
+    showPairing: rec('showPairing'), hidePairing: rec('hidePairing'), showRemovedOver: rec('showRemovedOver'), refreshIdleActions() {}, rememberMacName() {}, macNameText: () => null,
     setConn: rec('setConn'), announce: rec('announce'), startPairCountdown() {}, el: () => ({}),
     load: rec('load'), requestPlayback: rec('requestPlayback'), seekTo: rec('seekTo'), stop: rec('stop'),
     lateSubtitles: rec('lateSubtitles'), selectMediaTrack: rec('selectMediaTrack')
@@ -184,14 +184,14 @@ test('page: auth.failed keeps the credential and waits for the person, instead o
   assert.equal(p.ctx.authed, true);
 });
 
-test('page: over a film, auth.failed keeps today\'s overlay and the credential', () => {
+test('page: over a film, auth.failed shows the removed card and keeps the credential', () => {
   const p = page({ token: 'the-real-token' });
   p.msg({ type: 'hello', sid: 's1', nonce: 'n1' });
   p.ctx.media = { id: 'film' };
   p.msg({ type: 'auth.failed', reason: 'revoked' });
   assert.equal(p.store.token, 'the-real-token');
-  assert.equal(p.did('showPairing').length, 1, 'the overlay over the film');
-  assert.equal(p.ctx.refusal, null, 'the home screen is not changed under a film');
+  assert.deepEqual(p.did('showRemovedOver'), [['showRemovedOver', 'revoked']], 'the card over the film');
+  assert.equal(p.did('showPairing').length, 0, 'no pairing box until the person asks');
   assert.equal(p.sent('pair.request').length, 0);
 });
 
