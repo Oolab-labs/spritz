@@ -665,6 +665,14 @@ const VOD_CACHE_SEGMENTS = 40;
 // 16 KB chunk. A megabyte is under a second of a 10 Mbps film — finer than the swarm can act on.
 const SOURCE_READ_COALESCE_BYTES = 1024 * 1024;
 
+/* What picture went to a Spritz TV, for its format notice: HDR kept, HDR converted to SDR, or (plain SDR, or not
+ * known) nothing to say. `p` is the plan that describes the stream that went out: the copy plan or the encode plan. */
+function pictureSent(p) {
+  if (p && p.hdr === 'preserve') return 'hdr10';
+  if (p && p.hdr === 'tonemap') return 'sdr-converted';
+  return undefined;
+}
+
 module.exports = function createLanServer(opts) {
   const onWarn = (opts && opts.onWarn) || (() => {});
   // Called when the cast stream stops for a reason that is NOT a deliberate teardown. The receiver
@@ -1991,7 +1999,9 @@ module.exports = function createLanServer(opts) {
             }));
             clog('serveHls: session ' + String(tok).slice(0, 8) + ' ANNOUNCED after ' +
               (Date.now() - hlsStartedAt) + 'ms as ' + finalPl + ' (' + subEntries.length + ' sub renditions)');
-            cb(`http://${lan}:${port}/hls/${tok}/${finalPl}`, subTracks, sourceAudio ? { audio: sourceAudio.catalog, selectedAudio: sourceAudio.index, ...(info && Number.isFinite(info.dur) && info.dur > 0 ? { timelineOrigin, sourceDuration: info.dur } : {}) } : undefined);
+            const picture = pictureSent(mode === 'copy' ? plan : encPlan);
+            const meta = sourceAudio ? { audio: sourceAudio.catalog, selectedAudio: sourceAudio.index, ...(info && Number.isFinite(info.dur) && info.dur > 0 ? { timelineOrigin, sourceDuration: info.dur } : {}) } : undefined;
+            cb(`http://${lan}:${port}/hls/${tok}/${finalPl}`, subTracks, picture ? { ...(meta || {}), picture } : meta);
           };
           const fail = (reason, code, signal) => {
             if (settled || hlsToken !== tok) return;
@@ -3915,6 +3925,7 @@ function countSegs(dir) { // count .m4s segments (recursively) — drives the HL
 // copy or a needless 4K re-encode, and when a field is missing from it nothing errors — the picture
 // just never arrives. Worth pinning.
 module.exports.PROBE_ENTRIES = PROBE_ENTRIES;
+module.exports.pictureSent = pictureSent;
 
 // Exported for the regression test. How many subtitle renditions a streamed source advertises is not
 // cosmetic: AVPlayer fetches every one before it will show a frame, and eighteen of them timed the

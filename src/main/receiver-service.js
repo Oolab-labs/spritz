@@ -564,6 +564,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       ...(Array.isArray(plan && plan.audioCatalog) ? { audioCatalog: plan.audioCatalog.slice(0, 32) } : {}),
       ...(plan && typeof plan.subtitleTrackId === 'string' ? { subtitleTrackId: plan.subtitleTrackId, subtitleSelectionPending: true } : {}),
       ...(plan && plan.timelineOrigin !== undefined ? { timelineOrigin: plan.timelineOrigin, sourceDuration: plan.sourceDuration } : {}),
+      ...(plan && typeof plan.picture === 'string' ? { picture: plan.picture } : {}),
       title: (plan && plan.title) || null,
       startSec: Number.isFinite(plan && plan.startSec) ? plan.startSec : 0,
       autoplay: !(plan && plan.autoplay === false)

@@ -225,6 +225,13 @@
   #waitcard.wait::before, #err.wait::before { border: 3px solid rgba(255,255,255,.18); border-top-color: var(--ink2); animation: spin 1s linear infinite; }
   #waitcard.warn::before, #err.warn::before { content: "!"; display: grid; place-items: center; background: rgba(255,184,77,.18); color: #ffb84d; font-weight: 700; font-size: 24px; }
   #err:empty::before { content: none; }
+  /* Picture format: a chip, briefly, top-right (mockup next `hdr`, `sdr`). */
+  #fmt { display: flex; align-items: center; gap: 18px; padding: 18px 26px; border-radius: 18px; background: rgba(22,22,28,.86); border: 1.5px solid var(--line); }
+  #fmt[hidden] { display: none; }
+  #fmt .fmt-badge { font-size: 30px; font-weight: 700; letter-spacing: 1px; padding: 6px 16px; border-radius: 10px; border: 2px solid rgba(255,255,255,.8); color: #fff; }
+  #fmt.sdr .fmt-badge { border-color: rgba(255,255,255,.35); color: var(--ink2); }
+  #fmt .fmt-d { font-size: 24px; color: var(--ink2); }
+  #fmt .fmt-d b { color: #fff; font-weight: 600; }
   #err .notice-line, #waitcard .notice-line { font-size: 26px; font-weight: 400; color: var(--ink2); }
   #home button:focus, #pairbox button:focus, #ui button:focus { outline: none; background: var(--ink); color: var(--on-ink); text-shadow: none; }
   /* Up Next (design A): a card in the corner over the ended film's last frame, as on the Mac. upnext.js. */
@@ -286,7 +293,7 @@
   <div id="loading" class="center" hidden><div class="stack"><div class="ring"></div><div class="cap" id="loading-line" hidden></div></div></div>
   <div id="bigstate" class="bigstate" hidden aria-hidden="true"><svg width="52" height="52" viewBox="0 0 22 22"><rect x="5" y="3.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="13" y="3.5" width="4" height="15" rx="1" fill="currentColor"/></svg></div>
   <!-- Notices: quiet cards top-right, never over the picture's centre. -->
-  <div id="notices"><div id="badge"></div><div id="waitcard" hidden><div id="wait-t1"></div><div class="notice-line" id="wait-t2"></div></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
+  <div id="notices"><div id="fmt" hidden><span class="fmt-badge" id="fmt-badge"></span><span class="fmt-d" id="fmt-d"></span></div><div id="badge"></div><div id="waitcard" hidden><div id="wait-t1"></div><div class="notice-line" id="wait-t2"></div></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
   <div id="fail" class="body" hidden><div class="eyebrow fail" id="fail-eyebrow">Can’t play</div><h1 id="fail-title"></h1><div class="errcode" id="fail-code"></div><div class="failhint">Press Back for home</div></div>
   <div id="upnext" hidden role="dialog" aria-labelledby="upnext-name">
     <div class="kicker" id="upnext-k"></div>
@@ -345,6 +352,7 @@
 <script src="connected-anim.js"></script>
 <script src="home-flow.js"></script>
 <script src="loading.js"></script>
+<script src="picture-format.js"></script>
 <script src="waiting.js"></script>
 <script src="receiver-trust.js"></script>
 <script>
@@ -1591,6 +1599,7 @@ function load(m) {
   media.subtitleBindings = [];
   media.audioCatalog = m.audioCatalog || null;
   media.autoplay = m.autoplay !== false;
+  media.picture = m.picture || null;
   media.loadMsg = m; // what checkStartStall reloads, a little later, if the start freezes
   startWatch = null;
   var owner = media;
@@ -1788,7 +1797,7 @@ function seekTo(t) {
     /* An initial currentTime assignment can complete before playback and then be overridden by the
      * EVENT live edge at `playing`. Do not accept that pre-play `seeked` as arrival. Once playback
      * has started, either a corrective seek completion or the recurring clock can settle it. */
-    if (name === 'playing') { startSawPlaying = true; checkPendingStart(); }
+    if (name === 'playing') { if (!startSawPlaying) showPictureFormat(); startSawPlaying = true; checkPendingStart(); }
     else if (name === 'seeked' && (startSawPlaying || media.autoplay === false)) checkPendingStart();
     else if ((name === 'loadeddata' || name === 'canplay') && media.autoplay === false) checkPendingStart();
     if (name === 'loadedmetadata') {
@@ -1859,6 +1868,24 @@ var GLYPH_PAUSE = '<svg width="26" height="26" viewBox="0 0 22 22"><rect x="5" y
 /* The viewer's intent, not the element's momentary state: before metadata the element is paused
    whatever LOAD asked for. */
 /* Ended natively, or an HLS clock that ran out (checkRanOut). */
+/* Picture format (picture-format.js): once, when a film first starts. Text only, never HTML. */
+var fmtTimer = null;
+function showPictureFormat() {
+  if (typeof SpritzPictureFormat === 'undefined') return;
+  var v = SpritzPictureFormat.view(media.picture, video.videoHeight, video.videoWidth);
+  var box = el('fmt');
+  if (fmtTimer) { clearTimeout(fmtTimer); fmtTimer = null; }
+  if (!v) { box.hidden = true; return; }
+  box.className = v.sdr ? 'sdr' : '';
+  el('fmt-badge').textContent = v.badge;
+  var d = el('fmt-d'); d.textContent = '';
+  for (var i = 0; i < v.parts.length; i++) {
+    var n = v.parts[i][1] ? document.createElement('b') : document.createElement('span');
+    n.textContent = v.parts[i][0]; d.appendChild(n);
+  }
+  box.hidden = false;
+  fmtTimer = setTimeout(function () { box.hidden = true; fmtTimer = null; }, SpritzPictureFormat.SHOW_MS);
+}
 function filmEnded() { return !!(media.id && (video.ended || media.ranOut)); }
 function playingIntent() { return pendingMetadataLoad ? media.autoplay : !video.paused; }
 
