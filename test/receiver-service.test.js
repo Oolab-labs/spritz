@@ -124,7 +124,7 @@ async function withService(fn, opts) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const seed = (opts && opts.seed) ? seeded(dir, opts.seed) : { file: path.join(dir, 'receivers.json'), token: null };
   const logs = [];
-  const svc = createReceiverService({ storePath: seed.file, lan: fakeLan(server), onLog: (m) => logs.push(m), beaconPort: 0, onSelectTrack: opts && opts.onSelectTrack, ...(opts && opts.lostAfterMs ? { lostAfterMs: opts.lostAfterMs } : {}) });
+  const svc = createReceiverService({ storePath: seed.file, lan: fakeLan(server), onLog: (m) => logs.push(m), beaconPort: 0, onSelectTrack: opts && opts.onSelectTrack, ...(opts && opts.lostAfterMs ? { lostAfterMs: opts.lostAfterMs } : {}), ...(opts && opts.macName ? { macName: opts.macName } : {}) });
   svc.start();
   try {
     await fn({ svc, server, port: server.address().port, token: seed.token, file: seed.file, logs, dir });
@@ -1412,6 +1412,18 @@ test('remote use on the TV comes back as an activity event', async () => {
     c.send(proto.activity(hello.sid));
     assert.deepEqual(await got, { receiverId: 'lg-1' });
   }, { seed: 'lg-1' });
+});
+
+test('auth.ok names the Mac once the TV has proved itself', async () => {
+  await withService(async ({ port, token }) => {
+    const c = await client(port);
+    const hello = await c.next('hello');
+    assert.equal(hello.name, 'Spritz', 'the unauthenticated greeting does not name the Mac');
+    c.send(proto.helloFrom(hello.sid, { receiverId: 'lg-1', name: 'Living Room LG', platform: 'webos', version: '0.6.2' }));
+    c.send(proto.auth(hello.sid, { receiverId: 'lg-1', proof: R.proofFor(token, hello.nonce) }));
+    const ok = await c.next('auth.ok');
+    assert.equal(ok.macName, 'Kenny\u2019s MacBook Pro');
+  }, { seed: 'lg-1', macName: () => 'Kenny\u2019s MacBook Pro' });
 });
 
 // ---- Up Next on the TV (2026-12-09) ----------------------------------------------------------------

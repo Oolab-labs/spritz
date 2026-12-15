@@ -47,7 +47,7 @@ function harness(t) {
     createReceiverService: (opts) => { const s = createReceiverService(Object.assign({}, opts, { beaconPort: 0 })); services.push(s); return s; },
     lan, cast: noop, dlna: noop, torrent: noop, mpvAddon: null,
     receivers: null, receiverPlan: null, mini: false, prevBounds: null, psbId: -1, rendererReady: true, mainWindow: null,
-    send() {}, presentTargets: (list) => list, receiverTimelineTransport: () => ({}),
+    send() {}, presentTargets: (list) => list, receiverTimelineTransport: () => ({}), computerName: () => Promise.resolve('Mac'),
     switchReceiverAudio() {}, retireReceiverRequest() {}, rollbackReceiverAudio() {},
     // Stands in for the real createMainWindow: a window whose 'closed' handler is main.js's own.
     createMainWindow: () => {

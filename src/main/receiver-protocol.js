@@ -246,11 +246,14 @@ const auth = (sessionId, { receiverId, proof, challenge, now: n } = {}) =>
 
 // `proof` is the Mac's answer to the TV's challenge — see receiver-registry's controllerProof. A
 // 0.6.0+ receiver refuses an auth.ok without a valid one; an older receiver ignores the field.
-const authOk = (sessionId, { receiverId, displayName, proof, now: n } = {}) =>
+// `macName` (2026-12-15) is the Mac's Computer Name, for the TV to say which Mac it is connected to. It goes in
+// auth.ok, after the TV has proved itself, because it often carries a person's name. An older TV ignores it.
+const authOk = (sessionId, { receiverId, displayName, proof, macName, now: n } = {}) =>
   envelope('auth.ok', sessionId, {
     receiverId: String(receiverId),
     displayName: displayName == null ? null : String(displayName),
-    ...(proof != null ? { proof: String(proof) } : {})
+    ...(proof != null ? { proof: String(proof) } : {}),
+    ...(macName ? { macName: String(macName) } : {})
   }, n);
 
 // The reason is deliberately coarse — 'bad proof', 'revoked', 'unknown receiver'. Enough for a human
@@ -280,6 +283,7 @@ function parse(text) {
   }
   if (m.type === 'auth' && has(m, 'challenge') && (typeof m.challenge !== 'string' || !/^[0-9a-f]{32,128}$/.test(m.challenge))) return { ok: false, why: 'invalid challenge' };
   if (m.type === 'auth.ok' && has(m, 'proof') && (typeof m.proof !== 'string' || !/^[0-9a-f]{64}$/.test(m.proof))) return { ok: false, why: 'invalid proof' };
+  if (m.type === 'auth.ok' && has(m, 'macName') && (typeof m.macName !== 'string' || m.macName.length > 64)) return { ok: false, why: 'invalid macName' };
   if (m.type === 'load' && has(m, 'subtitles') && !validSubtitleList(m.subtitles)) return { ok: false, why: 'invalid subtitles' };
   if (m.type === 'subtitles' && (typeof m.mediaId !== 'string' || !validSubtitleList(m.subtitles) || !m.subtitles.length)) return { ok: false, why: 'invalid subtitles' };
   if (m.type === 'select-track' && (!['audio', 'subtitle'].includes(m.kind) || typeof m.trackId !== 'string' || m.trackId.length > 32 || (m.kind === 'subtitle' && !validSubtitleId(m.trackId)) || typeof m.mediaId !== 'string')) return { ok: false, why: 'invalid track selection' };

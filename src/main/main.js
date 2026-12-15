@@ -602,6 +602,7 @@ if (!gotLock) {
   };
   const torrent = require('./torrent')(torrentSend);
   const createReceiverService = require('./receiver-service');
+  const { computerName } = require('./computer-name');
   let receivers = null;   // the Spritz Receiver service; created once lanserver exists
   const lan = require('./lanserver')({
     onWarn: (m) => send('toast', { message: m }),
@@ -2080,9 +2081,13 @@ if (!gotLock) {
   // re-pairing every screen in the house.
   function startReceivers() {
     if (receivers) return receivers;
+    // The Computer Name, read once: only an authenticated TV is told it (auth.ok), to say which Mac it is on.
+    let macName = null;
+    computerName().then((n) => { macName = n; }).catch(() => {});
     receivers = createReceiverService({
       storePath: path.join(app.getPath('userData'), 'receivers.json'),
       lan,
+      macName: () => macName,
       onSelectTrack: (receiverId, arg) => switchReceiverAudio(receiverId, arg),
       onLog: (m) => { try { console.log('[spritz] ' + m); } catch (e) {} }
     });
