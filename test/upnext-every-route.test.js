@@ -37,7 +37,7 @@ test('Google Cast: the end of an episode offers Up Next; taking it keeps the TV'
 test('Spritz TV app: the end of an episode offers Up Next; taking it keeps the TV', () => {
   const calls = [];
   const ctx = context(calls);
-  vm.runInContext(slice('function receiverFinished(target) {', 'async function continueOnReceiver()'), ctx);
+  vm.runInContext(slice('function receiverFinished(target) {', 'async function continueOnReceiver(startAt)'), ctx);
   ctx.receiverFinished({ id: 'lg' });
   assert.deepEqual(calls, ['leave false', 'up next'], 'the card, not the next episode straight away or home');
   assert.equal(ctx.receiverAdvanceId, null, 'nothing goes to the TV while the card counts down');
