@@ -153,8 +153,9 @@ const upnextChoice = (sessionId, { choice, now } = {}) => envelope('upnext', ses
 const activity = (sessionId, { now } = {}) => envelope('activity', sessionId, {}, now);
 const carryon = (sessionId, { from, now } = {}) => envelope('carryon', sessionId, { from }, now);
 // No title means "nothing to offer": the TV clears its card.
-const lastwatched = (sessionId, { title, positionSec, durationSec, at, now } = {}) => envelope('lastwatched', sessionId,
-  typeof title === 'string' ? { title, positionSec, durationSec, at } : {}, now);
+// `frame`, optional: a JPEG data URL of that spot (carry-frame.js). Never a link: the TV fetches nothing for it.
+const lastwatched = (sessionId, { title, positionSec, durationSec, at, frame, now } = {}) => envelope('lastwatched', sessionId,
+  typeof title === 'string' ? Object.assign({ title, positionSec, durationSec, at }, typeof frame === 'string' ? { frame } : {}) : {}, now);
 const download = (sessionId, { rate, sources, now } = {}) => envelope('download', sessionId, { rate, sources }, now);
 
 // Absolute seconds, never a delta. A relative seek would have to be resolved against a position the
@@ -338,6 +339,7 @@ function parse(text) {
   if (m.type === 'carryon' && m.from !== 'resume' && m.from !== 'start') return { ok: false, why: 'invalid carryon' };
   if (m.type === 'lastwatched' && has(m, 'title') && (typeof m.title !== 'string' || m.title.length > 256 || !isFiniteNum(m.positionSec) || !isFiniteNum(m.durationSec) ||
     m.positionSec < 0 || m.durationSec <= 0 || m.positionSec >= m.durationSec || !isFiniteNum(m.at))) return { ok: false, why: 'invalid lastwatched' };
+  if (m.type === 'lastwatched' && has(m, 'frame') && !require('./carry-frame').valid(m.frame)) return { ok: false, why: 'invalid lastwatched frame' };
   if (m.type === 'download' && (!isFiniteNum(m.rate) || m.rate < 0 || !Number.isInteger(m.sources) || m.sources < 0 || m.sources > 100000)) return { ok: false, why: 'invalid download' };
   if (m.type === 'position' && has(m, 'seeking') && typeof m.seeking !== 'boolean') return { ok: false, why: 'invalid seeking' };
   if (m.type === 'position' && has(m, 'paused') && typeof m.paused !== 'boolean') return { ok: false, why: 'invalid paused' };

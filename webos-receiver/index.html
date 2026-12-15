@@ -45,8 +45,11 @@
   /* Few, large actions, reachable with arrows + OK: the person is on a sofa with a remote. */
   .btnrow { display: flex; gap: 20px; margin-top: 56px; }
   /* "You stopped here" (mockup next/tv-next.html carryon): the last film on this TV, under "Ready to play". */
-  #carry { margin-top: 64px; max-width: 1040px; }
-  #carry[hidden] { display: none; }
+  #carry { margin-top: 64px; max-width: 1040px; display: flex; gap: 40px; align-items: center; }
+  #carry[hidden], #carry .pic[hidden] { display: none; }
+  #carry .txt { min-width: 0; }
+  #carry .pic { width: 360px; height: 202px; border-radius: 18px; flex: none; background: #000; overflow: hidden; }
+  #carry .pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
   #carry .k { font-size: 22px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--ink3); }
   #carry .n { font-size: 40px; font-weight: 650; margin-top: 10px; letter-spacing: -.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #carry .w { font-size: 26px; color: var(--ink2); margin-top: 10px; font-variant-numeric: tabular-nums; }
@@ -314,8 +317,8 @@
     <h1 id="hint">Waiting for Spritz</h1>
     <div class="seek" aria-hidden="true"></div>
     <div class="btnrow" id="statusactions" hidden><button id="pair-again" type="button">Pair again</button><button id="change-mac" type="button">Change Mac</button></div>
-    <div id="carry" hidden><div class="k">You stopped here</div><div class="n" id="carry-name"></div><div class="w" id="carry-when"></div><div class="p"><i id="carry-bar"></i></div>
-      <div class="btnrow"><button id="carry-resume" type="button">Resume</button><button id="carry-start" type="button">Start over</button></div></div>
+    <div id="carry" hidden><div class="pic" id="carry-pic" hidden><img id="carry-img" alt=""></div><div class="txt"><div class="k">You stopped here</div><div class="n" id="carry-name"></div><div class="w" id="carry-when"></div><div class="p"><i id="carry-bar"></i></div>
+      <div class="btnrow"><button id="carry-resume" type="button">Resume</button><button id="carry-start" type="button">Start over</button></div></div></div>
   </div>
   <div id="statusline"><span><span id="dot" class="dot wait"><span id="conn-bubble" class="pop" aria-hidden="true"></span></span><span id="conn">Connecting…</span></span><span class="right" id="who">—</span></div>
 </div>
@@ -921,11 +924,15 @@ function paintCarry() {
   el('carry-name').textContent = v.title;
   el('carry-when').textContent = v.line;
   el('carry-bar').style.width = Math.round(v.progress * 1000) / 10 + '%';
+  if (lastOffer.frame) { if (el('carry-img').getAttribute('src') !== lastOffer.frame) el('carry-img').setAttribute('src', lastOffer.frame); el('carry-pic').hidden = false; }
+  else { el('carry-pic').hidden = true; el('carry-img').removeAttribute('src'); }
   if (!was && (!document.activeElement || document.activeElement === document.body)) { try { el('carry-resume').focus(); } catch (e) {} }
 }
 function noteLastWatched(m) {
   clearTimeout(carryRetry); carryRetry = null;
-  lastOffer = typeof m.title === 'string' ? { title: m.title, positionSec: m.positionSec, durationSec: m.durationSec, at: m.at } : null;
+  lastOffer = typeof m.title === 'string' ? { title: m.title, positionSec: m.positionSec, durationSec: m.durationSec, at: m.at,
+    /* Only a JPEG carried in the message: the TV never loads a link it was sent. */
+    frame: typeof m.frame === 'string' && m.frame.length <= 70000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.frame) ? m.frame : null } : null;
   paintCarry();
 }
 function carryOn(from) {
