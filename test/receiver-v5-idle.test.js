@@ -88,11 +88,31 @@ test('a socket opening is not "Connected": the status waits until the Mac proves
 test('a refused Mac leaves Pair again and Change Mac on screen, with the reason as the headline', () => {
   const p = idlePage();
   p.ctx.refusal = 'This Mac could not prove it is the Spritz this TV is paired with';
+  p.ctx.refusalOffersRepair = true;
   p.ctx.setConn(false, 'Reconnecting…');
   cut(p.ctx, 'function refreshIdleActions()', '/* Typed address');
   p.ctx.refreshIdleActions();
   assert.equal(p.els.statusactions.hidden, false);
   assert.equal(p.els.hint.textContent, p.ctx.refusal);
+});
+
+// UI scope 2026-12-15: a Mac too old to answer the TV's challenge put "Update Spritz on your Mac" up WITH Pair again,
+// and Pair again deletes a credential that is still good: after updating the Mac the TV had to pair from scratch.
+// Only a Mac that failed the proof (maybe not the paired Spritz) gets the buttons; an outdated one gets the reason.
+test('"Update Spritz on your Mac" offers no Pair again, and does not delete the pairing', () => {
+  const p = idlePage();
+  cut(p.ctx, 'function refreshIdleActions()', '/* Typed address');
+  const src = source.slice(source.indexOf("if (m.type === 'auth.ok')"), source.indexOf("if (m.type === 'auth.ok')") + 1600);
+  assert.match(src, /refusalOffersRepair = !!m\.proof/, 'which refusal it was is kept beside the reason');
+  p.ctx.media = { id: null };
+  p.ctx.refusal = 'Update Spritz on your Mac to use this version of Spritz Receiver';
+  p.ctx.refusalOffersRepair = false;
+  p.ctx.refreshIdleActions();
+  assert.equal(p.el('statusactions').hidden, true, 'an outdated Mac was offered a one-press unpair');
+  p.ctx.refusal = 'This Mac could not prove it is the Spritz this TV is paired with';
+  p.ctx.refusalOffersRepair = true;
+  p.ctx.refreshIdleActions();
+  assert.equal(p.el('statusactions').hidden, false, 'a Mac that failed the proof still gets Pair again and Change Mac');
 });
 
 // rc.19 audit #3 (LG, 2026-12-08): on Ready nothing had focus, so Down then OK hit "Pair again" and cleared

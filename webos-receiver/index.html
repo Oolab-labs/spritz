@@ -406,6 +406,7 @@ var NONCE = null;      // this connection's challenge, from the Mac's greeting
 var CHALLENGE = null;  // OUR challenge to the Mac on this connection; see receiver-trust.js
 var authed = false;    // true only once the Mac has proved it holds this TV's credential
 var pairRequested = false; // this TV asked to pair on THIS socket; only then is pair.accepted taken
+var refusalOffersRepair = false; // true only when the Mac failed the proof: an outdated Mac gets no Pair again
 var refusal = null;    // why the last Mac was not trusted; stays on screen through reconnects until one is
 
 /* Told to the Mac only once authenticated: what we are, and what we are already doing. Splitting
@@ -804,9 +805,11 @@ function hideFind() {
   el('statusbox').style.display = 'block';
 }
 /* Only a refused Mac gets Pair again / Change Mac (PR #75). On Ready they were one stray Down+OK away
- * from clearing a working pairing with no confirmation (rc.19 audit #3); Ready has no controls. */
+ * from clearing a working pairing with no confirmation (rc.19 audit #3); Ready has no controls.
+ * Nor does "Update Spritz on your Mac": that Mac is merely too old to answer, the pairing is good, and
+ * Pair again would delete it (UI scope 2026-12-15). Updating the Mac is the only fix there. */
 function refreshIdleActions() {
-  el('statusactions').hidden = !(!media.id && refusal);
+  el('statusactions').hidden = !(!media.id && refusal && refusalOffersRepair);
 }
 /* Typed address -> probe it -> remember it -> connect. A refused or silent address keeps the person
  * on this screen with the reason; it must NOT fall back to the network sweep, which would hide the
@@ -1073,6 +1076,7 @@ function onMessage(m) {
       authed = false;
       /* Kept in `refusal` so the socket's close ("Reconnecting…") does not wipe the reason before
        * anyone has read it — found on the LG with rc.17, where the message never stayed up. */
+      refusalOffersRepair = !!m.proof;
       refusal = m.proof ? 'This Mac could not prove it is the Spritz this TV is paired with'
         : 'Update Spritz on your Mac to use this version of Spritz Receiver';
       setConn(false, refusal);
