@@ -155,7 +155,7 @@ contextBridge.exposeInMainWorld('soda', {
     // nothing — it only proves the person can see both screens. See receiver-registry.
     pair: (code) => ipcRenderer.invoke('receiver:pair', { code }),
     forget: (receiverId) => ipcRenderer.invoke('receiver:forget', { receiverId }),
-    play: (receiverId) => ipcRenderer.invoke('receiver:play', { receiverId }),
+    play: (receiverId, opts) => ipcRenderer.invoke('receiver:play', { receiverId, startSec: opts && opts.startSec }),
     command: (receiverId, command, arg) => ipcRenderer.invoke('receiver:command', { receiverId, command, arg }),
     // targets | pairing | position | error
     onEvent: (cb) => {

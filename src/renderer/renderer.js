@@ -205,8 +205,8 @@ function dispatch(ev) {
     if (st.audioDelay !== 0) soda.player.setProperty('audio-delay', st.audioDelay);
     $('#sub-delay-val').textContent = fmtDelay(st.subDelay); $('#audio-delay-val').textContent = fmtDelay(st.audioDelay);
     hideSpinner(); armIdle(); refreshAir();
-    maybeOfferResume(); handBackAfterLoad(); updateNowPlaying();
-    if (receiverAdvanceId) continueOnReceiver(); // the next episode goes to the TV that finished the last
+    const resumed = maybeOfferResume(); handBackAfterLoad(); updateNowPlaying();
+    if (receiverAdvanceId) resumed.then(continueOnReceiver); // after the resume decision: the TV starts where the film resumes, not at 0:00
     return;
   }
   // end-file reason: 0=EOF (genuine finish) vs 2=STOP / 5=REDIRECT (replace/stop) — authoritative
@@ -456,7 +456,7 @@ async function maybeOfferResume() {
   if (!e || !e.pos) return;
   const dur = st.duration || e.dur || 0;
   if (e.pos < 30 || (dur && e.pos > dur - 20)) return; // skip if near the start or the end
-  if (direct) { soda.player.seek(e.pos); st.currentTime = e.pos; updateNowPlaying(); return; } // the card already said "Resume"
+  if (direct) { soda.player.seek(e.pos); st.currentTime = e.pos; updateNowPlaying(); return e.pos; } // the card already said "Resume"; a TV hand-off starts here
   resumeFloor = e.pos; // until the user answers (or seeks), playing from 0 must not overwrite this place
   showResume(e.pos);
 }
@@ -2024,17 +2024,17 @@ function receiverFinished(target) {
   tvAdvance = () => { receiverAdvanceId = target.id; };
   onEnded(true); // forgets the resume point, and counts toward "Still watching?" if the card plays on
 }
-async function continueOnReceiver() {
+async function continueOnReceiver(startAt) {
   const id = receiverAdvanceId; receiverAdvanceId = null;
   if (!id) return;
   const r = receiverTargets.find((t) => t.id === id);
   if (!r || r.status !== 'online') { toast('The TV is no longer connected, so the next episode is playing here', 4000, 'info'); return; }
   soda.player.pause(); // it plays on the TV, not here
-  await playOnReceiver(r);
+  await playOnReceiver(r, typeof startAt === 'number' && startAt >= 0 ? { startSec: startAt } : undefined);
 }
-async function playOnReceiver(r) {
+async function playOnReceiver(r, opts) {
   const owner = subtitleOwner(), request = ++receiverSelection;
-  const res = await soda.receiver.play(r.id);
+  const res = await soda.receiver.play(r.id, opts);
   if (!ownsSubtitle(owner) || request !== receiverSelection) return;
   if (!res || !res.ok) { toast((res && res.why) || 'Could not send to that receiver', 3500, 'error'); flashCastError(); }
   else enterReceiver(r, res.mediaId);

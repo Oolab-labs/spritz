@@ -814,8 +814,8 @@ if (!gotLock) {
     }
     catch (e) { return { ok: false, why: e.message }; }
   });
-  ipcMain.handle('receiver:play', (_e, { receiverId } = {}) => {
-    try { return playToReceiver(String(receiverId || '')); } catch (e) { return { ok: false, why: e.message }; }
+  ipcMain.handle('receiver:play', (_e, { receiverId, startSec } = {}) => {
+    try { return playToReceiver(String(receiverId || ''), { startSec: Number(startSec) }); } catch (e) { return { ok: false, why: e.message }; }
   });
   ipcMain.handle('receiver:command', (_e, { receiverId, command, arg } = {}) => {
     try {
@@ -1777,12 +1777,13 @@ if (!gotLock) {
     try { return require('./receiver-audio-plan').audioOrdinalFromAid((mpvAddon.playerStat() || {}).aid); }
     catch (e) { return null; }
   }
-  function playToReceiver(receiverId) {
+  // opts.startSec: where the renderer settled the film (a resume it just made); else where mpv is.
+  function playToReceiver(receiverId, opts) {
     const intent = retireReceiverIntent(), generation = loadGen;
     const svc = startReceivers();
     const src = mpvLastUrl;
     if (!src) return Promise.resolve({ ok: false, why: 'nothing is open' });
-    const startSec = mpvPos() || lastAvTime || 0;
+    const startSec = Number.isFinite(opts && opts.startSec) && opts.startSec >= 0 ? opts.startSec : (mpvPos() || lastAvTime || 0);
     const mediaId = require('crypto').createHash('sha1').update(String(src)).digest('hex').slice(0, 16) + require('crypto').randomBytes(4).toString('hex');
     const mediaLan = receiverTransportFor();
     const previous = receiverPlan && receiverPlan.receiverId === receiverId ? receiverPlan : null;
