@@ -83,7 +83,7 @@ function page({ launching = false, reduced = false, media = { id: null } } = {})
     matchMedia: (q) => ({ matches: reduced && /prefers-reduced-motion:\s*reduce/.test(q) }),
     SpritzConnectedAnim: { play: (o) => { plays++; return A.play(Object.assign({ setTimeout: c.set, clearTimeout: c.clear }, o)); } }
   };
-  const ctx = { el, media, refusal: null, window, document: { documentElement: { className: launching ? ' launching' : '' } } };
+  const ctx = { el, media, refusal: null, window, macNameText: () => null, document: { documentElement: { className: launching ? ' launching' : '' } } };
   vm.createContext(ctx);
   const a = source.indexOf('\nvar macLinked');
   vm.runInContext(source.slice(a, source.indexOf('function onMessage(m)', a)), ctx);

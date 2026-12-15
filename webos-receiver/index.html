@@ -720,7 +720,7 @@ function host(done) {
   var attempt = connectAttempt;
   function isSettled() { return settled || attempt !== connectAttempt; }
   if (remembered) {
-    say('Reconnecting to ' + remembered + '…');
+    say('Reconnecting to ' + (macNameText() || remembered) + '…');
     return probe(remembered, finish, function () {
       var asking = false;   // one re-ask at a time: a slow answer must not stack up behind the next
       recheck = setInterval(function () {
@@ -846,7 +846,7 @@ function pairAgain() {
   try { if (ws) ws.close(); } catch (e) {}
 }
 function changeMac() {
-  try { localStorage.removeItem(HOST_KEY); } catch (e) {}
+  try { localStorage.removeItem(HOST_KEY); localStorage.removeItem(MAC_NAME_KEY); } catch (e) {}
   authed = false;
   refreshIdleActions();
   showFind();
@@ -986,6 +986,19 @@ function retry() {
 
 /* Progress while hunting for Spritz. The sweep takes a second or two and a blank screen in that
  * time looks like a hang. */
+/* The Mac's Computer Name, from auth.ok (2026-12-15). Kept across restarts so "Reconnecting to" can name it
+   before any Mac has answered; until a Mac has sent one, the address is shown as before. */
+var MAC_NAME_KEY = 'spritz.macName';
+function macNameText() {
+  var n = null;
+  try { n = localStorage.getItem(MAC_NAME_KEY); } catch (e) {}
+  return typeof n === 'string' && n ? n : null;
+}
+function rememberMacName(n) {
+  if (typeof n !== 'string' || !n) return;
+  try { localStorage.setItem(MAC_NAME_KEY, n.slice(0, 64)); } catch (e) {}
+}
+/* end mac name */
 function say(msg) { try { el('conn').textContent = msg; } catch (e) {} }
 
 /* Whether the Mac is on the line now. A media error while it is not is the Mac going away, not the film. */
@@ -1001,7 +1014,7 @@ function setConn(on, text) {
   el('badge').textContent = on || !media.id ? '' : 'Spritz disconnected — playback continues';
   el('home').className = on || refusal ? '' : 'waiting';
   function words() {
-    el('conn').textContent = on ? 'Connected' : (refusal || text || 'Disconnected');
+    el('conn').textContent = on ? (macNameText() ? 'Connected to ' + macNameText() : 'Connected') : (refusal || text || 'Disconnected');
     el('eyebrow').textContent = on ? 'Connected' : refusal ? 'Not connected' : 'Spritz Receiver';
     el('hint').textContent = on ? (media.id ? 'Playing' : 'Ready to play') : (refusal || 'Waiting for Spritz');
   }
@@ -1084,6 +1097,7 @@ function onMessage(m) {
       return;
     }
     authed = true;
+    rememberMacName(m.macName);
     refusal = null;
     backoff = RECONNECT_MIN;   // only a PROVEN Mac earns a fast reconnect; see sock.onopen
     hidePairing();

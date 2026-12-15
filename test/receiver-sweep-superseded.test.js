@@ -16,7 +16,7 @@ const code = fn('sweep') + fn('host');
 
 function world({ remembered = null, ownIp = '192.168.1.20', macAt = null } = {}) {
   let now = 0, seq = 0; const timers = []; const probes = []; const results = [];
-  const ctx = {
+  const ctx = { macNameText: () => null,
     PROBE_CONCURRENCY: 24, RECHECK_MS: 3000, REMEMBERED_TIMEOUT_MS: 2500, HOST_KEY: 'spritz.host',
     COMMON_SUBNETS: ['192.168.1.', '192.168.0.', '10.0.0.', '10.0.1.'], connectAttempt: 1,
     say() {},

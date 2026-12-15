@@ -38,7 +38,7 @@ const MAX_QUEUED_BYTES = 1024 * 1024;
 // which is what a human reading a log needs to see rather than an undifferentiated failure.
 const STATE = { UNAUTHENTICATED: 'UNAUTHENTICATED', PAIRING: 'PAIRING', AUTHENTICATED: 'AUTHENTICATED', REVOKED: 'REVOKED' };
 
-function createReceiverHub({ onLog, registry, onRegistryChange, maxConnections = MAX_CONNECTIONS, maxQueuedBytes = MAX_QUEUED_BYTES } = {}) {
+function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConnections = MAX_CONNECTIONS, maxQueuedBytes = MAX_QUEUED_BYTES } = {}) {
   // The caller owns persistence, exactly as device-memory.js does. The hub mutates the registry
   // object and calls back when something durable changed; it never touches a disk itself.
   const reg = registry || R.emptyRegistry();
@@ -221,7 +221,9 @@ function createReceiverHub({ onLog, registry, onRegistryChange, maxConnections =
       return;
     }
     // r.controllerProof answers the television's challenge, so it can tell it reached its own Mac.
-    const ok = proto.authOk(sessionId, { receiverId: r.receiverId, displayName: r.displayName, proof: r.controllerProof });
+    let name = null;
+    try { name = typeof macName === 'function' ? macName() : null; } catch (e) { name = null; }
+    const ok = proto.authOk(sessionId, { receiverId: r.receiverId, displayName: r.displayName, proof: r.controllerProof, macName: name });
     if (alreadyAuthenticated) {
       send(sessionId, ok);
       return; // acknowledge a duplicate proof without replaying session adoption/load events
