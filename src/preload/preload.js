@@ -157,6 +157,8 @@ contextBridge.exposeInMainWorld('soda', {
     forget: (receiverId) => ipcRenderer.invoke('receiver:forget', { receiverId }),
     play: (receiverId, opts) => ipcRenderer.invoke('receiver:play', { receiverId, startSec: opts && opts.startSec }),
     command: (receiverId, command, arg) => ipcRenderer.invoke('receiver:command', { receiverId, command, arg }),
+    // "You stopped here": the film now playing on this TV, by its history key (main/receiver-last.js).
+    noteLast: (receiverId, key, title) => ipcRenderer.send('receiver:note-last', { receiverId, key, title }),
     // targets | pairing | position | error
     onEvent: (cb) => {
       const h = (_e, ev) => cb(ev);

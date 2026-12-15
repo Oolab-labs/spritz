@@ -124,7 +124,7 @@ async function withService(fn, opts) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const seed = (opts && opts.seed) ? seeded(dir, opts.seed) : { file: path.join(dir, 'receivers.json'), token: null };
   const logs = [];
-  const svc = createReceiverService({ storePath: seed.file, lan: fakeLan(server), onLog: (m) => logs.push(m), beaconPort: 0, onSelectTrack: opts && opts.onSelectTrack, ...(opts && opts.lostAfterMs ? { lostAfterMs: opts.lostAfterMs } : {}), ...(opts && opts.macName ? { macName: opts.macName } : {}) });
+  const svc = createReceiverService({ storePath: seed.file, lan: fakeLan(server), onLog: (m) => logs.push(m), beaconPort: 0, onSelectTrack: opts && opts.onSelectTrack, ...(opts && opts.lostAfterMs ? { lostAfterMs: opts.lostAfterMs } : {}), ...(opts && opts.macName ? { macName: opts.macName } : {}), ...(opts && opts.lastWatched ? { lastWatched: opts.lastWatched } : {}) });
   svc.start();
   try {
     await fn({ svc, server, port: server.address().port, token: seed.token, file: seed.file, logs, dir });
@@ -1440,4 +1440,20 @@ test('Up Next reaches the TV, and the TV remote\'s answer comes back as an event
     c.send(proto.upnextChoice(m.sid, { choice: 'play' }));
     assert.deepEqual(await got, { receiverId: 'lg-1', choice: 'play' });
   }, { seed: 'lg-1' });
+});
+
+// ---- You stopped here (2026-12-15) -------------------------------------------------------------------
+
+test('a TV that proves itself is told the last film it played, and told again on request', async () => {
+  let offer = { title: 'Film', positionSec: 2530, durationSec: 3800, at: 1765800000000 };
+  await withService(async ({ svc, port, token }) => {
+    const { c } = await authed(port, token, 'lg-1');
+    const m = await c.next('lastwatched');
+    assert.equal(m.title, 'Film');
+    assert.equal(m.positionSec, 2530);
+    offer = null;
+    await svc.announceLast('lg-1');
+    const none = await c.next('lastwatched');
+    assert.equal('title' in none, false, 'nothing to offer clears the card');
+  }, { seed: 'lg-1', lastWatched: (id) => Promise.resolve(id === 'lg-1' ? offer : null) });
 });

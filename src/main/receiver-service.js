@@ -60,7 +60,7 @@ const BEACON_PORT = 7737;
 // before it is lost contact and the Mac takes the film back. The outage is waited out on purpose — a TV that
 // returns resumes — but it was waited out forever: "casting" with a frozen clock until the viewer pressed Stop.
 const LOST_AFTER_MS = 2 * 60 * 1000;
-function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelectTrack, macName, lostAfterMs = LOST_AFTER_MS } = {}) {
+function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelectTrack, macName, lastWatched, lostAfterMs = LOST_AFTER_MS } = {}) {
   const clock = now || (() => Date.now());
   const lostTimers = new Map(); // receiverId -> timer, while a TV holding the film is away
   const cancelLost = (id) => { const t = lostTimers.get(id); if (t) { clearTimeout(t); lostTimers.delete(id); } };
@@ -146,6 +146,17 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     const live = [];
     for (const [sessionId, s] of sessions) live.push(Object.assign({ sessionId }, s, { authenticated: trusted(sessionId) }));
     return targets.targetsFrom({ registry, sessions: live });
+  }
+
+  // "You stopped here": tell a TV the last film it played (receiver-last.js), or that there is none. Asked of the
+  // caller, which owns history; a failure offers nothing rather than something wrong.
+  function announceLast(receiverId) {
+    if (typeof lastWatched !== 'function') return Promise.resolve(false);
+    return Promise.resolve().then(() => lastWatched(receiverId)).catch(() => null).then((offer) => {
+      const found = hub && sessionFor(receiverId);
+      if (!found) return false;
+      return hub.send(found.sessionId, proto.lastwatched(found.sessionId, offer || {}));
+    });
   }
 
   function sessionFor(receiverId) {
@@ -281,6 +292,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       }));
       log(R.short(receiverId) + ' authenticated');
       emitTargets();
+      announceLast(receiverId);
     });
 
     h.on('auth.failed', ({ sessionId, receiverId, reason }) => {
@@ -705,6 +717,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
   ev.play = play;
   ev.addSubtitles = addSubtitles;
   ev.command = command;
+  ev.announceLast = announceLast;
   ev.confirmPairing = confirmPairing;
   ev.revoke = revoke;
   ev.subtitleSelection = (id, mediaId, epoch) => {

@@ -668,6 +668,20 @@ if (!gotLock) {
   const { trustPosition, effectiveState } = require('./resume-point'); // which receiver clocks are worth believing
   const { playheadUpdate, isTorrentSource } = require('./receiver-playhead'); // aiming the torrent window at the RECEIVER's position; what is a torrent stream URL
   const history = require('./history')(); // resume positions / recents
+  // "You stopped here" on the TV (receiver-last.js): the last film each TV played, offered while it can still resume.
+  const receiverLast = require('./receiver-last');
+  const lastStore = receiverLast.createStore(path.join(app.getPath('userData'), 'receiver-last.json'));
+  async function lastWatchedOffer(receiverId) {
+    const e = lastStore.get(receiverId);
+    if (!e) return null;
+    const hist = history.get(e.key);
+    const src = require('../renderer/episode-key').split(e.key).src;
+    const checked = await markMissing([{ src }]);
+    return receiverLast.offer(e, hist, !!(checked[0] && checked[0].missing));
+  }
+  ipcMain.on('receiver:note-last', (_e, { receiverId, key, title } = {}) => {
+    try { lastStore.note(String(receiverId || ''), String(key || ''), String(title || ''), Date.now()); } catch (e) {}
+  });
   const { markMissing } = require('./recent-files'); // Continue Watching hides files that are gone
   const deviceMemory = require('./device-memory-store')(); // what each receiver has been seen to play
   // The receiver's own opinion, which the app records nowhere. Until now the only trace of what the
@@ -810,6 +824,7 @@ if (!gotLock) {
     try {
       const id = String(receiverId || '');
       retireReceiverRequest(id);
+      lastStore.forget(id); // a TV that is removed keeps no record of what was watched on it
       const r = startReceivers().revoke(id); return { ok: !!r.ok, why: r.why || null };
     }
     catch (e) { return { ok: false, why: e.message }; }
@@ -2089,6 +2104,7 @@ if (!gotLock) {
       storePath: path.join(app.getPath('userData'), 'receivers.json'),
       lan,
       macName: () => macName,
+      lastWatched: (receiverId) => lastWatchedOffer(receiverId),
       onSelectTrack: (receiverId, arg) => switchReceiverAudio(receiverId, arg),
       onLog: (m) => { try { console.log('[spritz] ' + m); } catch (e) {} }
     });
@@ -2098,6 +2114,8 @@ if (!gotLock) {
       retireReceiverRequest(receiverId);
       // The app quit on the TV, or the TV has been gone too long (lost): no idle report will come.
       if (closed) send('receiver-event', { type: 'closed', receiverId, ...(lost ? { lost: true } : {}) });
+      // The renderer saves the place it stopped as it takes the film back; offer it once that has landed.
+      setTimeout(() => { try { receivers.announceLast(receiverId); } catch (e) {} }, 1500);
     });
     receivers.on('upnext-choice', (e) => send('receiver-event', { type: 'upnext', receiverId: e.receiverId, choice: e.choice }));
     receivers.on('activity', (e) => send('receiver-event', { type: 'activity', receiverId: e.receiverId }));
