@@ -119,3 +119,45 @@ test('a non-renderer is re-checked once its memory expires', async (t) => {
     assert.strictEqual(router.gets(), 2, 'a stale non-renderer verdict must not hide a LOCATION forever');
   } finally { dlna.teardown(); ssdp.restore(); router.srv.close(); }
 });
+
+// The LG gives its DLNA service a new port each time it is switched on. Every renderer reports a
+// permanent <UDN>, but devices were filed by LOCATION alone, so each power cycle while Spritz was
+// open added another row for the same TV; only the newest one worked.
+const TV_UDN = (udn) => (port) => `<?xml version="1.0"?><root><URLBase>http://${lanAddr()}:${port}</URLBase><device>`
+  + `<UDN>${udn}</UDN><friendlyName>Fake TV</friendlyName><serviceList><service>`
+  + '<serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>/ctrl</controlURL>'
+  + '</service></serviceList></device></root>';
+
+test('a TV that comes back on a new port is one row, at its new address', async (t) => {
+  if (!lanAddr()) return t.skip('no LAN address on this machine');
+  const before = await descServer(TV_UDN('uuid:same-tv'));
+  const after = await descServer(TV_UDN('uuid:same-tv'));
+  const ssdp = fakeSsdp();
+  const dlna = require('../src/main/dlna.js')();
+  let last = [];
+  dlna.on('devices', (l) => { last = l; });
+  try {
+    dlna.startDiscovery();
+    ssdp.reply(before.location);
+    await wait(300);
+    ssdp.reply(after.location); // switched off and on: same UDN, new port
+    await wait(300);
+    assert.deepStrictEqual(last.map((d) => d.location), [after.location], 'the same TV must be listed once, at its current address');
+  } finally { dlna.teardown(); ssdp.restore(); before.srv.close(); after.srv.close(); }
+});
+
+test('two different TVs are still two rows', async (t) => {
+  if (!lanAddr()) return t.skip('no LAN address on this machine');
+  const a = await descServer(TV_UDN('uuid:tv-a'));
+  const b = await descServer(TV_UDN('uuid:tv-b'));
+  const ssdp = fakeSsdp();
+  const dlna = require('../src/main/dlna.js')();
+  let last = [];
+  dlna.on('devices', (l) => { last = l; });
+  try {
+    dlna.startDiscovery();
+    ssdp.reply(a.location); ssdp.reply(b.location);
+    await wait(400);
+    assert.strictEqual(last.length, 2);
+  } finally { dlna.teardown(); ssdp.restore(); a.srv.close(); b.srv.close(); }
+});

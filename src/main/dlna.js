@@ -143,7 +143,7 @@ function knownHosts() { return loadCache().map((c) => c.host).filter(Boolean); }
 
 module.exports = function createDlna() {
   const ev = new EventEmitter();
-  const devices = new Map(); // location → device {host,name,avControl,rcControl}
+  const devices = new Map(); // location → device {host,name,udn,avControl,rcControl}
   let sock = null, timer = null, current = null;
   const burstTimers = new Set(); // pending M-SEARCH probes, cancelled by stopDiscovery()
   let discoveryGeneration = 0;
@@ -224,9 +224,14 @@ module.exports = function createDlna() {
       // Bound the map. Each distinct LOCATION string is a new entry, so one responder answering
       // with varying paths could otherwise grow it without limit and flood the device list.
       if (devices.size >= 64) { dlog('[dlna] device cap reached, ignoring ' + location); return; }
-      devices.set(location, { location, host, name, avControl, rcControl: ctrl(RCS) });
+      // One row per TV. The LG gives its DLNA service a new port each time it is switched on, so a
+      // TV that was off and on while Spritz was open came back at a new LOCATION. Its <UDN> is
+      // permanent: an older entry with the same UDN is the same TV at a dead address, so drop it.
+      const udn = String(tag(xml, 'UDN') || '').trim().slice(0, 128) || null;
+      if (udn) for (const [loc, d] of devices) if (d.udn === udn && loc !== location) devices.delete(loc);
+      devices.set(location, { location, host, name, udn, avControl, rcControl: ctrl(RCS) });
       // Remember it: this exact LOCATION is re-fetchable over HTTP even when SSDP goes quiet.
-      saveCache([{ location, host, name }].concat(loadCache().filter((c) => c.location !== location)));
+      saveCache([{ location, host, name, udn }].concat(loadCache().filter((c) => c.location !== location && !(udn && c.udn === udn))));
       emitDevices();
     }, MAX_DESCRIPTION);
     if (req) discoveryRequests.add(req);
