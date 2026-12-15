@@ -233,6 +233,20 @@
   #dbg .r b { color: var(--ink3); font-weight: 400; }
   #dbg .r:first-child { color: #fff; font-weight: 700; margin-bottom: 8px; }
   #dbg .ok { color: #3ddc84; } #dbg .w { color: #ffb84d; }
+  /* Subtitle timing (subtitle-timing.js): bottom-left, the film keeps playing above it. */
+  #nudge { position: absolute; left: var(--safe); bottom: 260px; z-index: 6; width: 560px; padding: 30px 34px; border-radius: 24px; box-sizing: border-box;
+    background: rgba(22,22,28,.94); border: 1.5px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.55); color: var(--ink); }
+  #nudge[hidden] { display: none; }
+  #nudge .k { font-size: 22px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--ink3); }
+  #nudge .v { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; }
+  #nudge .arr { width: 64px; height: 64px; border-radius: 50%; background: rgba(255,255,255,.10); display: grid; place-items: center; }
+  #nudge .arr svg { width: 28px; height: 28px; }
+  #nudge .num { font-size: 72px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -1px; }
+  #nudge .num small { font-size: 32px; color: var(--ink2); margin-left: 6px; font-weight: 600; }
+  #nudge .lbls { display: flex; justify-content: space-between; font-size: 22px; color: var(--ink3); margin-top: 10px; }
+  #nudge .foot { font-size: 22px; color: var(--ink3); margin-top: 24px; padding-top: 20px; border-top: 1.5px solid var(--line); }
+  #nudge .foot kbd { font: inherit; color: var(--ink2); border: 1.5px solid var(--line); border-radius: 8px; padding: 1px 9px; margin: 0 3px; }
+  #track-panel .list button.timing { margin-top: 14px; border-top: 1.5px solid var(--line); }
   /* Picture format: a chip, briefly, top-right (mockup next `hdr`, `sdr`). */
   #fmt { display: flex; align-items: center; gap: 18px; padding: 18px 26px; border-radius: 18px; background: rgba(22,22,28,.86); border: 1.5px solid var(--line); }
   #fmt[hidden] { display: none; }
@@ -302,6 +316,7 @@
   <div id="bigstate" class="bigstate" hidden aria-hidden="true"><svg width="52" height="52" viewBox="0 0 22 22"><rect x="5" y="3.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="13" y="3.5" width="4" height="15" rx="1" fill="currentColor"/></svg></div>
   <!-- Notices: quiet cards top-right, never over the picture's centre. -->
   <div id="dbg" hidden aria-hidden="true"></div>
+  <div id="nudge" hidden><div class="k">Subtitle timing</div><div class="v"><span class="arr"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="num"><span id="nudge-num">0.0</span><small>s</small></span><span class="arr"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><div class="lbls"><span>Earlier</span><span>Later</span></div><div class="foot"><kbd>OK</kbd> keep · <kbd>Back</kbd> undo</div></div>
   <div id="notices"><div id="fmt" hidden><span class="fmt-badge" id="fmt-badge"></span><span class="fmt-d" id="fmt-d"></span></div><div id="badge"></div><div id="waitcard" hidden><div id="wait-t1"></div><div class="notice-line" id="wait-t2"></div></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
   <div id="fail" class="body" hidden><div class="eyebrow fail" id="fail-eyebrow">Can’t play</div><h1 id="fail-title"></h1><div class="errcode" id="fail-code"></div><div class="failhint">Press Back for home</div></div>
   <div id="upnext" hidden role="dialog" aria-labelledby="upnext-name">
@@ -361,6 +376,7 @@
 <script src="connected-anim.js"></script>
 <script src="home-flow.js"></script>
 <script src="loading.js"></script>
+<script src="subtitle-timing.js"></script>
 <script src="debug-overlay.js"></script>
 <script src="picture-format.js"></script>
 <script src="waiting.js"></script>
@@ -1248,7 +1264,7 @@ var subtitleLoader = window.SpritzSubtitleLoader ? SpritzSubtitleLoader.create({
     var node = document.createElement('track'), done = false, origin = timelineOrigin();
     node.setAttribute('data-spritz', '1'); node.kind = 'subtitles'; node.label = binding.title; node.srclang = binding.lang;
     function finish(error) { if (done) return; done = true; clearTimeout(deadline); if (binding.loadingNode === node) binding.loadingNode = null; callback(error, error ? null : node); if (error) dropSubtitleTrack(node); }
-    node.addEventListener('load', function () { shiftSubtitleCues(node, origin); finish(null); });
+    node.addEventListener('load', function () { shiftSubtitleCues(node, origin); applySubtitleDelayTo(node); finish(null); });
     node.addEventListener('error', function () { finish(new Error('subtitle load')); });
     var deadline = setTimeout(function () { finish(new Error('subtitle timeout')); }, 10000);
     binding.loadingNode = node; node.src = url; video.appendChild(node); if (node.track) node.track.mode = 'hidden';
@@ -1283,7 +1299,7 @@ function reportMediaTracks() {
   send('tracks', { mediaId: media.id, epoch: media.epoch, tracks: tracks });
   trackInventory = tracks;
   if (trackMenu) {
-    trackMenu = SpritzTrackMenu.refresh(trackMenu, trackMenu.kind === 'audio' ? tracks.audio : tracks.subtitles);
+    trackMenu = SpritzTrackMenu.refresh(trackMenu, trackMenu.kind === 'audio' ? tracks.audio : tracks.subtitles, timingOption());
     paintTrackMenu(true);
   }
 }
@@ -1310,8 +1326,10 @@ function paintTrackColumn(kind, menu) {
     var name = document.createElement('span'); name.className = 'track-name'; name.textContent = SpritzTrackMenu.label(item);
     var detail = document.createElement('span'); detail.className = 'track-detail'; detail.textContent = SpritzTrackMenu.detail(item, kind);
     button.appendChild(check); button.appendChild(name); button.appendChild(detail);
+    if (item.timing) button.className = 'timing';
     button.onclick = function () {
       if (!trackMenu) return;
+      if (item.timing) { closeTrackMenu(); openTiming(); return; }
       selectMediaTrack(kind, item.id); closeTrackMenu();
     };
     list.appendChild(button);
@@ -1336,8 +1354,32 @@ function focusTrackRow() {
 }
 
 function openTrackMenu(kind) {
-  trackMenu = SpritzTrackMenu.open(kind, kind === 'audio' ? trackInventory.audio : trackInventory.subtitles);
+  trackMenu = SpritzTrackMenu.open(kind, kind === 'audio' ? trackInventory.audio : trackInventory.subtitles, timingOption());
   el('track-panel').hidden = false; showUi(); paintTrackMenu();
+}
+/* Subtitle timing (subtitle-timing.js). Offered while one of Spritz's own subtitle tracks is on: those are the
+ * cue lists this page loaded, so it can move them. Per film, kept on the TV. */
+function timingOption() {
+  if (typeof SpritzSubtitleTiming === 'undefined' || !media.id || !media.subtitleTrackId || media.subtitleTrackId === 'off') return null;
+  var bound = (media.subtitleBindings || []).some(function (b) { return b.id === media.subtitleTrackId; });
+  return bound ? { timing: SpritzSubtitleTiming.label(media.subDelay || 0) } : null;
+}
+function applySubtitleDelayTo(node) {
+  if (typeof SpritzSubtitleTiming === 'undefined' || !node || !node.track || !node.track.cues) return;
+  if (!media.subDelay && !node.spritzDelayed) return;
+  SpritzSubtitleTiming.apply(Array.prototype.slice.call(node.track.cues), media.subDelay || 0);
+  node.spritzDelayed = true;
+}
+function applySubtitleDelay() {
+  var ours = video.querySelectorAll('track[data-spritz]');
+  for (var i = 0; i < ours.length; i++) applySubtitleDelayTo(ours[i]);
+}
+var timingOpen = false, timingStart = 0;
+function paintTiming() { el('nudge-num').textContent = SpritzSubtitleTiming.number(media.subDelay || 0); }
+function openTiming() { timingOpen = true; timingStart = media.subDelay || 0; hideUi(); paintTiming(); el('nudge').hidden = false; }
+function closeTiming(keep) {
+  if (!keep && (media.subDelay || 0) !== timingStart) { media.subDelay = timingStart; applySubtitleDelay(); }
+  timingOpen = false; el('nudge').hidden = true;
 }
 /* Subtitle progress and failure: a notice card, a title and one line under it. The receiver's own words. */
 var SUBTITLE_NOTICES = {
@@ -1577,6 +1619,7 @@ function bindSubtitles(list, startSec, owner) {
     track.addEventListener('load', function () {
       if (media !== owner) return;
       shiftSubtitleCues(track, Number(owner.timelineOrigin) || 0);
+      applySubtitleDelayTo(track);
       if (media.subtitleTrackId !== id) return;
       subtitleNotice(track.track && track.track.cues && track.track.cues.length ? '' : 'empty');
     });
@@ -1609,6 +1652,8 @@ function load(m) {
   media.subtitleBindings = [];
   media.audioCatalog = m.audioCatalog || null;
   media.autoplay = m.autoplay !== false;
+  media.subDelay = 0;
+  if (typeof timingOpen !== 'undefined' && timingOpen) closeTiming(true); // a new film: the panel was the old one's
   media.picture = m.picture || null;
   media.loadMsg = m; // what checkStartStall reloads, a little later, if the start freezes
   startWatch = null;
@@ -2160,10 +2205,22 @@ document.addEventListener('keydown', function (e) {
     else { seekBy(k === KEY.FF ? 30 : -30); e.preventDefault(); return; }
     showUi(); e.preventDefault(); return;
   }
+  /* Subtitle timing owns Left/Right/OK/Back while it is up; the film keeps playing (mockup `subtiming`). */
+  if (timingOpen) {
+    if (k === KEY.LEFT || k === KEY.RIGHT) { media.subDelay = SpritzSubtitleTiming.step(media.subDelay || 0, k === KEY.RIGHT ? 1 : -1); applySubtitleDelay(); paintTiming(); }
+    else if (k === KEY.OK) closeTiming(true);
+    else if (k === KEY.BACK || k === 27) closeTiming(false);
+    else return;
+    e.preventDefault(); e.stopPropagation(); return;
+  }
   if (trackMenu) {
     if (k === KEY.UP || k === KEY.DOWN) { SpritzTrackMenu.move(trackMenu, k === KEY.UP ? -1 : 1); focusTrackRow(); }
     else if (k === KEY.LEFT || k === KEY.RIGHT) openTrackMenu(k === KEY.LEFT ? 'audio' : 'subtitle');
-    else if (k === KEY.OK) { var item = SpritzTrackMenu.choice(trackMenu); if (item) selectMediaTrack(trackMenu.kind, item.id); closeTrackMenu(); }
+    else if (k === KEY.OK) {
+      var item = SpritzTrackMenu.choice(trackMenu);
+      if (item && item.timing) { closeTrackMenu(); openTiming(); }
+      else { if (item) selectMediaTrack(trackMenu.kind, item.id); closeTrackMenu(); }
+    }
     else if (k === KEY.BACK || k === 27) closeTrackMenu();
     else return;
     showUi(); e.preventDefault(); e.stopPropagation(); return;
