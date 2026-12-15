@@ -49,7 +49,7 @@ test('with nothing to resume, the Mac decides as before (where mpv is)', async (
 });
 
 test('file-loaded hands to the TV only after the resume decision', () => {
-  assert.match(source, /const resumed = maybeOfferResume\(\); handBackAfterLoad\(\); updateNowPlaying\(\);\n\s*if \(receiverAdvanceId\) resumed\.then\(continueOnReceiver\);/);
+  assert.match(source, /const resumed = maybeOfferResume\(\); handBackAfterLoad\(\); updateNowPlaying\(\);\n\s*if \(receiverAdvanceId\) \{ const handIntent = sourceIntent; resumed\.then\(\(at\) => \{ if \(handIntent === sourceIntent\) return continueOnReceiver\(at\); \}\); \}/);
 });
 
 test('the Mac takes a given start point, else where mpv is', () => {
