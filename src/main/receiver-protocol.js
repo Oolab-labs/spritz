@@ -26,7 +26,9 @@ const COMMANDS = ['hello', 'load', 'play', 'pause', 'seek', 'stop',
   'upnext',
   // Torrent download progress while a torrent plays on the TV (2026-12-15): rate in bytes/s and how many peers
   // send. The TV says why it is waiting instead of only spinning. An older TV ignores it.
-  'download'];
+  'download',
+  // "You stopped here" (2026-12-15): the last film this TV played and where it stopped, or nothing to offer.
+  'lastwatched'];
 
 // TV -> Mac. These are OBSERVATIONS. The receiver reports what its own player did; it does not
 // assert what Spritz should do next.
@@ -51,7 +53,7 @@ const PRE_AUTH_ALLOWED = ['hello', 'pair.request', 'auth'];
 
 // Commands the hub must never send to a socket that has not authenticated. Media URLs are the ones
 // that matter: they are the private thing this channel hands out.
-const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext', 'download'];
+const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext', 'download', 'lastwatched'];
 
 // The playback states a receiver may report. Kept small on purpose — a receiver that invents its
 // own vocabulary is a receiver the Mac cannot reason about generically.
@@ -146,6 +148,9 @@ const upnext = (sessionId, { title, detail, left, seconds, still, close, now } =
     left: Number.isInteger(left) ? left : 0, seconds: Number.isInteger(seconds) ? seconds : 0, still: !!still }, now);
 const upnextChoice = (sessionId, { choice, now } = {}) => envelope('upnext', sessionId, { choice }, now);
 const activity = (sessionId, { now } = {}) => envelope('activity', sessionId, {}, now);
+// No title means "nothing to offer": the TV clears its card.
+const lastwatched = (sessionId, { title, positionSec, durationSec, at, now } = {}) => envelope('lastwatched', sessionId,
+  typeof title === 'string' ? { title, positionSec, durationSec, at } : {}, now);
 const download = (sessionId, { rate, sources, now } = {}) => envelope('download', sessionId, { rate, sources }, now);
 
 // Absolute seconds, never a delta. A relative seek would have to be resolved against a position the
@@ -326,6 +331,8 @@ function parse(text) {
     if (['left', 'seconds'].some(k => has(m, k) && (!Number.isInteger(m[k]) || m[k] < 0 || m[k] > 600))) return { ok: false, why: 'invalid upnext count' };
     if (['still', 'close'].some(k => has(m, k) && typeof m[k] !== 'boolean')) return { ok: false, why: 'invalid upnext flag' };
   }
+  if (m.type === 'lastwatched' && has(m, 'title') && (typeof m.title !== 'string' || m.title.length > 256 || !isFiniteNum(m.positionSec) || !isFiniteNum(m.durationSec) ||
+    m.positionSec < 0 || m.durationSec <= 0 || m.positionSec >= m.durationSec || !isFiniteNum(m.at))) return { ok: false, why: 'invalid lastwatched' };
   if (m.type === 'download' && (!isFiniteNum(m.rate) || m.rate < 0 || !Number.isInteger(m.sources) || m.sources < 0 || m.sources > 100000)) return { ok: false, why: 'invalid download' };
   if (m.type === 'position' && has(m, 'seeking') && typeof m.seeking !== 'boolean') return { ok: false, why: 'invalid seeking' };
   if (m.type === 'position' && has(m, 'paused') && typeof m.paused !== 'boolean') return { ok: false, why: 'invalid paused' };
@@ -338,6 +345,6 @@ module.exports = {
   PROTOCOL_VERSION, STATES, PRE_AUTH_ALLOWED, POST_AUTH_ONLY,
   pairChallenge, pairAccepted, pairDeclined, auth, authOk, authFailed,
   envelope, parse, serialize,
-  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, activity, download,
+  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, activity, download, lastwatched,
   helloFrom, loaded, state, position, error, capabilities
 };
