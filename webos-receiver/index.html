@@ -207,7 +207,14 @@
   .tabs .pp { width: 64px; padding: 0; justify-content: center; }
   .pointer-only { display: none !important; }
   #ui.pointer .pointer-only { display: inline-flex !important; }
-  button:hover { background-color: rgba(255,255,255,.07); }
+  /* Magic Remote: hover is focus (the white fill), so the pointer always shows where it is (mockup next-ui ptr-error).
+   * Over the progress bar it grows, and a tick and a time tip follow it; a click seeks there (ptr-seek). */
+  #track.hot { height: 12px; border-radius: 6px; cursor: pointer; }
+  #hov, #htip { display: none; }
+  #track.hot #hov { display: block; position: absolute; top: -10px; bottom: -10px; width: 4px; margin-left: -2px; border-radius: 2px; background: #fff; pointer-events: none; }
+  #track.hot #htip { display: flex; position: absolute; bottom: 40px; transform: translateX(-50%); gap: 12px; align-items: baseline; white-space: nowrap; pointer-events: none;
+    font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; background: #fff; color: #111; padding: 8px 16px; border-radius: 12px; text-shadow: none; }
+  #htip small { font-size: 22px; font-weight: 600; color: rgba(0,0,0,.55); }
 
   /* Paused: one glyph in the middle of the picture, quiet. */
   .bigstate { position: absolute; left: 50%; top: 44%; transform: translate(-50%,-50%); width: 132px; height: 132px; border-radius: 50%;
@@ -374,7 +381,8 @@
     <div class="track" id="track"><div class="buf" id="buf"></div><div class="lane"><div class="play" id="pos"></div></div>
       <div class="reach" id="reach"><div id="reach-dash"></div></div>
       <div class="knob-rail" id="knob-rail"><div class="knob" id="knob"><span id="tip"></span></div></div>
-      <div class="ghost-rail" id="ghost"><div class="ghost"></div><div id="ghost-tip"><span id="ghost-at"></span><span id="ghost-by"></span></div></div></div>
+      <div class="ghost-rail" id="ghost"><div class="ghost"></div><div id="ghost-tip"><span id="ghost-at"></span><span id="ghost-by"></span></div></div>
+      <div id="hov" aria-hidden="true"></div><div id="htip" aria-hidden="true"><span id="htip-at"></span><small id="htip-by"></small></div></div>
     <div class="times"><span id="cur" class="time">00:00</span><span id="dur" class="time">00:00</span></div>
     <!-- No transport in remote mode: OK plays and pauses, Left/Right seek 30 s. The three transport
          buttons appear only while the Magic Remote pointer is moving (LG requires pointer support). -->
@@ -426,6 +434,7 @@
 <script src="carry-on.js"></script>
 <script src="refusal.js"></script>
 <script src="name-breaks.js"></script>
+<script src="pointer-seek.js"></script>
 <script src="receiver-trust.js"></script>
 <script>
 /* Spritz Receiver — a THIN playback endpoint.
@@ -2448,6 +2457,30 @@ function keepWaiting() {
   downloadZeroSince = Date.now();
   setWaitAsking(false);
 }
+/* Hover is focus: a pointer over a button focuses it, so the white focus fill shows where the pointer is. */
+document.addEventListener('mouseover', function (e) {
+  var t = e && e.target;
+  if (t && t.tagName === 'BUTTON' && !t.disabled && document.activeElement !== t) t.focus();
+});
+function pointerOnTrack(e) {
+  var tr = el('track'), r = tr.getBoundingClientRect();
+  return typeof SpritzPointerSeek === 'undefined' ? null : SpritzPointerSeek.at(e.clientX, r.left, r.width, filmDuration(), filmTime(video.currentTime));
+}
+el('track').addEventListener('mousemove', function (e) {
+  if (!media.id) return;
+  var h = pointerOnTrack(e);
+  if (!h) { el('track').className = 'track'; return; }
+  el('track').className = 'track hot';
+  el('hov').style.left = el('htip').style.left = h.pct + '%';
+  el('htip-at').textContent = hhmmss(h.time);
+  el('htip-by').textContent = SpritzPointerSeek.signed(h.delta, hhmmss);
+});
+el('track').addEventListener('mouseleave', function () { el('track').className = 'track'; });
+el('track').addEventListener('click', function (e) {
+  if (!media.id) return;
+  var h = pointerOnTrack(e);
+  if (h) { seekTo(h.time); showUi(); }
+});
 el('wait-keep').addEventListener('click', function () { keepWaiting(); });
 el('wait-stop').addEventListener('click', function () { stop(); });
 var loadingSince = 0;
