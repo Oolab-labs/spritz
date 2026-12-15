@@ -225,6 +225,14 @@
   #waitcard.wait::before, #err.wait::before { border: 3px solid rgba(255,255,255,.18); border-top-color: var(--ink2); animation: spin 1s linear infinite; }
   #waitcard.warn::before, #err.warn::before { content: "!"; display: grid; place-items: center; background: rgba(255,184,77,.18); color: #ffb84d; font-weight: 700; font-size: 24px; }
   #err:empty::before { content: none; }
+  /* Debug overlay (debug-overlay.js): top-left, monospace, never focusable. */
+  #dbg { position: absolute; left: var(--safe); top: 56px; z-index: 6; width: 900px; padding: 26px 30px; border-radius: 16px; pointer-events: none;
+    background: rgba(0,0,0,.78); border: 1.5px solid rgba(255,255,255,.14); font: 22px/1.55 Menlo, monospace; color: #d8dbe2; }
+  #dbg[hidden] { display: none; }
+  #dbg .r { display: grid; grid-template-columns: 220px 1fr; }
+  #dbg .r b { color: var(--ink3); font-weight: 400; }
+  #dbg .r:first-child { color: #fff; font-weight: 700; margin-bottom: 8px; }
+  #dbg .ok { color: #3ddc84; } #dbg .w { color: #ffb84d; }
   /* Picture format: a chip, briefly, top-right (mockup next `hdr`, `sdr`). */
   #fmt { display: flex; align-items: center; gap: 18px; padding: 18px 26px; border-radius: 18px; background: rgba(22,22,28,.86); border: 1.5px solid var(--line); }
   #fmt[hidden] { display: none; }
@@ -293,6 +301,7 @@
   <div id="loading" class="center" hidden><div class="stack"><div class="ring"></div><div class="cap" id="loading-line" hidden></div></div></div>
   <div id="bigstate" class="bigstate" hidden aria-hidden="true"><svg width="52" height="52" viewBox="0 0 22 22"><rect x="5" y="3.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="13" y="3.5" width="4" height="15" rx="1" fill="currentColor"/></svg></div>
   <!-- Notices: quiet cards top-right, never over the picture's centre. -->
+  <div id="dbg" hidden aria-hidden="true"></div>
   <div id="notices"><div id="fmt" hidden><span class="fmt-badge" id="fmt-badge"></span><span class="fmt-d" id="fmt-d"></span></div><div id="badge"></div><div id="waitcard" hidden><div id="wait-t1"></div><div class="notice-line" id="wait-t2"></div></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
   <div id="fail" class="body" hidden><div class="eyebrow fail" id="fail-eyebrow">Can’t play</div><h1 id="fail-title"></h1><div class="errcode" id="fail-code"></div><div class="failhint">Press Back for home</div></div>
   <div id="upnext" hidden role="dialog" aria-labelledby="upnext-name">
@@ -352,6 +361,7 @@
 <script src="connected-anim.js"></script>
 <script src="home-flow.js"></script>
 <script src="loading.js"></script>
+<script src="debug-overlay.js"></script>
 <script src="picture-format.js"></script>
 <script src="waiting.js"></script>
 <script src="receiver-trust.js"></script>
@@ -1886,6 +1896,41 @@ function showPictureFormat() {
   box.hidden = false;
   fmtTimer = setTimeout(function () { box.hidden = true; fmtTimer = null; }, SpritzPictureFormat.SHOW_MS);
 }
+/* Debug overlay (debug-overlay.js): 0 five times toggles it. A 0 typed into the address field is not a tap. */
+var debugTaps = null, debugTimer = null;
+function typingInField() {
+  var a = document.activeElement;
+  return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'));
+}
+function debugTap() {
+  if (typeof SpritzDebugOverlay === 'undefined') return;
+  debugTaps = SpritzDebugOverlay.tap(debugTaps || SpritzDebugOverlay.initial(), Date.now());
+  if (!debugTaps.toggle) return;
+  var box = el('dbg');
+  if (!box.hidden) { box.hidden = true; clearInterval(debugTimer); debugTimer = null; return; }
+  box.hidden = false; paintDebug(); debugTimer = setInterval(paintDebug, 1000);
+}
+function paintDebug() {
+  var buffered = null, q = null, macHost = null;
+  try { var b = video.buffered; if (b && b.length) buffered = b.end(b.length - 1); } catch (e) {}
+  try { q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null; } catch (e) {}
+  try { macHost = ws && ws.url ? String(ws.url).replace(/^wss?:\/\//, '').replace(/\/.*$/, '') : null; } catch (e) {}
+  var rows = SpritzDebugOverlay.rows({
+    version: RECEIVER_VERSION, macName: typeof macNameText === 'function' ? macNameText() : null, macHost: macHost,
+    url: media.url, videoWidth: video.videoWidth, videoHeight: video.videoHeight, picture: media.picture,
+    currentTime: video.currentTime, bufferedEnd: buffered,
+    dropped: q ? q.droppedVideoFrames : null, total: q ? q.totalVideoFrames : null,
+    download: typeof downloadFor !== 'undefined' && downloadFor === media.id && media.id ? downloadNews : null,
+    filmPos: media.id ? filmTime(video.currentTime) : null
+  });
+  var box = el('dbg'); box.textContent = '';
+  for (var i = 0; i < rows.length; i++) {
+    var r = document.createElement('div'); r.className = 'r';
+    var l = document.createElement('b'); l.textContent = rows[i][0];
+    var v = document.createElement('span'); v.textContent = rows[i][1]; if (rows[i][2]) v.className = rows[i][2];
+    r.appendChild(l); r.appendChild(v); box.appendChild(r);
+  }
+}
 function filmEnded() { return !!(media.id && (video.ended || media.ranOut)); }
 function playingIntent() { return pendingMetadataLoad ? media.autoplay : !video.paused; }
 
@@ -2076,6 +2121,7 @@ function noteRemoteActivity() {
 document.addEventListener('keydown', function (e) {
   noteRemoteActivity();
   var k = e.keyCode;
+  if ((k === 48 || k === 96) && !typingInField()) debugTap();
   if (typeof launch !== 'undefined' && launch && launch.running()) { launch.skip(); e.preventDefault(); return; } // a key skips the launch animation
   /* Mid-film pairing overlay: it owns the remote while it is up. OK asks for a code, Back dismisses it
      and leaves the film playing; nothing reaches the film behind it (ui-ux-review #5). */
