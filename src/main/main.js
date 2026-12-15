@@ -2119,6 +2119,14 @@ if (!gotLock) {
     });
     receivers.on('upnext-choice', (e) => send('receiver-event', { type: 'upnext', receiverId: e.receiverId, choice: e.choice }));
     receivers.on('activity', (e) => send('receiver-event', { type: 'activity', receiverId: e.receiverId }));
+    // "You stopped here": the TV chose Resume or Start over. The film is the one this Mac offered that TV, checked
+    // again now; if it can no longer be offered, the TV is told so (its card goes) instead of being sent anything.
+    receivers.on('carryon', async (e) => {
+      const entry = lastStore.get(e.receiverId);
+      const offer = entry ? await lastWatchedOffer(e.receiverId).catch(() => null) : null;
+      if (!entry || !offer) { receivers.announceLast(e.receiverId); return; }
+      send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: entry.key, title: offer.title, resume: e.from === 'resume' });
+    });
     receivers.on('track-request-error', (e) => send('receiver-event', { type: 'track-error', ...e }));
     receivers.on('pairing', (pending) => send('receiver-event', { type: 'pairing', pending }));
     // A position is EPOCH-LOCAL as the television counts it. Translate to logical film time before

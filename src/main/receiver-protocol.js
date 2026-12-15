@@ -37,7 +37,10 @@ const EVENTS = ['hello', 'ready', 'loaded', 'state', 'position', 'error', 'capab
   // The TV remote was used (2026-12-15), at most every 30 s. It carries nothing: it only tells the Mac someone is
   // there, so "Still watching?" does not ask a viewer who has been using the TV remote all along. An older Mac logs
   // it as an unknown type and ignores it.
-  'activity'];
+  'activity',
+  // "You stopped here" (2026-12-15): the viewer chose Resume or Start over on the card. Only that word: the Mac
+  // opens what it offered to this TV, so a TV can never name a file. An older Mac ignores it.
+  'carryon'];
 
 // What an UNAUTHENTICATED socket may say. Everything else is refused before it reaches a listener.
 //
@@ -148,6 +151,7 @@ const upnext = (sessionId, { title, detail, left, seconds, still, close, now } =
     left: Number.isInteger(left) ? left : 0, seconds: Number.isInteger(seconds) ? seconds : 0, still: !!still }, now);
 const upnextChoice = (sessionId, { choice, now } = {}) => envelope('upnext', sessionId, { choice }, now);
 const activity = (sessionId, { now } = {}) => envelope('activity', sessionId, {}, now);
+const carryon = (sessionId, { from, now } = {}) => envelope('carryon', sessionId, { from }, now);
 // No title means "nothing to offer": the TV clears its card.
 const lastwatched = (sessionId, { title, positionSec, durationSec, at, now } = {}) => envelope('lastwatched', sessionId,
   typeof title === 'string' ? { title, positionSec, durationSec, at } : {}, now);
@@ -331,6 +335,7 @@ function parse(text) {
     if (['left', 'seconds'].some(k => has(m, k) && (!Number.isInteger(m[k]) || m[k] < 0 || m[k] > 600))) return { ok: false, why: 'invalid upnext count' };
     if (['still', 'close'].some(k => has(m, k) && typeof m[k] !== 'boolean')) return { ok: false, why: 'invalid upnext flag' };
   }
+  if (m.type === 'carryon' && m.from !== 'resume' && m.from !== 'start') return { ok: false, why: 'invalid carryon' };
   if (m.type === 'lastwatched' && has(m, 'title') && (typeof m.title !== 'string' || m.title.length > 256 || !isFiniteNum(m.positionSec) || !isFiniteNum(m.durationSec) ||
     m.positionSec < 0 || m.durationSec <= 0 || m.positionSec >= m.durationSec || !isFiniteNum(m.at))) return { ok: false, why: 'invalid lastwatched' };
   if (m.type === 'download' && (!isFiniteNum(m.rate) || m.rate < 0 || !Number.isInteger(m.sources) || m.sources < 0 || m.sources > 100000)) return { ok: false, why: 'invalid download' };
@@ -345,6 +350,6 @@ module.exports = {
   PROTOCOL_VERSION, STATES, PRE_AUTH_ALLOWED, POST_AUTH_ONLY,
   pairChallenge, pairAccepted, pairDeclined, auth, authOk, authFailed,
   envelope, parse, serialize,
-  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, activity, download, lastwatched,
+  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, activity, download, lastwatched, carryon,
   helloFrom, loaded, state, position, error, capabilities
 };
