@@ -2456,13 +2456,17 @@ document.addEventListener('keydown', function (e) {
   }
   /* The removed card owns Left/Right/OK/Back while it is up; the media keys above still reach the film. */
   if (typeof rmOverUp !== 'undefined' && rmOverUp) {
+    /* The pointer focuses a button by hovering it (#230): OK does what the focused button says (review 2026-12-15). */
+    if (document.activeElement === el('rm-pair')) rmFocus = 1; else if (document.activeElement === el('rm-later')) rmFocus = 0;
     if (k === KEY.LEFT || k === KEY.RIGHT) { rmFocus = k === KEY.RIGHT ? 1 : 0; el(rmFocus ? 'rm-pair' : 'rm-later').focus(); }
     else if (k === KEY.OK) { if (rmFocus) { pairAgainOverFilm(); } else { hideRemovedOver(); } }
     else if (k === KEY.BACK || k === 27) hideRemovedOver();
     e.preventDefault(); e.stopPropagation(); return;
   }
   /* The stuck card owns Left/Right/OK while it asks; Back and the media keys keep their meaning. */
-  if (typeof waitAsking !== 'undefined' && waitAsking) {
+  /* An open timing panel or track sheet keeps the remote; the card waits behind it (review 2026-12-15). */
+  if (typeof waitAsking !== 'undefined' && waitAsking && !timingOpen && !trackMenu) {
+    if (document.activeElement === el('wait-stop')) waitFocus = 1; else if (document.activeElement === el('wait-keep')) waitFocus = 0;
     var wk = SpritzWaiting.key(k === KEY.LEFT ? 'Left' : k === KEY.RIGHT ? 'Right' : k === KEY.OK ? 'Enter' : '', waitFocus);
     if (wk && typeof wk.focus === 'number') { waitFocus = wk.focus; el(wk.focus ? 'wait-stop' : 'wait-keep').focus(); e.preventDefault(); e.stopPropagation(); return; }
     if (wk && wk.choice) { if (wk.choice === 'stop') stop(); else keepWaiting(); e.preventDefault(); e.stopPropagation(); return; }
@@ -2515,7 +2519,7 @@ function setWaitAsking(on) {
   if (on === waitAsking) return;
   waitAsking = on;
   el('wait-acts').hidden = !on;
-  if (on) { waitFocus = 0; try { el('wait-keep').focus(); } catch (e) {} }
+  if (on) { waitFocus = 0; if (!timingOpen && !trackMenu) { try { el('wait-keep').focus(); } catch (e) {} } } /* never from an open panel */
   else if (document.activeElement === el('wait-keep') || document.activeElement === el('wait-stop')) { try { document.activeElement.blur(); } catch (e) {} }
 }
 /* Another minute before it asks again. */
