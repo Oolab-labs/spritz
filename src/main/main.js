@@ -672,20 +672,18 @@ if (!gotLock) {
   const receiverLast = require('./receiver-last');
   const carryFrames = require('./carry-frame').createCache(8);
   const lastStore = receiverLast.createStore(path.join(app.getPath('userData'), 'receiver-last.json'));
-  async function lastWatchedOffer(receiverId) {
-    const e = lastStore.get(receiverId);
-    if (!e) return null;
-    const hist = history.get(e.key);
-    const src = require('../renderer/episode-key').split(e.key).src;
-    const checked = await markMissing([{ src }]);
-    const offer = receiverLast.offer(e, hist, !!(checked[0] && checked[0].missing));
-    if (!offer) return null;
-    // The frame from that spot, for a local file on a disk that answered in time; anything else shows no frame.
-    const frame = src.startsWith('/') && checked[0] && !checked[0].slow ? await carryFrames.frame(src, offer.positionSec, { spawn, ffmpeg: FFMPEG }) : null;
-    return frame ? Object.assign(offer, { frame }) : offer;
+  // What this TV is offered and what Resume / Play opens (receiver-last.js choose()): a place to resume, or "Up next".
+  function lastWatchedChoice(receiverId) {
+    return receiverLast.choose(lastStore.get(receiverId), {
+      historyGet: (k) => history.get(k),
+      check: async (src) => ((await markMissing([{ src }]))[0]) || {},
+      nextLocal: async (p) => { const s = await siblingsOf(p); return s && s.next ? { key: s.next, title: path.basename(s.next) } : null; },
+      frame: (p, sec) => carryFrames.frame(p, sec, { spawn, ffmpeg: FFMPEG })
+    });
   }
-  ipcMain.on('receiver:note-last', (_e, { receiverId, key, title } = {}) => {
-    try { lastStore.note(String(receiverId || ''), String(key || ''), String(title || ''), Date.now()); } catch (e) {}
+  async function lastWatchedOffer(receiverId) { const c = await lastWatchedChoice(receiverId); return c ? c.offer : null; }
+  ipcMain.on('receiver:note-last', (_e, { receiverId, key, title, next } = {}) => {
+    try { lastStore.note(String(receiverId || ''), String(key || ''), String(title || ''), Date.now(), next && typeof next === 'object' ? { key: String(next.key || ''), title: String(next.title || '') } : null); } catch (e) {}
   });
   const { markMissing } = require('./recent-files'); // Continue Watching hides files that are gone
   const deviceMemory = require('./device-memory-store')(); // what each receiver has been seen to play
@@ -2127,10 +2125,9 @@ if (!gotLock) {
     // "You stopped here": the TV chose Resume or Start over. The film is the one this Mac offered that TV, checked
     // again now; if it can no longer be offered, the TV is told so (its card goes) instead of being sent anything.
     receivers.on('carryon', async (e) => {
-      const entry = lastStore.get(e.receiverId);
-      const offer = entry ? await lastWatchedOffer(e.receiverId).catch(() => null) : null;
-      if (!entry || !offer) { receivers.announceLast(e.receiverId); return; }
-      send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: entry.key, title: offer.title, resume: e.from === 'resume' });
+      const chosen = await lastWatchedChoice(e.receiverId).catch(() => null);
+      if (!chosen) { receivers.announceLast(e.receiverId); return; }
+      send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: chosen.key, title: chosen.offer.title, resume: chosen.next ? true : e.from === 'resume' });
     });
     receivers.on('track-request-error', (e) => send('receiver-event', { type: 'track-error', ...e }));
     receivers.on('pairing', (pending) => send('receiver-event', { type: 'pairing', pending }));
@@ -2209,7 +2206,8 @@ if (!gotLock) {
   });
 
   // Sibling video files in the same folder, natural-sorted — for "play next episode".
-  ipcMain.handle('fs:siblings', async (_e, { path: p } = {}) => {
+  ipcMain.handle('fs:siblings', (_e, { path: p } = {}) => siblingsOf(p));
+  async function siblingsOf(p) {
     try {
       const dir = path.dirname(p), base = path.basename(p);
       const VID = /\.(mp4|mkv|webm|mov|avi|m4v|flv|ts|wmv|mpg|mpeg|ogv|m2ts)$/i;
@@ -2221,7 +2219,7 @@ if (!gotLock) {
       const next = i >= 0 ? nextInSeries(list, base) : null; // only the same series continues (see series-next.js)
       return { dir, files: list, index: i, next: next ? path.join(dir, next) : null };
     } catch (e) { return null; }
-  });
+  }
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) { createMainWindow(); startReceivers(); } });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
   // The window's last save (flushProgress on beforeunload) arrives after before-quit has flushed; write it.

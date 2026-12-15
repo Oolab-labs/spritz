@@ -56,7 +56,8 @@ test('the offer may carry a frame: a JPEG data URL, and small', () => {
 
 test('main attaches a frame for a local file that is present and answered in time', () => {
   const main = read('src/main/main.js');
-  assert.match(main, /const frame = src\.startsWith\('\/'\) && checked\[0\] && !checked\[0\]\.slow \? await carryFrames\.frame\(src, offer\.positionSec, \{ spawn, ffmpeg: FFMPEG \}\)/);
+  // Which offers get a frame (local, present, answered in time) is receiver-last.choose(): receiver-carry-next.test.js.
+  assert.match(main, /frame: \(p, sec\) => carryFrames\.frame\(p, sec, \{ spawn, ffmpeg: FFMPEG \}\)/);
 });
 
 test('the TV shows the frame beside the card, and only a JPEG data URL', () => {

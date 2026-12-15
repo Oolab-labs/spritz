@@ -66,9 +66,9 @@ test('the message: post-auth only, validated, and empty means "nothing to offer"
 
 test('the Mac wires it: the renderer notes the film it sends to a TV, main answers from history', () => {
   const r = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
-  assert.match(r, /soda\.receiver\.noteLast\(target\.id, currentKey, currentTitle\)/);
+  assert.match(r, /soda\.receiver\.noteLast\(target\.id, currentKey, currentTitle, tvNextEpisode\(\)\)/);
   const pre = fs.readFileSync(path.join(__dirname, '../src/preload/preload.js'), 'utf8');
-  assert.match(pre, /noteLast: \(receiverId, key, title\) => ipcRenderer\.send\('receiver:note-last', \{ receiverId, key, title \}\)/);
+  assert.match(pre, /noteLast: \(receiverId, key, title, next\) => ipcRenderer\.send\('receiver:note-last', \{ receiverId, key, title, next \}\)/);
   const main = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
   assert.match(main, /ipcMain\.on\('receiver:note-last'/);
   assert.match(main, /lastWatched: \(receiverId\) => lastWatchedOffer\(receiverId\)/);

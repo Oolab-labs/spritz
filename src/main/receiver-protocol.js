@@ -154,8 +154,10 @@ const activity = (sessionId, { now } = {}) => envelope('activity', sessionId, {}
 const carryon = (sessionId, { from, now } = {}) => envelope('carryon', sessionId, { from }, now);
 // No title means "nothing to offer": the TV clears its card.
 // `frame`, optional: a JPEG data URL of that spot (carry-frame.js). Never a link: the TV fetches nothing for it.
-const lastwatched = (sessionId, { title, positionSec, durationSec, at, frame, now } = {}) => envelope('lastwatched', sessionId,
-  typeof title === 'string' ? Object.assign({ title, positionSec, durationSec, at }, typeof frame === 'string' ? { frame } : {}) : {}, now);
+// `kind: 'next'` (2026-12-15): "Up next" after a finished episode: the next one's title and what was finished, no position.
+const lastwatched = (sessionId, { kind, title, positionSec, durationSec, finished, at, frame, now } = {}) => envelope('lastwatched', sessionId,
+  typeof title !== 'string' ? {} : Object.assign(kind === 'next' ? { kind, title, finished, at } : { title, positionSec, durationSec, at },
+    typeof frame === 'string' ? { frame } : {}), now);
 const download = (sessionId, { rate, sources, now } = {}) => envelope('download', sessionId, { rate, sources }, now);
 
 // Absolute seconds, never a delta. A relative seek would have to be resolved against a position the
@@ -337,7 +339,9 @@ function parse(text) {
     if (['still', 'close'].some(k => has(m, k) && typeof m[k] !== 'boolean')) return { ok: false, why: 'invalid upnext flag' };
   }
   if (m.type === 'carryon' && m.from !== 'resume' && m.from !== 'start') return { ok: false, why: 'invalid carryon' };
-  if (m.type === 'lastwatched' && has(m, 'title') && (typeof m.title !== 'string' || m.title.length > 256 || !isFiniteNum(m.positionSec) || !isFiniteNum(m.durationSec) ||
+  if (m.type === 'lastwatched' && has(m, 'kind') && (m.kind !== 'next' || typeof m.title !== 'string' || m.title.length > 256 ||
+    typeof m.finished !== 'string' || m.finished.length > 64 || !isFiniteNum(m.at))) return { ok: false, why: 'invalid lastwatched' };
+  if (m.type === 'lastwatched' && has(m, 'title') && !has(m, 'kind') && (typeof m.title !== 'string' || m.title.length > 256 || !isFiniteNum(m.positionSec) || !isFiniteNum(m.durationSec) ||
     m.positionSec < 0 || m.durationSec <= 0 || m.positionSec >= m.durationSec || !isFiniteNum(m.at))) return { ok: false, why: 'invalid lastwatched' };
   if (m.type === 'lastwatched' && has(m, 'frame') && !require('./carry-frame').valid(m.frame)) return { ok: false, why: 'invalid lastwatched frame' };
   if (m.type === 'download' && (!isFiniteNum(m.rate) || m.rate < 0 || !Number.isInteger(m.sources) || m.sources < 0 || m.sources > 100000)) return { ok: false, why: 'invalid download' };
