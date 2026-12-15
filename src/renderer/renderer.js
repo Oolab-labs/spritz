@@ -206,7 +206,7 @@ function dispatch(ev) {
     $('#sub-delay-val').textContent = fmtDelay(st.subDelay); $('#audio-delay-val').textContent = fmtDelay(st.audioDelay);
     hideSpinner(); armIdle(); refreshAir();
     const resumed = maybeOfferResume(); handBackAfterLoad(); updateNowPlaying();
-    if (receiverAdvanceId) resumed.then(continueOnReceiver); // after the resume decision: the TV starts where the film resumes, not at 0:00
+    if (receiverAdvanceId) { const handIntent = sourceIntent; resumed.then((at) => { if (handIntent === sourceIntent) return continueOnReceiver(at); }); } // after the resume decision: the TV starts where the film resumes, not at 0:00; only for the file that loaded
     return;
   }
   // end-file reason: 0=EOF (genuine finish) vs 2=STOP / 5=REDIRECT (replace/stop) — authoritative
@@ -2049,7 +2049,8 @@ function tvNextEpisode() {
 function carryOnFromTv(ev) {
   const r = receiverTargets.find((t) => t.id === ev.receiverId);
   if (!r || r.status !== 'online') return;
-  const busy = activeReceiver || (currentKey && engine === 'mpv' && !st.paused && !st.ended);
+  // Casting anywhere else (AirPlay, Google Cast, DLNA) is busy too: replacing that film would leave its cast behind.
+  const busy = activeReceiver || engine !== 'mpv' || (currentKey && !st.paused && !st.ended);
   if (busy) { toast((r.name || 'The TV') + ' asked to play ' + (ev.title || 'a film') + ', but something is playing', 4000, 'info'); return; }
   if (currentKey === ev.key && engine === 'mpv') { // the film the Mac holds (the TV stopped it): straight back
     soda.player.pause();
@@ -2059,8 +2060,10 @@ function carryOnFromTv(ev) {
   const ek = SpritzEpisodeKey.split(ev.key);
   const opts = ev.resume ? { resume: true } : { fresh: true };
   if (ek.fileIndex !== null) opts.fileIndex = ek.fileIndex;
-  receiverAdvanceId = ev.receiverId; // once it loads, continueOnReceiver hands it to this TV (#214)
   routeSource(ek.src, false, opts);
+  // After the open, not before: routeSource clears any pending hand-off on a manual open (review 2026-12-15). Once
+  // the film loads, continueOnReceiver hands it to this TV (#214).
+  receiverAdvanceId = ev.receiverId;
 }
 async function continueOnReceiver(startAt) {
   const id = receiverAdvanceId; receiverAdvanceId = null;
