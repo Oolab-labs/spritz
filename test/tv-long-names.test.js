@@ -27,5 +27,5 @@ test('the title gets two lines and the loading caption three, text only', () => 
   assert.match(html, /#loading-line \{[^}]*max-width: 1200px;[^}]*-webkit-line-clamp: 3;[^}]*\}/);
   const G = "(typeof SpritzNameBreaks === 'undefined' ? (media.title || '') : SpritzNameBreaks.soft(media.title || ''))";
   assert.ok(html.includes("el('title').textContent = " + G + ';'));
-  assert.ok(html.includes("el('loading-line').textContent = (startSawPlaying ? 'Loading ' : 'Starting ') + " + G + ';'));
+  assert.ok(html.includes("el('loading-line').textContent = SpritzNotices.loadingLine({ started: startSawPlaying, title: " + G.slice(1, -1) + ', audio: switchingAudio });'));
 });

@@ -250,7 +250,11 @@
   #ui { z-index: 1; }
   /* Notices: cards top-right, stacked, never over the picture's centre. */
   #notices { position: absolute; right: var(--safe); top: 80px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 16px; }
-  #badge:not(:empty), #err:not(:empty), #notice-back, #waitcard { max-width: 640px; padding: 22px 30px; border-radius: 20px; font-size: 26px; font-weight: 600;
+  #toast[hidden] { display: none; }
+  #toast { display: flex; gap: 22px; align-items: flex-start; }
+  #toast-ic { flex-shrink: 0; width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; font-size: 22px; font-weight: 800; background: rgba(255,255,255,.14); }
+  #toast-ic.warn { background: #ffb547; color: #111; }
+  #badge:not(:empty), #err:not(:empty), #notice-back, #waitcard, #toast { max-width: 640px; padding: 22px 30px; border-radius: 20px; font-size: 26px; font-weight: 600;
     color: var(--ink); background: rgba(22,22,28,.92); border: 1.5px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
   /* A subtitle notice: an icon, a title, one line under it (v5 subsloading / subserror). */
   #waitcard[hidden], #wait-acts[hidden] { display: none; }
@@ -292,7 +296,7 @@
   #fmt.sdr .fmt-badge { border-color: rgba(255,255,255,.35); color: var(--ink2); }
   #fmt .fmt-d { font-size: 24px; color: var(--ink2); }
   #fmt .fmt-d b { color: #fff; font-weight: 600; }
-  #err .notice-line, #waitcard .notice-line { font-size: 26px; font-weight: 400; color: var(--ink2); }
+  #err .notice-line, #waitcard .notice-line, #toast .notice-line { font-size: 26px; font-weight: 400; color: var(--ink2); }
   #home button:focus, #pairbox button:focus, #ui button:focus { outline: none; background: var(--ink); color: var(--on-ink); text-shadow: none; }
   /* Up Next (design A): a card in the corner over the ended film's last frame, as on the Mac. upnext.js. */
   #upnext { position: absolute; right: var(--safe); bottom: 112px; z-index: 4; width: 760px; padding: 44px 48px 40px; border-radius: 28px;
@@ -358,7 +362,7 @@
   <!-- Notices: quiet cards top-right, never over the picture's centre. -->
   <div id="dbg" hidden aria-hidden="true"></div>
   <div id="nudge" hidden><div class="k">Subtitle timing</div><div class="v"><span class="arr"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="num"><span id="nudge-num">0.0</span><small>s</small></span><span class="arr"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><div class="lbls"><span>Earlier</span><span>Later</span></div><div class="foot"><kbd>OK</kbd> keep · <kbd>Back</kbd> undo</div></div>
-  <div id="notices"><div id="fmt" hidden><span class="fmt-badge" id="fmt-badge"></span><span class="fmt-d" id="fmt-d"></span></div><div id="badge"></div><div id="waitcard" hidden><div id="wait-t1"></div><div class="notice-line" id="wait-t2"></div><div class="acts" id="wait-acts" hidden><button id="wait-keep" type="button">Keep waiting</button><button id="wait-stop" type="button">Stop</button></div></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
+  <div id="notices"><div id="fmt" hidden><span class="fmt-badge" id="fmt-badge"></span><span class="fmt-d" id="fmt-d"></span></div><div id="badge"></div><div id="waitcard" hidden><div id="wait-t1"></div><div class="notice-line" id="wait-t2"></div><div class="acts" id="wait-acts" hidden><button id="wait-keep" type="button">Keep waiting</button><button id="wait-stop" type="button">Stop</button></div></div><div id="toast" hidden><span id="toast-ic"></span><div><div id="toast-t1"></div><div class="notice-line" id="toast-t2"></div></div></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
   <div id="fail" class="body" hidden><div class="eyebrow fail" id="fail-eyebrow">Can’t play</div><h1 id="fail-title"></h1><div class="errcode" id="fail-code"></div><div class="failhint">Press Back for home</div></div>
   <div id="upnext" hidden role="dialog" aria-labelledby="upnext-name">
     <div class="kicker" id="upnext-k"></div>
@@ -426,6 +430,7 @@
 <script src="carry-on.js"></script>
 <script src="refusal.js"></script>
 <script src="name-breaks.js"></script>
+<script src="notices.js"></script>
 <script src="receiver-trust.js"></script>
 <script>
 /* Spritz Receiver — a THIN playback endpoint.
@@ -1571,10 +1576,28 @@ function backFromTrackControls() {
   return false;
 }
 
+/* One small notice at a time (notices.js). `ms` 0 stays until the thing it asks for happens. */
+var toastTimer = null, toastIcon = '', switchingAudio = null;
+function showToast(v) {
+  if (!v || !el('toast')) return;
+  clearTimeout(toastTimer); toastIcon = v.icon;
+  el('toast-ic').className = v.icon; el('toast-ic').textContent = v.icon === 'warn' ? '!' : '\u25b6';
+  el('toast-t1').textContent = v.t1; el('toast-t2').textContent = v.t2;
+  el('toast').hidden = false;
+  if (v.ms) toastTimer = setTimeout(function () { clearToast(); }, v.ms);
+}
+function clearToast(only) {
+  if (only && toastIcon !== only) return;
+  clearTimeout(toastTimer); toastIcon = '';
+  if (el('toast')) el('toast').hidden = true;
+}
 function selectMediaTrack(kind, id, localIntent) {
   if (kind === 'audio' && media.audioCatalog) {
     if (!media.audioCatalog.some(function (t) { return t.id === id; })) return;
     send('select-track', { mediaId: media.id, epoch: media.epoch, kind: kind, trackId: id });
+    /* The Mac rebuilds the stream for another source audio track: the loading caption names the language. */
+    var chosen = media.audioCatalog.filter(function (t) { return t.id === id; })[0];
+    if (chosen && !chosen.selected) switchingAudio = SpritzTrackMenu.label(chosen);
     showUi(); return;
   }
   if (kind === 'subtitle') {
@@ -1736,6 +1759,7 @@ function checkPendingStart() {
   startDiagnostic(plan.action === 'exhausted' ? 'exhausted' : 'cancelled', current, plan.why);
   startWanted = null;
   coverStart(false);
+  if (typeof SpritzNotices !== 'undefined') { showToast(SpritzNotices.resumeFailed(media.startSec, hhmmss)); showUi(); }
   send('error', { mediaId: media.id, epoch: media.epoch, code: 'startup-position', message: 'Could not restore playback position', fatal: false });
 }
 
@@ -1850,6 +1874,7 @@ function load(m) {
       /* Autoplay refusal is a real state, not an error to hide: the Mac has to know the film is
        * sitting there waiting for a key press rather than playing. */
       report('paused', {});
+      if (typeof SpritzNotices !== 'undefined') showToast(SpritzNotices.autoplayBlocked());
       send('error', { mediaId: media.id, epoch: media.epoch, code: 'autoplay-blocked', message: String(e && e.message || e), fatal: false });
     });
   };
@@ -2018,7 +2043,7 @@ function seekTo(t) {
     /* An initial currentTime assignment can complete before playback and then be overridden by the
      * EVENT live edge at `playing`. Do not accept that pre-play `seeked` as arrival. Once playback
      * has started, either a corrective seek completion or the recurring clock can settle it. */
-    if (name === 'playing') { if (!startSawPlaying) showPictureFormat(); startSawPlaying = true; paintChips(); checkPendingStart(); }
+    if (name === 'playing') { if (!startSawPlaying) showPictureFormat(); startSawPlaying = true; paintChips(); checkPendingStart(); if (typeof clearToast === 'function') clearToast('play'); switchingAudio = null; }
     else if (name === 'seeked' && (startSawPlaying || media.autoplay === false)) checkPendingStart();
     else if ((name === 'loadeddata' || name === 'canplay') && media.autoplay === false) checkPendingStart();
     if (name === 'loadedmetadata') {
@@ -2473,7 +2498,7 @@ setInterval(function () {
   setWaitAsking(!!(wait && wait.ask));
   el('loading').hidden = v === 'none' || !!wait;
   el('loading-line').hidden = v !== 'ring+line';
-  if (v === 'ring+line') el('loading-line').textContent = (startSawPlaying ? 'Loading ' : 'Starting ') + (typeof SpritzNameBreaks === 'undefined' ? (media.title || '') : SpritzNameBreaks.soft(media.title || ''));
+  if (v === 'ring+line') el('loading-line').textContent = SpritzNotices.loadingLine({ started: startSawPlaying, title: typeof SpritzNameBreaks === 'undefined' ? (media.title || '') : SpritzNameBreaks.soft(media.title || ''), audio: switchingAudio });
 }, 250);
 
 /* The version comes from appinfo.json (one source of truth). Best effort: if it cannot be read the
