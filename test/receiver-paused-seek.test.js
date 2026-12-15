@@ -6,7 +6,7 @@ const source = fs.readFileSync(path.join(__dirname, '../webos-receiver/index.htm
 function fixture(autoplay) {
   const handlers = {}, states = [], positions = [], subtitleChecks = [];
   const video = { currentTime: 42, paused: false, addEventListener: (name, fn) => { handlers[name] = fn; }, pause() { this.paused = true; } };
-  const ctx = { filmTime: n => n, filmDuration: () => null, startupFailed: false, startWanted: null, video, media: { id: 'film', autoplay }, flags: {}, startSawPlaying: false, showPictureFormat() {}, lastState: 'paused',
+  const ctx = { filmTime: n => n, filmDuration: () => null, startupFailed: false, startWanted: null, video, media: { id: 'film', autoplay }, flags: {}, startSawPlaying: false, showPictureFormat() {}, paintChips() {}, lastState: 'paused',
     subtitleLoader: { tick: (position, seek) => subtitleChecks.push({ position, seek, paused: video.paused }) },
     paint() {}, checkPendingStart() {}, sendPosition: () => positions.push(video.paused), showUi() {}, report: s => states.push(s) };
   const begin = source.indexOf("[['loadstart', 'loading']");
