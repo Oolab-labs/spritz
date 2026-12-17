@@ -21,7 +21,7 @@ function setup(saved) {
     currentKey: '/films/F.mkv', pendingResume: '/films/F.mkv', engine: 'mpv', resumeReady: false, resumeFloor: 0,
     st: { currentTime: 0, duration: 3800 }, receiverAdvanceId: 'lg-1', receiverSelection: 0,
     receiverTargets: [{ id: 'lg-1', status: 'online' }],
-    subtitleOwner: () => 1, ownsSubtitle: () => true, updateNowPlaying() {}, toast() {}, flashCastError() {}, enterReceiver() {},
+    subtitleOwner: () => 1, ownsSubtitle: () => true, receiverSubLang: async () => undefined, updateNowPlaying() {}, toast() {}, flashCastError() {}, enterReceiver() {},
     soda: {
       history: { get: () => new Promise((r) => setTimeout(() => r(saved), 5)) },
       player: { seek() {}, pause() {} },
@@ -54,8 +54,8 @@ test('file-loaded hands to the TV only after the resume decision', () => {
 
 test('the Mac takes a given start point, else where mpv is', () => {
   const main = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
-  assert.match(main, /ipcMain\.handle\('receiver:play', \(_e, \{ receiverId, startSec \} = \{\}\) =>/);
+  assert.match(main, /ipcMain\.handle\('receiver:play', \(_e, \{ receiverId, startSec, subLang \} = \{\}\) =>/);
   assert.match(main, /const startSec = Number\.isFinite\(opts && opts\.startSec\) && opts\.startSec >= 0 \? opts\.startSec : \(mpvPos\(\) \|\| lastAvTime \|\| 0\);/);
   const preload = fs.readFileSync(path.join(__dirname, '../src/preload/preload.js'), 'utf8');
-  assert.match(preload, /play: \(receiverId, opts\) => ipcRenderer\.invoke\('receiver:play', \{ receiverId, startSec: opts && opts\.startSec \}\)/);
+  assert.match(preload, /play: \(receiverId, opts\) => ipcRenderer\.invoke\('receiver:play', \{ receiverId, startSec: opts && opts\.startSec, subLang: opts && opts\.subLang \}\)/);
 });

@@ -941,6 +941,15 @@ function recordLangPref(kind, lang) {
   if (v == null) return; // a track with no language tag carries no reusable preference
   soda.prefs.save(key, kind === 'audio' ? { audioLang: v } : { subLang: v });
 }
+// The Spritz Receiver and the show's subtitle language (2026-12-17): a subtitle chosen on the TV is saved like a choice
+// in the Mac's own menu, and a film sent to the TV asks for the saved language. Before, neither happened, so the next
+// episode on the TV always started with subtitles off.
+function noteReceiverSubtitleChoice(lang) { if (typeof lang === 'string' && lang) recordLangPref('sub', lang); }
+async function receiverSubLang() {
+  const key = showKeyOf(); if (!key) return undefined;
+  const pref = await Promise.resolve().then(() => soda.prefs.get(key)).catch(() => null);
+  return pref && typeof pref.subLang === 'string' && pref.subLang ? pref.subLang : undefined;
+}
 async function applyLangPref(audio, subs) {
   const key = showKeyOf(); if (!key) return;
   if (!prefAppliedFor || prefAppliedFor.intent !== sourceIntent || prefAppliedFor.target !== playbackTargetIntent || prefAppliedFor.key !== key) {
@@ -2076,7 +2085,9 @@ async function continueOnReceiver(startAt) {
 }
 async function playOnReceiver(r, opts) {
   const owner = subtitleOwner(), request = ++receiverSelection;
-  const res = await soda.receiver.play(r.id, opts);
+  const subLang = await receiverSubLang();
+  if (!ownsSubtitle(owner) || request !== receiverSelection) return;
+  const res = await soda.receiver.play(r.id, subLang ? Object.assign({}, opts, { subLang }) : opts);
   if (!ownsSubtitle(owner) || request !== receiverSelection) return;
   if (!res || !res.ok) { toast((res && res.why) || 'Could not send to that receiver', 3500, 'error'); flashCastError(); }
   else enterReceiver(r, res.mediaId);
@@ -2301,6 +2312,7 @@ async function initReceivers() {
     else if (ev.type === 'upnext') tvUpNextChoice(ev);
     else if (ev.type === 'activity') tvRemoteActivity(ev);
     else if (ev.type === 'carryon') carryOnFromTv(ev);
+    else if (ev.type === 'subtitle-choice' && engine === 'receiver' && activeReceiver && activeReceiver.id === ev.receiverId) noteReceiverSubtitleChoice(ev.lang);
     else if (ev.type === 'pairing') { ++receiverPairingRevision; receiverPending = ev.pending || []; renderReceivers(); renderHomeDevices(); refreshCast(); }
     else if (ev.type === 'position') {
       if (!ev.position || !Number.isFinite(ev.position.currentTime) || ev.position.currentTime < 0) return;

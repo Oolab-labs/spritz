@@ -9,7 +9,7 @@ function fixture() {
   const callbacks = [], preparations = [], commands = [], loads = [], handlers = {};
   const timers = new Map(); let timerId = 0;
   const localPauses = [];
-  const ctx = { loadGen: 1, cancelResolvers() {}, applyStreamCache() {}, castEngine: 'mpv',
+  const ctx = { loadGen: 1, cancelResolvers() {}, applyStreamCache() {}, castEngine: 'mpv', subLanguage: require('../src/main/receiver-sub-language'),
     mpvAddon: { setProperty: (...args) => localPauses.push(args) }, recordErr() {},
     setTimeout: (fn, delay) => { timers.set(++timerId, { fn, delay }); return timerId; },
     clearTimeout: (id) => timers.delete(id), mpvLastUrl: '/A.mp4', mpvPos: () => 10, lastAvTime: 0, require, path, receiverTitle: require('../src/main/receiver-title').receiverTitle,

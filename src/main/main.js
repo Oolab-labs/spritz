@@ -25,7 +25,8 @@ const mpvGuard = require('./mpv-guard'); // allow lists for renderer-driven mpv 
 const { presentTargets } = require('./receiver-presentation');
 const { runtimeIdentity } = require('./runtime-identity');
 const { localMediaPath, readTextCapped, httpUrl } = require('./ipc-validate'); // renderer-supplied values
-const subDelayStore = require('./receiver-sub-delay'); // subtitle timing shared with a Spritz Receiver
+const subDelayStore = require('./receiver-sub-delay');
+const subLanguage = require('./receiver-sub-language'); // the show's subtitle language and a Spritz Receiver // subtitle timing shared with a Spritz Receiver
 const { finishedOnTv } = require('./dlna-end'); // a DLNA TV stopping at the end is the film finishing, not Stop
 const { dlnaStartGate } = require('./dlna-start'); // a mid-film DLNA cast: hold the TV's clock until it reaches the start
 const { dlnaFrozenWatch } = require('./dlna-frozen'); // an LG on its home screen says PLAYING with a frozen clock
@@ -833,8 +834,10 @@ if (!gotLock) {
     }
     catch (e) { return { ok: false, why: e.message }; }
   });
-  ipcMain.handle('receiver:play', (_e, { receiverId, startSec } = {}) => {
-    try { return playToReceiver(String(receiverId || ''), { startSec: Number(startSec) }); } catch (e) { return { ok: false, why: e.message }; }
+  ipcMain.handle('receiver:play', (_e, { receiverId, startSec, subLang } = {}) => {
+    // subLang: the show's saved subtitle language, which the film starts with on the TV (2026-12-17).
+    const lang = typeof subLang === 'string' && subLang.length <= 16 ? subLang : undefined;
+    try { return playToReceiver(String(receiverId || ''), { startSec: Number(startSec), subLang: lang }); } catch (e) { return { ok: false, why: e.message }; }
   });
   ipcMain.handle('receiver:command', (_e, { receiverId, command, arg } = {}) => {
     try {
@@ -1915,8 +1918,9 @@ if (!gotLock) {
           return send(epochId, url, 0);
         }
         console.log('[spritz] receiver source audio: catalog=' + (metadata && metadata.audio ? metadata.audio.length : 0));
+        // The same film again keeps the TV's last choice; a new one starts in the show's saved language (2026-12-17).
         const subtitleTrackId = previous && previous.src === src
-          ? svc.subtitleSelection(receiverId, previous.mediaId, previous.epoch) : undefined;
+          ? svc.subtitleSelection(receiverId, previous.mediaId, previous.epoch) : subLanguage.pick(subtitles, opts && opts.subLang);
         receiverPlan = { receiverId, mediaId, title, epoch: null, url, src, subtitles, subtitleTrackId, picture: metadata && metadata.picture, timelineOrigin: metadata && metadata.timelineOrigin, sourceDuration: metadata && metadata.sourceDuration, audioCatalog: metadata && metadata.audio, selectedAudio: metadata && metadata.selectedAudio, transport: mediaLan, autoplay: cancel.autoplay };
         // The webOS player stalls when started late inside an HLS segment, exactly as AirPlay did:
         // start the TV at that segment's start instead (it repeats a few seconds; see airplay-start-snap).
@@ -2133,6 +2137,12 @@ if (!gotLock) {
     // "You stopped here": the TV chose Resume or Start over. The film is the one this Mac offered that TV, checked
     // again now; if it can no longer be offered, the TV is told so (its card goes) instead of being sent anything.
     // Subtitle timing kept on the TV: saved where the Mac keeps its own, so the Mac and the next episode use it.
+    // A subtitle the viewer chose on the TV (or sent from the Mac) is the show's language from now on (2026-12-17).
+    // The renderer saves it, under the same show key as a choice in the Mac's own menu.
+    receivers.on('subtitle-choice', (e) => {
+      if (!receiverPlan || receiverPlan.receiverId !== e.receiverId || receiverPlan.mediaId !== e.mediaId || !e.lang) return;
+      send('receiver-event', { type: 'subtitle-choice', receiverId: e.receiverId, lang: e.lang });
+    });
     receivers.on('subdelay', (e) => {
       const save = subDelayStore.toSave(receiverPlan, e, localMediaPath);
       if (save) try { history.setPref(save.key, save.pref); } catch (err) {}

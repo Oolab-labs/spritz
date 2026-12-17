@@ -25,6 +25,7 @@ const proto = require('./receiver-protocol');
 const R = require('./receiver-registry');
 const store = require('./receiver-store');
 const targets = require('./receiver-targets');
+const subLanguage = require('./receiver-sub-language');
 const { shouldLoad } = require('./receiver-session');
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -381,6 +382,12 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         // acknowledgement; TV-local choices are authoritative after that point.
         if (!want.subtitleSelectionPending || observed === want.subtitleTrackId) {
           want.subtitleTrackId = observed; want.subtitleSelectionPending = false;
+          // A confirmed change is the viewer's choice for the show, whether made on the TV or sent from the Mac
+          // (2026-12-17). What the film opened with is not a choice, nor is the same inventory reported again.
+          if (observed !== want.confirmedSubtitle) {
+            want.confirmedSubtitle = observed;
+            ev.emit('subtitle-choice', { receiverId: s.receiverId, mediaId: want.mediaId, trackId: observed, lang: subLanguage.langOf(want.subtitles, observed) });
+          }
         }
       }
       if (selected) log(R.short(s.receiverId) + ' subtitle ' + selected.id + ': readyState=' + (selected.readyState == null ? 'unknown' : selected.readyState) + ', cues=' + (selected.cueCount == null ? 'unknown' : selected.cueCount));
@@ -594,6 +601,8 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       ...(Array.isArray(plan && plan.subtitles) ? { subtitles: plan.subtitles.slice() } : {}),
       ...(Array.isArray(plan && plan.audioCatalog) ? { audioCatalog: plan.audioCatalog.slice(0, 32) } : {}),
       ...(plan && typeof plan.subtitleTrackId === 'string' ? { subtitleTrackId: plan.subtitleTrackId, subtitleSelectionPending: true } : {}),
+      // What the film opens with, so the TV confirming it is not reported as the viewer's choice.
+      confirmedSubtitle: plan && typeof plan.subtitleTrackId === 'string' ? plan.subtitleTrackId : 'off',
       ...(plan && plan.timelineOrigin !== undefined ? { timelineOrigin: plan.timelineOrigin, sourceDuration: plan.sourceDuration } : {}),
       ...(plan && typeof plan.picture === 'string' ? { picture: plan.picture } : {}),
       // The remembered subtitle delay (#221). It was dropped here, so it never reached the TV (review 2026-12-15).
