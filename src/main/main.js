@@ -704,6 +704,8 @@ if (!gotLock) {
   // which is shared with the local/AirPlay resume clock; this one is never written by a transitional
   // zero, so a recast always has somewhere honest to resume from.
   let lastCastPos = 0;
+  // A seek's target, held against the old place the TV keeps reporting until the re-cast replaces it.
+  const seekHold = require('./cast-seek-hold').createSeekHold();
   // A live cast whose stream dies is not over — the receiver simply stops being fed. Bounded so a
   // genuinely broken source cannot loop.
   const castRecovery = require('./cast-recovery'); // rate-limited, not a lifetime cap — see the module
@@ -1283,7 +1285,9 @@ if (!gotLock) {
     // outcome than the failure it exists to repair. A frame that does not mention the state is not a
     // state change; it means "still whatever I last said".
     const believable = trustPosition(effectiveState(s.playerState, lastPlayerState), s.currentTime);
-    if (believable) {
+    // Not while a seek's target is held: until the re-cast replaces it, the TV is still playing (and
+    // reporting) the place the viewer just left. See cast-seek-hold.js.
+    if (believable && seekHold.accept(s.currentTime)) {
       lastAvTime = s.currentTime;
       lastCastPos = s.currentTime;
     }
@@ -2303,7 +2307,7 @@ if (!gotLock) {
     endCastsForNewSource(url);
     externalSubs = []; // a new source drops any external subs the user attached to the previous one
     lastAvTime = 0;    // reset the shared cast resume-clock so a new source can't inherit the previous title's position
-    lastCastPos = 0; lastPlayerState = null; pendingObservation = null;
+    lastCastPos = 0; seekHold.clear(); lastPlayerState = null; pendingObservation = null;
     setCastable(null); // clear immediately so a cast tapped before resolution can't fire the OLD title
     // mpv 0.38+ loadfile signature: <url> [<flags> [<index> [<options>]]] — the
     // 'index' slot was inserted before 'options', so pass '-1' (default) or the
@@ -2662,6 +2666,13 @@ if (!gotLock) {
   // castMkv/castEngine itself, so a timer that fires after casting stopped is a no-op.
   let seekTimer = null, seekTarget = 0;
   ipcMain.on('cast:seek', (_e, { t } = {}) => {
+    // The film is now meant to be at t. Every re-cast that keeps the current place (subtitle, audio,
+    // burn-in, subtitle sync, recovery) starts from lastCastPos, which otherwise only the TV's status
+    // reports write, and the TV goes on reporting the old place until the re-cast replaces it. A subtitle
+    // picked in that window re-cast from where the film was BEFORE the seek (rc.20 on the LG: seek to
+    // 700 s, SDH, restarted at 154 s). So record t now and hold it against those reports (cast-seek-hold).
+    // lastAvTime too: a seek to 0 leaves lastCastPos at 0, and `lastCastPos || lastAvTime` falls back to it.
+    if (castEngine === 'chromecast' && Number.isFinite(t) && t >= 0) { lastCastPos = t; lastAvTime = t; seekHold.set(t); }
     // A direct file cast is seekable at the receiver: it just asks for a different byte range. Only
     // the live pipe has to be rebuilt to move, and rebuilding a seekable one would be strictly worse
     // — a visible stall in place of an instant jump.

@@ -8,7 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf
 function fixture() {
   const handlers = {}, callbacks = [], timers = new Map(), publications = [], cleanup = [];
   let casting = false, id = 0;
-  const context = {
+  const context = { seekHold: require('../src/main/cast-seek-hold').createSeekHold(),
     cancelResolvers() {},
     ipcMain: { on: (name, handler) => { handlers[name] = handler; } },
     applyHttpHeaders() {}, applyStreamCache() {}, endCastsForNewSource() {},

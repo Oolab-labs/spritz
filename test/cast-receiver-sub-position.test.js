@@ -18,7 +18,7 @@ function harness({ origin = 60 } = {}) {
   const ctx = {
     require: createRequire(MAIN), console: { log() {} },
     castMkv: { direct: false, dur: 600, menuSubs: [{ name: 'e0' }, { name: 'x0' }], subPick: -1 },
-    castEngine: 'chromecast', lastPlayerState: null, lastIdleReason: null, lastAvTime: 0, lastCastPos: 0, pendingObservation: null,
+    castEngine: 'chromecast', lastPlayerState: null, lastIdleReason: null, lastAvTime: 0, seekHold: require('../src/main/cast-seek-hold').createSeekHold(), lastCastPos: 0, pendingObservation: null,
     mpvLastUrl: '/film.mkv', castLog() {}, send() {}, recordErr() {}, deviceMemory: {},
     castRecovery: { endedByViewer: () => false }, endCastByViewer() {},
     lan: { castOrigin: () => origin, noteCastPosition() {} }, torrent: { setPlayhead() {} },
