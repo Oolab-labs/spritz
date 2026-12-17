@@ -16,7 +16,18 @@
     return days + ' days ago';
   }
   function finite(v) { return typeof v === 'number' && isFinite(v); }
-  function view(offer, now) {
+  /* After Resume / Start over / Play the card says it is starting until the film arrives or the Mac sends a new offer.
+   * A torrent can take 15 s or more to reach the TV (2026-12-17: about 12 s on the LG), so the wait is a minute; then
+   * the card comes back saying the Mac did not start it. phase: undefined, 'starting' or 'failed'. */
+  var WAIT_MS = 60000;
+  function view(offer, now, phase) {
+    var v = card(offer, now);
+    if (!v) return null;
+    if (phase === 'starting') v.starting = true;
+    else if (phase === 'failed') v.line = 'Your Mac didn\u2019t start it \u00b7 ' + v.line;
+    return v;
+  }
+  function card(offer, now) {
     /* "Up next" (mockup carrynext): the next episode after one watched to its end. Nothing of it watched: no bar. */
     if (offer && offer.kind === 'next') {
       if (typeof offer.title !== 'string' || !offer.title || !finite(offer.at)) return null;
@@ -30,7 +41,7 @@
       progress: Math.min(1, Math.max(0, offer.positionSec / offer.durationSec))
     };
   }
-  var api = { view: view, clock: clock };
+  var api = { view: view, clock: clock, WAIT_MS: WAIT_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpritzCarryOn = api;
 })(typeof window !== 'undefined' ? window : this);
