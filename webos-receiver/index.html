@@ -1021,10 +1021,13 @@ el('change-mac').addEventListener('click', changeMac);
 
 /* "You stopped here" (2026-12-15). The Mac offers the last film this TV played (`lastwatched`); Resume / Start over
  * ask it to play that film here. The TV says only which: the Mac opens what it offered. Shown on the ready screen
- * only, while connected and nothing is playing. If the Mac does not start it (busy), the card comes back. */
-var lastOffer = null, carryRetry = null;
+ * only, while connected and nothing is playing. After OK the card says it is starting and ignores OK until the film
+ * arrives or the Mac sends a new offer (a busy Mac sends the old one back); after a minute with neither it comes back
+ * saying the Mac did not start it (2026-12-17: it used to come back after 10 s, mid torrent start). */
+var lastOffer = null, carryRetry = null, carryWaiting = null, carryFailed = false;
+function carryPhase() { return carryWaiting ? 'starting' : carryFailed ? 'failed' : undefined; }
 function paintCarry() {
-  var v = window.SpritzCarryOn ? SpritzCarryOn.view(lastOffer, Date.now()) : null;
+  var v = window.SpritzCarryOn ? SpritzCarryOn.view(lastOffer, Date.now(), carryPhase()) : null;
   var show = !!(v && macLinked && authed && !media.id && !refusal);
   var box = el('carry'), was = !box.hidden;
   box.hidden = !show;
@@ -1033,8 +1036,8 @@ function paintCarry() {
   el('carry-when').textContent = v.line;
   var next = v.kind === 'next';
   el('carry-k').textContent = next ? 'Up next' : 'You stopped here';
-  el('carry-resume').textContent = next ? 'Play' : 'Resume';
-  el('carry-start').hidden = next;
+  el('carry-resume').textContent = v.starting ? 'Starting\u2026' : next ? 'Play' : 'Resume';
+  el('carry-start').hidden = next || !!v.starting;
   el('carry-p').hidden = next;
   if (!next) el('carry-bar').style.width = Math.round(v.progress * 1000) / 10 + '%';
   if (lastOffer.frame) { if (el('carry-img').getAttribute('src') !== lastOffer.frame) el('carry-img').setAttribute('src', lastOffer.frame); el('carry-pic').hidden = false; }
@@ -1042,7 +1045,7 @@ function paintCarry() {
   if (!was && (!document.activeElement || document.activeElement === document.body)) { try { el('carry-resume').focus(); } catch (e) {} }
 }
 function noteLastWatched(m) {
-  clearTimeout(carryRetry); carryRetry = null;
+  clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryFailed = false; // the Mac's word ends any wait
   lastOffer = typeof m.title === 'string' ? { kind: m.kind === 'next' ? 'next' : null, finished: typeof m.finished === 'string' ? m.finished : '',
     title: m.title, positionSec: m.positionSec, durationSec: m.durationSec, at: m.at,
     /* Only a JPEG carried in the message: the TV never loads a link it was sent. */
@@ -1051,11 +1054,16 @@ function noteLastWatched(m) {
 }
 function carryOn(from) {
   var offer = lastOffer;
-  if (!offer || !send('carryon', { from: from })) return;
-  lastOffer = null; paintCarry();
+  if (!offer || carryWaiting || !send('carryon', { from: from })) return;
+  carryWaiting = offer; carryFailed = false; paintCarry();
   clearTimeout(carryRetry);
-  carryRetry = setTimeout(function () { carryRetry = null; if (!media.id && !lastOffer) { lastOffer = offer; paintCarry(); } }, 10000);
+  carryRetry = setTimeout(function () {
+    carryRetry = null;
+    if (carryWaiting === offer && !media.id) { carryWaiting = null; carryFailed = true; paintCarry(); }
+  }, SpritzCarryOn.WAIT_MS);
 }
+/* A film reached the TV: the wait is over, and the offer is spent (the Mac sends a new one when the film stops). */
+function carryFilmArrived() { clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryFailed = false; lastOffer = null; paintCarry(); }
 el('carry-resume').addEventListener('click', function () { carryOn('resume'); });
 el('carry-start').addEventListener('click', function () { carryOn('start'); });
 el('addr').addEventListener('keydown', function (e) { if (e.keyCode === 13) { e.preventDefault(); connectToTyped(); } });
@@ -1867,6 +1875,7 @@ function load(m) {
    * echoed back beside mediaId in every report, so the Mac can tell a reconnect within the same
    * transport (adopt) from a receiver still holding an older one after a far seek (reload). */
   media = { id: m.mediaId || null, epoch: m.epoch || null, url: m.url || '', title: m.title || '' };
+  carryFilmArrived();
   if (typeof m.timelineOrigin === 'number' && isFinite(m.timelineOrigin) && m.timelineOrigin >= 0 && typeof m.sourceDuration === 'number' && isFinite(m.sourceDuration) && m.sourceDuration > m.timelineOrigin && !m.epoch) { media.timelineOrigin = m.timelineOrigin; media.sourceDuration = m.sourceDuration; }
   media.subtitleTrackId = m.subtitleTrackId || 'off';
   media.subtitleBindings = [];
