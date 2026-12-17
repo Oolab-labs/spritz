@@ -186,7 +186,7 @@ test('the next file, once loaded, is sent to the TV that finished the last one',
   const f = fixture(), sent = [];
   f.ctx.receiverAdvanceId = 'lg';
   f.ctx.soda.receiver.play = async (id) => { sent.push(id); return { ok: true, mediaId: 'film-2' }; };
-  f.ctx.subtitleOwner = () => ({}); f.ctx.ownsSubtitle = () => true;
+  f.ctx.subtitleOwner = () => ({}); f.ctx.ownsSubtitle = () => true; f.ctx.receiverSubLang = async () => undefined;
   f.ctx.targets([{ id: 'lg', name: 'LG', status: 'online' }]);
   await f.ctx.continueOnReceiver();
   assert.deepEqual(sent, ['lg']);

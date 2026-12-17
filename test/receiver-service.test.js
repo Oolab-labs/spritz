@@ -1481,3 +1481,58 @@ test('the TV asking to carry on reaches the Mac as an event; anything else is dr
     assert.deepEqual(await got, { receiverId: 'lg-1', from: 'resume' });
   }, { seed: 'lg-1' });
 });
+
+// A subtitle chosen ON THE TV is the viewer's choice for the show (fix 2026-12-17): the service reports it, with the
+// track's language, once the TV confirms it. The start-of-film inventory, and a stale one that arrives while the Mac's
+// own choice is on its way, are not choices.
+test('receiver reports a subtitle the viewer chose on the TV, with its language, and nothing else', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const { c, hello } = await authed(port, token, 'lg-1');
+    const subtitles = [{ id: 'source-subtitle-0', name: 'English', lang: 'eng', url: 'http://mac/sub/0' },
+      { id: 'source-subtitle-1', name: 'Spanish', lang: 'SPA', url: 'http://mac/sub/1' }];
+    const choices = []; svc.on('subtitle-choice', e => choices.push(e));
+    assert.equal(svc.play('lg-1', { mediaId: 'film', url: 'http://mac/a.m3u8', subtitles }).ok, true);
+    await c.next('load');
+    let changed = new Promise(resolve => svc.once('targets', resolve));
+    c.send(proto.loaded(hello.sid, { mediaId: 'film', epoch: null })); await changed;
+    const inventory = selected => ({ audio: [], subtitles: subtitles.map(t => ({ id: t.id, title: t.name, lang: t.lang, selected: t.id === selected })) });
+    async function report(selected) {
+      const update = new Promise(resolve => svc.once('targets', resolve));
+      c.send(proto.envelope('tracks', hello.sid, { mediaId: 'film', epoch: null, tracks: inventory(selected) })); await update;
+    }
+    await report(null); // the film opened with subtitles off, as it was sent
+    assert.deepEqual(choices, []);
+    // The viewer picks Spanish on the TV: its select-track, then the TV's own inventory confirming it.
+    c.send(proto.envelope('select-track', hello.sid, { mediaId: 'film', epoch: null, kind: 'subtitle', trackId: 'source-subtitle-1' }));
+    await c.next('select-track');
+    await report('source-subtitle-1');
+    assert.deepEqual(choices, [{ receiverId: 'lg-1', mediaId: 'film', trackId: 'source-subtitle-1', lang: 'spa' }]);
+    await report('source-subtitle-1'); // the same inventory again is not a new choice
+    assert.equal(choices.length, 1);
+    // The Mac sends Off; a stale inventory still showing Spanish arrives before the TV acknowledges it.
+    assert.equal(svc.command('lg-1', 'select-track', { mediaId: 'film', epoch: null, kind: 'subtitle', trackId: 'off' }).ok, true);
+    await c.next('select-track');
+    await report('source-subtitle-1');
+    assert.equal(choices.length, 1);
+    await report(null);
+    assert.deepEqual(choices[1], { receiverId: 'lg-1', mediaId: 'film', trackId: 'off', lang: 'off' });
+    c.close();
+  }, { seed: 'lg-1' });
+});
+
+test('a film sent with a chosen subtitle reports no choice when the TV confirms that same track', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const { c, hello } = await authed(port, token, 'lg-1');
+    const subtitles = [{ id: 'source-subtitle-0', name: 'English', lang: 'eng', url: 'http://mac/sub/0' }];
+    const choices = []; svc.on('subtitle-choice', e => choices.push(e));
+    assert.equal(svc.play('lg-1', { mediaId: 'film', url: 'http://mac/a.m3u8', subtitles, subtitleTrackId: 'source-subtitle-0' }).ok, true);
+    await c.next('load');
+    let changed = new Promise(resolve => svc.once('targets', resolve));
+    c.send(proto.loaded(hello.sid, { mediaId: 'film', epoch: null })); await changed;
+    changed = new Promise(resolve => svc.once('targets', resolve));
+    c.send(proto.envelope('tracks', hello.sid, { mediaId: 'film', epoch: null, tracks: { audio: [], subtitles: [{ id: 'source-subtitle-0', title: 'English', lang: 'eng', selected: true }] } }));
+    await changed;
+    assert.deepEqual(choices, []);
+    c.close();
+  }, { seed: 'lg-1' });
+});
