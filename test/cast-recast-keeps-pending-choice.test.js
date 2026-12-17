@@ -21,7 +21,7 @@ function harness() {
   const ctx = {
     castMkv: { host: 'tv', input: '/film.mkv', audioTrack: 0, burnSub: null, caps: {}, subDelay: 0, menuSubs: [], subPick: -1 },
     castEngine: 'chromecast', loadGen: 1, externalSubs: [], lastCastTitle: 'Film', lastIdleReason: null,
-    lastCastPos: 600, lastAvTime: 600,
+    seekHold: require('../src/main/cast-seek-hold').createSeekHold(), lastCastPos: 600, lastAvTime: 600,
     subGuard: { begin() {}, end() {}, supersede() {} },
     // A newer preparation cancels the pending one, which then calls back with no URL (cancelMkvPreparation).
     lan: {
