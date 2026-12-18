@@ -709,6 +709,7 @@ if (!gotLock) {
   const seekHold = require('./cast-seek-hold').createSeekHold();
   // A live cast whose stream dies is not over — the receiver simply stops being fed. Bounded so a
   // genuinely broken source cannot loop.
+  const castDropTrace = require('./cast-drop-trace'); // what the connection did before a drop, for the log
   const castRecovery = require('./cast-recovery'); // rate-limited, not a lifetime cap — see the module
   let castRecoveries = castRecovery.fresh();
 
@@ -1342,8 +1343,12 @@ if (!gotLock) {
   // A LIVE Chromecast session dropped (Wi-Fi blip) on the non-seekable MKV pipe → re-cast a fresh stream
   // from the live position (cast.js can't just re-GET the URL). Bounded so a dead TV can't loop forever.
   let mkvReconnects = 0, mkvReconnectAt = 0;
-  cast.on('connection-closed', ({ at, during, retries } = {}) => {
-    castLog('the TV closed the Cast connection during ' + during + (Number.isFinite(at) ? ' at ' + Math.round(at) + 's (stream clock)' : '') + ', ' + retries + ' reconnect(s) so far');
+  cast.on('connection-closed', ({ at, during, drops, trace } = {}) => {
+    castLog('the TV closed the Cast connection during ' + during + (Number.isFinite(at) ? ' at ' + Math.round(at) + 's (stream clock)' : '') +
+      ', drop ' + (drops || 1) + ' in the last minute' + castDropTrace.describe(trace));
+  });
+  cast.on('connection-error', ({ message, during, trace } = {}) => {
+    castLog('Cast connection error during ' + during + ': ' + message + castDropTrace.describe(trace));
   });
   cast.on('reconnect', ({ at, duringLoad } = {}) => {
     if (castEngine !== 'chromecast' || !castMkv) return;

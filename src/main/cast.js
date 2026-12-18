@@ -27,6 +27,7 @@ let multicastDns = null, dnsTxt = null, castv2 = null;
 const mdnsLib = () => (multicastDns || (multicastDns = require('multicast-dns')));
 const txtLib = () => (dnsTxt || (dnsTxt = require('dns-txt')()));
 const castLib = () => (castv2 || (castv2 = require('castv2-client')));
+const dropTrace = require('./cast-drop-trace');
 const deviceProfile = require('./device-profile'); // one definition of what a receiver can decode
 const { createDiscoveryHealth } = require('./discovery-health');
 const { lanSubnets, parseHosts } = require('./lan-hosts'); // shared with dlna.js: same subnets, same manual-host rule
@@ -307,11 +308,17 @@ module.exports = function createCast() {
   // The latest load, so a connection that dies under it can be recovered with what is playing NOW. A
   // reused session outlives the load that opened it, so that load's closure would recover old media.
   let current = null; // { myGen, host, media, settled, fail }
+  // What the live connection did last, for the log when the TV drops it (cast-drop-trace.js), and when
+  // recent drops happened. cast.js resets reconnectTries on every successful load, so that counter read
+  // 0 at every drop of a TV that dropped six times; this one counts drops in a rolling minute instead.
+  let trace = null;
+  let dropTimes = [];
+  const DROP_WINDOW_MS = 60000;
 
   function teardownClient() {
     stopStatusPoll();
     const retiredPlayer = player, retiredClient = client;
-    client = null; player = null; connectedHost = null; lastStatus = null; lastTracks = []; activeContentId = null;
+    client = null; player = null; connectedHost = null; lastStatus = null; lastTracks = []; activeContentId = null; trace = null;
     try { if (retiredPlayer) retiredPlayer.removeAllListeners(); } catch (e) {}
     try { if (retiredClient) { retiredClient.removeAllListeners(); retiredClient.close(); } } catch (e) {}
   }
@@ -448,6 +455,9 @@ module.exports = function createCast() {
     }, 12000);
     c.on('error', (e) => {
       if (myGen !== castGen) { clearTimeout(to); try { c.removeAllListeners(); c.close(); } catch (x) {} return; } // superseded client — ignore
+      // Said out loud with what the connection did last: 'Device timeout' here is castv2-client's
+      // missed keep-alive, which reads very differently from the TV closing the socket itself.
+      ev.emit('connection-error', { message: String((e && e.message) || e), during: settled ? 'playback' : 'a load', trace: (c === client && trace) ? trace.summary() : null });
       // If a LIVE session drops (Wi-Fi blip, TV screensaver killing the socket), silently
       // reconnect at the last known position before surfacing an error and bouncing to local.
       if (settled && reconnectTries < 2) {
@@ -476,6 +486,7 @@ module.exports = function createCast() {
       // The TV closing the socket reaches only castv2's own client. Our teardown nulls `client` before
       // it closes anything, so `c !== client` there means we closed it ourselves.
       const socketClient = c.client;
+      trace = dropTrace.attach(socketClient);
       if (socketClient && typeof socketClient.once === 'function') socketClient.once('close', () => { if (c === client) connectionDropped(); });
       c.launch(castLib().DefaultMediaReceiver, (err, p) => {
         if (myGen !== castGen) { clearTimeout(to); try { c.removeAllListeners(); c.close(); } catch (x) {} return; }
@@ -521,7 +532,13 @@ module.exports = function createCast() {
     const cur = current;
     const at = (lastStatus && Number.isFinite(lastStatus.currentTime)) ? lastStatus.currentTime : null;
     // Said out loud: why the TV drops this connection is not known yet, and only a log will tell.
-    ev.emit('connection-closed', { at, during: !cur || cur.myGen !== castGen ? 'a superseded load' : cur.settled ? 'playback' : 'a load', retries: reconnectTries });
+    const now = Date.now();
+    dropTimes = dropTimes.filter((t) => now - t < DROP_WINDOW_MS);
+    dropTimes.push(now);
+    ev.emit('connection-closed', {
+      at, during: !cur || cur.myGen !== castGen ? 'a superseded load' : cur.settled ? 'playback' : 'a load',
+      retries: reconnectTries, drops: dropTimes.length, trace: trace ? trace.summary() : null,
+    });
     if (!cur || cur.myGen !== castGen) { teardownClient(); return; }
     // Mid-LOAD on the live pipe. Measured on the LG: the TV had already fetched the new stream when it
     // closed the connection, so failing the load sent a film that was playing back to the Mac. Tell the
