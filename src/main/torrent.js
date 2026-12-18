@@ -31,6 +31,8 @@ const fileOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'ba
 
 const META_TIMEOUT = 45000;  // no torrent metadata in this long → dead magnet / no peers
 const STALL_TIMEOUT = 40000; // metadata OK but zero bytes downloaded this long → no data peers
+// "You stopped here" prefetch (opt-in): an untaken prefetch is dropped after this long.
+const PREFETCH_TTL = 10 * 60 * 1000;
 
 // Curated public-tracker announce list, merged into every public magnet/.torrent (webtorrent concats and
 // de-dupes, and skips this client-level list for a .torrent flagged private — see getClient). A bare
@@ -79,6 +81,9 @@ module.exports = function createTorrent(send, opts = {}) {
   let WT = null, client = null, active = null, server = null, progressTimer = null;
   let metaTimer = null, stallTimer = null, activeFile = null;
   let generation = 0, fileGeneration = 0, disposed = false, prebufferTimer = null, bindingListener = null;
+  // A quiet prefetch for a film the TV has just been offered (prefetch() below), or null. While `quiet`, nothing
+  // about it reaches the window: no picker, no progress, no error. add() for the same torrent adopts it.
+  let pre = null; // { src, spec, quiet, t, metaArrived, expiry }
   const loadWebTorrent = opts.loadWebTorrent || (() => import('webtorrent'));
   const sessionPaths = new WeakMap(), retiring = new Set();
   const pendingReads = new Set();
@@ -349,12 +354,20 @@ module.exports = function createTorrent(send, opts = {}) {
 
   async function add(src) {
     if (disposed) return;
+    // Resume (or the same torrent opened on the Mac) after a prefetch: keep what it fetched.
+    if (pre && pre.t && active === pre.t && sameTorrent(src, pre.src)) return adopt();
+    return startAdd(src, null);
+  }
+
+  async function startAdd(src, spec) {
     cancel();
+    if (spec) pre = { src, spec, quiet: true, t: null, metaArrived: false, expiry: null };
+    const quiet = () => !!(pre && pre.quiet && (pre.t === null || pre.t === active));
     const gen = generation;
     let sessionDir = null;
     try {
-      tlog('add ' + String(src).slice(0, 70) + (active ? ' (replacing an active torrent)' : ''));
-      if (!checkSpace(null, true)) return;
+      tlog((spec ? 'prefetch ' : 'add ') + String(src).slice(0, 70) + (active ? ' (replacing an active torrent)' : ''));
+      if (!spec && !checkSpace(null, true)) return;
       const c = await getClient(gen);
       if (!c || disposed || gen !== generation) return;
       sessionDir = fs.mkdtempSync(path.join(ensureInstance(), 'session-'));
@@ -362,6 +375,7 @@ module.exports = function createTorrent(send, opts = {}) {
       // this the renderer just sits on "connecting…" forever with no feedback.
       metaTimer = setTimeout(() => {
         if (gen !== generation || disposed) return;
+        if (quiet()) { tlog('prefetch: no metadata in time — dropped'); cancel(); return; }
         console.error('[torrent] metadata timeout');
         send('torrent:error', { message: 'No peers found — could not fetch torrent info. The magnet may be dead or your network is blocking it.' });
         cancel();
@@ -376,6 +390,10 @@ module.exports = function createTorrent(send, opts = {}) {
         if (gen !== generation || disposed || metadataReady) return;
         metadataReady = true;
         if (metaTimer) { clearTimeout(metaTimer); metaTimer = null; }
+        if (pre && pre.quiet && (pre.t === null || pre.t === torrent)) { pre.metaArrived = true; prefetchPieces(torrent, pre.spec); return; }
+        publishMetadata(torrent);
+      });
+      function publishMetadata(torrent) {
         const playable = torrent.files.filter(isPlayable).slice().sort(natSort);
         tlog('metadata "' + torrent.name + '" files=' + torrent.files.length + ' playable=' + playable.length + ' peers=' + torrent.numPeers);
         send('torrent:metadata', {
@@ -386,12 +404,18 @@ module.exports = function createTorrent(send, opts = {}) {
         if (playable.length === 1) { armStall(torrent); startServerAndPlay(playable[0]); }
         else if (playable.length === 0) send('torrent:error', { message: 'No playable video found in this torrent.' });
         // >1 → wait for selectFile from the renderer's file picker
-      });
+      }
+      if (pre && pre.src === src) pre.publish = publishMetadata;
       // webtorrent emits 'error' only from _destroy(err): the torrent is already dead. Sending the error
       // alone left `active` on the corpse, with the progress poll and stall timer reading it until a
       // cancel arrived — and main refuses the renderer's torrent:cancel while a cast is live. Retire it
       // here, as the metadata timeout does; the renderer's later cancel finds nothing to do.
-      t.on('error', (e) => { if (gen !== generation || active !== t || disposed) return; tlog('ERROR ' + msg(e)); send('torrent:error', { message: msg(e) }); cancel(); });
+      t.on('error', (e) => {
+        if (gen !== generation || active !== t || disposed) return;
+        tlog('ERROR ' + msg(e));
+        if (!quiet()) send('torrent:error', { message: msg(e) });
+        cancel();
+      });
       t.on('warning', (e) => { if (gen === generation && active === t) console.warn('[torrent] warn', msg(e)); });
       // Additive diagnostics only (the timeout-driven error path above is unchanged): webtorrent fires
       // noPeers per announce source (dht/tracker/lsd) when that source returns nobody — logs help tell a
@@ -402,13 +426,64 @@ module.exports = function createTorrent(send, opts = {}) {
       // eslint-disable-next-line require-atomic-updates
       active = t;
       sessionPaths.set(t, sessionDir);
+      if (spec && pre && pre.src === src && pre.t === null) pre.t = t;
     } catch (e) {
       if (sessionDir) { try { fs.rmSync(sessionDir, { recursive: true, force: true }); } catch (_) {} }
       if (disposed || gen !== generation) return;
       clearTimeout(metaTimer); metaTimer = null;
       console.error('[torrent] add err', msg(e));
+      if (quiet()) { pre = null; return; }
       send('torrent:error', { message: msg(e) });
     }
+  }
+
+  // ---- "You stopped here" prefetch (opt-in setting, off by default) ----
+  // A cold start is ~2 s of metadata plus ~7–9 s for the first piece while peer connections ramp up
+  // (measured 2026-12-18); nothing in the request strategy shortens it, so the only lever is starting
+  // before the press. Fetch the file's first piece and the piece at the resume point, nothing else, and
+  // keep quiet about it. Only from an idle engine: never displaces something the viewer opened.
+  function hashOf(src) {
+    const m = /xt=urn:btih:([0-9a-z]+)/i.exec(String(src || ''));
+    return m ? m[1].toLowerCase() : null;
+  }
+  function sameTorrent(a, b) {
+    const ha = hashOf(a), hb = hashOf(b);
+    return ha && hb ? ha === hb : String(a) === String(b);
+  }
+  function prefetchPieces(torrent, spec) {
+    const f = torrent.files[spec.fileIndex];
+    if (!f) { tlog('prefetch: no file ' + spec.fileIndex + ' — dropped'); cancel(); return; }
+    try { torrent.deselect(0, torrent.pieces.length - 1); } catch (e) {}
+    const head = f._startPiece;
+    const frac = spec.durationSec > 0 ? Math.min(1, Math.max(0, spec.positionSec / spec.durationSec)) : 0;
+    const at = Math.min(f._endPiece, Math.max(head, Math.floor(((f.offset || 0) + frac * f.length) / torrent.pieceLength)));
+    // critical() alone fetches nothing: webtorrent only requests selected pieces (measured 2026-12-18, a
+    // 15 s prefetch left the head undownloaded). Select each piece, then mark it critical for urgency.
+    for (const pc of at !== head ? [head, at] : [head]) {
+      try { torrent.select(pc, pc, 1); } catch (e) {}
+      try { torrent.critical(pc, pc); } catch (e) {}
+    }
+    tlog('prefetch: "' + f.name + '" pieces ' + head + (at !== head ? ' and ' + at : '') + ' (resume at ' + Math.round(spec.positionSec || 0) + 's)');
+  }
+  function adopt() {
+    const p = pre;
+    clearTimeout(p.expiry);
+    pre = null;
+    tlog('add: adopting the prefetched torrent' + (p.metaArrived ? '' : ' (metadata still on its way)'));
+    // Metadata already in: publish it now, as a fresh add would have. Otherwise the metadata callback
+    // finds no quiet prefetch and publishes it itself.
+    if (p.metaArrived && typeof p.publish === 'function') p.publish(p.t);
+  }
+  async function prefetch({ src, fileIndex, positionSec, durationSec } = {}) {
+    if (disposed || active || pre || !src || !Number.isInteger(fileIndex) || fileIndex < 0) return false;
+    // Quietly: a low disk is a reason not to prefetch, not an error for the viewer.
+    try { const free = availableBytes(ensureInstance()); if (!(free > storage.RESERVE_BYTES * 2)) return false; } catch (e) { return false; }
+    const spec = { fileIndex, positionSec: Number(positionSec) || 0, durationSec: Number(durationSec) || 0 };
+    await startAdd(src, spec);
+    const mine = pre;
+    if (!mine || mine.src !== src || !mine.t || active !== mine.t) { if (mine && mine.src === src && !mine.t) pre = null; return false; }
+    mine.expiry = setTimeout(() => { if (pre === mine) { tlog('prefetch: not taken in ' + (PREFETCH_TTL / 60000) + ' min — dropped'); cancel(); } }, PREFETCH_TTL);
+    return true;
   }
 
   // Metadata arrived but if no bytes ever download, there are no data peers — warn. Armed when a
@@ -589,6 +664,7 @@ module.exports = function createTorrent(send, opts = {}) {
   }
 
   function cancel() {
+    if (pre) { clearTimeout(pre.expiry); pre = null; }
     generation++; fileGeneration++;
     clearPrebuffer();
     cancelReads();
@@ -617,7 +693,7 @@ module.exports = function createTorrent(send, opts = {}) {
   // createOwnedSource). Its noteSourceRead takes the source proxy's observations of that run's reads,
   // setActive is the run's lifecycle, dispose ends it. aimState is for the log: who is in charge,
   // where everyone is, what was marked.
-  return { add, selectFile, cancel, teardown, setPlayhead, ensureIndexForCast, ensureBytes,
+  return { add, prefetch, dropPrefetch: () => { if (pre) cancel(); }, selectFile, cancel, teardown, setPlayhead, ensureIndexForCast, ensureBytes,
     registerProducer: () => {
       const lease = aim.registerProducer();
       let lastLog = 0;
