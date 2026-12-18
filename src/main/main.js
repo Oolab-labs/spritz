@@ -709,6 +709,7 @@ if (!gotLock) {
   const seekHold = require('./cast-seek-hold').createSeekHold();
   // A live cast whose stream dies is not over — the receiver simply stops being fed. Bounded so a
   // genuinely broken source cannot loop.
+  const castPositionLog = require('./cast-position-log').createPositionLog(); // debug log: saved cast positions
   const castDropTrace = require('./cast-drop-trace'); // what the connection did before a drop, for the log
   const castRecovery = require('./cast-recovery'); // rate-limited, not a lifetime cap — see the module
   let castRecoveries = castRecovery.fresh();
@@ -1196,7 +1197,12 @@ if (!gotLock) {
 
   // ---- watch history / resume ----
   ipcMain.handle('history:get', (_e, { src } = {}) => { try { return history.get(src); } catch (e) { return null; } });
-  ipcMain.on('history:save', (_e, { src, pos, dur, title } = {}) => { try { history.save(src, pos, dur, title); } catch (e) {} });
+  ipcMain.on('history:save', (_e, { src, pos, dur, title } = {}) => {
+    // Debug log only: which position a Chromecast cast saves, checked against the TV's last reading
+    // (cast-position-log.js). On 2026-12-16 two episodes saved the raw stream clock.
+    if (castEngine === 'chromecast') { try { castLog(castPositionLog.describeSave({ pos, dur, title }).line); } catch (e) {} }
+    try { history.save(src, pos, dur, title); } catch (e) {}
+  });
   ipcMain.on('history:remove', (_e, { src } = {}) => { try { history.remove(src); } catch (e) {} });
   ipcMain.handle('history:recents', async (_e, { n } = {}) => { try { return await markMissing(history.recents(n)); } catch (e) { return []; } });
   ipcMain.handle('pref:get', (_e, { key } = {}) => { try { return history.getPref(key); } catch (e) { return null; } });
@@ -1256,12 +1262,20 @@ if (!gotLock) {
   }
   cast.on('status', (s) => {
     if (!s) return;
+    const rawClock = s.currentTime;
+    let addedOrigin = 0;
     // The live pipe's clock counts from the start of the STREAM (the MP4 muxer zeroes it), so a cast
     // resumed an hour in reports seconds. Add back the film time of that zero; every position below
     // — resume marker, recovery point, subtitle sync, the renderer's clock — is then film time.
     if (castMkv && !castMkv.direct && Number.isFinite(s.currentTime)) {
       const origin = lan.castOrigin();
-      if (origin > 0) s = Object.assign({}, s, { currentTime: s.currentTime + origin });
+      if (origin > 0) { s = Object.assign({}, s, { currentTime: s.currentTime + origin }); addedOrigin = origin; }
+    }
+    if (castEngine === 'chromecast' && Number.isFinite(rawClock)) {
+      try {
+        const bare = castPositionLog.noteStatus({ raw: rawClock, origin: addedOrigin, film: s.currentTime, hasStream: !!castMkv });
+        if (bare) castLog(bare);
+      } catch (e) {}
     }
     // Every transition, with the reason attached. FINISHED mid-film and ERROR mid-film are entirely
     // different failures that look identical from outside, and this is the line that separates them.
