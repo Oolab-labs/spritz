@@ -51,6 +51,7 @@ contextBridge.exposeInMainWorld('soda', {
 
   torrent: {
     add: (src) => ipcRenderer.send('torrent:add', { src }),
+    prefetchSetting: (enabled, requireVpn) => ipcRenderer.send('torrent:prefetchSetting', { enabled: !!enabled, requireVpn: !!requireVpn }), // "You stopped here" prefetch, opt-in
     selectFile: (i) => ipcRenderer.send('torrent:selectFile', { index: i }),
     cancel: () => ipcRenderer.send('torrent:cancel', {}),
     onMetadata: (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on('torrent:metadata', h); return () => ipcRenderer.removeListener('torrent:metadata', h); },

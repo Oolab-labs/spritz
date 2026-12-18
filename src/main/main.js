@@ -134,6 +134,7 @@ if (!gotLock) {
 
   // AirPlay orchestration state
   let castUrl = null;       // current AVFoundation-castable URL (https only — ATS), or null
+  let macPlaybackActive = false; // the window says local playback is running (player:playbackActive)
   let mpvLastUrl = null;    // last URL mpv loaded (to resume local playback after casting)
   let mpvDuration = 0; // last known media duration, for mapping time-pos -> file fraction
   let pickerAttached = false, lastAvTime = 0;
@@ -683,7 +684,11 @@ if (!gotLock) {
       frame: (p, sec) => carryFrames.frame(p, sec, { spawn, ffmpeg: FFMPEG })
     });
   }
-  async function lastWatchedOffer(receiverId) { const c = await lastWatchedChoice(receiverId); return c ? c.offer : null; }
+  async function lastWatchedOffer(receiverId) {
+    const c = await lastWatchedChoice(receiverId);
+    if (c) maybePrefetchOffer(c); // opt-in: start fetching it before Resume is pressed
+    return c ? c.offer : null;
+  }
   ipcMain.on('receiver:note-last', (_e, { receiverId, key, title, next } = {}) => {
     try { lastStore.note(String(receiverId || ''), String(key || ''), String(title || ''), Date.now(), next && typeof next === 'object' ? { key: String(next.key || ''), title: String(next.title || '') } : null); } catch (e) {}
   });
@@ -1077,7 +1082,7 @@ if (!gotLock) {
   // ---- VPN kill-switch status ----
   // A tunnel interface (utun/ppp/tun/tap/wg) that's up with an IPv4 ≈ an active VPN. Used by the
   // renderer's optional "only torrent over VPN" guard — honest detection, no bundled VPN.
-  ipcMain.handle('vpn:status', () => {
+  function vpnStatus() {
     try {
       const ifaces = os.networkInterfaces();
       for (const name of Object.keys(ifaces)) {
@@ -1086,7 +1091,8 @@ if (!gotLock) {
       }
     } catch (e) {}
     return { active: false, name: null };
-  });
+  }
+  ipcMain.handle('vpn:status', () => vpnStatus());
 
   // ---- SponsorBlock (YouTube) ----
   // Fetch crowd-sourced skip segments for a video id. Returns [] on any failure (offline,
@@ -2377,6 +2383,7 @@ if (!gotLock) {
   // idle-fill GL path) — pure battery cost. Throttling MUST stay off while playing, or a
   // backgrounded window starves the UI that drives playback. So: off during playback, on otherwise.
   ipcMain.on('player:playbackActive', (_e, { active } = {}) => {
+    macPlaybackActive = !!active;
     try {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.setBackgroundThrottling(!active);
     } catch (e) {}
@@ -2756,6 +2763,28 @@ if (!gotLock) {
   // A torrent:cancel refused because a cast was reading the torrent; endCastsForNewSource honours it when a
   // non-torrent source ends that cast. A new torrent:add replaces the old torrent itself, so it drops this.
   let torrentCancelDeferred = false;
+  // "You stopped here" prefetch: off unless the viewer turns it on in Settings (the window owns settings and
+  // sends them here). When a TV is offered a torrent film and the Mac is idle, start fetching that film's first
+  // piece and the piece at the resume point, so Resume does not wait the ~10 s a cold start takes. It joins the
+  // swarm before anyone presses anything, which is why it is opt-in, and it obeys the VPN requirement.
+  let resumePrefetch = { enabled: false, requireVpn: false };
+  ipcMain.on('torrent:prefetchSetting', (_e, { enabled, requireVpn } = {}) => {
+    resumePrefetch = { enabled: !!enabled, requireVpn: !!requireVpn };
+    if (!resumePrefetch.enabled) { try { torrent.dropPrefetch(); } catch (e) {} }
+  });
+  function maybePrefetchOffer(choice) {
+    try {
+      if (!resumePrefetch.enabled || !choice || !choice.offer) return;
+      const { src, fileIndex } = require('../renderer/episode-key').split(choice.key);
+      if (!/^magnet:\?/i.test(src) || !Number.isInteger(fileIndex)) return; // season-pack magnets only
+      if (macPlaybackActive || castEngine !== 'mpv') return;                   // never under something playing
+      if (resumePrefetch.requireVpn && !vpnStatus().active) return;
+      const resume = choice.next ? null : choice.offer;
+      torrent.prefetch({ src, fileIndex, positionSec: resume ? resume.positionSec : 0, durationSec: resume ? resume.durationSec : 0 })
+        .then((ok) => { if (ok) console.log('[torrent] prefetching the film offered to the TV'); })
+        .catch(() => {});
+    } catch (e) {}
+  }
   ipcMain.on('torrent:add', (_e, { src } = {}) => { if (src) { torrentCancelDeferred = false; torrent.add(src); } });
   ipcMain.on('torrent:selectFile', (_e, { index } = {}) => torrent.selectFile(index));
   ipcMain.on('torrent:cancel', () => {
