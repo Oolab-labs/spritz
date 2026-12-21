@@ -62,15 +62,21 @@ function fixture(t) {
 }
 const MAGNET = 'magnet:?xt=urn:btih:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&dn=Pack';
 
-test('an idle engine prefetches the first piece and the resume piece, quietly', async (t) => {
+// Measured on the LG (rc.21 checklist, 2026-12-21): with the head and resume pieces prefetched, Resume still took
+// 24 s, 15 of them in the keyframe probe (lanserver keyframeProbeArgs). Before playing from a resume point the Mac
+// asks ffprobe for the keyframe just before it: on a Matroska file that reads the index (Cues) at the end of the
+// file, then the 12 s before the resume point. Neither was prefetched, so the probe waited on the swarm and was
+// killed at 15 s. With those bytes present it takes under half a second. So the prefetch fetches them too.
+test('an idle engine prefetches the first piece, the file index at the end and the probe window, quietly', async (t) => {
   const f = fixture(t);
   const started = await f.torrent.prefetch({ src: MAGNET, fileIndex: 1, positionSec: 600, durationSec: 1200 });
   assert.equal(started, true);
   const tor = f.clients[0].torrents[0];
   tor.ready();
-  // E02 is pieces 10–19; 600 of 1200 s is halfway through its 10 pieces → piece 15.
-  assert.deepEqual(tor.selects, [[10, 10], [15, 15]], 'webtorrent fetches only selected pieces: head and resume, nothing else');
-  assert.deepEqual(tor.criticals, [[10, 10], [15, 15]], 'both marked urgent');
+  // E02 is pieces 10–19; 600 of 1200 s starts piece 15, so the probe's 12 s before it lie in piece 14. Its
+  // index is in the last piece, 19.
+  assert.deepEqual(tor.selects, [[10, 10], [14, 14], [15, 15], [19, 19]], 'webtorrent fetches only selected pieces: head, probe window and resume, index');
+  assert.deepEqual(tor.criticals, [[10, 10], [14, 14], [15, 15], [19, 19]], 'all marked urgent');
   assert.equal(tor.files[1].selected, false, 'the file itself is not selected, so nothing else downloads');
   assert.deepEqual(f.events, [], 'no picker, progress or error reaches the window');
 });
