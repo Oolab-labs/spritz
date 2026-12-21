@@ -2397,7 +2397,7 @@ function episodesKey(k) {
   if (k !== 'ok') return false;
   var at = epMenu.index, menu = epMenu;
   if (at === menu.now) { closeEpisodes(); return true; }
-  send('episodes', { mediaId: menu.mediaId, play: at });
+  if (!send('episodes', { mediaId: menu.mediaId, play: at })) return true; /* Mac unreachable: no false "Starting…" (review 2026-12-21 #5) */
   closeEpisodes();
   if (episodeState()) { SpritzEpisodeKeys.start(epState, SpritzEpisodeList.row(menu, at).label, Date.now()); paintEpisodeCard(); }
   return true;

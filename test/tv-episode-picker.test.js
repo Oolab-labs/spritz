@@ -91,3 +91,13 @@ test('OK on the playing episode, or Back, just closes', () => {
   assert.equal(p.ctx.menu(), null);
   assert.equal(p.sent.length, 0);
 });
+
+// Review 2026-12-21 #5: with the Mac unreachable, OK showed "Starting Episode 7…" for 15 s and nothing came.
+test('OK while the Mac is unreachable says nothing is starting and keeps the sheet', () => {
+  const p = page();
+  p.ctx.send = () => false;
+  p.ctx.list(MSG); p.ctx.open();
+  assert.equal(p.ctx.key('ok'), true);
+  assert.equal(p.ctx.epState, null, 'no Starting card');
+  assert.equal(p.els['ep-panel'].hidden, false, 'the sheet stays, so Back or another try still works');
+});
