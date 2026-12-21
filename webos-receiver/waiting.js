@@ -7,6 +7,11 @@
    * Only mid-film (the film has played once): the start screen is its own design. Only with news from the
    * last 10 s: older news may be from a Mac that has gone. A local file sends none, so nothing changes. */
   var FRESH_MS = 10000, STUCK_MS = 60000;
+  /* Below this, or from no source, nothing is arriving (2026-12-21, LG): the Mac sends the torrent's average speed,
+   * which tails off for a while after the last peer goes, and a few bytes a second kept restarting the minute.
+   * 50 KB/s is also what the card would round to "0.0 MB/s". */
+  var TRICKLE = 50000;
+  function arriving(d) { return !!d && d.rate >= TRICKLE && d.sources > 0; }
 
   function mbps(rate) { return (Math.round(rate / 100000) / 10).toFixed(1) + ' MB/s'; }
 
@@ -19,7 +24,7 @@
       return { kind: 'stuck', ask: true, t1: 'Nothing has arrived for a minute',
         t2: 'No one is sharing this part of the film right now.' };
     }
-    var t2 = d.rate > 0
+    var t2 = arriving(d)
       ? 'Downloading at ' + mbps(d.rate) + ' from ' + d.sources + (d.sources === 1 ? ' source' : ' sources')
       : 'Nothing is arriving right now';
     return { kind: 'waiting', ask: false, t1: 'Waiting for more of the film', t2: t2 };
@@ -27,7 +32,7 @@
 
   /* When the reports started saying nothing arrives; null while data flows. */
   function zeroSince(prev, download, now) {
-    if (!download || download.rate > 0) return null;
+    if (!download || arriving(download)) return null;
     return prev == null ? now : prev;
   }
 

@@ -64,7 +64,25 @@ test('after a minute with nothing arriving it says so', () => {
 test('zeroSince starts at the first empty report and clears when data flows', () => {
   assert.equal(W.zeroSince(null, { rate: 0 }, 5000), 5000);
   assert.equal(W.zeroSince(5000, { rate: 0 }, 9000), 5000);
-  assert.equal(W.zeroSince(5000, { rate: 10 }, 9000), null);
+  assert.equal(W.zeroSince(5000, { rate: 200000, sources: 3 }, 9000), null);
+});
+
+// Seen on the LG (rc.21 checklist, 2026-12-21): the film stalled and the card stayed on "Waiting for more of the film"
+// for over two minutes, flipping between "Nothing is arriving right now" and "Downloading at 0.0 MB/s from 0 sources".
+// The Mac forwards the torrent's average speed, which tails off for a while after the last peer goes, so a report of a
+// few bytes a second kept restarting the minute and Keep waiting / Stop never came. Under 50 KB/s (what the card
+// itself rounds to 0.0 MB/s), or from no source, nothing is arriving.
+test('a trickle from no one is nothing arriving: the minute runs out and the card asks', () => {
+  let since = null, v = null;
+  for (let t = 0; t <= 70000; t += 2000) {
+    const d = { rate: t % 4000 ? 2600 : 0, sources: 0, at: t };
+    since = W.zeroSince(since, d, t);
+    v = W.view({ loading: true, playedOnce: true, download: d, zeroSince: since, now: t });
+  }
+  assert.equal(v.kind, 'stuck', 'after 70 s of trickle the card must ask');
+  const tiny = W.view({ loading: true, playedOnce: true, download: { rate: 30000, sources: 2, at: 9000 }, zeroSince: 9000, now: 10000 });
+  assert.equal(tiny.t2, 'Nothing is arriving right now', 'no "Downloading at 0.0 MB/s"');
+  assert.equal(W.zeroSince(5000, { rate: 900000, sources: 0 }, 9000), 5000, 'no source sending: nothing is arriving');
 });
 
 const html = fs.readFileSync(path.join(__dirname, '../webos-receiver/index.html'), 'utf8');
