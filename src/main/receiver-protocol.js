@@ -28,7 +28,9 @@ const COMMANDS = ['hello', 'load', 'play', 'pause', 'seek', 'stop',
   // send. The TV says why it is waiting instead of only spinning. An older TV ignores it.
   'download',
   // "You stopped here" (2026-12-15): the last film this TV played and where it stopped, or nothing to offer.
-  'lastwatched'];
+  'lastwatched',
+  // CH+ / CH− (2026-12-21): the episode the TV asked about, by name, or that there is none that way.
+  'episode'];
 
 // TV -> Mac. These are OBSERVATIONS. The receiver reports what its own player did; it does not
 // assert what Spritz should do next.
@@ -43,7 +45,10 @@ const EVENTS = ['hello', 'ready', 'loaded', 'state', 'position', 'error', 'capab
   'carryon',
   // Subtitle timing the viewer kept on the TV (2026-12-15), for the film it is playing. The Mac saves it where it
   // keeps its own subtitle delay. An older Mac ignores it.
-  'subdelay'];
+  'subdelay',
+  // CH+ / CH− (2026-12-21): which way (next / prev), and whether to play it (go) or only name it. The TV never names
+  // a file: the Mac steps its own list. An older Mac ignores it.
+  'episode'];
 
 // What an UNAUTHENTICATED socket may say. Everything else is refused before it reaches a listener.
 //
@@ -59,7 +64,7 @@ const PRE_AUTH_ALLOWED = ['hello', 'pair.request', 'auth'];
 
 // Commands the hub must never send to a socket that has not authenticated. Media URLs are the ones
 // that matter: they are the private thing this channel hands out.
-const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext', 'download', 'lastwatched'];
+const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext', 'download', 'lastwatched', 'episode'];
 
 // The playback states a receiver may report. Kept small on purpose — a receiver that invents its
 // own vocabulary is a receiver the Mac cannot reason about generically.
@@ -158,6 +163,10 @@ const upnextChoice = (sessionId, { choice, now } = {}) => envelope('upnext', ses
 const activity = (sessionId, { now } = {}) => envelope('activity', sessionId, {}, now);
 const carryon = (sessionId, { from, now } = {}) => envelope('carryon', sessionId, { from }, now);
 const subdelay = (sessionId, { mediaId, sec, now } = {}) => envelope('subdelay', sessionId, { mediaId, sec }, now);
+// CH+ / CH−. To the TV: the episode's name, or { none: true }. From the TV: the direction and whether to play it.
+const episode = (sessionId, { dir, title, none, now } = {}) => envelope('episode', sessionId,
+  none ? { dir, none: true } : { dir, title: String(title || '').slice(0, 256) }, now);
+const episodeAsk = (sessionId, { dir, go, now } = {}) => envelope('episode', sessionId, { dir, go: !!go }, now);
 // No title means "nothing to offer": the TV clears its card.
 // `frame`, optional: a JPEG data URL of that spot (carry-frame.js). Never a link: the TV fetches nothing for it.
 // `kind: 'next'` (2026-12-15): "Up next" after a finished episode: the next one's title and what was finished, no position.
@@ -349,6 +358,8 @@ function parse(text) {
     if (['still', 'close'].some(k => has(m, k) && typeof m[k] !== 'boolean')) return { ok: false, why: 'invalid upnext flag' };
   }
   if (m.type === 'carryon' && m.from !== 'resume' && m.from !== 'start') return { ok: false, why: 'invalid carryon' };
+  if (m.type === 'episode' && (m.dir !== 'next' && m.dir !== 'prev' || (has(m, 'go') && typeof m.go !== 'boolean') ||
+    (has(m, 'none') && typeof m.none !== 'boolean') || (has(m, 'title') && (typeof m.title !== 'string' || m.title.length > 256)))) return { ok: false, why: 'invalid episode' };
   if (m.type === 'subdelay' && (typeof m.mediaId !== 'string' || !m.mediaId || m.mediaId.length > 256 || !isFiniteNum(m.sec) || Math.abs(m.sec) > 30)) return { ok: false, why: 'invalid subdelay' };
   if (m.type === 'load' && has(m, 'subDelay') && (!isFiniteNum(m.subDelay) || Math.abs(m.subDelay) > 30)) return { ok: false, why: 'invalid load subDelay' };
   if (m.type === 'lastwatched' && has(m, 'kind') && (m.kind !== 'next' || typeof m.title !== 'string' || m.title.length > 256 ||
@@ -368,6 +379,6 @@ module.exports = {
   PROTOCOL_VERSION, STATES, PRE_AUTH_ALLOWED, POST_AUTH_ONLY,
   pairChallenge, pairAccepted, pairDeclined, auth, authOk, authFailed,
   envelope, parse, serialize,
-  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, activity, download, lastwatched, carryon, subdelay,
+  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, activity, download, lastwatched, carryon, subdelay, episode, episodeAsk,
   helloFrom, loaded, state, position, error, capabilities
 };

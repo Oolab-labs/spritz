@@ -1482,6 +1482,25 @@ test('the TV asking to carry on reaches the Mac as an event; anything else is dr
   }, { seed: 'lg-1' });
 });
 
+// ---- CH+ / CH− change episode (2026-12-21) ---------------------------------------------------------------
+
+test('the TV asking for the next or previous episode reaches the Mac; the answer goes back with a display name', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const { c, hello } = await authed(port, token, 'lg-1');
+    const got = new Promise((res) => svc.once('episode', res));
+    c.send(proto.episodeAsk(hello.sid, { dir: 'next', go: false }));
+    assert.deepEqual(await got, { receiverId: 'lg-1', dir: 'next', go: false });
+    assert.equal(svc.command('lg-1', 'episode', { dir: 'next', title: 'Haunted.Hotel.S02E08.The.Visit.1080p.NF.WEB-DL' }).ok, true);
+    const m = await c.next('episode');
+    assert.equal(m.dir, 'next');
+    assert.equal(m.title, 'Haunted Hotel · S02E08', 'named as the TV names films elsewhere');
+    svc.command('lg-1', 'episode', { dir: 'prev', none: true });
+    const none = await c.next('episode');
+    assert.equal(none.none, true);
+    assert.equal('title' in none, false);
+  }, { seed: 'lg-1' });
+});
+
 // A subtitle chosen ON THE TV is the viewer's choice for the show (fix 2026-12-17): the service reports it, with the
 // track's language, once the TV confirms it. The start-of-film inventory, and a stale one that arrives while the Mac's
 // own choice is on its way, are not choices.
