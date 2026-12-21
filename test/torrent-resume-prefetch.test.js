@@ -73,10 +73,12 @@ test('an idle engine prefetches the first piece, the file index at the end and t
   assert.equal(started, true);
   const tor = f.clients[0].torrents[0];
   tor.ready();
-  // E02 is pieces 10–19; 600 of 1200 s starts piece 15, so the probe's 12 s before it lie in piece 14. Its
-  // index is in the last piece, 19.
-  assert.deepEqual(tor.selects, [[10, 10], [14, 14], [15, 15], [19, 19]], 'webtorrent fetches only selected pieces: head, probe window and resume, index');
-  assert.deepEqual(tor.criticals, [[10, 10], [14, 14], [15, 15], [19, 19]], 'all marked urgent');
+  // E02 is pieces 10–19; 600 of 1200 s starts piece 15, so the probe's 12 s before it lie in piece 14 by a straight
+  // time-to-bytes estimate. The bitrate varies, so a piece of margin each side (on the LG the probe read two pieces
+  // past the estimate): 13–16. Its index is in the last piece, 19.
+  const want = [[10, 10], [13, 13], [14, 14], [15, 15], [16, 16], [19, 19]];
+  assert.deepEqual(tor.selects, want, 'webtorrent fetches only selected pieces: head, probe window and resume with margin, index');
+  assert.deepEqual(tor.criticals, want, 'all marked urgent');
   assert.equal(tor.files[1].selected, false, 'the file itself is not selected, so nothing else downloads');
   assert.deepEqual(f.events, [], 'no picker, progress or error reaches the window');
 });

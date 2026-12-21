@@ -452,7 +452,7 @@ module.exports = function createTorrent(send, opts = {}) {
   }
   // What the keyframe probe before a resume reads (lanserver REMOTE_KEYFRAME_WINDOW_SEC, plus a second of
   // margin), and how much of the file's end holds its index.
-  const PROBE_WINDOW_SEC = 13, PROBE_INDEX_BYTES = 4 * 1024 * 1024;
+  const PROBE_WINDOW_SEC = 13, PROBE_INDEX_BYTES = 4 * 1024 * 1024, PROBE_MARGIN = 0.02;
   function prefetchPieces(torrent, spec) {
     const f = torrent.files[spec.fileIndex];
     if (!f) { tlog('prefetch: no file ' + spec.fileIndex + ' — dropped'); cancel(); return; }
@@ -467,10 +467,14 @@ module.exports = function createTorrent(send, opts = {}) {
     // keyframeProbeArgs): it reads the file's index at the end (Matroska Cues; an MP4 moov there too), then
     // the PROBE_WINDOW_SEC before the resume point. Neither was prefetched, and the probe waited on the swarm
     // until it was killed at 15 s (LG, 2026-12-21: Resume 24 s with this prefetch). Fetch both now.
-    const windowFrom = spec.positionSec > 0 ? pieceAt(spec.positionSec - PROBE_WINDOW_SEC) : at;
+    // Time maps to bytes only roughly: the bitrate varies. On the LG (2026-12-21, E08 at 10:09) the estimate put the
+    // window at pieces 911–912 and the probe read 913–914. So a margin of PROBE_MARGIN of the file on each side.
+    const margin = spec.positionSec > 0 ? Math.max(1, Math.ceil(f.length * PROBE_MARGIN / pl)) : 0;
+    const windowFrom = Math.max(head, (spec.positionSec > 0 ? pieceAt(spec.positionSec - PROBE_WINDOW_SEC) : at) - margin);
+    const windowTo = Math.min(f._endPiece, at + margin);
     const indexFrom = Math.max(head, Math.floor((base + Math.max(0, f.length - PROBE_INDEX_BYTES)) / pl));
     const pieces = new Set([head]);
-    for (let pc = windowFrom; pc <= at; pc++) pieces.add(pc);
+    for (let pc = windowFrom; pc <= windowTo; pc++) pieces.add(pc);
     if (spec.positionSec > 0) for (let pc = indexFrom; pc <= f._endPiece; pc++) pieces.add(pc);
     // critical() alone fetches nothing: webtorrent only requests selected pieces (measured 2026-12-18, a
     // 15 s prefetch left the head undownloaded). Select each piece, then mark it critical for urgency.
