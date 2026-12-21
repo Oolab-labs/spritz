@@ -18,7 +18,7 @@ function page() {
   const el = (id) => els[id] || (els[id] = { id, hidden: false, textContent: '', style: {}, attrs: {},
     setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] || null; }, removeAttribute(k) { delete this.attrs[k]; }, focus() {} });
   el('carry').hidden = true;
-  const ctx = { el, SpritzCarryOn: C, macLinked: true, authed: true, refusal: null, media: { id: null },
+  const ctx = { el, SpritzCarryOn: C, macLinked: true, macAnswers: false /* an older Mac: no request numbers */, SpritzAnswers: require('../webos-receiver/answers'), authed: true, refusal: null, media: { id: null },
     document: { activeElement: null }, Date: { now: () => now },
     send: (type, body) => { sent.push(JSON.parse(JSON.stringify({ type, body }))); return true; }, // plain objects, not the sandbox's
     setTimeout: (fn, ms) => { timers.push({ fn, at: now + ms }); return timers.length; }, clearTimeout: (i) => { if (timers[i - 1]) timers[i - 1].fn = null; } };

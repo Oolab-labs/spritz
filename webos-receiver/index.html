@@ -61,6 +61,12 @@
   #carry .w { font-size: 26px; color: var(--ink2); margin-top: 10px; font-variant-numeric: tabular-nums; }
   #carry .p { width: 360px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.18); margin-top: 18px; overflow: hidden; }
   #carry .p i { display: block; height: 100%; width: 0; background: var(--blue); }
+  /* What the Mac is doing about the request, or why not (mockup tv-redesign/answers). Takes the place of the time and bar. */
+  #carry .lead { display: flex; align-items: center; gap: 14px; margin-top: 10px; font-size: 26px; font-weight: 600; }
+  #carry .lead[hidden], #carry .w[hidden], #carry .btnrow[hidden] { display: none; }
+  #carry-lead-h { margin-top: 4px; }
+  #carry-lead-ic { flex: none; box-sizing: border-box; width: 34px; height: 34px; border-radius: 17px; display: grid; place-items: center; font-size: 21px; font-weight: 800; background: rgba(255,184,77,.18); color: #ffb84d; }
+  #carry-lead-ic.spin { width: 30px; height: 30px; border: 3px solid rgba(255,255,255,.18); border-top-color: var(--ink2); background: none; animation: spin 1s linear infinite; }
   #carry .btnrow { margin-top: 28px; gap: 16px; }
   /* Episodes list from the Ready screen (mockup tv-redesign/episodes B). */
   #eplist { position: absolute; left: var(--safe); right: var(--safe); width: auto; top: 200px; bottom: 150px; display: grid; grid-template-columns: 560px 1fr; gap: 64px; }
@@ -309,11 +315,12 @@
   #badge:not(:empty), #err:not(:empty), #notice-back, #waitcard, #toast, #epcard { max-width: 640px; padding: 22px 30px; border-radius: 20px; font-size: 26px; font-weight: 600;
     color: var(--ink); background: rgba(22,22,28,.92); border: 1.5px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
   /* A subtitle notice: an icon, a title, one line under it (v5 subsloading / subserror). */
-  #waitcard[hidden], #wait-acts[hidden] { display: none; }
+  #waitcard[hidden], #wait-acts[hidden], #ep-acts[hidden] { display: none; }
   /* Keep waiting / Stop (mockup waitstuck): under the words, focus a white fill as everywhere. */
   #wait-acts { grid-column: 2; display: flex; gap: 14px; margin-top: 18px; }
-  #wait-acts button { height: 60px; padding: 0 28px; border-radius: 30px; font-size: 24px; font-weight: 600; background: rgba(255,255,255,.12); color: var(--ink); white-space: nowrap; }
-  #wait-acts button:focus { outline: none; background: var(--ink); color: var(--on-ink); }
+  #ep-acts { margin-top: 18px; }
+  #wait-acts button, #ep-acts button { height: 60px; padding: 0 28px; border-radius: 30px; font-size: 24px; font-weight: 600; background: rgba(255,255,255,.12); color: var(--ink); white-space: nowrap; }
+  #wait-acts button:focus, #ep-acts button:focus { outline: none; background: var(--ink); color: var(--on-ink); }
   #err.wait:not(:empty), #err.warn:not(:empty), #waitcard:not([hidden]) { display: grid; grid-template-columns: auto 1fr; column-gap: 26px; align-items: center; font-size: 30px; }
   #err.wait::before, #err.warn::before, #waitcard::before { content: ""; grid-row: 1 / span 2; width: 40px; height: 40px; box-sizing: border-box; border-radius: 50%; }
   #waitcard.wait::before, #err.wait::before { border: 3px solid rgba(255,255,255,.18); border-top-color: var(--ink2); animation: spin 1s linear infinite; }
@@ -347,7 +354,7 @@
   #fmt.sdr .fmt-badge { border-color: rgba(255,255,255,.35); color: var(--ink2); }
   #fmt .fmt-d { font-size: 24px; color: var(--ink2); }
   #fmt .fmt-d b { color: #fff; font-weight: 600; }
-  #err .notice-line, #waitcard .notice-line, #toast .notice-line { font-size: 26px; font-weight: 400; color: var(--ink2); }
+  #err .notice-line, #waitcard .notice-line, #toast .notice-line, #epcard .notice-line { font-size: 26px; font-weight: 400; color: var(--ink2); }
   #home button:focus, #pairbox button:focus, #ui button:focus, #fail button:focus { outline: none; background: var(--ink); color: var(--on-ink); text-shadow: none; }
   /* Up Next (design A): a card in the corner over the ended film's last frame, as on the Mac. upnext.js. */
   #upnext { position: absolute; right: var(--safe); bottom: 112px; z-index: 4; width: 760px; padding: 44px 48px 40px; border-radius: 28px;
@@ -402,8 +409,8 @@
     <p class="lede" id="lede" hidden></p>
     <div class="seek" aria-hidden="true"></div>
     <div class="btnrow" id="statusactions" hidden><button id="pair-again" type="button">Pair again</button><button id="change-mac" type="button">Change Mac</button></div>
-    <div id="carry" hidden><div class="pic" id="carry-pic" hidden><img id="carry-img" alt=""></div><div class="txt"><div class="k" id="carry-k">You stopped here</div><div class="n" id="carry-name"></div><div class="w" id="carry-when"></div><div class="p" id="carry-p"><i id="carry-bar"></i></div>
-      <div class="btnrow"><button id="carry-resume" type="button">Resume</button><button id="carry-start" type="button">Start over</button><button id="carry-eps" type="button" hidden>Episodes</button></div></div></div>
+    <div id="carry" hidden><div class="pic" id="carry-pic" hidden><img id="carry-img" alt=""></div><div class="txt"><div class="k" id="carry-k">You stopped here</div><div class="n" id="carry-name"></div><div class="lead" id="carry-lead" hidden><span id="carry-lead-ic"></span><span id="carry-lead-t"></span></div><div class="w" id="carry-lead-h" hidden></div><div class="w" id="carry-when"></div><div class="p" id="carry-p"><i id="carry-bar"></i></div>
+      <div class="btnrow" id="carry-btns"><button id="carry-cancel" type="button" hidden>Cancel</button><button id="carry-again" type="button" hidden>Try again</button><button id="carry-resume" type="button">Resume</button><button id="carry-start" type="button">Start over</button><button id="carry-eps" type="button" hidden>Episodes</button></div></div></div>
   </div>
   <!-- Episodes from the Ready screen (mockup episodes B): the show on the left, one row per file on the right. -->
   <div id="eplist" class="body" hidden>
@@ -421,7 +428,7 @@
   <!-- Notices: quiet cards top-right, never over the picture's centre. -->
   <div id="dbg" hidden aria-hidden="true"></div>
   <div id="nudge" hidden><div class="k">Subtitle timing</div><div class="v"><span class="arr"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="num"><span id="nudge-num">0.0</span><small>s</small></span><span class="arr"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><div class="lbls"><span>Earlier</span><span>Later</span></div><div class="foot"><kbd>OK</kbd> keep · <kbd>Back</kbd> undo</div></div>
-  <div id="notices"><div id="fmt" hidden><span class="fmt-badge" id="fmt-badge"></span><span class="fmt-d" id="fmt-d"></span></div><div id="badge"></div><div id="waitcard" hidden><div id="wait-t1"></div><div class="notice-line" id="wait-t2"></div><div class="acts" id="wait-acts" hidden><button id="wait-keep" type="button">Keep waiting</button><button id="wait-stop" type="button">Stop</button></div></div><div id="epcard" hidden><span id="ep-ic"></span><div><div id="ep-k"></div><div id="ep-t"></div><div class="notice-line" id="ep-h"></div></div></div><div id="toast" hidden><span id="toast-ic"></span><div><div id="toast-t1"></div><div class="notice-line" id="toast-t2"></div></div></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
+  <div id="notices"><div id="fmt" hidden><span class="fmt-badge" id="fmt-badge"></span><span class="fmt-d" id="fmt-d"></span></div><div id="badge"></div><div id="waitcard" hidden><div id="wait-t1"></div><div class="notice-line" id="wait-t2"></div><div class="acts" id="wait-acts" hidden><button id="wait-keep" type="button">Keep waiting</button><button id="wait-stop" type="button">Stop</button></div></div><div id="epcard" hidden><span id="ep-ic"></span><div><div id="ep-k"></div><div id="ep-t"></div><div class="notice-line" id="ep-h"></div><div class="acts" id="ep-acts" hidden><button id="ep-cancel" type="button">Cancel</button></div></div></div><div id="toast" hidden><span id="toast-ic"></span><div><div id="toast-t1"></div><div class="notice-line" id="toast-t2"></div></div></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
   <div id="fail" class="body" hidden><div class="eyebrow fail" id="fail-eyebrow">Can’t play</div><h1 id="fail-title"></h1><p class="lede" id="fail-lede" hidden></p><div class="errcode" id="fail-code"></div><div class="btnrow"><button id="fail-back" type="button">Back</button></div></div>
   <div id="upnext" hidden role="dialog" aria-labelledby="upnext-name">
     <div class="kicker" id="upnext-k"></div>
@@ -491,6 +498,7 @@
 <script src="debug-overlay.js"></script>
 <script src="picture-format.js"></script>
 <script src="waiting.js"></script>
+<script src="answers.js"></script>
 <script src="episode-keys.js"></script>
 <script src="episode-list.js"></script>
 <script src="carry-on.js"></script>
@@ -684,6 +692,20 @@ function send(type, fields) {
   var m = { v: PROTOCOL_VERSION, type: type, sid: sid, t: Date.now() };
   for (var k in fields) if (Object.prototype.hasOwnProperty.call(fields, k)) m[k] = fields[k];
   try { ws.send(JSON.stringify(m)); return true; } catch (e) { return false; }
+}
+
+/* Requests to the Mac (scope 2026-12-21). A Mac that answers them says so when it signs in; each is then numbered, so a
+ * late answer to an old one means nothing, and can be cancelled. An older Mac gets what it always got, and the cards
+ * keep their own timers. The numbers start anywhere: an answer meant for this app's last run must not match. */
+var macAnswers = false, reqSeq = Math.floor(Math.random() * 1e6);
+function sendAsk(type, fields) {
+  var req = macAnswers ? ++reqSeq : null;
+  if (req !== null) fields.req = req;
+  return send(type, fields) ? { req: req } : null;
+}
+function requestAnswer(m) {
+  if (m.request === 'track') { switchingAudio = null; showToast(SpritzAnswers.trackFailed(lastTrackKind)); return; }
+  if (m.request === 'carryon') carryAnswer(m); else episodeProgress(m);
 }
 
 /* The TV left Spritz (scope SCOPE-tv-platform item 6, LG lifecycle docs): Home, another input or app, or sleep hides
@@ -1097,6 +1119,9 @@ el('change-mac').addEventListener('click', changeMac);
  * saying the Mac did not start it (2026-12-17: it used to come back after 10 s, mid torrent start). */
 var lastOffer = null, carryRetry = null, carryWaiting = null, carryFailed = false, carryGone = false;
 var readyEps = null, carryPickTitle = null; /* the Episodes list from the card (mockup episodes A/B), and a row picked there */
+/* With a Mac that answers: the request being waited for ({ req, from, play, title, at }, kept for Try again), and what
+ * became of it ({ t1, t2, again }). The note stays until something is pressed or a film starts. */
+var carryAsk = null, carryNote = null, carryMissed = '';
 function carryPhase() { return carryGone ? 'gone' : carryWaiting ? 'starting' : carryFailed ? 'failed' : undefined; }
 function paintCarry() {
   var v = window.SpritzCarryOn ? SpritzCarryOn.view(lastOffer, Date.now(), carryPhase()) : null;
@@ -1111,9 +1136,11 @@ function paintCarry() {
   var picked = v.starting && carryPickTitle; /* another episode was picked from the list: say that one is starting */
   var nameText = picked ? carryPickTitle : v.title;
   el('carry-name').textContent = typeof SpritzNameBreaks === 'undefined' ? nameText : SpritzNameBreaks.soft(nameText);
-  el('carry-when').textContent = v.line;
+  var ask = carryAsk && (carryWaiting || carryNote) ? carryAsk : null; /* the Mac answers: its word is on the card */
+  if (ask && ask.title) { picked = ask.title; el('carry-name').textContent = typeof SpritzNameBreaks === 'undefined' ? picked : SpritzNameBreaks.soft(picked); }
+  el('carry-when').textContent = carryMissed && !ask ? carryMissed + ' \u00b7 ' + v.line : v.line;
   var next = v.kind === 'next';
-  el('carry-k').textContent = next ? 'Up next' : 'You stopped here';
+  el('carry-k').textContent = ask && ask.title ? 'Episode' : next ? 'Up next' : 'You stopped here';
   el('carry-resume').textContent = v.starting ? 'Starting\u2026' : next ? 'Play' : 'Resume';
   el('carry-resume').hidden = !!v.gone;
   el('carry-start').hidden = next || !!v.starting || !!v.gone;
@@ -1122,13 +1149,74 @@ function paintCarry() {
   if (!next) el('carry-bar').style.width = Math.round(v.progress * 1000) / 10 + '%';
   if (lastOffer.frame) { if (el('carry-img').getAttribute('src') !== lastOffer.frame) el('carry-img').setAttribute('src', lastOffer.frame); el('carry-pic').hidden = false; }
   else { el('carry-pic').hidden = true; el('carry-img').removeAttribute('src'); }
+  paintCarryAnswer(ask, v);
   if (!was && (!document.activeElement || document.activeElement === document.body)) { try { el('carry-resume').focus(); } catch (e) {} }
 }
+/* Waiting: what the Mac is doing, and Cancel once it is slow. Refused or failed: why, Try again and Episodes. */
+function paintCarryAnswer(ask, v) {
+  var slow = !!(ask && carryWaiting && Date.now() - ask.at >= SpritzAnswers.SLOW_MS), focus = null;
+  el('carry-lead').hidden = !ask; el('carry-when').hidden = !!ask;
+  el('carry-cancel').hidden = !slow; el('carry-again').hidden = !(ask && carryNote && carryNote.again);
+  el('carry-lead-h').hidden = !(ask && (slow || carryNote && carryNote.t2));
+  el('carry-btns').hidden = !!(ask && carryWaiting && !slow);
+  if (!ask) return;
+  el('carry-resume').hidden = el('carry-start').hidden = el('carry-p').hidden = true;
+  el('carry-eps').hidden = !(carryNote && lastOffer.episodes);
+  el('carry-lead-ic').className = carryNote ? '' : 'spin'; el('carry-lead-ic').textContent = carryNote ? '!' : '';
+  el('carry-lead-t').textContent = carryNote ? carryNote.t1 : slow ? 'Still opening on your Mac' : 'Opening on your Mac\u2026';
+  el('carry-lead-h').textContent = carryNote ? carryNote.t2 : 'Slow downloads can take a minute or more';
+  focus = slow ? 'carry-cancel' : !carryNote ? null : carryNote.again ? 'carry-again' : lastOffer.episodes ? 'carry-eps' : null;
+  var a = document.activeElement;
+  if (focus && (!a || a === document.body || a.hidden || !/^carry-(cancel|again|eps)$/.test(a.id || ''))) { try { el(focus).focus(); } catch (e) {} }
+}
+/* Ask the Mac (one that answers) and wait for its word. */
+function carryRequest(from, play, title) {
+  var fields = { from: from };
+  if (play !== null) fields.play = play;
+  var sent = sendAsk('carryon', fields);
+  if (!sent) return false;
+  carryAsk = { req: sent.req, from: from, play: play, title: title || '', at: Date.now() };
+  carryWaiting = lastOffer; carryNote = null; carryFailed = false; carryMissed = '';
+  carryWait(SpritzAnswers.QUIET_MS); paintCarry();
+  return true;
+}
+/* Repaint when it becomes slow; give up when the Mac has been quiet for `ms`. */
+function carryWait(ms) {
+  clearTimeout(carryRetry);
+  var until = Date.now() + ms, slowAt = carryAsk.at + SpritzAnswers.SLOW_MS, step = function () {
+    carryRetry = null;
+    if (Date.now() >= until) { carryEnd('quiet'); return; }
+    paintCarry(); carryRetry = setTimeout(step, until - Date.now());
+  };
+  carryRetry = setTimeout(step, Math.min(ms, slowAt > Date.now() ? slowAt - Date.now() : ms));
+}
+function carryEnd(reason) {
+  clearTimeout(carryRetry); carryRetry = null; carryWaiting = null;
+  var w = SpritzAnswers.words(reason);
+  carryNote = { t1: w.t1, t2: w.t2, again: !(reason === 'changed' && carryAsk.play !== null) };
+  paintCarry();
+}
+function carryAnswer(m) {
+  if (!carryAsk || !carryWaiting || m.req !== carryAsk.req) return;
+  if (m.state === 'working') carryWait(SpritzAnswers.WORKING_MS); else carryEnd(m.reason);
+}
+function carryAgain() { var a = carryAsk; if (a && carryNote) carryRequest(a.from, a.play, a.title); }
+/* Cancel, or Back while waiting. false when there is nothing to cancel (an older Mac cannot). */
+function carryCancel() {
+  if (!carryAsk || !carryWaiting) return false;
+  send('cancel', { req: carryAsk.req });
+  carryClear(); paintCarry();
+  try { el('carry-resume').focus(); } catch (e) {}
+  return true;
+}
+function carryClear() { clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryAsk = null; carryNote = null; carryMissed = ''; }
 function noteLastWatched(m) {
   /* Resume was pressed and the film has left the Mac (2026-12-21): the card says so for a moment, rather than just
    * going. It keeps the offer it showed (the name the viewer pressed), without buttons. */
   var gone = !!(carryWaiting && typeof m.title !== 'string' && typeof m.gone === 'string' && m.gone);
-  clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryFailed = false; carryGone = false; // the Mac's word ends any wait
+  var asked = !!(carryAsk && typeof m.title === 'string' && (carryWaiting || carryNote)); /* this Mac answers requests: an offer is only an offer */
+  if (!asked) { clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryAsk = null; carryNote = null; }
+  carryFailed = false; carryGone = false; // an older Mac's word ends any wait
   var shown = lastOffer && lastOffer.episodes; /* the rows an open list shows */
   if (gone) {
     carryGone = true; paintCarry();
@@ -1141,13 +1229,18 @@ function noteLastWatched(m) {
     frame: typeof m.frame === 'string' && m.frame.length <= 70000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.frame) ? m.frame : null,
     episodes: typeof SpritzEpisodeList !== 'undefined' && SpritzEpisodeList.open(m.episodes || null, { at: 'now' }) ? m.episodes : null } : null;
   carryPickTitle = null;
+  if (asked && carryWaiting) carryWaiting = lastOffer;
+  /* Try again names a row: not of a list that has changed. */
+  if (asked && carryNote && carryAsk.play !== null && JSON.stringify(lastOffer.episodes) !== JSON.stringify(shown)) carryNote.again = false;
   /* The Mac maps a pick to the rows it offered last: a list showing other rows closes (review 2026-12-21 #3). */
   if (readyEps && !(lastOffer && lastOffer.episodes && JSON.stringify(lastOffer.episodes) === JSON.stringify(shown))) closeReadyEpisodes();
   paintCarry();
 }
 function carryOn(from) {
   var offer = lastOffer;
-  if (!offer || carryWaiting || !send('carryon', { from: from })) return;
+  if (!offer || carryWaiting) return;
+  if (macAnswers) { carryRequest(from, null, ''); return; }
+  if (!send('carryon', { from: from })) return;
   carryWaiting = offer; carryFailed = false; paintCarry();
   clearTimeout(carryRetry);
   carryRetry = setTimeout(function () {
@@ -1199,7 +1292,9 @@ function readyEpisodesKey(k) {
   closeReadyEpisodes();
   if (at === menu.now) { carryOn('resume'); return true; }
   var offer = lastOffer;
-  if (!offer || carryWaiting || !send('carryon', { from: 'episode', play: at })) return true;
+  if (!offer || carryWaiting) return true;
+  if (macAnswers) { carryRequest('episode', at, SpritzEpisodeList.row(menu, at).label); return true; }
+  if (!send('carryon', { from: 'episode', play: at })) return true;
   carryPickTitle = SpritzEpisodeList.row(menu, at).label;
   carryWaiting = offer; carryFailed = false; paintCarry();
   clearTimeout(carryRetry);
@@ -1210,17 +1305,19 @@ function readyEpisodesKey(k) {
   return true;
 }
 /* A film reached the TV: the wait is over, and the offer is spent (the Mac sends a new one when the film stops). */
-function carryFilmArrived() { clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryFailed = false; carryGone = false; carryPickTitle = null; lastOffer = null;
+function carryFilmArrived() { carryClear(); carryFailed = false; carryGone = false; carryPickTitle = null; lastOffer = null;
   if (readyEps) closeReadyEpisodes(); else paintCarry(); }
 el('carry-resume').addEventListener('click', function () { carryOn('resume'); });
 el('carry-start').addEventListener('click', function () { carryOn('start'); });
+el('carry-cancel').addEventListener('click', function () { carryCancel(); });
+el('carry-again').addEventListener('click', function () { carryAgain(); });
 el('carry-eps').addEventListener('click', function () { openReadyEpisodes(); });
 el('addr').addEventListener('keydown', function (e) { if (e.keyCode === 13) { e.preventDefault(); connectToTyped(); } });
 
 /* Remote navigation on these screens: arrows move between the visible controls, OK activates (a
  * focused button already turns Enter into a click). Not active while a film is up. */
 function idleControls() {
-  var ids = ['addr', 'addr-go', 'find-again', 'new-code', 'pair-again', 'change-mac', 'carry-resume', 'carry-start', 'carry-eps'], out = [];
+  var ids = ['addr', 'addr-go', 'find-again', 'new-code', 'pair-again', 'change-mac', 'carry-cancel', 'carry-again', 'carry-resume', 'carry-start', 'carry-eps'], out = [];
   for (var i = 0; i < ids.length; i++) {
     var n = el(ids[i]), box = n.parentNode;
     var hidden = false;
@@ -1464,7 +1561,7 @@ function onMessage(m) {
       try { if (ws) ws.close(); } catch (e) {}
       return;
     }
-    authed = true;
+    authed = true; macAnswers = m.answers === true;
     if (typeof hideRemovedOver === 'function') hideRemovedOver();
     rememberMacName(m.macName);
     refusal = null;
@@ -1540,6 +1637,7 @@ function onMessage(m) {
   if (m.type === 'upnext') return void showUpNext(m);
   if (m.type === 'episode') return void episodeAnswer(m);
   if (m.type === 'episodes') return void episodesList(m);
+  if (m.type === 'answer') return void requestAnswer(m);
   if (m.type === 'download') return void noteDownload(m);
   if (m.type === 'lastwatched') return void noteLastWatched(m);
 }
@@ -1783,7 +1881,7 @@ function backFromTrackControls() {
 }
 
 /* One small notice at a time (notices.js). `ms` 0 stays until the thing it asks for happens. */
-var toastTimer = null, toastIcon = '', switchingAudio = null;
+var toastTimer = null, toastIcon = '', switchingAudio = null, lastTrackKind = 'audio';
 function showToast(v) {
   if (!v || !el('toast')) return;
   clearTimeout(toastTimer); toastIcon = v.icon;
@@ -1798,6 +1896,7 @@ function clearToast(only) {
   if (el('toast')) el('toast').hidden = true;
 }
 function selectMediaTrack(kind, id, localIntent) {
+  lastTrackKind = kind;
   if (kind === 'audio' && media.audioCatalog) {
     if (!media.audioCatalog.some(function (t) { return t.id === id; })) return;
     send('select-track', { mediaId: media.id, epoch: media.epoch, kind: kind, trackId: id });
@@ -2111,12 +2210,13 @@ function paintUpNextName(name) {
   box.className = 'split';
   for (var i = 0; i < parts.length; i++) { var line = document.createElement('span'); line.textContent = parts[i]; box.appendChild(line); }
 }
+var upNextName = '';
 function showUpNext(m) {
   if (m.close) { liftUpNext(); return; } // the Mac took Play now: the next film's load follows
   if (!media.id) { hideUpNext(); return; }
   var v = SpritzUpNext.view(m), fresh = !upNextUp, card = el('upnext');
   el('upnext-k').textContent = v.kicker;
-  paintUpNextName(v.name);
+  paintUpNextName(v.name); upNextName = v.name;
   el('upnext-from').textContent = v.detail;
   el('upnext-go').textContent = v.primary;
   el('upnext-cancel').textContent = v.secondary;
@@ -2180,6 +2280,11 @@ function clearNowTitle() {
 }
 function answerUpNext(choice) {
   if (choice === 'play') liftUpNext(); else hideUpNext();
+  if (choice === 'play' && macAnswers) { /* its own screen shows the hand-off; the episode card speaks up if it is slow or fails */
+    var asked = sendAsk('upnext', { choice: 'play' });
+    if (asked && episodeState()) { SpritzEpisodeKeys.start(epState, upNextName, Date.now()); SpritzEpisodeKeys.track(epState, asked.req, Date.now(), true); paintEpisodeCard(); }
+    return;
+  }
   send('upnext', { choice: choice }); // Play: the Mac loads the next episode here. Cancel: it sends this TV home.
 }
 el('upnext-go').addEventListener('click', function () { answerUpNext('play'); });
@@ -2204,6 +2309,7 @@ function stop() {
   el('fail').hidden = true;
   failUp = false;
   el('home').style.display = 'flex';
+  episodeMissed();
   /* Removed (or refused) while the film played: the socket stays open on purpose, so nothing else repaints home. It keeps
    * the reason and offers Pair again (review 2026-12-15). */
   if (refusal) setConn(macLinked, null); else el('hint').textContent = 'Ready to play';
@@ -2324,6 +2430,7 @@ posTimer = setInterval(function () {
 
 /* CH+ / CH− change episode (episode-keys.js, mockup tv-redesign/episode-keys). The Mac names the episode and does
  * the switch, as Up Next does; the card says what a second press will do. */
+var epMissed = null, epCancelUp = false; // the last episode that did not start; Cancel is on the card
 var epState = null, epTimer = null; // made on first use: a page without episode-keys.js simply has no CH+ / CH−
 function episodeState() {
   if (!epState && typeof SpritzEpisodeKeys !== 'undefined') epState = SpritzEpisodeKeys.create();
@@ -2333,21 +2440,47 @@ function paintEpisodeCard() {
   if (!episodeState()) return;
   var now = Date.now(), v = SpritzEpisodeKeys.view(epState, now), card = el('epcard');
   if (epTimer) { clearTimeout(epTimer); epTimer = null; }
+  var wake = SpritzEpisodeKeys.wake(epState, now);
+  if (wake) epTimer = setTimeout(paintEpisodeCard, Math.max(50, wake + 50));
+  var ask = !!(v && v.cancel), had = epCancelUp;
+  epCancelUp = ask;
+  el('ep-acts').hidden = !ask;
+  if (!ask && had && document.activeElement === el('ep-cancel')) { try { document.activeElement.blur(); } catch (e) {} }
+  if (v && v.kind === 'failed') epMissed = { text: v.t, at: now };
   if (!v) { card.hidden = true; return; }
-  el('ep-ic').className = v.kind === 'none' ? 'warn' : v.kind === 'starting' ? 'spin' : '';
-  el('ep-ic').textContent = v.kind === 'none' ? '!' : v.kind === 'starting' ? '' : epState.dir === 'next' ? '\u203a' : '\u2039';
+  var warn = v.kind === 'none' || v.kind === 'failed';
+  el('ep-ic').className = warn ? 'warn' : v.kind === 'starting' ? 'spin' : '';
+  el('ep-ic').textContent = warn ? '!' : v.kind === 'starting' ? '' : epState.dir === 'next' ? '\u203a' : '\u2039';
   el('ep-k').textContent = v.k; el('ep-t').textContent = v.t; el('ep-h').textContent = v.h;
   card.hidden = false;
-  epTimer = setTimeout(paintEpisodeCard, Math.max(50, epState.until - now + 50));
+  if (ask && !had && !filmPanelOpen()) { try { el('ep-cancel').focus(); } catch (e) {} } /* once it is on screen: a hidden button takes no focus */
 }
 function episodeKey(dir) {
   if (!episodeState()) return;
   var ask = SpritzEpisodeKeys.press(epState, dir, Date.now());
-  if (ask) send('episode', ask);
+  if (ask && ask.go) {
+    var asked = sendAsk('episode', ask);
+    if (asked && asked.req !== null) SpritzEpisodeKeys.track(epState, asked.req, Date.now());
+  } else if (ask) send('episode', ask);
   paintEpisodeCard();
 }
 function episodeAnswer(m) { if (!episodeState()) return; SpritzEpisodeKeys.answer(epState, m, Date.now()); paintEpisodeCard(); }
 function episodeLoaded() { if (!episodeState()) return; SpritzEpisodeKeys.loaded(epState); paintEpisodeCard(); }
+function episodeProgress(m) { if (!episodeState()) return; SpritzEpisodeKeys.progress(epState, m, Date.now()); paintEpisodeCard(); }
+/* Cancel on the card. The Mac has already left the old episode for the new one, so there is nothing to go back to
+ * playing: the Ready screen offers it at the spot it was left. */
+function episodeCancel() {
+  if (!episodeState() || epState.phase !== 'starting' || epState.req === null) return;
+  send('cancel', { req: epState.req });
+  episodeLoaded(); stop();
+}
+/* An episode that did not start often takes the film with it: say which on the Ready card too, not only on the film. */
+function episodeMissed() {
+  if (epMissed && Date.now() - epMissed.at < 300000) carryMissed = epMissed.text;
+  epMissed = null;
+  if (epState && epState.phase === 'starting') SpritzEpisodeKeys.loaded(epState); /* stopping ends the wait for it too */
+}
+el('ep-cancel').addEventListener('click', function () { episodeCancel(); });
 /* end CH+ / CH− */
 
 /* Episodes sheet (episode-list.js, mockup tv-redesign/episodes C). The Mac sends the list with each film it casts; the
@@ -2399,9 +2532,14 @@ function episodesKey(k) {
   if (k !== 'ok') return false;
   var at = epMenu.index, menu = epMenu;
   if (at === menu.now) { closeEpisodes(); return true; }
-  if (!send('episodes', { mediaId: menu.mediaId, play: at })) return true; /* Mac unreachable: no false "Starting…" (review 2026-12-21 #5) */
+  var asked = sendAsk('episodes', { mediaId: menu.mediaId, play: at });
+  if (!asked) return true; /* Mac unreachable: no false "Starting…" (review 2026-12-21 #5) */
   closeEpisodes();
-  if (episodeState()) { SpritzEpisodeKeys.start(epState, SpritzEpisodeList.row(menu, at).label, Date.now()); paintEpisodeCard(); }
+  if (episodeState()) {
+    SpritzEpisodeKeys.start(epState, SpritzEpisodeList.row(menu, at).label, Date.now());
+    if (asked.req !== null) SpritzEpisodeKeys.track(epState, asked.req, Date.now());
+    paintEpisodeCard();
+  }
   return true;
 }
 /* end Episodes sheet */
@@ -2719,6 +2857,7 @@ document.addEventListener('keydown', function (e) {
       if (rk && readyEpisodesKey(rk)) { e.preventDefault(); e.stopPropagation(); return; }
       if (k === KEY.LEFT || k === KEY.RIGHT) { e.preventDefault(); return; }
     }
+    if ((k === KEY.BACK || k === 27) && typeof carryCancel === 'function' && carryCancel()) { e.preventDefault(); return; } /* Back while waiting: cancel, not leave the app */
     if (idleNav(e)) return;
     /* After a playback error the stage is still up with the reason; Back goes home, not out of the app. */
     if (k === KEY.BACK && el('stage').style.display === 'block') { stop(); e.preventDefault(); return; }
@@ -2746,6 +2885,11 @@ document.addEventListener('keydown', function (e) {
     else if (k === KEY.OK) { if (rmFocus) { pairAgainOverFilm(); } else { hideRemovedOver(); } }
     else if (k === KEY.BACK || k === 27) hideRemovedOver();
     e.preventDefault(); e.stopPropagation(); return;
+  }
+  /* Cancel on a slow episode change: OK while nothing else has the focus, or Back. An open panel keeps the remote. */
+  if (typeof epCancelUp !== 'undefined' && epCancelUp && !filmPanelOpen()) {
+    var on = document.activeElement;
+    if (k === KEY.BACK || k === 27 || (k === KEY.OK && (!on || on === document.body || on === el('ep-cancel')))) { episodeCancel(); e.preventDefault(); e.stopPropagation(); return; }
   }
   /* The stuck card owns Left/Right/OK while it asks; Back and the media keys keep their meaning. */
   /* An open panel keeps the remote; the card waits behind it (review 2026-12-15, assessment 2026-12-21 X1). */

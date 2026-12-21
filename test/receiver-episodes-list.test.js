@@ -101,7 +101,7 @@ test('a folder and a queue; the playing one or out of range does nothing; only t
 
 test('the Mac sends the list once the TV holds the film, and relays a pick', () => {
   const main = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
-  assert.match(main, /receivers\.on\('episodes-play', \(e\) => send\('receiver-event', \{ type: 'episodes', receiverId: e\.receiverId, play: e\.play \}\)\);/);
+  assert.match(main, /receivers\.on\('episodes-play', \(e\) => send\('receiver-event', \{ type: 'episodes', receiverId: e\.receiverId, play: e\.play, req: e\.req \}\)\);/);
   assert.match(source, /else if \(ev\.type === 'episodes'\) tvEpisodePick\(ev\);/);
   assert.match(source, /else \{ tvRequest\.done\(\); enterReceiver\(r, res\.mediaId\); if \(typeof sendEpisodeList === 'function'\) sendEpisodeList\(r, res\.mediaId\); \}/);
 });

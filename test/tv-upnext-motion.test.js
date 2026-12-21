@@ -26,6 +26,7 @@ function tv({ reduced = false } = {}) {
     Date: { now: () => now },
     setTimeout(fn, ms) { timers.push({ fn, at: now + ms }); return timers.length; }, clearTimeout(i) { if (timers[i - 1]) timers[i - 1].fn = null; },
   };
+  ctx.macAnswers = false; // an older Mac: no request numbers
   vm.createContext(ctx);
   const start = source.indexOf('/* Up Next (design A). The Mac holds');
   vm.runInContext(source.slice(start, source.indexOf('\nfunction stop() {', start)), ctx);

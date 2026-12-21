@@ -90,6 +90,6 @@ test('only for the film this Mac is playing on that TV', async () => {
 
 test('the Mac relays the TV\'s question to the window', () => {
   const main = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
-  assert.match(main, /receivers\.on\('episode', \(e\) => send\('receiver-event', \{ type: 'episode', receiverId: e\.receiverId, dir: e\.dir, go: e\.go \}\)\);/);
+  assert.match(main, /receivers\.on\('episode', \(e\) => send\('receiver-event', \{ type: 'episode', receiverId: e\.receiverId, dir: e\.dir, go: e\.go, req: e\.req \}\)\);/);
   assert.match(source, /else if \(ev\.type === 'episode'\) tvEpisode\(ev\);/);
 });

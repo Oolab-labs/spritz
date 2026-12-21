@@ -92,7 +92,7 @@ function tv() {
   const doc = { activeElement: null, listeners: {} };
   const els = {};
   const make = (id) => ({ id, textContent: '', className: '', hidden: true, style: {}, children: [], scrollTop: 0,
-    focus() { doc.activeElement = this; }, blur() {}, click() {}, appendChild(c) { this.children.push(c); }, setAttribute() {},
+    focus() { doc.activeElement = this; }, blur() {}, click() {}, addEventListener() {}, appendChild(c) { this.children.push(c); }, setAttribute() {},
     set innerHTML(_) { this.children = []; }, get innerHTML() { return ''; } });
   const el = (id) => els[id] || (els[id] = make(id));
   doc.addEventListener = (t, fn) => { doc.listeners[t] = fn; };
@@ -111,6 +111,7 @@ function tv() {
   vm.runInContext(html.slice(html.indexOf('/* CH+ / CH'), html.indexOf('/* end CH+ / CH')), ctx);
   ctx.trackInventory = { audio: [{ id: 'a0', lang: 'en', selected: true }], subtitles: [] };
   ctx.send = (type, f) => sent.push([type, f]);
+  ctx.sendAsk = (type, f) => (ctx.send(type, f) ? { req: null } : null); // an older Mac: no request numbers
   const press = (code) => doc.listeners.keydown({ keyCode: code, target: doc.activeElement, preventDefault() {}, stopPropagation() {} });
   return { ctx, el, sent, press, at: (t) => { now = t; } };
 }
