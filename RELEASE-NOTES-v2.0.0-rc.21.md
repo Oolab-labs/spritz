@@ -32,7 +32,10 @@ Already checked on an LG webOS TV (2024 model), on development builds as each ch
   torrent is still starting, no buffering spinner on the Mac while the TV plays, a TV playback error that brings
   the film back to the Mac, and a Google Cast start while the Spritz TV app is open.
 
-Not run on the TV: **Get ready for Resume on the TV** (new, off by default), the torrent waiting card, Magic
+- rc.21 build 2 (packaged, Dec 21): a torrent seeked near its end on the Spritz TV app ends and Up Next plays the
+  next episode; with **Get ready for Resume on the TV** on, Resume played after 5 seconds.
+
+Not run on the TV: a real stall for the torrent waiting card, Magic
 Remote pointer use, Forget and the connection screens, and a real 4K HDR file.
 **Nothing was watched on screen.** Every result comes from what the Mac and the TV reported about their own
 playback, including which audio track and subtitles were on.
