@@ -170,8 +170,10 @@ const episodeAsk = (sessionId, { dir, go, now } = {}) => envelope('episode', ses
 // No title means "nothing to offer": the TV clears its card.
 // `frame`, optional: a JPEG data URL of that spot (carry-frame.js). Never a link: the TV fetches nothing for it.
 // `kind: 'next'` (2026-12-15): "Up next" after a finished episode: the next one's title and what was finished, no position.
-const lastwatched = (sessionId, { kind, title, positionSec, durationSec, finished, at, frame, now } = {}) => envelope('lastwatched', sessionId,
-  typeof title !== 'string' ? {} : Object.assign(kind === 'next' ? { kind, title, finished, at } : { title, positionSec, durationSec, at },
+// `gone` (2026-12-21), only with no offer: the name of the film the TV asked for that has left the Mac, so the TV can
+// say why its card went. An older TV ignores it.
+const lastwatched = (sessionId, { kind, title, positionSec, durationSec, finished, at, frame, gone, now } = {}) => envelope('lastwatched', sessionId,
+  typeof title !== 'string' ? (typeof gone === 'string' && gone ? { gone: gone.slice(0, 256) } : {}) : Object.assign(kind === 'next' ? { kind, title, finished, at } : { title, positionSec, durationSec, at },
     typeof frame === 'string' ? { frame } : {}), now);
 // mediaId: the film the news is about, so a report in flight when the film changes is not shown on the next one
 // (review 2026-12-15). Optional: an older Mac sends none.
@@ -366,6 +368,7 @@ function parse(text) {
     typeof m.finished !== 'string' || m.finished.length > 64 || !isFiniteNum(m.at))) return { ok: false, why: 'invalid lastwatched' };
   if (m.type === 'lastwatched' && has(m, 'title') && !has(m, 'kind') && (typeof m.title !== 'string' || m.title.length > 256 || !isFiniteNum(m.positionSec) || !isFiniteNum(m.durationSec) ||
     m.positionSec < 0 || m.durationSec <= 0 || m.positionSec >= m.durationSec || !isFiniteNum(m.at))) return { ok: false, why: 'invalid lastwatched' };
+  if (m.type === 'lastwatched' && has(m, 'gone') && (has(m, 'title') || typeof m.gone !== 'string' || m.gone.length > 256)) return { ok: false, why: 'invalid lastwatched gone' };
   if (m.type === 'lastwatched' && has(m, 'frame') && !require('./carry-frame').valid(m.frame)) return { ok: false, why: 'invalid lastwatched frame' };
   if (m.type === 'download' && (!isFiniteNum(m.rate) || m.rate < 0 || !Number.isInteger(m.sources) || m.sources < 0 || m.sources > 100000 || (has(m, 'mediaId') && (typeof m.mediaId !== 'string' || m.mediaId.length > 256)))) return { ok: false, why: 'invalid download' };
   if (m.type === 'position' && has(m, 'seeking') && typeof m.seeking !== 'boolean') return { ok: false, why: 'invalid seeking' };

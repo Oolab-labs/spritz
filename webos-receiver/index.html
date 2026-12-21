@@ -1038,8 +1038,8 @@ el('change-mac').addEventListener('click', changeMac);
  * only, while connected and nothing is playing. After OK the card says it is starting and ignores OK until the film
  * arrives or the Mac sends a new offer (a busy Mac sends the old one back); after a minute with neither it comes back
  * saying the Mac did not start it (2026-12-17: it used to come back after 10 s, mid torrent start). */
-var lastOffer = null, carryRetry = null, carryWaiting = null, carryFailed = false;
-function carryPhase() { return carryWaiting ? 'starting' : carryFailed ? 'failed' : undefined; }
+var lastOffer = null, carryRetry = null, carryWaiting = null, carryFailed = false, carryGone = false;
+function carryPhase() { return carryGone ? 'gone' : carryWaiting ? 'starting' : carryFailed ? 'failed' : undefined; }
 function paintCarry() {
   var v = window.SpritzCarryOn ? SpritzCarryOn.view(lastOffer, Date.now(), carryPhase()) : null;
   var show = !!(v && macLinked && authed && !media.id && !refusal);
@@ -1051,7 +1051,8 @@ function paintCarry() {
   var next = v.kind === 'next';
   el('carry-k').textContent = next ? 'Up next' : 'You stopped here';
   el('carry-resume').textContent = v.starting ? 'Starting\u2026' : next ? 'Play' : 'Resume';
-  el('carry-start').hidden = next || !!v.starting;
+  el('carry-resume').hidden = !!v.gone;
+  el('carry-start').hidden = next || !!v.starting || !!v.gone;
   el('carry-p').hidden = next;
   if (!next) el('carry-bar').style.width = Math.round(v.progress * 1000) / 10 + '%';
   if (lastOffer.frame) { if (el('carry-img').getAttribute('src') !== lastOffer.frame) el('carry-img').setAttribute('src', lastOffer.frame); el('carry-pic').hidden = false; }
@@ -1059,7 +1060,15 @@ function paintCarry() {
   if (!was && (!document.activeElement || document.activeElement === document.body)) { try { el('carry-resume').focus(); } catch (e) {} }
 }
 function noteLastWatched(m) {
-  clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryFailed = false; // the Mac's word ends any wait
+  /* Resume was pressed and the film has left the Mac (2026-12-21): the card says so for a moment, rather than just
+   * going. It keeps the offer it showed (the name the viewer pressed), without buttons. */
+  var gone = !!(carryWaiting && typeof m.title !== 'string' && typeof m.gone === 'string' && m.gone);
+  clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryFailed = false; carryGone = false; // the Mac's word ends any wait
+  if (gone) {
+    carryGone = true; paintCarry();
+    carryRetry = setTimeout(function () { carryRetry = null; carryGone = false; lastOffer = null; paintCarry(); }, SpritzCarryOn.GONE_MS);
+    return;
+  }
   lastOffer = typeof m.title === 'string' ? { kind: m.kind === 'next' ? 'next' : null, finished: typeof m.finished === 'string' ? m.finished : '',
     title: m.title, positionSec: m.positionSec, durationSec: m.durationSec, at: m.at,
     /* Only a JPEG carried in the message: the TV never loads a link it was sent. */
@@ -1077,7 +1086,7 @@ function carryOn(from) {
   }, SpritzCarryOn.WAIT_MS);
 }
 /* A film reached the TV: the wait is over, and the offer is spent (the Mac sends a new one when the film stops). */
-function carryFilmArrived() { clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryFailed = false; lastOffer = null; paintCarry(); }
+function carryFilmArrived() { clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryFailed = false; carryGone = false; lastOffer = null; paintCarry(); }
 el('carry-resume').addEventListener('click', function () { carryOn('resume'); });
 el('carry-start').addEventListener('click', function () { carryOn('start'); });
 el('addr').addEventListener('keydown', function (e) { if (e.keyCode === 13) { e.preventDefault(); connectToTyped(); } });

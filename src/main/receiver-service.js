@@ -152,12 +152,14 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
 
   // "You stopped here": tell a TV the last film it played (receiver-last.js), or that there is none. Asked of the
   // caller, which owns history; a failure offers nothing rather than something wrong.
-  function announceLast(receiverId) {
+  // opts.gone: the film the TV asked for has left the Mac; named only when there is nothing else to offer.
+  function announceLast(receiverId, opts) {
     if (typeof lastWatched !== 'function') return Promise.resolve(false);
+    const gone = opts && typeof opts.gone === 'string' ? opts.gone : null;
     return Promise.resolve().then(() => lastWatched(receiverId)).catch(() => null).then((offer) => {
       const found = hub && sessionFor(receiverId);
       if (!found) return false;
-      return hub.send(found.sessionId, proto.lastwatched(found.sessionId, offer || {}));
+      return hub.send(found.sessionId, proto.lastwatched(found.sessionId, offer || (gone ? { gone } : {})));
     });
   }
 
