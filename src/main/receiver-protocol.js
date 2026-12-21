@@ -165,7 +165,8 @@ const upnext = (sessionId, { title, detail, left, seconds, still, close, now } =
     left: Number.isInteger(left) ? left : 0, seconds: Number.isInteger(seconds) ? seconds : 0, still: !!still }, now);
 const upnextChoice = (sessionId, { choice, now } = {}) => envelope('upnext', sessionId, { choice }, now);
 const activity = (sessionId, { now } = {}) => envelope('activity', sessionId, {}, now);
-const carryon = (sessionId, { from, now } = {}) => envelope('carryon', sessionId, { from }, now);
+// from 'episode' (2026-12-21): a row of the offer's episode list, `play`.
+const carryon = (sessionId, { from, play, now } = {}) => envelope('carryon', sessionId, from === 'episode' ? { from, play } : { from }, now);
 const subdelay = (sessionId, { mediaId, sec, now } = {}) => envelope('subdelay', sessionId, { mediaId, sec }, now);
 // CH+ / CH−. To the TV: the episode's name, or { none: true }. From the TV: the direction and whether to play it.
 const episode = (sessionId, { dir, title, none, now } = {}) => envelope('episode', sessionId,
@@ -181,9 +182,12 @@ const episodeAsk = (sessionId, { dir, go, now } = {}) => envelope('episode', ses
 // `kind: 'next'` (2026-12-15): "Up next" after a finished episode: the next one's title and what was finished, no position.
 // `gone` (2026-12-21), only with no offer: the name of the film the TV asked for that has left the Mac, so the TV can
 // say why its card went. An older TV ignores it.
-const lastwatched = (sessionId, { kind, title, positionSec, durationSec, finished, at, frame, gone, now } = {}) => envelope('lastwatched', sessionId,
+// `episodes` (2026-12-21), only with an offer: the folder's episode list ({ show, season, items, now }) for the card's
+// Episodes button. An older TV ignores it.
+const lastwatched = (sessionId, { kind, title, positionSec, durationSec, finished, at, frame, gone, episodes, now } = {}) => envelope('lastwatched', sessionId,
   typeof title !== 'string' ? (typeof gone === 'string' && gone ? { gone: gone.slice(0, 256) } : {}) : Object.assign(kind === 'next' ? { kind, title, finished, at } : { title, positionSec, durationSec, at },
-    typeof frame === 'string' ? { frame } : {}), now);
+    typeof frame === 'string' ? { frame } : {}, episodes && Array.isArray(episodes.items) ? { episodes: { show: episodes.show || '', season: episodes.season || '',
+      items: episodes.items.map((i) => ({ label: String(i.label || '').slice(0, 256), n: Number.isInteger(i.n) ? i.n : null })), now: episodes.now } } : {}), now);
 // mediaId: the film the news is about, so a report in flight when the film changes is not shown on the next one
 // (review 2026-12-15). Optional: an older Mac sends none.
 const download = (sessionId, { rate, sources, mediaId, now } = {}) => envelope('download', sessionId, { rate, sources, ...(typeof mediaId === 'string' ? { mediaId } : {}) }, now);
@@ -368,7 +372,10 @@ function parse(text) {
     if (['left', 'seconds'].some(k => has(m, k) && (!Number.isInteger(m[k]) || m[k] < 0 || m[k] > 600))) return { ok: false, why: 'invalid upnext count' };
     if (['still', 'close'].some(k => has(m, k) && typeof m[k] !== 'boolean')) return { ok: false, why: 'invalid upnext flag' };
   }
-  if (m.type === 'carryon' && m.from !== 'resume' && m.from !== 'start') return { ok: false, why: 'invalid carryon' };
+  if (m.type === 'carryon' && m.from !== 'resume' && m.from !== 'start' && !(m.from === 'episode' && Number.isInteger(m.play) && m.play >= 0 && m.play < 1000)) return { ok: false, why: 'invalid carryon' };
+  if (m.type === 'lastwatched' && has(m, 'episodes') && (!m.episodes || typeof m.episodes !== 'object' || !Array.isArray(m.episodes.items) || m.episodes.items.length > 300 ||
+    m.episodes.items.some((i) => !i || typeof i.label !== 'string' || i.label.length > 256) || !Number.isInteger(m.episodes.now) || m.episodes.now < 0 || m.episodes.now >= m.episodes.items.length ||
+    typeof m.episodes.show !== 'string' || m.episodes.show.length > 256 || typeof m.episodes.season !== 'string' || m.episodes.season.length > 64)) return { ok: false, why: 'invalid lastwatched episodes' };
   if (m.type === 'episodes' && (has(m, 'play') ? (!Number.isInteger(m.play) || m.play < 0 || m.play > 9999) :
     (!Array.isArray(m.items) || m.items.length > 300 || m.items.some((i) => !i || typeof i.label !== 'string' || i.label.length > 256) ||
      !Number.isInteger(m.now) || m.now < 0 || m.now >= m.items.length ||
