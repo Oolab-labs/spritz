@@ -15,5 +15,8 @@
   ],
   "disableBackHistoryAPI": true,
   "bgImage": "splash.png",
-  "splashBackground": "splash.png"
+  "splashBackground": "splash.png",
+  "screenSaverProperties": {
+    "preferredType": 2
+  }
 }
