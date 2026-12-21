@@ -54,7 +54,7 @@ function mac(state) {
   const calls = [];
   const ctx = Object.assign({
     activeReceiver: { id: 'lg' }, receiverMediaId: 'm1', sourceIntent: 1, receiverAdvanceId: null,
-    torrentQueue: [], torrentIdx: -1, playQueue: [], qIndex: -1, currentLocalPath: null,
+    torrentQueue: [], torrentIdx: -1, playQueue: [], qIndex: -1, detachedQueueSource: null, currentLocalPath: null,
     titleFromSrc: (s) => path.basename(s).replace(/\.[^.]+$/, ''),
     soda: { receiver: { command: (id, cmd, arg) => { calls.push(['tv', id, cmd, arg]); return Promise.resolve({ ok: true }); } },
       fsSiblings: async () => state.siblings || null },
@@ -64,7 +64,7 @@ function mac(state) {
   }, state);
   vm.createContext(ctx);
   vm.runInContext(source.slice(source.indexOf('// ---- TV episode keys'), source.indexOf('// ---- end TV episode keys')) +
-    '\nthis.sendList = sendEpisodeList; this.pick = tvEpisodePick; this.adv = () => receiverAdvanceId;', ctx);
+    '\nthis.sendList = sendEpisodeList; this.pick = tvEpisodePick; this.adv = () => receiverAdvanceId; this.target = episodeTarget;', ctx);
   return { ctx, get calls() { return JSON.parse(JSON.stringify(calls)); } };
 }
 const pack = [{ index: 4, name: PACK[0] }, { index: 7, name: PACK[1] }, { index: 2, name: PACK[2] }];
@@ -86,6 +86,7 @@ test('a folder and a queue; the playing one or out of range does nothing; only t
   await f.ctx.pick({ receiverId: 'lg', play: 0 });
   assert.deepEqual(f.calls.slice(-2), [['leave', false, true], ['open', '/m/S01E01.mkv', false, { autoNext: true }]]);
   const q = mac({ playQueue: ['/a/One.mkv', '/a/Two.mkv'], qIndex: 0 });
+  await q.ctx.sendList({ id: 'lg' }, 'm1');
   await q.ctx.pick({ receiverId: 'lg', play: 1 });
   assert.deepEqual(q.calls.slice(-1), [['queue', 1]]);
   const same = mac({ torrentQueue: pack, torrentIdx: 1 });
@@ -102,4 +103,34 @@ test('the Mac sends the list once the TV holds the film, and relays a pick', () 
   assert.match(main, /receivers\.on\('episodes-play', \(e\) => send\('receiver-event', \{ type: 'episodes', receiverId: e\.receiverId, play: e\.play \}\)\);/);
   assert.match(source, /else if \(ev\.type === 'episodes'\) tvEpisodePick\(ev\);/);
   assert.match(source, /else \{ enterReceiver\(r, res\.mediaId\); if \(typeof sendEpisodeList === 'function'\) sendEpisodeList\(r, res\.mediaId\); \}/);
+});
+
+// Review 2026-12-21 #6: the playing item removed from the queue (detachedQueueSource) is still what plays. The TV's
+// list marked the wrong row, that row couldn't be picked, and CH− said there was nothing before.
+test('the playing item removed from the queue: the list and CH+/CH− still walk around it', async () => {
+  // [One, Two, Three] playing Two; Two removed: playQueue [One, Three], qIndex 0, Two detached (removeQueueItem).
+  const st = { playQueue: ['/a/One.mkv', '/a/Three.mkv'], qIndex: 0, detachedQueueSource: '/a/Two.mkv' };
+  const m = mac(st);
+  await m.ctx.sendList({ id: 'lg' }, 'm1');
+  assert.deepEqual(m.calls[0][3], { mediaId: 'm1', names: ['One.mkv', 'Two.mkv', 'Three.mkv'], now: 1 });
+  await m.ctx.pick({ receiverId: 'lg', play: 0 });
+  assert.deepEqual(m.calls.slice(-1), [['queue', 0]]);
+  const n = mac(st);
+  await n.ctx.sendList({ id: 'lg' }, 'm1');
+  await n.ctx.pick({ receiverId: 'lg', play: 2 });
+  assert.deepEqual(n.calls.slice(-1), [['queue', 1]], 'Three is at 1 in the queue itself');
+  const t = mac(st);
+  assert.equal((await t.ctx.target('prev')).title, 'One');
+  assert.equal((await t.ctx.target('next')).title, 'Three');
+  const only = mac({ playQueue: ['/a/One.mkv'], qIndex: -1, detachedQueueSource: '/a/Two.mkv' });
+  assert.equal((await only.ctx.target('next')).title, 'One', 'removed while first: the rest still follows');
+});
+
+test('a pick made on a list the queue has since changed under is not played; the TV gets the new list', async () => {
+  const st = { playQueue: ['/a/One.mkv', '/a/Two.mkv', '/a/Three.mkv'], qIndex: 0 };
+  const m = mac(st);
+  await m.ctx.sendList({ id: 'lg' }, 'm1');
+  m.ctx.playQueue = ['/a/One.mkv', '/a/Three.mkv'];   // Two removed on the Mac after the TV got its list
+  await m.ctx.pick({ receiverId: 'lg', play: 2 });
+  assert.deepEqual(m.calls.slice(1), [['tv', 'lg', 'episodes', { mediaId: 'm1', names: ['One.mkv', 'Three.mkv'], now: 0 }]]);
 });

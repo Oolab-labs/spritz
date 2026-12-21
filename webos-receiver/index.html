@@ -63,16 +63,18 @@
   #carry .p i { display: block; height: 100%; width: 0; background: var(--blue); }
   #carry .btnrow { margin-top: 28px; gap: 16px; }
   /* Episodes list from the Ready screen (mockup tv-redesign/episodes B). */
-  #eplist { position: absolute; left: var(--safe); right: var(--safe); top: 200px; bottom: 150px; display: grid; grid-template-columns: 560px 1fr; gap: 64px; }
+  #eplist { position: absolute; left: var(--safe); right: var(--safe); width: auto; top: 200px; bottom: 150px; display: grid; grid-template-columns: 560px 1fr; gap: 64px; }
   #eplist[hidden] { display: none; }
   #eplist .show { font-size: 56px; font-weight: 700; letter-spacing: -1px; line-height: 1.05; overflow-wrap: anywhere; }
   #eplist .meta { font-size: 28px; color: var(--ink2); margin-top: 16px; }
   #eplist .eprows { display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
   #eplist .eprows::after { content: ''; flex: 0 0 400px; }
-  #eplist .eprows button { flex-shrink: 0; display: grid; grid-template-columns: 96px 1fr auto; align-items: center; height: 76px; padding: 0 28px; border-radius: 18px;
+  #eplist .eprows button { flex-shrink: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; column-gap: 24px; align-items: center; width: 100%; height: 76px; padding: 0 28px; border-radius: 18px;
     font-size: 30px; font-weight: 500; text-align: left; background: transparent; color: var(--ink); }
   /* Number and note take the row's colour, dimmed, so they read on the white focus fill too. */
   #eplist .eprows button .ep-num { color: inherit; opacity: .5; font-variant-numeric: tabular-nums; font-weight: 600; }
+  /* One line per row: a long name ends in an ellipsis rather than wrapping beside "You stopped here". */
+  #eplist .eprows button .ep-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   #eplist .eprows button .ep-det { font-size: 24px; color: inherit; opacity: .65; }
   #eplist .eprows button:focus { outline: none; background: var(--ink); color: var(--on-ink); }
   #home button, #pairbox button, #fail button { height: 76px; padding: 0 40px; border-radius: 38px; font-size: 28px; font-weight: 600;
@@ -564,6 +566,7 @@ var refusal = null;    // why the last Mac was not trusted; stays on screen thro
 /* Told to the Mac only once authenticated: what we are, and what we are already doing. Splitting
  * this out of the hello handler is what keeps "who am I" separate from "am I allowed to speak". */
 function announce() {
+  if (typeof flushAway === 'function') flushAway();
   send('capabilities', { reported: reportedCapabilities() });
   lastTrackSnapshot = null;
   if (media.id) {
@@ -576,6 +579,7 @@ function announce() {
 }
 
 function showPairing(message, code) {
+  if (typeof readyEps !== 'undefined' && readyEps) closeReadyEpisodes();
   var box = document.getElementById('pairbox');
   var appearing = box.style.display === 'none';
   box.style.display = 'block';
@@ -685,11 +689,16 @@ function send(type, fields) {
 /* The TV left Spritz (scope SCOPE-tv-platform item 6, LG lifecycle docs): Home, another input or app, or sleep hides
  * the page and then suspends it. Tell the Mac at once, best effort (the socket may already be going), and again when
  * it is back (visible, or Spritz chosen again from the launcher). Only on a change. */
-var awaySent = null;
+var awaySent = null, awayWant = null;
 function noteVisibility() {
-  var hidden = !!(document.hidden || document.webkitHidden);
-  if (hidden === awaySent || (awaySent === null && !hidden)) return;
-  if (send('away', { hidden: hidden })) awaySent = hidden;
+  awayWant = !!(document.hidden || document.webkitHidden);
+  flushAway();
+}
+/* Also on every proven connection (announce): after Home the socket is usually down when the page comes back, so
+ * the "back" message fails; it goes once the Mac is reachable again (review 2026-12-21 #1). */
+function flushAway() {
+  if (awayWant === null || awayWant === awaySent || (awaySent === null && !awayWant)) return;
+  if (send('away', { hidden: awayWant })) awaySent = awayWant;
 }
 if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('visibilitychange', noteVisibility);
@@ -1009,6 +1018,7 @@ function startPairCountdown(localExpiry) {
 }
 
 function showFind(message) {
+  if (typeof readyEps !== 'undefined' && readyEps) closeReadyEpisodes();
   var appearing = el('findbox').hidden;
   el('pairbox').style.display = 'none';
   el('statusbox').style.display = 'none';
@@ -1090,7 +1100,11 @@ var readyEps = null, carryPickTitle = null; /* the Episodes list from the card (
 function carryPhase() { return carryGone ? 'gone' : carryWaiting ? 'starting' : carryFailed ? 'failed' : undefined; }
 function paintCarry() {
   var v = window.SpritzCarryOn ? SpritzCarryOn.view(lastOffer, Date.now(), carryPhase()) : null;
-  var show = !!(v && macLinked && authed && !media.id && !refusal && !readyEps);
+  var allowed = !!(v && macLinked && authed && !media.id && !refusal);
+  /* The list belongs to the card: when the card can't be shown (disconnect, refusal, a film), neither can the list,
+   * or it hides the status and keeps the remote (review 2026-12-21 #2). */
+  if (readyEps && !allowed) { closeReadyEpisodes(); return; }
+  var show = allowed && !readyEps;
   var box = el('carry'), was = !box.hidden;
   box.hidden = !show;
   if (!show) return;
@@ -1153,7 +1167,7 @@ function openReadyEpisodes() {
     var r = SpritzEpisodeList.row(readyEps, i), b = document.createElement('button');
     b.type = 'button';
     var num = document.createElement('span'); num.className = 'ep-num'; num.textContent = r.num;
-    var name = document.createElement('span'); name.textContent = r.label;
+    var name = document.createElement('span'); name.className = 'ep-name'; name.textContent = r.label;
     var det = document.createElement('span'); det.className = 'ep-det'; det.textContent = i === readyEps.now ? 'You stopped here' : '';
     b.appendChild(num); b.appendChild(name); b.appendChild(det);
     b.onclick = (function (at) { return function () { if (readyEps) { readyEps.index = at; readyEpisodesKey('ok'); } }; })(i);
@@ -2383,7 +2397,7 @@ function episodesKey(k) {
   if (k !== 'ok') return false;
   var at = epMenu.index, menu = epMenu;
   if (at === menu.now) { closeEpisodes(); return true; }
-  send('episodes', { mediaId: menu.mediaId, play: at });
+  if (!send('episodes', { mediaId: menu.mediaId, play: at })) return true; /* Mac unreachable: no false "Starting…" (review 2026-12-21 #5) */
   closeEpisodes();
   if (episodeState()) { SpritzEpisodeKeys.start(epState, SpritzEpisodeList.row(menu, at).label, Date.now()); paintEpisodeCard(); }
   return true;

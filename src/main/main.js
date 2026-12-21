@@ -697,11 +697,12 @@ if (!gotLock) {
     if (c) maybePrefetchOffer(c); // opt-in: start fetching it before Resume is pressed
     if (!c) return null;
     // The folder's episodes, for the card's Episodes button (mockup episodes A/B). Never holds the offer back.
-    const episodes = await readyEpisodes.listForKey(c.key, siblingsOf).catch(() => null);
+    const noted = lastStore.get(receiverId);
+    const episodes = await readyEpisodes.listForKey(c.key, siblingsOf, noted && noted.pack).catch(() => null);
     return episodes ? Object.assign({}, c.offer, { episodes }) : c.offer;
   }
-  ipcMain.on('receiver:note-last', (_e, { receiverId, key, title, next } = {}) => {
-    try { lastStore.note(String(receiverId || ''), String(key || ''), String(title || ''), Date.now(), next && typeof next === 'object' ? { key: String(next.key || ''), title: String(next.title || '') } : null); } catch (e) {}
+  ipcMain.on('receiver:note-last', (_e, { receiverId, key, title, next, pack } = {}) => {
+    try { lastStore.note(String(receiverId || ''), String(key || ''), String(title || ''), Date.now(), next && typeof next === 'object' ? { key: String(next.key || ''), title: String(next.title || '') } : null, Array.isArray(pack) ? pack : null); } catch (e) {}
   });
   const { markMissing } = require('./recent-files'); // Continue Watching hides files that are gone
   const readyEpisodes = require('./receiver-ready-episodes');
@@ -2199,9 +2200,10 @@ if (!gotLock) {
       const chosen = await lastWatchedChoice(e.receiverId).catch(() => null);
       if (!chosen) { receivers.announceLast(e.receiverId, { gone: await goneTitle(e.receiverId) }); return; }
       if (e.from === 'episode') { // a row of the offer's episode list: that file, at its saved spot if it has one
-        const key = await readyEpisodes.keyForRow(chosen.key, e.play, siblingsOf).catch(() => null);
-        if (!key) { receivers.announceLast(e.receiverId); return; }
-        send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key, title: path.basename(key), resume: true });
+        const noted = lastStore.get(e.receiverId);
+        const pick = await readyEpisodes.pickRow(chosen.key, e.play, siblingsOf, noted && noted.pack).catch(() => null);
+        if (!pick) { receivers.announceLast(e.receiverId); return; }
+        send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: pick.key, title: pick.title, resume: true });
         return;
       }
       send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: chosen.key, title: chosen.offer.title, resume: chosen.next ? true : e.from === 'resume' });

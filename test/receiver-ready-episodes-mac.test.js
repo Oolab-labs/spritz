@@ -21,3 +21,49 @@ test('a picked row is the key of that file; out of range, a lone file or a torre
   assert.equal(await ready.listForKey('/m/other.mkv', sib), null);
   assert.equal(await ready.listForKey('magnet:?xt=urn:btih:abc#3', sib), null);
 });
+
+// Torrent season packs (2026-12-21): the window notes the pack's files with the TV's last film (it alone knows
+// them), so the Ready screen's list works after the torrent has stopped.
+const store = require('../src/main/receiver-last');
+const KEY = require('../src/renderer/episode-key');
+const MAG = 'magnet:?xt=urn:btih:' + 'a'.repeat(40);
+const PACK = [{ name: 'Show.S01E01.mkv', index: 4 }, { name: 'Show.S01E02.Pilot.mkv', index: 2 }, { name: 'Show.S01E03.mkv', index: 7 }];
+
+test('a torrent pack: the list comes from the noted files, on the stopped file', async () => {
+  const l = await ready.listForKey(KEY.make(MAG, 2), sib, PACK);
+  assert.deepEqual(l.items.map((i) => i.label), ['Episode 1', 'Episode 2 · Pilot', 'Episode 3']);
+  assert.equal(l.now, 1);
+  assert.equal(await ready.listForKey(KEY.make(MAG, 9), sib, PACK), null, 'a file not in the pack');
+  assert.equal(await ready.listForKey(KEY.make(MAG, 2), sib, null), null, 'no pack noted');
+});
+
+test('a torrent pack: a picked row is that file of the same torrent, with its name', async () => {
+  assert.deepEqual(await ready.pickRow(KEY.make(MAG, 2), 2, sib, PACK), { key: KEY.make(MAG, 7), title: 'Show.S01E03.mkv' });
+  assert.equal(await ready.pickRow(KEY.make(MAG, 2), 3, sib, PACK), null);
+  assert.deepEqual(await ready.pickRow('/m/Show.S01E02.Pilot.mkv', 0, sib, null), { key: '/m/Show.S01E01.mkv', title: 'Show.S01E01.mkv' });
+});
+
+test('the store keeps a valid pack with the TV last film, and drops a bad one', () => {
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'last-')), 'last.json');
+  const s = store.createStore(f);
+  s.note('lg-1', KEY.make(MAG, 2), 'Show S01E02', 1, null, PACK);
+  assert.deepEqual(s.get('lg-1').pack, PACK);
+  assert.deepEqual(store.createStore(f).get('lg-1').pack, PACK, 'survives a restart');
+  s.note('lg-1', KEY.make(MAG, 2), 'Show S01E02', 2, null, [{ name: 5, index: 'x' }]);
+  assert.equal('pack' in s.get('lg-1'), false);
+  s.note('lg-1', KEY.make(MAG, 2), 'Show S01E02', 3, null, Array.from({ length: 501 }, (_, i) => ({ name: 'E' + i, index: i })));
+  assert.equal('pack' in s.get('lg-1'), false, 'too long');
+});
+
+test('window: a torrent pack being cast is noted as its files; a single file or a folder is not', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../src/renderer/renderer.js'), 'utf8');
+  const a = src.indexOf('function tvPackFiles('), b = src.indexOf('\n}\n', a);
+  assert.ok(a > 0, 'tvPackFiles');
+  const vm = require('vm'), ctx = { torrentQueue: [{ name: 'a.mkv', index: 4, length: 9 }, { name: 'b.mkv', index: 2 }], torrentIdx: 0, torrentBase: MAG };
+  vm.createContext(ctx); vm.runInContext(src.slice(a, b + 2), ctx);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.tvPackFiles())), [{ name: 'a.mkv', index: 4 }, { name: 'b.mkv', index: 2 }]);
+  ctx.torrentQueue = [{ name: 'a.mkv', index: 0 }]; assert.equal(ctx.tvPackFiles(), null);
+  ctx.torrentQueue = []; ctx.torrentBase = null; assert.equal(ctx.tvPackFiles(), null);
+  assert.match(src, /soda\.receiver\.noteLast\(target\.id, currentKey, currentTitle, tvNextEpisode\(\), tvPackFiles\(\)\)/);
+});

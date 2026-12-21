@@ -95,3 +95,35 @@ test('markup: the button on the card and the list screen', () => {
   assert.match(html, /<div id="eplist" class="body" hidden>/);
   assert.match(html, /<script src="episode-list\.js"><\/script>/);
 });
+
+// Seen on the LG (2026-12-21, Haunted Hotel S02): "Episode 3 · The Witch" wrapped to two lines on the focused row,
+// beside "You stopped here". A row is one line: the name ends in an ellipsis instead, and rows span the column.
+test('a row is one line: the name gets an ellipsis, the row the column width', () => {
+  const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
+  const rule = (sel) => { const i = css.indexOf(sel + ' {'); assert.ok(i >= 0, sel); return css.slice(i, css.indexOf('}', i)); };
+  assert.match(rule('#eplist .eprows button'), /width: 100%/);
+  assert.match(rule('#eplist'), /right: var\(--safe\); width: auto;/, 'the list spans the screen, not the .body box (1200 px)');
+  const name = rule('#eplist .eprows button .ep-name');
+  for (const d of [/white-space: nowrap/, /overflow: hidden/, /text-overflow: ellipsis/, /min-width: 0/]) assert.match(name, d);
+  assert.match(html, /name\.className = 'ep-name'; name\.textContent = r\.label;/);
+});
+
+// Review 2026-12-21 #2: the list stayed up (status hidden, remote captured) after a disconnect or a refusal.
+for (const [what, set] of [['the Mac drops', (c) => { c.macLinked = false; }], ['auth is lost', (c) => { c.authed = false; }],
+  ['the Mac refuses this TV', (c) => { c.refusal = 'removed'; }]]) {
+  test(`the Ready list closes and gives the status back when ${what}`, () => {
+    const p = page();
+    p.ctx.offer(OFFER); p.ctx.openList();
+    assert.equal(p.els.eplist.hidden, false);
+    set(p.ctx); p.ctx.paintCarry();
+    assert.equal(p.els.eplist.hidden, true);
+    assert.equal(p.els.statusbox.style.visibility, '');
+    assert.equal(p.ctx.key('down'), false, 'the arrows go back to the screen');
+  });
+}
+test('pairing and find screens close the Ready list first', () => {
+  for (const f of ['showPairing', 'showFind']) {
+    const s = html.indexOf('function ' + f + '('), body = html.slice(s, html.indexOf('\n}', s));
+    assert.match(body, /closeReadyEpisodes\(\)/, f);
+  }
+});
