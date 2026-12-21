@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1920,height=1080">
 <title>Spritz Receiver</title>
-<script>document.documentElement.className += ' launching'; /* launch-anim.js: hide #home until the bubbles land */</script>
+<script>document.documentElement.className += ' launching'; /* launch-anim.js: hide the mark until the bubbles land in it */</script>
 <style>
   /* Television, not desktop: 10-foot distance, so nothing here is sized for a mouse. The palette
      is Spritz's own dark ground rather than a streaming-service gradient — this is a receiver, and
@@ -86,10 +86,9 @@
   @keyframes sweep { 0% { transform: translateX(-70%) scaleX(.6); } 50% { transform: translateX(75%) scaleX(1); } 100% { transform: translateX(220%) scaleX(.6); } }
   @media (prefers-reduced-motion: reduce) { .seek::after { left: 30%; transform: none; animation: breathe 2.4s ease-in-out infinite; } }
   @keyframes breathe { 50% { opacity: .35; } }
-  /* Launch animation (launch-anim.js): home is hidden until it lands. If the script never runs, the
-     home screen still appears after 4 s; launch-anim.js removes the class long before that. */
-  html.launching #home #mark, html.launching #home .wordmark, html.launching #home .body, html.launching #home #statusline {
-    opacity: 0; animation: launchreveal .3s 4s forwards; }
+  /* Launch animation (launch-anim.js, variant A "Text first"): only the mark waits for the bubbles; the Ready screen
+     is readable from the first frame. If the script never runs, the mark still appears after 2 s. */
+  html.launching #home #mark { opacity: 0; animation: launchreveal .3s 2s forwards; }
   @keyframes launchreveal { to { opacity: 1; } }
 
   #statusline { position: absolute; left: var(--safe); right: var(--safe); bottom: 80px; display: flex; align-items: center; gap: 40px;
@@ -538,11 +537,10 @@ var el = function (id) { return document.getElementById(id); };
   c.width = c.height = size;
   try { SpritzBubbles.mark(c.getContext('2d'), size, 0, 0, { crisp: true, noField: true }); } catch (e) {}
 })();
-/* Once per launch: the bubbles rise and land on the mark above (launch-anim.js). A key or a cast skips it. */
+/* Once per launch: the bubbles rise into the mark above (launch-anim.js). A cast skips it; a key skips it and acts. */
 var launch = null;
 try {
-  launch = window.SpritzLaunch ? SpritzLaunch.play({ mark: el('mark'), word: document.querySelector('#home .wordmark'),
-    text: [el('statusbox'), el('findbox'), el('statusline')], bubbles: window.SpritzBubbles }) : null;
+  launch = window.SpritzLaunch ? SpritzLaunch.play({ mark: el('mark'), bubbles: window.SpritzBubbles }) : null;
 } catch (e) { launch = null; }
 if (!launch) { var rootEl = document.documentElement; if (rootEl) rootEl.className = String(rootEl.className || '').replace(/\blaunching\b/g, ''); }
 var video = el('v');
@@ -2656,7 +2654,7 @@ document.addEventListener('keydown', function (e) {
   noteRemoteActivity();
   var k = e.keyCode;
   if ((k === 48 || k === 96) && !typingInField()) debugTap();
-  if (typeof launch !== 'undefined' && launch && launch.running()) { launch.skip(); e.preventDefault(); return; } // a key skips the launch animation
+  if (typeof launch !== 'undefined' && launch && launch.running()) launch.skip(); /* a key ends the launch animation and still acts (OK at 0.4 s resumes) */
   /* Mid-film pairing overlay: it owns the remote while it is up. OK asks for a code, Back dismisses it
      and leaves the film playing; nothing reaches the film behind it (ui-ux-review #5). */
   var pb = el('pairbox');
