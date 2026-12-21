@@ -1,8 +1,6 @@
 'use strict';
 // The TV app's launch: the webOS splash was the mark and "SPRITZ" baked into a 1920x1080 PNG, which the TV
-// scales and which read as blurry. It becomes a flat fill, and the app plays concept A of
-// assessment-2026-12/tv-launch-anim (chosen 2026-12-09): three bubbles rise, settle into the mark at the
-// centre, then glide to the Ready screen's mark slot; the wordmark and text fade in.
+// scales and which read as blurry. It becomes a flat fill, and the app draws the mark's bubbles itself.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
@@ -15,65 +13,52 @@ const L = require('../webos-receiver/launch-anim.js');
 const LAYOUT = [[178, 205, 133], [363, 99, 49], [373, 368, 95]];
 const SLOT = { x: 128, y: 88, size: 56 }; // .brand: left var(--safe), top 88px; #mark --m:56px
 
-test('it is short: done by 2.5 s', () => {
-  assert.ok(L.DURATION > 1.5 && L.DURATION <= 2.5, String(L.DURATION));
+// Variant A, "Text first" (assessment-2026-12/tv-redesign/launch-home, chosen 2026-12-21): the Ready screen and the
+// "You stopped here" card are readable from the first frame; only the three bubbles move, rising straight into the
+// 56px mark in 0.8 s. A remote press during it acts (OK resumes); it no longer only skips the animation.
+test('it is short: done by 0.8 s', () => {
+  assert.ok(L.DURATION > 0.5 && L.DURATION <= 0.8, String(L.DURATION));
   assert.equal(L.frame(L.DURATION).done, true);
   assert.equal(L.frame(L.DURATION - 0.05).done, false);
 });
 
-test('it opens on an empty screen: no bubble, mark, wordmark or text visible at t=0', () => {
+test('text first: the wordmark and text are fully shown from t=0; only the mark waits for the bubbles', () => {
+  for (const t of [0, 0.2, 0.5, L.DURATION]) { const f = L.frame(t); assert.deepEqual([f.word, f.text, f.wordX, f.textY], [1, 1, 0, 0], String(t)); }
   const f = L.frame(0);
+  assert.equal(f.mark, 0);
   assert.ok(f.bubbles.every((b) => b.alpha === 0 || b.y - b.r > 1080), JSON.stringify(f.bubbles));
-  assert.deepEqual([f.mark, f.word, f.text], [0, 0, 0]);
 });
 
-// Measured on the LG (2026-12-09): fading the full-screen #home (gradients, 4K layer) dropped the second half to
-// 20-30 fps. Its background stays put (the splash is the same ground); only the small pieces fade.
-test('the full-screen home layer is never faded; the page hides only its pieces', () => {
+test('the page hides only the mark at launch, never the text or the full-screen home layer', () => {
   assert.equal(L.frame(0).home, undefined);
   const css = page.slice(page.indexOf('<style>'), page.indexOf('</style>'));
   assert.doesNotMatch(css, /html\.launching #home\s*\{/);
-  for (const sel of ['#mark', '.wordmark', '.body', '#statusline']) assert.match(css, new RegExp('html\\.launching #home ' + sel.replace('.', '\\.')), sel);
+  assert.match(css, /html\.launching #home #mark\s*\{/);
+  for (const sel of ['.wordmark', '.body', '#statusline']) assert.doesNotMatch(css, new RegExp('html\\.launching #home ' + sel.replace('.', '\\.')), sel);
 });
 
-test('the three bubbles settle into the mark at the centre before the glide', () => {
-  const f = L.frame(L.GLIDE[0] - 0.01);
+test('the bubbles rise straight into the Ready screen mark slot, which then takes over; no centre-stage moment', () => {
+  const k = SLOT.size / 512;
+  for (let t = 0; t <= L.DURATION; t += 0.02) for (const b of L.frame(t).bubbles) assert.ok(b.r <= LAYOUT[b.i][2] * k + 0.01, 'never larger than in the mark ' + t);
+  const f = L.frame(L.DURATION - 0.001);
   assert.equal(f.bubbles.length, 3);
-  const k = L.BIG / 512;
-  f.bubbles.forEach((b, i) => {
-    assert.ok(Math.abs(b.x - (L.CENTER.x + LAYOUT[i][0] * k)) < 1.5, 'x ' + i);
-    assert.ok(Math.abs(b.y - (L.CENTER.y + LAYOUT[i][1] * k)) < 1.5, 'y ' + i);
-    assert.ok(Math.abs(b.r - LAYOUT[i][2] * k) < 0.5, 'r ' + i);
-    assert.equal(b.alpha, 1);
-  });
-});
-
-test('the glide ends exactly on the Ready screen mark slot, which then takes over', () => {
-  const f = L.frame(L.GLIDE[1] - 0.001), k = SLOT.size / 512;
   f.bubbles.forEach((b, i) => {
     assert.ok(Math.abs(b.x - (SLOT.x + LAYOUT[i][0] * k)) < 1, 'x ' + i);
     assert.ok(Math.abs(b.y - (SLOT.y + LAYOUT[i][1] * k)) < 1, 'y ' + i);
   });
-  const end = L.frame(L.GLIDE[1] + 0.01);
+  const end = L.frame(L.DURATION);
   assert.equal(end.bubbles.length, 0);
   assert.equal(end.mark, 1);
 });
 
-test('the mark, wordmark and text are fully shown at the end', () => {
-  const f = L.frame(L.DURATION);
-  assert.deepEqual([f.word, f.text, f.mark], [1, 1, 1]);
-});
-
-test('bubbles are never drawn larger than their sprite (no upscaling blur)', () => {
-  for (let t = 0; t <= L.DURATION; t += 0.02) for (const b of L.frame(t).bubbles) assert.ok(b.r <= LAYOUT[b.i][2] * L.BIG / 512 + 0.01, t + ' ' + b.i);
-});
-
-test('the page plays it once at launch; a remote key or a cast skips to the end', () => {
+test('the page plays it once at launch; a cast skips it; a remote key skips it and still acts', () => {
   const at = (s) => { const i = page.indexOf(s); assert.ok(i >= 0, s); return i; };
   assert.ok(at('<script src="launch-anim.js"></script>') > at('<script src="bubbles.js"></script>'));
   assert.equal(page.match(/SpritzLaunch\.play\(/g).length, 1);
   const keys = page.slice(at("document.addEventListener('keydown'"));
-  assert.match(keys.slice(0, 400), /launch\.skip\(\)/, 'first thing a key does is skip');
+  const line = keys.slice(0, 600).split('\n').find((l) => /launch\.skip\(\)/.test(l));
+  assert.ok(line, 'a key skips it');
+  assert.doesNotMatch(line, /return/, 'the key is not swallowed: it goes on to act');
   const load = page.slice(at('function load(m) {'));
   assert.match(load.slice(0, 300), /launch\.skip\(\)/, 'a cast skips it');
 });
