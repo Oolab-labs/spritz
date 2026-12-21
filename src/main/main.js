@@ -692,14 +692,20 @@ if (!gotLock) {
     const c = await markMissing([{ src }]).then((r) => r[0] || {}).catch(() => ({}));
     return c.missing ? receiverLast.displayTitle(e.title || path.basename(String(src))) : null;
   }
+  // What each TV's card offered in its Episodes list: a pick maps to those rows, not to the folder as it is when
+  // OK is pressed (review 2026-12-21 #3).
+  const readyOffered = new Map();
   async function lastWatchedOffer(receiverId) {
     const c = await lastWatchedChoice(receiverId);
     if (c) maybePrefetchOffer(c); // opt-in: start fetching it before Resume is pressed
+    readyOffered.delete(receiverId);
     if (!c) return null;
     // The folder's episodes, for the card's Episodes button (mockup episodes A/B). Never holds the offer back.
     const noted = lastStore.get(receiverId);
-    const episodes = await readyEpisodes.listForKey(c.key, siblingsOf, noted && noted.pack).catch(() => null);
-    return episodes ? Object.assign({}, c.offer, { episodes }) : c.offer;
+    const offered = await readyEpisodes.offerFor(c.key, siblingsOf, noted && noted.pack).catch(() => null);
+    if (!offered) return c.offer;
+    readyOffered.set(receiverId, offered);
+    return Object.assign({}, c.offer, { episodes: offered.list });
   }
   ipcMain.on('receiver:note-last', (_e, { receiverId, key, title, next, pack } = {}) => {
     try { lastStore.note(String(receiverId || ''), String(key || ''), String(title || ''), Date.now(), next && typeof next === 'object' ? { key: String(next.key || ''), title: String(next.title || '') } : null, Array.isArray(pack) ? pack : null); } catch (e) {}
@@ -2200,8 +2206,7 @@ if (!gotLock) {
       const chosen = await lastWatchedChoice(e.receiverId).catch(() => null);
       if (!chosen) { receivers.announceLast(e.receiverId, { gone: await goneTitle(e.receiverId) }); return; }
       if (e.from === 'episode') { // a row of the offer's episode list: that file, at its saved spot if it has one
-        const noted = lastStore.get(e.receiverId);
-        const pick = await readyEpisodes.pickRow(chosen.key, e.play, siblingsOf, noted && noted.pack).catch(() => null);
+        const pick = readyEpisodes.pickOffered(readyOffered.get(e.receiverId), chosen.key, e.play);
         if (!pick) { receivers.announceLast(e.receiverId); return; }
         send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: pick.key, title: pick.title, resume: true });
         return;
