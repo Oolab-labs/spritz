@@ -1367,6 +1367,9 @@ if (!gotLock) {
     castLog('the TV closed the Cast connection during ' + during + (Number.isFinite(at) ? ' at ' + Math.round(at) + 's (stream clock)' : '') +
       ', drop ' + (drops || 1) + ' in the last minute' + castDropTrace.describe(trace));
   });
+  // Each step of a fresh Cast connection, with time since it began: tells a slow TV connection apart from a
+  // slow Cast app launch, which used to share one 12 s limit and looked the same in the log.
+  cast.on('connect-step', ({ step, ms } = {}) => { castLog('Cast ' + step + (step === 'connecting' ? '' : ' after ' + ms + 'ms')); });
   cast.on('connection-error', ({ message, during, trace } = {}) => {
     castLog('Cast connection error during ' + during + ': ' + message + castDropTrace.describe(trace));
   });
