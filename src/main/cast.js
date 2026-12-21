@@ -33,6 +33,9 @@ const { createDiscoveryHealth } = require('./discovery-health');
 const { lanSubnets, parseHosts } = require('./lan-hosts'); // shared with dlna.js: same subnets, same manual-host rule
 
 const { pollStatus } = require('./cast-poll');
+// Connect, launch and load used to share one 12 s limit. A launch alone can take ~12 s on an LG, so it has its own.
+const LAUNCH_TIMEOUT = 30000;
+
 module.exports = function createCast() {
   const ev = new EventEmitter();
   const devices = new Map(); // host → { host, name }
@@ -438,6 +441,8 @@ module.exports = function createCast() {
     if (myGen !== castGen) return;
     const { Client } = castLib();
     const c = client = new Client();
+    const startedAt = Date.now();
+    ev.emit('connect-step', { step: 'connecting', host, ms: 0 });
     // Connect timeout: castv2's connect callback never fires for an unreachable TV — without
     // this the UI hangs in "connecting" forever and chromecasting state is never reset.
     to = setTimeout(() => {
@@ -482,6 +487,13 @@ module.exports = function createCast() {
     });
     c.connect(host, () => {
       if (myGen !== castGen) { clearTimeout(to); try { c.removeAllListeners(); c.close(); } catch (x) {} return; } // a newer load/stop won — abandon
+      // The TV answered, so it is not asleep: the 12 s connect limit and its wake-and-retry no longer
+      // apply. Launching the Cast app can take that long by itself (11.9 s on the LG switching from the
+      // Spritz Receiver app, 2026-12-17), and tearing the connection down mid-launch failed the cast
+      // twice over ~28 s. The launch and load get their own limit, the same as a LOAD on a live session.
+      clearTimeout(to);
+      to = setTimeout(() => { if (myGen === castGen) failConnection(new Error('Chromecast app launch timed out')); }, LAUNCH_TIMEOUT);
+      ev.emit('connect-step', { step: 'connected', host, ms: Date.now() - startedAt });
       connectedHost = host;
       // The TV closing the socket reaches only castv2's own client. Our teardown nulls `client` before
       // it closes anything, so `c !== client` there means we closed it ourselves.
@@ -491,6 +503,7 @@ module.exports = function createCast() {
       c.launch(castLib().DefaultMediaReceiver, (err, p) => {
         if (myGen !== castGen) { clearTimeout(to); try { c.removeAllListeners(); c.close(); } catch (x) {} return; }
         if (err) { ev.emit('error', { message: err.message }); return done(err); }
+        ev.emit('connect-step', { step: 'launched', host, ms: Date.now() - startedAt });
         player = p;
         startStatusPoll(p);
         // The TV closed the Cast app: Home on the remote, another input, or another phone casting.
