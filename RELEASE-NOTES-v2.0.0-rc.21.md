@@ -35,6 +35,10 @@ Already checked on an LG webOS TV (2024 model), on development builds as each ch
 - rc.21 build 2 (packaged, Dec 21): a torrent seeked near its end on the Spritz TV app ends and Up Next plays the
   next episode; with **Get ready for Resume on the TV** on, Resume played after 5 seconds.
 
+- rc.21 build 4 (packaged, Dec 21): not yet run as a whole; its new parts were each checked on the LG on development
+  builds (episode keys and both Episodes lists on a three-file folder, the launch timing, *the TV left Spritz* when
+  another app opened). Not run: Home, input switching and sleep; the screensaver itself.
+
 - rc.21 build 3 (packaged, Dec 21): the new picker with one and with three audio tracks; the seek, connected and
   Up next animations; *You stopped here* disappearing once its film is gone; and a real torrent stall: the card
   offers **Keep waiting** and **Stop** after a minute, and **Stop** brings the film back to the Mac.
@@ -50,6 +54,12 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac; with an older Mac the T
   the film again. *(Mac)*
 - **Up next:** after an episode ends, the ready screen offers the next one in the folder or season pack. *(Mac)*
 - A film resumed on the Mac and sent straight to the TV starts at the resume point, not at 0:00. *(Mac)*
+- **Episodes:** during a film, an **Episodes** button beside Audio & subtitles lists every episode in the season
+  pack, queue or folder; OK plays one, and the film keeps playing until it arrives. The *You stopped here* card also
+  gets **Episodes**, a full list that opens on the episode you stopped in (folders of local files; not yet torrent
+  packs). *(Mac)*
+- **CH+ / CH−** on the remote: press once to see the next or previous episode, again to play it. *(Mac)*
+- If the film offered on *You stopped here* is no longer on the Mac, the card says so instead of doing nothing. *(Mac)*
 
 **Knowing what's going on**
 - **A stalled torrent shows a card** with the download rate and number of sources. After a minute with nothing
@@ -58,6 +68,11 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac; with an older Mac the T
 - New notices: *Press OK to play* when the TV won't start a film by itself, *Couldn't resume at 42:10*, and
   *Switching to Japanese audio…*.
 - **The TV names your Mac**, for example *Connected to Kenny's MacBook Pro*. *(Mac)*
+- **When the TV leaves Spritz** (another app, Home, another input), the Mac says so at once instead of showing a
+  film still playing; if the TV closes the app, the film comes back to the Mac with *The TV left Spritz*. *(Mac)*
+- **Faster launch:** the ready screen and *You stopped here* are readable at once instead of after a 2.5 s
+  animation, and a remote press during the launch acts instead of only skipping it.
+- The TV's screensaver now dims only Spritz's controls when a film is paused, not the picture.
 
 **Subtitles and audio**
 - **A new, quieter audio & subtitles picker:** a narrow panel on the right while the film keeps playing. It lists
