@@ -27,6 +27,7 @@ const store = require('./receiver-store');
 const targets = require('./receiver-targets');
 const subLanguage = require('./receiver-sub-language');
 const { shouldLoad } = require('./receiver-session');
+const { displayTitle } = require('./receiver-last');
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -430,6 +431,15 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       ev.emit('upnext-choice', { receiverId: s.receiverId, choice: msg.choice });
     });
 
+    // CH+ / CH−: the viewer asked for the next or previous episode (go: false names it, go: true plays it). Only the
+    // receiverId, the direction and that flag leave here; the window steps its own list.
+    h.on('episode', ({ sessionId, msg }) => {
+      const s = sessions.get(sessionId);
+      if (!s || !s.receiverId || (msg.dir !== 'next' && msg.dir !== 'prev')) return;
+      log(R.short(s.receiverId) + ' episode: ' + msg.dir + (msg.go ? ' (play)' : ''));
+      ev.emit('episode', { receiverId: s.receiverId, dir: msg.dir, go: msg.go === true });
+    });
+
     // "You stopped here": the viewer chose Resume or Start over. Only the receiverId and that word leave here; main
     // looks up what it offered this TV.
     h.on('carryon', ({ sessionId, msg }) => {
@@ -685,6 +695,11 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     }
     // Up Next: the card only, so it records no desire and touches no media.
     if (what === 'upnext') return { ok: hub.send(sid, proto.upnext(sid, arg || {})) };
+    // CH+ / CH−: the episode's name for the TV's card, as the TV names films elsewhere ("Show · S02E08").
+    if (what === 'episode') {
+      const a = arg || {};
+      return { ok: hub.send(sid, proto.episode(sid, a.none ? { dir: a.dir, none: true } : { dir: a.dir, title: displayTitle(a.title) })) };
+    }
     // Torrent progress for the TV's waiting card: news only, it records no desire and touches no media.
     if (what === 'download') return { ok: hub.send(sid, proto.download(sid, arg || {})) };
     const msg = what === 'play' ? proto.play(sid)

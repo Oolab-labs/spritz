@@ -2165,6 +2165,8 @@ if (!gotLock) {
       setTimeout(() => { try { receivers.announceLast(receiverId); } catch (e) {} }, 1500);
     });
     receivers.on('upnext-choice', (e) => send('receiver-event', { type: 'upnext', receiverId: e.receiverId, choice: e.choice }));
+    // CH+ / CH− on the TV: the window knows the list (season pack, folder, queue) and does the switch.
+    receivers.on('episode', (e) => send('receiver-event', { type: 'episode', receiverId: e.receiverId, dir: e.dir, go: e.go }));
     receivers.on('activity', (e) => send('receiver-event', { type: 'activity', receiverId: e.receiverId }));
     // "You stopped here": the TV chose Resume or Start over. The film is the one this Mac offered that TV, checked
     // again now; if it can no longer be offered, the TV is told so (its card goes) instead of being sent anything.

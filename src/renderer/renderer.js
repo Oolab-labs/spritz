@@ -2086,6 +2086,44 @@ function tvNextEpisode() {
   const f = torrentQueue[torrentIdx + 1];
   return { key: SpritzEpisodeKey.make(torrentBase, f.index), title: f.name };
 }
+// ---- TV episode keys (CH+ / CH−, 2026-12-21, mockup tv-redesign/episode-keys) ----
+// The episode before or after the one playing, in the list the Mac's own Previous / Next buttons walk (season pack,
+// then queue, then the folder), strictly in order: a remote key names a direction, so shuffle and repeat do not apply.
+// { title, go } or null.
+async function episodeTarget(dir) {
+  const step = dir === 'next' ? 1 : -1;
+  if (torrentQueue.length > 1 && torrentIdx >= 0) {
+    const f = torrentQueue[torrentIdx + step];
+    return f ? { title: f.name.replace(/\.[^.]+$/, ''), go: () => { showSpinner(); selectTorrentFile(f.index); } } : null;
+  }
+  if (playQueue.length > 1 && qIndex >= 0) {
+    const n = qIndex + step;
+    return n >= 0 && n < playQueue.length ? { title: titleFromSrc(playQueue[n]), go: () => activateQueueItem(n) } : null;
+  }
+  if (!currentLocalPath) return null;
+  const info = await soda.fsSiblings(currentLocalPath).catch(() => null);
+  const p = !info ? null : dir === 'next' ? info.next : (info.index > 0 ? info.dir + '/' + info.files[info.index - 1] : null);
+  // Opened as the folder's next episode is, so the hand-off to the TV survives the open.
+  return p ? { title: titleFromSrc(p), go: () => routeSource(p, false, { autoNext: true }) } : null;
+}
+// The Spritz TV app asked (CH+ / CH−): name the episode (go: false) or play it (go: true). Only for the film this Mac
+// is playing on that TV. Playing it is Up Next's hand-off: let the TV go without stopping it (its card stays up),
+// open the episode here, and continueOnReceiver sends it to the same TV once it loads, at its resume point.
+async function tvEpisode(ev) {
+  if (!ev || (ev.dir !== 'next' && ev.dir !== 'prev')) return;
+  const r = activeReceiver;
+  if (!r || r.id !== ev.receiverId) return;
+  const intent = sourceIntent;
+  const t = await episodeTarget(ev.dir);
+  if (intent !== sourceIntent || activeReceiver !== r) return;
+  if (!t) { soda.receiver.command(r.id, 'episode', { dir: ev.dir, none: true }).catch(() => {}); return; }
+  if (!ev.go) { soda.receiver.command(r.id, 'episode', { dir: ev.dir, title: t.title }).catch(() => {}); return; }
+  noteInput();
+  leaveReceiver(false, true);
+  receiverAdvanceId = r.id;
+  t.go();
+}
+// ---- end TV episode keys ----
 // "You stopped here" on the TV (2026-12-15): the viewer chose Resume or Start over there. `ev.key` is the film this
 // Mac offered that TV (main/receiver-last.js), never a name the TV chose. A TV does not take over a Mac that is
 // playing something, or a film already on a TV.
@@ -2343,6 +2381,7 @@ async function initReceivers() {
     else if (ev.type === 'track-error') toast(ev.why || 'Track selection failed', 3500, 'error');
     else if (ev.type === 'closed') receiverClosed(ev.receiverId, ev.lost);
     else if (ev.type === 'upnext') tvUpNextChoice(ev);
+    else if (ev.type === 'episode') tvEpisode(ev);
     else if (ev.type === 'activity') tvRemoteActivity(ev);
     else if (ev.type === 'carryon') carryOnFromTv(ev);
     else if (ev.type === 'subtitle-choice' && engine === 'receiver' && activeReceiver && activeReceiver.id === ev.receiverId) noteReceiverSubtitleChoice(ev.lang);

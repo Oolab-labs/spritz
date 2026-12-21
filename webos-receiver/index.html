@@ -271,11 +271,18 @@
   #ui { z-index: 1; }
   /* Notices: cards top-right, stacked, never over the picture's centre. */
   #notices { position: absolute; right: var(--safe); top: 80px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 16px; }
-  #toast[hidden] { display: none; }
-  #toast { display: flex; gap: 22px; align-items: flex-start; }
+  #toast[hidden], #epcard[hidden] { display: none; }
+  #toast, #epcard { display: flex; gap: 22px; align-items: flex-start; }
+  /* The episode card for CH+ and CH− (mockup tv-redesign/episode-keys): kicker, name, which key plays it. */
+  #ep-ic { flex-shrink: 0; width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; font-size: 26px; font-weight: 800; background: rgba(255,255,255,.14); }
+  #ep-ic.warn { background: rgba(255,184,77,.18); color: #ffb84d; font-size: 22px; }
+  #ep-ic.spin { box-sizing: border-box; border: 3px solid rgba(255,255,255,.18); border-top-color: var(--ink2); background: none; animation: spin 1s linear infinite; }
+  #ep-k { font-size: 22px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--ink3); }
+  #ep-k:empty, #ep-h:empty { display: none; }
+  #ep-t { font-size: 30px; font-weight: 650; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 520px; }
   #toast-ic { flex-shrink: 0; width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; font-size: 22px; font-weight: 800; background: rgba(255,255,255,.14); }
   #toast-ic.warn { background: #ffb547; color: #111; }
-  #badge:not(:empty), #err:not(:empty), #notice-back, #waitcard, #toast { max-width: 640px; padding: 22px 30px; border-radius: 20px; font-size: 26px; font-weight: 600;
+  #badge:not(:empty), #err:not(:empty), #notice-back, #waitcard, #toast, #epcard { max-width: 640px; padding: 22px 30px; border-radius: 20px; font-size: 26px; font-weight: 600;
     color: var(--ink); background: rgba(22,22,28,.92); border: 1.5px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
   /* A subtitle notice: an icon, a title, one line under it (v5 subsloading / subserror). */
   #waitcard[hidden], #wait-acts[hidden] { display: none; }
@@ -385,7 +392,7 @@
   <!-- Notices: quiet cards top-right, never over the picture's centre. -->
   <div id="dbg" hidden aria-hidden="true"></div>
   <div id="nudge" hidden><div class="k">Subtitle timing</div><div class="v"><span class="arr"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="num"><span id="nudge-num">0.0</span><small>s</small></span><span class="arr"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><div class="lbls"><span>Earlier</span><span>Later</span></div><div class="foot"><kbd>OK</kbd> keep · <kbd>Back</kbd> undo</div></div>
-  <div id="notices"><div id="fmt" hidden><span class="fmt-badge" id="fmt-badge"></span><span class="fmt-d" id="fmt-d"></span></div><div id="badge"></div><div id="waitcard" hidden><div id="wait-t1"></div><div class="notice-line" id="wait-t2"></div><div class="acts" id="wait-acts" hidden><button id="wait-keep" type="button">Keep waiting</button><button id="wait-stop" type="button">Stop</button></div></div><div id="toast" hidden><span id="toast-ic"></span><div><div id="toast-t1"></div><div class="notice-line" id="toast-t2"></div></div></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
+  <div id="notices"><div id="fmt" hidden><span class="fmt-badge" id="fmt-badge"></span><span class="fmt-d" id="fmt-d"></span></div><div id="badge"></div><div id="waitcard" hidden><div id="wait-t1"></div><div class="notice-line" id="wait-t2"></div><div class="acts" id="wait-acts" hidden><button id="wait-keep" type="button">Keep waiting</button><button id="wait-stop" type="button">Stop</button></div></div><div id="epcard" hidden><span id="ep-ic"></span><div><div id="ep-k"></div><div id="ep-t"></div><div class="notice-line" id="ep-h"></div></div></div><div id="toast" hidden><span id="toast-ic"></span><div><div id="toast-t1"></div><div class="notice-line" id="toast-t2"></div></div></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
   <div id="fail" class="body" hidden><div class="eyebrow fail" id="fail-eyebrow">Can’t play</div><h1 id="fail-title"></h1><p class="lede" id="fail-lede" hidden></p><div class="errcode" id="fail-code"></div><div class="btnrow"><button id="fail-back" type="button">Back</button></div></div>
   <div id="upnext" hidden role="dialog" aria-labelledby="upnext-name">
     <div class="kicker" id="upnext-k"></div>
@@ -451,6 +458,7 @@
 <script src="debug-overlay.js"></script>
 <script src="picture-format.js"></script>
 <script src="waiting.js"></script>
+<script src="episode-keys.js"></script>
 <script src="carry-on.js"></script>
 <script src="refusal.js"></script>
 <script src="name-breaks.js"></script>
@@ -1395,6 +1403,7 @@ function onMessage(m) {
   if (m.type === 'seek') { seekTo(Number(m.toSec) || 0); return; }
   if (m.type === 'stop') return void stop();
   if (m.type === 'upnext') return void showUpNext(m);
+  if (m.type === 'episode') return void episodeAnswer(m);
   if (m.type === 'download') return void noteDownload(m);
   if (m.type === 'lastwatched') return void noteLastWatched(m);
 }
@@ -1883,6 +1892,7 @@ function bindSubtitles(list, startSec, owner) {
 
 function load(m) {
   if (typeof launch !== 'undefined' && launch) launch.skip(); // a cast arriving at launch goes straight to the film
+  episodeLoaded(); // a CH+ / CH− card has done its job
   hideUpNext();
   cancelPendingSeek(); // a held seek must not land on the next film
   if (subtitleLoader) subtitleLoader.stop();
@@ -2172,6 +2182,34 @@ posTimer = setInterval(function () {
   }
 }, 1000);
 
+/* CH+ / CH− change episode (episode-keys.js, mockup tv-redesign/episode-keys). The Mac names the episode and does
+ * the switch, as Up Next does; the card says what a second press will do. */
+var epState = null, epTimer = null; // made on first use: a page without episode-keys.js simply has no CH+ / CH−
+function episodeState() {
+  if (!epState && typeof SpritzEpisodeKeys !== 'undefined') epState = SpritzEpisodeKeys.create();
+  return epState;
+}
+function paintEpisodeCard() {
+  if (!episodeState()) return;
+  var now = Date.now(), v = SpritzEpisodeKeys.view(epState, now), card = el('epcard');
+  if (epTimer) { clearTimeout(epTimer); epTimer = null; }
+  if (!v) { card.hidden = true; return; }
+  el('ep-ic').className = v.kind === 'none' ? 'warn' : v.kind === 'starting' ? 'spin' : '';
+  el('ep-ic').textContent = v.kind === 'none' ? '!' : v.kind === 'starting' ? '' : epState.dir === 'next' ? '\u203a' : '\u2039';
+  el('ep-k').textContent = v.k; el('ep-t').textContent = v.t; el('ep-h').textContent = v.h;
+  card.hidden = false;
+  epTimer = setTimeout(paintEpisodeCard, Math.max(50, epState.until - now + 50));
+}
+function episodeKey(dir) {
+  if (!episodeState()) return;
+  var ask = SpritzEpisodeKeys.press(epState, dir, Date.now());
+  if (ask) send('episode', ask);
+  paintEpisodeCard();
+}
+function episodeAnswer(m) { if (!episodeState()) return; SpritzEpisodeKeys.answer(epState, m, Date.now()); paintEpisodeCard(); }
+function episodeLoaded() { if (!episodeState()) return; SpritzEpisodeKeys.loaded(epState); paintEpisodeCard(); }
+/* end CH+ / CH− */
+
 /* ---- overlay -------------------------------------------------------------------------------- */
 
 function hhmmss(s) {
@@ -2434,7 +2472,7 @@ el('tracks-choice').onclick = function () { openTrackMenu('subtitle'); };
  * reach; the transport is for the pointer (above). */
 var controlIds = ['tracks-choice'];
 var KEY = { OK: 13, LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, BACK: 461,
-  PLAY: 415, PAUSE: 19, PLAYPAUSE: 179, STOP: 413, FF: 417, RW: 412 };
+  PLAY: 415, PAUSE: 19, PLAYPAUSE: 179, STOP: 413, FF: 417, RW: 412, CHUP: 33, CHDOWN: 34 };
 
 /* Remote use tells the Mac someone is watching, so "Still watching?" does not ask them (at most every 30 s).
    Without remote-activity.js nothing is reported; the remote itself must never depend on it. */
@@ -2531,6 +2569,8 @@ document.addEventListener('keydown', function (e) {
     else return;
     showUi(); e.preventDefault(); e.stopPropagation(); return;
   }
+  /* CH+ / CH− change episode, only during a film (the picker above keeps the remote; it returned already). */
+  if ((k === KEY.CHUP || k === KEY.CHDOWN) && media.id && !upNextUp) { episodeKey(k === KEY.CHUP ? 'next' : 'prev'); showUi(); e.preventDefault(); return; }
   var control = e.target ? controlIds.indexOf(e.target.id) : -1;
   if (control !== -1) {
     if (k === KEY.LEFT || k === KEY.RIGHT) el(controlIds[Math.max(0, Math.min(controlIds.length - 1, control + (k === KEY.LEFT ? -1 : 1)))]).focus();
