@@ -14,11 +14,11 @@ function harness() {
   const icons = [], calls = { fsToggle: 0, load: [] };
   const cls = () => ({ classList: { add() {}, remove() {} }, textContent: '' });
   const ctx = {
-    engine: 'mpv', castWatchdog: null, advancing: false, currentKey: 'a', tvAdvance: null, torrentActive: false, receiverAdvanceId: null,
+    engine: 'mpv', castWatchdog: null, advancing: false, currentKey: 'a', tvAdvance: null, torrentActive: false, receiverAdvanceId: null, sourceIntent: 1, filmOpening: false,
     mpvLive: false, replacingLive: false,
     st: { ended: false, fs: true, loaded: false, paused: true, subDelay: 0, audioDelay: 0 },
     showIcon: (i) => icons.push(i), hideSpinner() {}, showSpinner() {}, closeUpNext() {}, releaseTvUpNext() {}, armIdle() {}, refreshAir() {},
-    maybeOfferResume() {}, handBackAfterLoad() {}, updateNowPlaying() {}, fmtDelay: () => '', nextTarget: () => null,
+    maybeOfferResume: async () => {}, handBackAfterLoad() {}, updateNowPlaying() {}, fmtDelay: () => '', nextTarget: () => null,
     home: cls(), player: cls(), btnSubs: cls(), torrentStatus: cls(), controls: cls(), $: cls, document: { body: { style: {} } },
     soda: {
       history: { remove() {} }, fullscreen: { toggle() { calls.fsToggle++; } }, power: { block() {}, unblock() {} },
