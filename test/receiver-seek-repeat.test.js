@@ -46,14 +46,14 @@ test('holding Right for 3 s is not one native seek per key-repeat: it lands as t
   assert.ok(p.seeks.length <= 2, `held key issued ${p.seeks.length} seeks: ${p.seeks.join(', ')}`);
   assert.equal(p.seeks[0], 992, 'the first press still seeks at once');
   assert.equal(p.seeks.at(-1), 962 + 40 * 30, 'the repeats add up to where the user let go');
-  assert.equal(p.el('tip').textContent.length > 0, true);
+  assert.equal(p.el('ghost-at').textContent.length > 0, true);
 });
 
 test('holding RW coalesces too, and the on-screen time follows every repeat', () => {
   const p = player();
   for (let i = 0; i < 10; i++) { p.press(KEY.RW); p.advance(60); }
   assert.equal(p.seeks.length, 1, 'only the first press seeks while the key is held');
-  assert.equal(p.el('tip').textContent, p.ctx.hhmmss(962 - 10 * 30), 'the tip shows where the hold has got to');
+  assert.equal(p.el('ghost-at').textContent, p.ctx.hhmmss(962 - 10 * 30), 'the tip shows where the hold has got to');
   p.advance(1000);
   assert.deepEqual(p.seeks, [932, 662]);
 });

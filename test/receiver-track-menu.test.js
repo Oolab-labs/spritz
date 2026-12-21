@@ -42,7 +42,7 @@ test('remote journey opens visible choices and Back returns through list, contro
     html.slice(html.indexOf('/* ---- overlay'), html.indexOf('/* appinfo disables')), ctx);
   ctx.trackInventory = { audio: [{ id: 'a', selected: true }, { id: 'b', selected: false }], subtitles: [{ id: 's', title: 'English', selected: false }] };
   const key = code => keydown({ keyCode: code, target: document.activeElement, preventDefault() {}, stopPropagation() {} });
-  key(40); assert.equal(document.activeElement.id, 'tracks-choice');
+  key(38); assert.equal(document.activeElement.id, 'tracks-choice');
   key(13); assert.equal(element('track-panel').hidden, false); assert.equal(element('track-audio-options').children.length, 2);
   key(40); assert.equal(selected.length, 0);
   key(461); assert.equal(element('track-panel').hidden, true); assert.equal(document.activeElement.id, 'tracks-choice');

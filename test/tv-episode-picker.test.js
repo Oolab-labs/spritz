@@ -38,10 +38,10 @@ test('a pick shows the Starting card with the episode name', () => {
 
 test('the page wires it: button, sheet, message, trust, keys', () => {
   assert.match(html, /<script src="episode-list\.js"><\/script>/);
-  assert.match(html, /<button id="tracks-choice" type="button">Audio &amp; subtitles<\/button>\s*<button id="episodes-choice" type="button" hidden>Episodes<\/button>/);
+  assert.match(html, /<button id="episodes-choice" type="button" aria-label="Episodes" hidden>/);
   assert.match(html, /<div id="ep-panel" class="sheet" hidden role="dialog"/);
   assert.match(html, /if \(m\.type === 'episodes'\) return void episodesList\(m\);/);
-  assert.match(html, /var controlIds = \['tracks-choice', 'episodes-choice'\];/);
+  assert.match(html, /var controlIds = \['tracks-choice', 'audio-choice', 'episodes-choice'\];/);
   assert.match(trust, /'episodes': 1/);
 });
 
@@ -55,7 +55,7 @@ function page() {
   const ctx = { el, SpritzEpisodeList: L, SpritzEpisodeKeys: K, media: { id: 'm6' }, epState: null, Date,
     document: { activeElement: null, createElement: () => mk('') },
     send: (type, body) => { sent.push(JSON.parse(JSON.stringify({ type, body }))); return true; },
-    showUi() {}, paintEpisodeCard() {}, episodeState() { return ctx.epState || (ctx.epState = K.create()); } };
+    showUi() {}, paintUiClass() {}, paintEpisodeCard() {}, episodeState() { return ctx.epState || (ctx.epState = K.create()); } };
   ctx.sendAsk = (type, body) => (ctx.send(type, body) ? { req: null } : null); // an older Mac: no request numbers
   vm.createContext(ctx);
   const i = html.indexOf('/* Episodes sheet'), j = html.indexOf('/* end Episodes sheet */');
