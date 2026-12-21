@@ -205,6 +205,19 @@ const KEYFRAME_WINDOW_SEC = 30; // long enough to hold the longest GOP a release
 // longer than the 15 s the probe gets over a 1 MB/s torrent. 12 s still holds a 10 s GOP (x264's default
 // keyint at 24 fps); a longer one finds no keyframe and falls back to the whole second.
 const REMOTE_KEYFRAME_WINDOW_SEC = 12;
+// ffmpeg's input options for the receiver packager. -reconnect_at_eof makes ffmpeg reconnect when a body ends,
+// for a server that ends one early; at the TRUE end of the file it reconnects past it, retries for about 8 s and
+// reports an input/output error, which -xerror (finalize) turns into exit 251: the playlist was never finished
+// and the TV waited on the film's last second for good (LG, 2026-12-21). Spritz's own source proxy resets the
+// connection when a read ends early (serveDlnaProxy `fatal`), which plain -reconnect handles, so a read through it
+// goes without. A direct read of a remote server keeps it.
+function receiverInputOptions(input, { viaProxy = false, finalize = false } = {}) {
+  const out = finalize ? ['-xerror'] : [];
+  if (!/^https?:\/\//i.test(String(input)) && !viaProxy) return out;
+  return out.concat(['-reconnect', '1', ...(viaProxy ? [] : ['-reconnect_at_eof', '1']), '-reconnect_streamed', '1',
+    '-reconnect_delay_max', '5', '-rw_timeout', String(HTTP_READ_TIMEOUT_US)]);
+}
+
 function keyframeProbeArgs(input, sec) {
   const remote = /^https?:\/\//i.test(String(input));
   const from = Math.max(0, Math.floor(sec) - (remote ? REMOTE_KEYFRAME_WINDOW_SEC : KEYFRAME_WINDOW_SEC));
@@ -1768,11 +1781,8 @@ module.exports = function createLanServer(opts) {
         // transcode here — the shipped code started an unprobed source in copy mode unconditionally.
         const transcode = !plan.speculative && plan.video === 'transcode';
 
-        const inOpts = /^https?:\/\//i.test(input)
-          ? ['-reconnect', '1', '-reconnect_at_eof', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5', '-rw_timeout', String(HTTP_READ_TIMEOUT_US)]
-          : [];
         const finalizeReceiver = !!(sourceAudio && opts && opts.receiverSubtitles === true);
-        if (finalizeReceiver) inOpts.unshift('-xerror');
+        const inOpts = receiverInputOptions(input, { viaProxy: producerInput !== input, finalize: finalizeReceiver });
         const hlsOpts = ['-hls_segment_type', 'fmp4', '-hls_time', '2', '-hls_list_size', '0',
           // NO append_list. Measured against the bundled ffmpeg: on a COMPLETELY FRESH directory,
           // append_list emits a leading #EXT-X-DISCONTINUITY before segment 0, where omit_endlist
@@ -1895,7 +1905,7 @@ module.exports = function createLanServer(opts) {
         // position (receiverInputStart, resolved before launch), the same origin rule the Chromecast
         // path uses (resolveOrigin / castSeekArgs). See test/receiver-torrent-resume-origin.test.js.
         let timelineOrigin = 0;
-        let producerExit = null;
+        let producerExit = null, finalizeRefusalLogged = false, producerStderrTail = '';
         const receiverInputStart = () => {
           if (!sourceAudio || !opts || typeof opts.receiverStartSec !== 'function' || !isTorrentSource(input)) return 0;
           let at = NaN;
@@ -1909,8 +1919,17 @@ module.exports = function createLanServer(opts) {
         const finalizePlaylist = () => {
           if (!finalizeReceiver || !producerExit || hlsToken !== tok) return;
           try {
-            const complete = require('./receiver-hls-finalize').completedPlaylist(fs.readFileSync(m3u8, 'utf8'), info.dur - timelineOrigin, producerExit.code, producerExit.signal);
+            const text = fs.readFileSync(m3u8, 'utf8');
+            const complete = require('./receiver-hls-finalize').completedPlaylist(text, info.dur - timelineOrigin, producerExit.code, producerExit.signal);
             if (complete) { fs.writeFileSync(m3u8 + '.complete', complete); fs.renameSync(m3u8 + '.complete', m3u8); }
+            // Said once: a playlist left open makes the TV wait on its last second for good (no end, no Up next).
+            else if (!finalizeRefusalLogged && !/^#EXT-X-ENDLIST/m.test(text)) {
+              finalizeRefusalLogged = true;
+              const sum = (text.match(/^#EXTINF:(\d+(?:\.\d+)?)/mg) || []).reduce((t, l) => t + Number(l.slice(8)), 0);
+              clog('receiver HLS left open: producer exit ' + producerExit.code + (producerExit.signal ? '/' + producerExit.signal : '') +
+                ', segments ' + sum.toFixed(3) + 's for ' + (info.dur - timelineOrigin).toFixed(3) + 's of film' +
+                (producerStderrTail.trim() ? '; ffmpeg said: ' + JSON.stringify(producerStderrTail.trim().split('\n').slice(-3).join(' | ')) : ''));
+            }
           } catch (e) { clog('receiver HLS finalization skipped: ' + e.message); }
         };
         startHlsWatch(myDir);
@@ -2054,6 +2073,9 @@ module.exports = function createLanServer(opts) {
             }
           }, 250);
           ff.stderr.on('data', chunk => {
+            // Kept after start too: an unclean exit at the film's end leaves the playlist open, and its
+            // reason is only here.
+            if (ff === hlsProc) producerStderrTail = (producerStderrTail + chunk).slice(-400);
             if (ff !== hlsProc || settled || hlsToken !== tok) return;
             preparationDiagnostics.capture(chunk);
           });
@@ -3995,3 +4017,4 @@ module.exports.castSeekArgs = castSeekArgs;
 module.exports.subSeekArgs = subSeekArgs;
 module.exports.CAST_HYGIENE = CAST_HYGIENE;
 module.exports.keyframeProbeArgs = keyframeProbeArgs;
+module.exports.receiverInputOptions = receiverInputOptions;
