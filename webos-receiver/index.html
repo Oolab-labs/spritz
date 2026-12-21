@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1920,height=1080">
 <title>Spritz Receiver</title>
-<script>document.documentElement.className += ' launching'; /* launch-anim.js: hide #home until the bubbles land */</script>
+<script>document.documentElement.className += ' launching'; /* launch-anim.js: hide the mark until the bubbles land in it */</script>
 <style>
   /* Television, not desktop: 10-foot distance, so nothing here is sized for a mouse. The palette
      is Spritz's own dark ground rather than a streaming-service gradient — this is a receiver, and
@@ -62,6 +62,19 @@
   #carry .p { width: 360px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.18); margin-top: 18px; overflow: hidden; }
   #carry .p i { display: block; height: 100%; width: 0; background: var(--blue); }
   #carry .btnrow { margin-top: 28px; gap: 16px; }
+  /* Episodes list from the Ready screen (mockup tv-redesign/episodes B). */
+  #eplist { position: absolute; left: var(--safe); right: var(--safe); top: 200px; bottom: 150px; display: grid; grid-template-columns: 560px 1fr; gap: 64px; }
+  #eplist[hidden] { display: none; }
+  #eplist .show { font-size: 56px; font-weight: 700; letter-spacing: -1px; line-height: 1.05; overflow-wrap: anywhere; }
+  #eplist .meta { font-size: 28px; color: var(--ink2); margin-top: 16px; }
+  #eplist .eprows { display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+  #eplist .eprows::after { content: ''; flex: 0 0 400px; }
+  #eplist .eprows button { flex-shrink: 0; display: grid; grid-template-columns: 96px 1fr auto; align-items: center; height: 76px; padding: 0 28px; border-radius: 18px;
+    font-size: 30px; font-weight: 500; text-align: left; background: transparent; color: var(--ink); }
+  /* Number and note take the row's colour, dimmed, so they read on the white focus fill too. */
+  #eplist .eprows button .ep-num { color: inherit; opacity: .5; font-variant-numeric: tabular-nums; font-weight: 600; }
+  #eplist .eprows button .ep-det { font-size: 24px; color: inherit; opacity: .65; }
+  #eplist .eprows button:focus { outline: none; background: var(--ink); color: var(--on-ink); }
   #home button, #pairbox button, #fail button { height: 76px; padding: 0 40px; border-radius: 38px; font-size: 28px; font-weight: 600;
     background: rgba(255,255,255,.08); color: var(--ink); border: 2px solid transparent; }
 
@@ -73,10 +86,9 @@
   @keyframes sweep { 0% { transform: translateX(-70%) scaleX(.6); } 50% { transform: translateX(75%) scaleX(1); } 100% { transform: translateX(220%) scaleX(.6); } }
   @media (prefers-reduced-motion: reduce) { .seek::after { left: 30%; transform: none; animation: breathe 2.4s ease-in-out infinite; } }
   @keyframes breathe { 50% { opacity: .35; } }
-  /* Launch animation (launch-anim.js): home is hidden until it lands. If the script never runs, the
-     home screen still appears after 4 s; launch-anim.js removes the class long before that. */
-  html.launching #home #mark, html.launching #home .wordmark, html.launching #home .body, html.launching #home #statusline {
-    opacity: 0; animation: launchreveal .3s 4s forwards; }
+  /* Launch animation (launch-anim.js, variant A "Text first"): only the mark waits for the bubbles; the Ready screen
+     is readable from the first frame. If the script never runs, the mark still appears after 2 s. */
+  html.launching #home #mark { opacity: 0; animation: launchreveal .3s 2s forwards; }
   @keyframes launchreveal { to { opacity: 1; } }
 
   #statusline { position: absolute; left: var(--safe); right: var(--safe); bottom: 80px; display: flex; align-items: center; gap: 40px;
@@ -126,7 +138,8 @@
     font-size: 132px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink);
     background: rgba(255,255,255,.06); border: 1.5px solid var(--line); }
   #codebar { width: 684px; height: 6px; margin-top: 30px; border-radius: 3px; background: rgba(255,255,255,.10); overflow: hidden; }
-  #codebar i { display: block; height: 100%; width: 100%; background: var(--blue); border-radius: 3px; transition: width 1s linear; }
+  /* Countdown fills scale from the left (transform, applied by the compositor) rather than resize (a layout per frame). */
+  #codebar i { display: block; height: 100%; width: 100%; background: var(--blue); transform-origin: 0 50%; transition: transform 1s linear; will-change: transform; }
   #paircount { margin-top: 14px; font-variant-numeric: tabular-nums; }
   /* Its own position, not .body: showPairing() owns this element's className ('over' or ''). */
   #pairbox { position: fixed; z-index: 5; left: var(--safe); top: 260px; width: 1200px; }
@@ -267,15 +280,31 @@
   .track-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .track-detail { font-size: 26px; font-weight: 400; color: inherit; opacity: .6; white-space: nowrap; }
   .track-detail:empty { display: none; }
-  #ui.sheet > :not(#track-panel) { visibility: hidden; }
+  #ui.sheet > :not(#track-panel):not(#ep-panel) { visibility: hidden; }
+  /* Episodes (mockup tv-redesign/episodes C, in the track sheet's look): number, name, "Playing" on the film on now. */
+  #ep-panel.sheet { position: fixed; top: 0; bottom: 0; right: 0; width: 760px; padding: 110px 0 0 90px; box-sizing: border-box;
+    background: linear-gradient(90deg, rgba(10,10,14,0) 0%, rgba(10,10,14,.88) 18%, rgba(10,10,14,.96) 100%); z-index: 3; text-shadow: none; }
+  #ep-panel[hidden], #episodes-choice[hidden] { display: none; }
+  #ep-panel .list::after { content: ''; flex: 0 0 490px; }
+  #ep-panel .list button:focus { outline: none; background: transparent; color: var(--ink); font-weight: 700; font-size: 42px; }
+  #ep-panel .list button:focus::before { content: ''; position: absolute; left: -30px; top: 16px; bottom: 16px; width: 6px; border-radius: 3px; background: var(--ink); }
+  #ep-panel .list button.now { color: var(--ink); }
+  .ep-num { flex: 0 0 64px; color: var(--ink3); font-variant-numeric: tabular-nums; font-weight: 600; }
   #ui { z-index: 1; }
   /* Notices: cards top-right, stacked, never over the picture's centre. */
   #notices { position: absolute; right: var(--safe); top: 80px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 16px; }
-  #toast[hidden] { display: none; }
-  #toast { display: flex; gap: 22px; align-items: flex-start; }
+  #toast[hidden], #epcard[hidden] { display: none; }
+  #toast, #epcard { display: flex; gap: 22px; align-items: flex-start; }
+  /* The episode card for CH+ and CH− (mockup tv-redesign/episode-keys): kicker, name, which key plays it. */
+  #ep-ic { flex-shrink: 0; width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; font-size: 26px; font-weight: 800; background: rgba(255,255,255,.14); }
+  #ep-ic.warn { background: rgba(255,184,77,.18); color: #ffb84d; font-size: 22px; }
+  #ep-ic.spin { box-sizing: border-box; border: 3px solid rgba(255,255,255,.18); border-top-color: var(--ink2); background: none; animation: spin 1s linear infinite; }
+  #ep-k { font-size: 22px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--ink3); }
+  #ep-k:empty, #ep-h:empty { display: none; }
+  #ep-t { font-size: 30px; font-weight: 650; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 520px; }
   #toast-ic { flex-shrink: 0; width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; font-size: 22px; font-weight: 800; background: rgba(255,255,255,.14); }
   #toast-ic.warn { background: #ffb547; color: #111; }
-  #badge:not(:empty), #err:not(:empty), #notice-back, #waitcard, #toast { max-width: 640px; padding: 22px 30px; border-radius: 20px; font-size: 26px; font-weight: 600;
+  #badge:not(:empty), #err:not(:empty), #notice-back, #waitcard, #toast, #epcard { max-width: 640px; padding: 22px 30px; border-radius: 20px; font-size: 26px; font-weight: 600;
     color: var(--ink); background: rgba(22,22,28,.92); border: 1.5px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
   /* A subtitle notice: an icon, a title, one line under it (v5 subsloading / subserror). */
   #waitcard[hidden], #wait-acts[hidden] { display: none; }
@@ -335,7 +364,7 @@
   #upnext button { height: 72px; padding: 0 36px; border-radius: 36px; font-size: 28px; font-weight: 600; background: rgba(255,255,255,.12); color: var(--ink); white-space: nowrap; }
   #upnext button:focus { outline: none; background: var(--ink); color: var(--on-ink); }
   #upnext-bar { margin-top: 36px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.16); overflow: hidden; }
-  #upnext-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--blue); transition: width .9s linear; }
+  #upnext-bar i { display: block; height: 100%; width: 100%; background: var(--blue); transform-origin: 0 50%; transform: scaleX(0); transition: transform .9s linear; will-change: transform; }
   /* Up Next motion (assessment-2026-12/tv-anim-ideas/mockups.html, 3). The card rises from the corner once when it
      first appears; on Play now it lifts away towards the top-left, where the next film's title then settles, so the
      eye follows the title from the card into the new film. Transform and opacity only; each plays once. */
@@ -372,7 +401,12 @@
     <div class="seek" aria-hidden="true"></div>
     <div class="btnrow" id="statusactions" hidden><button id="pair-again" type="button">Pair again</button><button id="change-mac" type="button">Change Mac</button></div>
     <div id="carry" hidden><div class="pic" id="carry-pic" hidden><img id="carry-img" alt=""></div><div class="txt"><div class="k" id="carry-k">You stopped here</div><div class="n" id="carry-name"></div><div class="w" id="carry-when"></div><div class="p" id="carry-p"><i id="carry-bar"></i></div>
-      <div class="btnrow"><button id="carry-resume" type="button">Resume</button><button id="carry-start" type="button">Start over</button></div></div></div>
+      <div class="btnrow"><button id="carry-resume" type="button">Resume</button><button id="carry-start" type="button">Start over</button><button id="carry-eps" type="button" hidden>Episodes</button></div></div></div>
+  </div>
+  <!-- Episodes from the Ready screen (mockup episodes B): the show on the left, one row per file on the right. -->
+  <div id="eplist" class="body" hidden>
+    <div class="side"><div class="show" id="eplist-show"></div><div class="meta" id="eplist-meta"></div></div>
+    <div class="eprows" id="eplist-rows"></div>
   </div>
   <div id="statusline"><span><span id="dot" class="dot wait"><span id="conn-bubble" class="pop" aria-hidden="true"></span></span><span id="conn">Connecting…</span></span><span class="right" id="who">—</span></div>
 </div>
@@ -385,7 +419,7 @@
   <!-- Notices: quiet cards top-right, never over the picture's centre. -->
   <div id="dbg" hidden aria-hidden="true"></div>
   <div id="nudge" hidden><div class="k">Subtitle timing</div><div class="v"><span class="arr"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="num"><span id="nudge-num">0.0</span><small>s</small></span><span class="arr"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><div class="lbls"><span>Earlier</span><span>Later</span></div><div class="foot"><kbd>OK</kbd> keep · <kbd>Back</kbd> undo</div></div>
-  <div id="notices"><div id="fmt" hidden><span class="fmt-badge" id="fmt-badge"></span><span class="fmt-d" id="fmt-d"></span></div><div id="badge"></div><div id="waitcard" hidden><div id="wait-t1"></div><div class="notice-line" id="wait-t2"></div><div class="acts" id="wait-acts" hidden><button id="wait-keep" type="button">Keep waiting</button><button id="wait-stop" type="button">Stop</button></div></div><div id="toast" hidden><span id="toast-ic"></span><div><div id="toast-t1"></div><div class="notice-line" id="toast-t2"></div></div></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
+  <div id="notices"><div id="fmt" hidden><span class="fmt-badge" id="fmt-badge"></span><span class="fmt-d" id="fmt-d"></span></div><div id="badge"></div><div id="waitcard" hidden><div id="wait-t1"></div><div class="notice-line" id="wait-t2"></div><div class="acts" id="wait-acts" hidden><button id="wait-keep" type="button">Keep waiting</button><button id="wait-stop" type="button">Stop</button></div></div><div id="epcard" hidden><span id="ep-ic"></span><div><div id="ep-k"></div><div id="ep-t"></div><div class="notice-line" id="ep-h"></div></div></div><div id="toast" hidden><span id="toast-ic"></span><div><div id="toast-t1"></div><div class="notice-line" id="toast-t2"></div></div></div><div id="err"></div><div id="notice-back" hidden>Press Back again to stop</div></div>
   <div id="fail" class="body" hidden><div class="eyebrow fail" id="fail-eyebrow">Can’t play</div><h1 id="fail-title"></h1><p class="lede" id="fail-lede" hidden></p><div class="errcode" id="fail-code"></div><div class="btnrow"><button id="fail-back" type="button">Back</button></div></div>
   <div id="upnext" hidden role="dialog" aria-labelledby="upnext-name">
     <div class="kicker" id="upnext-k"></div>
@@ -412,6 +446,10 @@
       <button id="seek-forward" type="button" class="pointer-only" aria-label="Forward 30 seconds">30<svg width="26" height="26" viewBox="0 0 22 22"><path d="M11 4a7 7 0 1 0 7 7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 1v6l4-3z" fill="currentColor"/></svg></button>
       <span class="spacer"></span>
       <button id="tracks-choice" type="button">Audio &amp; subtitles</button>
+      <button id="episodes-choice" type="button" hidden>Episodes</button>
+    </div>
+    <div id="ep-panel" class="sheet" hidden role="dialog" aria-labelledby="ep-head">
+      <div class="col"><h3 id="ep-head">Episodes</h3><div id="ep-options" class="list"></div></div>
     </div>
     <div id="track-panel" class="sheet" hidden role="dialog" aria-labelledby="track-heading">
       <h2 id="track-heading">Audio &amp; subtitles</h2>
@@ -451,6 +489,8 @@
 <script src="debug-overlay.js"></script>
 <script src="picture-format.js"></script>
 <script src="waiting.js"></script>
+<script src="episode-keys.js"></script>
+<script src="episode-list.js"></script>
 <script src="carry-on.js"></script>
 <script src="refusal.js"></script>
 <script src="name-breaks.js"></script>
@@ -497,11 +537,10 @@ var el = function (id) { return document.getElementById(id); };
   c.width = c.height = size;
   try { SpritzBubbles.mark(c.getContext('2d'), size, 0, 0, { crisp: true, noField: true }); } catch (e) {}
 })();
-/* Once per launch: the bubbles rise and land on the mark above (launch-anim.js). A key or a cast skips it. */
+/* Once per launch: the bubbles rise into the mark above (launch-anim.js). A cast skips it; a key skips it and acts. */
 var launch = null;
 try {
-  launch = window.SpritzLaunch ? SpritzLaunch.play({ mark: el('mark'), word: document.querySelector('#home .wordmark'),
-    text: [el('statusbox'), el('findbox'), el('statusline')], bubbles: window.SpritzBubbles }) : null;
+  launch = window.SpritzLaunch ? SpritzLaunch.play({ mark: el('mark'), bubbles: window.SpritzBubbles }) : null;
 } catch (e) { launch = null; }
 if (!launch) { var rootEl = document.documentElement; if (rootEl) rootEl.className = String(rootEl.className || '').replace(/\blaunching\b/g, ''); }
 var video = el('v');
@@ -642,6 +681,22 @@ function send(type, fields) {
   for (var k in fields) if (Object.prototype.hasOwnProperty.call(fields, k)) m[k] = fields[k];
   try { ws.send(JSON.stringify(m)); return true; } catch (e) { return false; }
 }
+
+/* The TV left Spritz (scope SCOPE-tv-platform item 6, LG lifecycle docs): Home, another input or app, or sleep hides
+ * the page and then suspends it. Tell the Mac at once, best effort (the socket may already be going), and again when
+ * it is back (visible, or Spritz chosen again from the launcher). Only on a change. */
+var awaySent = null;
+function noteVisibility() {
+  var hidden = !!(document.hidden || document.webkitHidden);
+  if (hidden === awaySent || (awaySent === null && !hidden)) return;
+  if (send('away', { hidden: hidden })) awaySent = hidden;
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('visibilitychange', noteVisibility);
+  document.addEventListener('webkitvisibilitychange', noteVisibility);
+  document.addEventListener('webOSRelaunch', noteVisibility);
+}
+/* end The TV left Spritz */
 
 function report(state, extra) {
   lastState = state;
@@ -941,7 +996,7 @@ function startPairCountdown(localExpiry) {
   var total = Math.max(1, pairExpiresAt - Date.now());
   var tick = function () {
     var now = Date.now();
-    try { var f = document.getElementById('barfill'); if (f) f.style.width = Math.max(0, Math.min(100, (pairExpiresAt - now) / total * 100)) + '%'; } catch (e) {}
+    try { var f = document.getElementById('barfill'); if (f) f.style.transform = 'scaleX(' + Math.max(0, Math.min(1, (pairExpiresAt - now) / total)) + ')'; } catch (e) {}
     if (SpritzHomeFlow.refreshDue(pairExpiresAt, now)) {
       /* The code on screen no longer works. Ask for another rather than leave a dead number up. */
       if (SpritzHomeFlow.canRequestCode(lastCodeRequestAt, now)) { el('paircount').textContent = 'Getting a new code\u2026'; requestPairingCode(); }
@@ -1030,32 +1085,48 @@ el('change-mac').addEventListener('click', changeMac);
  * only, while connected and nothing is playing. After OK the card says it is starting and ignores OK until the film
  * arrives or the Mac sends a new offer (a busy Mac sends the old one back); after a minute with neither it comes back
  * saying the Mac did not start it (2026-12-17: it used to come back after 10 s, mid torrent start). */
-var lastOffer = null, carryRetry = null, carryWaiting = null, carryFailed = false;
-function carryPhase() { return carryWaiting ? 'starting' : carryFailed ? 'failed' : undefined; }
+var lastOffer = null, carryRetry = null, carryWaiting = null, carryFailed = false, carryGone = false;
+var readyEps = null, carryPickTitle = null; /* the Episodes list from the card (mockup episodes A/B), and a row picked there */
+function carryPhase() { return carryGone ? 'gone' : carryWaiting ? 'starting' : carryFailed ? 'failed' : undefined; }
 function paintCarry() {
   var v = window.SpritzCarryOn ? SpritzCarryOn.view(lastOffer, Date.now(), carryPhase()) : null;
-  var show = !!(v && macLinked && authed && !media.id && !refusal);
+  var show = !!(v && macLinked && authed && !media.id && !refusal && !readyEps);
   var box = el('carry'), was = !box.hidden;
   box.hidden = !show;
   if (!show) return;
-  el('carry-name').textContent = typeof SpritzNameBreaks === 'undefined' ? v.title : SpritzNameBreaks.soft(v.title);
+  var picked = v.starting && carryPickTitle; /* another episode was picked from the list: say that one is starting */
+  var nameText = picked ? carryPickTitle : v.title;
+  el('carry-name').textContent = typeof SpritzNameBreaks === 'undefined' ? nameText : SpritzNameBreaks.soft(nameText);
   el('carry-when').textContent = v.line;
   var next = v.kind === 'next';
   el('carry-k').textContent = next ? 'Up next' : 'You stopped here';
   el('carry-resume').textContent = v.starting ? 'Starting\u2026' : next ? 'Play' : 'Resume';
-  el('carry-start').hidden = next || !!v.starting;
-  el('carry-p').hidden = next;
+  el('carry-resume').hidden = !!v.gone;
+  el('carry-start').hidden = next || !!v.starting || !!v.gone;
+  el('carry-p').hidden = next || !!picked;
+  el('carry-eps').hidden = !(lastOffer.episodes && !v.starting && !v.gone);
   if (!next) el('carry-bar').style.width = Math.round(v.progress * 1000) / 10 + '%';
   if (lastOffer.frame) { if (el('carry-img').getAttribute('src') !== lastOffer.frame) el('carry-img').setAttribute('src', lastOffer.frame); el('carry-pic').hidden = false; }
   else { el('carry-pic').hidden = true; el('carry-img').removeAttribute('src'); }
   if (!was && (!document.activeElement || document.activeElement === document.body)) { try { el('carry-resume').focus(); } catch (e) {} }
 }
 function noteLastWatched(m) {
-  clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryFailed = false; // the Mac's word ends any wait
+  /* Resume was pressed and the film has left the Mac (2026-12-21): the card says so for a moment, rather than just
+   * going. It keeps the offer it showed (the name the viewer pressed), without buttons. */
+  var gone = !!(carryWaiting && typeof m.title !== 'string' && typeof m.gone === 'string' && m.gone);
+  clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryFailed = false; carryGone = false; // the Mac's word ends any wait
+  if (gone) {
+    carryGone = true; paintCarry();
+    carryRetry = setTimeout(function () { carryRetry = null; carryGone = false; lastOffer = null; paintCarry(); }, SpritzCarryOn.GONE_MS);
+    return;
+  }
   lastOffer = typeof m.title === 'string' ? { kind: m.kind === 'next' ? 'next' : null, finished: typeof m.finished === 'string' ? m.finished : '',
     title: m.title, positionSec: m.positionSec, durationSec: m.durationSec, at: m.at,
     /* Only a JPEG carried in the message: the TV never loads a link it was sent. */
-    frame: typeof m.frame === 'string' && m.frame.length <= 70000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.frame) ? m.frame : null } : null;
+    frame: typeof m.frame === 'string' && m.frame.length <= 70000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.frame) ? m.frame : null,
+    episodes: typeof SpritzEpisodeList !== 'undefined' && SpritzEpisodeList.open(m.episodes || null, { at: 'now' }) ? m.episodes : null } : null;
+  carryPickTitle = null;
+  if (readyEps && !(lastOffer && lastOffer.episodes)) closeReadyEpisodes();
   paintCarry();
 }
 function carryOn(from) {
@@ -1068,16 +1139,72 @@ function carryOn(from) {
     if (carryWaiting === offer && !media.id) { carryWaiting = null; carryFailed = true; paintCarry(); }
   }, SpritzCarryOn.WAIT_MS);
 }
+/* Episodes from the card: a full list on the episode you stopped in. OK there resumes it; OK on another row asks the Mac
+ * for that file (at its saved spot, if any) and the card says that one is starting. Back returns to the card. */
+function openReadyEpisodes() {
+  if (!lastOffer || !lastOffer.episodes || carryWaiting) return;
+  var l = lastOffer.episodes;
+  readyEps = SpritzEpisodeList.open(l, { at: 'now' });
+  if (!readyEps) return;
+  el('eplist-show').textContent = l.show || 'Episodes';
+  el('eplist-meta').textContent = (l.season ? l.season + ' \u00b7 ' : '') + l.items.length + ' episodes';
+  var rows = el('eplist-rows'); rows.innerHTML = '';
+  for (var i = 0; i < readyEps.items.length; i++) {
+    var r = SpritzEpisodeList.row(readyEps, i), b = document.createElement('button');
+    b.type = 'button';
+    var num = document.createElement('span'); num.className = 'ep-num'; num.textContent = r.num;
+    var name = document.createElement('span'); name.textContent = r.label;
+    var det = document.createElement('span'); det.className = 'ep-det'; det.textContent = i === readyEps.now ? 'You stopped here' : '';
+    b.appendChild(num); b.appendChild(name); b.appendChild(det);
+    b.onclick = (function (at) { return function () { if (readyEps) { readyEps.index = at; readyEpisodesKey('ok'); } }; })(i);
+    b.onfocus = (function (at) { return function () { if (readyEps) readyEps.index = at; }; })(i);
+    rows.appendChild(b);
+  }
+  el('statusbox').style.visibility = 'hidden';
+  el('eplist').hidden = false;
+  paintCarry(); focusReadyEpisode();
+}
+function focusReadyEpisode() {
+  var rows = el('eplist-rows'), b = rows.children[readyEps.index];
+  rows.scrollTop = Math.max(0, readyEps.index * 86 - 4 * 86);
+  if (b) b.focus();
+}
+function closeReadyEpisodes() {
+  readyEps = null; el('eplist').hidden = true; el('statusbox').style.visibility = '';
+  paintCarry();
+}
+/* 'up' | 'down' | 'ok' | 'back': true when the list used the key. */
+function readyEpisodesKey(k) {
+  if (!readyEps) return false;
+  if (k === 'up' || k === 'down') { SpritzEpisodeList.move(readyEps, k === 'up' ? -1 : 1); focusReadyEpisode(); return true; }
+  if (k === 'back') { closeReadyEpisodes(); try { el('carry-eps').focus(); } catch (e) {} return true; }
+  if (k !== 'ok') return false;
+  var at = readyEps.index, menu = readyEps;
+  closeReadyEpisodes();
+  if (at === menu.now) { carryOn('resume'); return true; }
+  var offer = lastOffer;
+  if (!offer || carryWaiting || !send('carryon', { from: 'episode', play: at })) return true;
+  carryPickTitle = SpritzEpisodeList.row(menu, at).label;
+  carryWaiting = offer; carryFailed = false; paintCarry();
+  clearTimeout(carryRetry);
+  carryRetry = setTimeout(function () {
+    carryRetry = null;
+    if (carryWaiting === offer && !media.id) { carryWaiting = null; carryFailed = true; carryPickTitle = null; paintCarry(); }
+  }, SpritzCarryOn.WAIT_MS);
+  return true;
+}
 /* A film reached the TV: the wait is over, and the offer is spent (the Mac sends a new one when the film stops). */
-function carryFilmArrived() { clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryFailed = false; lastOffer = null; paintCarry(); }
+function carryFilmArrived() { clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryFailed = false; carryGone = false; carryPickTitle = null; lastOffer = null;
+  if (readyEps) closeReadyEpisodes(); else paintCarry(); }
 el('carry-resume').addEventListener('click', function () { carryOn('resume'); });
 el('carry-start').addEventListener('click', function () { carryOn('start'); });
+el('carry-eps').addEventListener('click', function () { openReadyEpisodes(); });
 el('addr').addEventListener('keydown', function (e) { if (e.keyCode === 13) { e.preventDefault(); connectToTyped(); } });
 
 /* Remote navigation on these screens: arrows move between the visible controls, OK activates (a
  * focused button already turns Enter into a click). Not active while a film is up. */
 function idleControls() {
-  var ids = ['addr', 'addr-go', 'find-again', 'new-code', 'pair-again', 'change-mac', 'carry-resume', 'carry-start'], out = [];
+  var ids = ['addr', 'addr-go', 'find-again', 'new-code', 'pair-again', 'change-mac', 'carry-resume', 'carry-start', 'carry-eps'], out = [];
   for (var i = 0; i < ids.length; i++) {
     var n = el(ids[i]), box = n.parentNode;
     var hidden = false;
@@ -1395,6 +1522,8 @@ function onMessage(m) {
   if (m.type === 'seek') { seekTo(Number(m.toSec) || 0); return; }
   if (m.type === 'stop') return void stop();
   if (m.type === 'upnext') return void showUpNext(m);
+  if (m.type === 'episode') return void episodeAnswer(m);
+  if (m.type === 'episodes') return void episodesList(m);
   if (m.type === 'download') return void noteDownload(m);
   if (m.type === 'lastwatched') return void noteLastWatched(m);
 }
@@ -1601,6 +1730,8 @@ function dropFilmPanels() {
   if (typeof timingOpen !== 'undefined' && timingOpen) { timingOpen = false; el('nudge').hidden = true; }
   if (typeof clearToast === 'function') clearToast();
   if (typeof switchingAudio !== 'undefined') switchingAudio = null;
+  if (typeof epMenu !== 'undefined' && epMenu) { epMenu = null; el('ep-panel').hidden = true; }
+  if (typeof paintEpisodesButton === 'function') paintEpisodesButton();
 }
 function closeTiming(keep) {
   if (!keep && (media.subDelay || 0) !== timingStart) { media.subDelay = timingStart; applySubtitleDelay(); }
@@ -1627,6 +1758,7 @@ function subtitleNotice(state, name) {
 }
 function backFromTrackControls() {
   if (trackMenu) { closeTrackMenu(); return true; }
+  if (typeof epMenu !== 'undefined' && epMenu) { closeEpisodes(); return true; }
   var active = document.activeElement;
   if (active && controlIds.indexOf(active.id) !== -1) {
     hideUi(); return true;
@@ -1883,6 +2015,7 @@ function bindSubtitles(list, startSec, owner) {
 
 function load(m) {
   if (typeof launch !== 'undefined' && launch) launch.skip(); // a cast arriving at launch goes straight to the film
+  episodeLoaded(); // a CH+ / CH− card has done its job
   hideUpNext();
   cancelPendingSeek(); // a held seek must not land on the next film
   if (subtitleLoader) subtitleLoader.stop();
@@ -1894,6 +2027,7 @@ function load(m) {
    * transport (adopt) from a receiver still holding an older one after a far seek (reload). */
   media = { id: m.mediaId || null, epoch: m.epoch || null, url: m.url || '', title: m.title || '' };
   carryFilmArrived();
+  if (typeof paintEpisodesButton === 'function') paintEpisodesButton(); // the list may have arrived before the film
   if (typeof m.timelineOrigin === 'number' && isFinite(m.timelineOrigin) && m.timelineOrigin >= 0 && typeof m.sourceDuration === 'number' && isFinite(m.sourceDuration) && m.sourceDuration > m.timelineOrigin && !m.epoch) { media.timelineOrigin = m.timelineOrigin; media.sourceDuration = m.sourceDuration; }
   media.subtitleTrackId = m.subtitleTrackId || 'off';
   media.subtitleBindings = [];
@@ -1971,7 +2105,7 @@ function showUpNext(m) {
   el('upnext-go').textContent = v.primary;
   el('upnext-cancel').textContent = v.secondary;
   el('upnext-bar').style.display = v.fill === null ? 'none' : '';
-  if (v.fill !== null) el('upnext-fill').style.width = v.fill;
+  if (v.fill !== null) el('upnext-fill').style.transform = 'scaleX(' + Math.max(0, Math.min(1, parseFloat(v.fill) / 100)) + ')';
   if (fresh) {
     hideUi(); upNextFocus = 0;
     endLift(); upNextHandoff = false;
@@ -2172,6 +2306,90 @@ posTimer = setInterval(function () {
   }
 }, 1000);
 
+/* CH+ / CH− change episode (episode-keys.js, mockup tv-redesign/episode-keys). The Mac names the episode and does
+ * the switch, as Up Next does; the card says what a second press will do. */
+var epState = null, epTimer = null; // made on first use: a page without episode-keys.js simply has no CH+ / CH−
+function episodeState() {
+  if (!epState && typeof SpritzEpisodeKeys !== 'undefined') epState = SpritzEpisodeKeys.create();
+  return epState;
+}
+function paintEpisodeCard() {
+  if (!episodeState()) return;
+  var now = Date.now(), v = SpritzEpisodeKeys.view(epState, now), card = el('epcard');
+  if (epTimer) { clearTimeout(epTimer); epTimer = null; }
+  if (!v) { card.hidden = true; return; }
+  el('ep-ic').className = v.kind === 'none' ? 'warn' : v.kind === 'starting' ? 'spin' : '';
+  el('ep-ic').textContent = v.kind === 'none' ? '!' : v.kind === 'starting' ? '' : epState.dir === 'next' ? '\u203a' : '\u2039';
+  el('ep-k').textContent = v.k; el('ep-t').textContent = v.t; el('ep-h').textContent = v.h;
+  card.hidden = false;
+  epTimer = setTimeout(paintEpisodeCard, Math.max(50, epState.until - now + 50));
+}
+function episodeKey(dir) {
+  if (!episodeState()) return;
+  var ask = SpritzEpisodeKeys.press(epState, dir, Date.now());
+  if (ask) send('episode', ask);
+  paintEpisodeCard();
+}
+function episodeAnswer(m) { if (!episodeState()) return; SpritzEpisodeKeys.answer(epState, m, Date.now()); paintEpisodeCard(); }
+function episodeLoaded() { if (!episodeState()) return; SpritzEpisodeKeys.loaded(epState); paintEpisodeCard(); }
+/* end CH+ / CH− */
+
+/* Episodes sheet (episode-list.js, mockup tv-redesign/episodes C). The Mac sends the list with each film it casts; the
+ * Episodes button shows only beside the film that list belongs to. OK on a row asks the Mac to play it, as CH+ twice
+ * does; the film plays on until the next one arrives. */
+var epList = null, epMenu = null;
+function paintEpisodesButton() {
+  el('episodes-choice').hidden = !(epList && media.id && epList.mediaId === media.id);
+}
+function episodesList(m) {
+  epList = SpritzEpisodeList.open(m);
+  paintEpisodesButton();
+}
+function openEpisodes() {
+  if (!epList || !media.id || epList.mediaId !== media.id) return;
+  epMenu = SpritzEpisodeList.open({ items: epList.items, now: epList.now, show: '', season: '', mediaId: epList.mediaId });
+  epMenu.heading = epList.heading;
+  el('ep-head').textContent = epMenu.heading;
+  var list = el('ep-options'); list.innerHTML = '';
+  for (var i = 0; i < epMenu.items.length; i++) {
+    var r = SpritzEpisodeList.row(epMenu, i), b = document.createElement('button');
+    b.type = 'button'; b.className = i === epMenu.now ? 'now' : '';
+    var num = document.createElement('span'); num.className = 'ep-num'; num.textContent = r.num;
+    var name = document.createElement('span'); name.className = 'track-name'; name.textContent = r.label;
+    var det = document.createElement('span'); det.className = 'track-detail'; det.textContent = r.detail;
+    b.appendChild(num); b.appendChild(name); b.appendChild(det);
+    b.onclick = (function (at) { return function () { if (epMenu) { epMenu.index = at; episodesKey('ok'); } }; })(i);
+    b.onfocus = (function (at) { return function () { if (epMenu) epMenu.index = at; }; })(i);
+    list.appendChild(b);
+  }
+  el('ep-panel').hidden = false; showUi(); focusEpisodeRow();
+}
+function focusEpisodeRow() {
+  var list = el('ep-options'), b = list.children[epMenu.index];
+  list.scrollTop = SpritzEpisodeList.scrollFor(epMenu, epMenu.index);
+  if (b) b.focus();
+}
+function closeEpisodes() {
+  var was = !!epMenu;
+  epMenu = null; el('ep-panel').hidden = true;
+  showUi();
+  if (was && !el('episodes-choice').hidden) el('episodes-choice').focus();
+}
+/* 'up' | 'down' | 'ok' | 'back': true when the sheet used the key. */
+function episodesKey(k) {
+  if (!epMenu) return false;
+  if (k === 'up' || k === 'down') { SpritzEpisodeList.move(epMenu, k === 'up' ? -1 : 1); focusEpisodeRow(); return true; }
+  if (k === 'back') { closeEpisodes(); return true; }
+  if (k !== 'ok') return false;
+  var at = epMenu.index, menu = epMenu;
+  if (at === menu.now) { closeEpisodes(); return true; }
+  send('episodes', { mediaId: menu.mediaId, play: at });
+  closeEpisodes();
+  if (episodeState()) { SpritzEpisodeKeys.start(epState, SpritzEpisodeList.row(menu, at).label, Date.now()); paintEpisodeCard(); }
+  return true;
+}
+/* end Episodes sheet */
+
 /* ---- overlay -------------------------------------------------------------------------------- */
 
 function hhmmss(s) {
@@ -2256,12 +2474,13 @@ function paintUiClass() {
   var c = [];
   if (uiShown) c.push('show');
   if (pointerMode) c.push('pointer');
-  if (trackMenu) c.push('sheet');
+  var epOpen = typeof epMenu !== 'undefined' && epMenu;
+  if (trackMenu || epOpen) c.push('sheet');
   if (Date.now() < seekTipUntil) c.push('seeking');
   if (media.id && !playingIntent() && !filmEnded()) c.push('paused');
   el('ui').className = c.join(' ');
   /* With the pointer out, its own play button says the state: one glyph, not two. Under the sheet, none. */
-  el('bigstate').style.visibility = pointerMode || trackMenu ? 'hidden' : '';
+  el('bigstate').style.visibility = pointerMode || trackMenu || epOpen ? 'hidden' : '';
 }
 
 /* The glyph last written: assigning innerHTML re-parses the SVG on every paint (once a second while
@@ -2280,6 +2499,7 @@ function paint() {
   el('buf').style.width = (d && b) ? (100 * b / d) + '%' : '0';
   el('bigstate').hidden = !(media.id && !playingIntent() && !filmEnded());
   el('state-label').textContent = filmEnded() ? 'Finished' : '';
+  if (typeof paintEpisodesButton === 'function') paintEpisodesButton();
   paintUiClass();
 }
 
@@ -2290,7 +2510,7 @@ function showUi() {
   uiShown = true;
   paint();
   clearTimeout(uiTimer);
-  uiTimer = setTimeout(function () { if (trackMenu || !playingIntent()) return; hideUi(); }, 5000);
+  uiTimer = setTimeout(function () { if (trackMenu || (typeof epMenu !== 'undefined' && epMenu) || !playingIntent()) return; hideUi(); }, 5000);
 }
 function hideUi() {
   uiShown = false; pointerMode = false;
@@ -2427,14 +2647,15 @@ el('play-pause').onclick = function () { togglePlayback(); };
 el('seek-back').onclick = function () { seekBy(-30); };
 el('seek-forward').onclick = function () { seekBy(30); };
 el('tracks-choice').onclick = function () { openTrackMenu('subtitle'); };
+el('episodes-choice').onclick = function () { openEpisodes(); };
 
 /* ---- remote --------------------------------------------------------------------------------- */
 
 /* Everything works with the 5-way buttons every LG remote has. In remote mode there is one control to
  * reach; the transport is for the pointer (above). */
-var controlIds = ['tracks-choice'];
+var controlIds = ['tracks-choice', 'episodes-choice'];
 var KEY = { OK: 13, LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, BACK: 461,
-  PLAY: 415, PAUSE: 19, PLAYPAUSE: 179, STOP: 413, FF: 417, RW: 412 };
+  PLAY: 415, PAUSE: 19, PLAYPAUSE: 179, STOP: 413, FF: 417, RW: 412, CHUP: 33, CHDOWN: 34 };
 
 /* Remote use tells the Mac someone is watching, so "Still watching?" does not ask them (at most every 30 s).
    Without remote-activity.js nothing is reported; the remote itself must never depend on it. */
@@ -2449,7 +2670,7 @@ document.addEventListener('keydown', function (e) {
   noteRemoteActivity();
   var k = e.keyCode;
   if ((k === 48 || k === 96) && !typingInField()) debugTap();
-  if (typeof launch !== 'undefined' && launch && launch.running()) { launch.skip(); e.preventDefault(); return; } // a key skips the launch animation
+  if (typeof launch !== 'undefined' && launch && launch.running()) launch.skip(); /* a key ends the launch animation and still acts (OK at 0.4 s resumes) */
   /* Mid-film pairing overlay: it owns the remote while it is up. OK asks for a code, Back dismisses it
      and leaves the film playing; nothing reaches the film behind it (ui-ux-review #5). */
   var pb = el('pairbox');
@@ -2474,6 +2695,11 @@ document.addEventListener('keydown', function (e) {
     if (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN) { e.preventDefault(); return; }
   }
   if (!media.id) {
+    if (typeof readyEps !== 'undefined' && readyEps) { /* the Episodes list owns the remote while it is up */
+      var rk = k === KEY.UP ? 'up' : k === KEY.DOWN ? 'down' : k === KEY.OK ? 'ok' : (k === KEY.BACK || k === 27) ? 'back' : '';
+      if (rk && readyEpisodesKey(rk)) { e.preventDefault(); e.stopPropagation(); return; }
+      if (k === KEY.LEFT || k === KEY.RIGHT) { e.preventDefault(); return; }
+    }
     if (idleNav(e)) return;
     /* After a playback error the stage is still up with the reason; Back goes home, not out of the app. */
     if (k === KEY.BACK && el('stage').style.display === 'block') { stop(); e.preventDefault(); return; }
@@ -2518,6 +2744,11 @@ document.addEventListener('keydown', function (e) {
     else return;
     e.preventDefault(); e.stopPropagation(); return;
   }
+  if (typeof epMenu !== 'undefined' && epMenu) {
+    var ek = k === KEY.UP ? 'up' : k === KEY.DOWN ? 'down' : k === KEY.OK ? 'ok' : (k === KEY.BACK || k === 27) ? 'back' : '';
+    if (!ek || !episodesKey(ek)) return;
+    showUi(); e.preventDefault(); e.stopPropagation(); return;
+  }
   if (trackMenu) {
     if (k === KEY.UP || k === KEY.DOWN) { SpritzTrackMenu.move(trackMenu, k === KEY.UP ? -1 : 1); focusTrackRow(); }
     else if (k === KEY.LEFT && trackInventory.audio.length < 2) { /* one audio track: no column to move to */ }
@@ -2531,9 +2762,11 @@ document.addEventListener('keydown', function (e) {
     else return;
     showUi(); e.preventDefault(); e.stopPropagation(); return;
   }
+  /* CH+ / CH− change episode, only during a film (the picker above keeps the remote; it returned already). */
+  if ((k === KEY.CHUP || k === KEY.CHDOWN) && media.id && !upNextUp) { episodeKey(k === KEY.CHUP ? 'next' : 'prev'); showUi(); e.preventDefault(); return; }
   var control = e.target ? controlIds.indexOf(e.target.id) : -1;
   if (control !== -1) {
-    if (k === KEY.LEFT || k === KEY.RIGHT) el(controlIds[Math.max(0, Math.min(controlIds.length - 1, control + (k === KEY.LEFT ? -1 : 1)))]).focus();
+    if (k === KEY.LEFT || k === KEY.RIGHT) { var to = el(controlIds[Math.max(0, Math.min(controlIds.length - 1, control + (k === KEY.LEFT ? -1 : 1)))]); if (!to.hidden) to.focus(); }
     else if (k === KEY.OK) e.target.click();
     else if (k === KEY.BACK || k === 27 || k === KEY.UP) { backFromTrackControls(); e.preventDefault(); return; }
     else if (k !== KEY.DOWN) return;

@@ -1429,6 +1429,18 @@ test('remote use on the TV comes back as an activity event', async () => {
   }, { seed: 'lg-1' });
 });
 
+test('the TV leaving Spritz and coming back reach the app as away events', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const { c, hello } = await authed(port, token, 'lg-1');
+    let got = new Promise((res) => svc.once('away', res));
+    c.send(proto.away(hello.sid, { hidden: true }));
+    assert.deepEqual(await got, { receiverId: 'lg-1', hidden: true });
+    got = new Promise((res) => svc.once('away', res));
+    c.send(proto.away(hello.sid, { hidden: false }));
+    assert.deepEqual(await got, { receiverId: 'lg-1', hidden: false });
+  }, { seed: 'lg-1' });
+});
+
 test('auth.ok names the Mac once the TV has proved itself', async () => {
   await withService(async ({ port, token }) => {
     const c = await client(port);
@@ -1473,12 +1485,57 @@ test('a TV that proves itself is told the last film it played, and told again on
   }, { seed: 'lg-1', lastWatched: (id) => Promise.resolve(id === 'lg-1' ? offer : null) });
 });
 
+test('a film that has left the Mac is named when its offer is withdrawn', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const { c } = await authed(port, token, 'lg-1');
+    await c.next('lastwatched');
+    await svc.announceLast('lg-1', { gone: 'Haunted Hotel · S02E06' });
+    const m = await c.next('lastwatched');
+    assert.equal(m.gone, 'Haunted Hotel · S02E06');
+    assert.equal('title' in m, false);
+  }, { seed: 'lg-1', lastWatched: () => Promise.resolve(null) });
+});
+
 test('the TV asking to carry on reaches the Mac as an event; anything else is dropped', async () => {
   await withService(async ({ svc, port, token }) => {
     const { c, hello } = await authed(port, token, 'lg-1');
     const got = new Promise((res) => svc.once('carryon', res));
     c.send(proto.carryon(hello.sid, { from: 'resume' }));
     assert.deepEqual(await got, { receiverId: 'lg-1', from: 'resume' });
+  }, { seed: 'lg-1' });
+});
+
+// ---- CH+ / CH− change episode (2026-12-21) ---------------------------------------------------------------
+
+test('the TV asking for the next or previous episode reaches the Mac; the answer goes back with a display name', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const { c, hello } = await authed(port, token, 'lg-1');
+    const got = new Promise((res) => svc.once('episode', res));
+    c.send(proto.episodeAsk(hello.sid, { dir: 'next', go: false }));
+    assert.deepEqual(await got, { receiverId: 'lg-1', dir: 'next', go: false });
+    assert.equal(svc.command('lg-1', 'episode', { dir: 'next', title: 'Haunted.Hotel.S02E08.The.Visit.1080p.NF.WEB-DL' }).ok, true);
+    const m = await c.next('episode');
+    assert.equal(m.dir, 'next');
+    assert.equal(m.title, 'Haunted Hotel · S02E08', 'named as the TV names films elsewhere');
+    svc.command('lg-1', 'episode', { dir: 'prev', none: true });
+    const none = await c.next('episode');
+    assert.equal(none.none, true);
+    assert.equal('title' in none, false);
+  }, { seed: 'lg-1' });
+});
+
+test('episode picker: the list goes to the TV labelled; a picked row comes back as an index into the full list', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const { c, hello } = await authed(port, token, 'lg-1');
+    const names = Array.from({ length: 300 }, (_, i) => 'Show.S01E' + String(i + 1).padStart(3, '0') + '.Pilot.1080p.mkv');
+    assert.equal(svc.command('lg-1', 'episodes', { mediaId: 'm1', names, now: 250 }).ok, true);
+    const m = await c.next('episodes');
+    assert.equal(m.show, 'Show');
+    assert.equal(m.items[m.now].label, 'Episode 251 · Pilot');
+    const got = new Promise((res) => svc.once('episodes-play', res));
+    c.send(proto.episodesPlay(hello.sid, { mediaId: 'm1', play: m.now + 1 }));
+    assert.deepEqual(await got, { receiverId: 'lg-1', play: 251 });
+    assert.equal(svc.command('lg-1', 'episodes', { mediaId: 'm2', names: ['one.mkv'], now: 0 }).ok, false, 'one file: nothing sent');
   }, { seed: 'lg-1' });
 });
 

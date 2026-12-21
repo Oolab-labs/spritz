@@ -88,7 +88,7 @@ test('the card reads "Up next" and what was finished', () => {
   const html = read('webos-receiver/index.html');
   assert.match(html, /el\('carry-k'\)\.textContent = next \? 'Up next' : 'You stopped here';/);
   assert.match(html, /el\('carry-resume'\)\.textContent = v\.starting \? 'Starting\\u2026' : next \? 'Play' : 'Resume';/);
-  assert.match(html, /el\('carry-start'\)\.hidden = next \|\| !!v\.starting;/);
+  assert.match(html, /el\('carry-start'\)\.hidden = next \|\| !!v\.starting \|\| !!v\.gone;/);
   assert.match(html, /#carry \{[^}]*background: rgba\(255,255,255,\.05\)/, 'both cards sit on the raised panel');
 });
 

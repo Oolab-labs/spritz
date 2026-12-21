@@ -2032,6 +2032,7 @@ function releaseFromReceiver(lost = false) {
   const owner = activeReceiver;
   if (!owner) return;
   activeReceiver = null;
+  if (!lost && owner.away) lost = 'away'; // it said it left Spritz first: the note names that, not "The TV stopped" 
   setPlaybackEngine('mpv'); document.body.classList.remove('casting'); castOverlay.classList.add('hidden');
   volSlider.disabled = muteBtn.disabled = false;
   refreshCast();
@@ -2070,6 +2071,18 @@ function receiverClosed(id, lost) {
   // note says so; a toast on top of it said "playing here instead" while the film came back paused (review rx-2).
   releaseFromReceiver(!!lost);
 }
+// ---- TV left Spritz (2026-12-21; scope SCOPE-tv-platform item 6) ----
+// Home, another input or app, or sleep suspends the TV page; it says so at once instead of the Mac finding out when
+// the socket times out. The cast line says the TV left and the film shows paused (the TV froze it); nothing is
+// stopped or relaunched from here. Back in Spritz restores the line; the TV's own reports take over again.
+function tvAway(ev) {
+  if (!ev || engine !== 'receiver' || !activeReceiver || activeReceiver.id !== ev.receiverId) return;
+  const t = receiverTargets.find((r) => r.id === ev.receiverId), name = (t && t.name) || 'TV';
+  activeReceiver.away = !!ev.hidden;
+  castOverlay.querySelector('.cast-text').textContent = ev.hidden ? name + ' left Spritz · paused there' : 'Playing on ' + name;
+  if (ev.hidden) st.paused = true;
+}
+// ---- end TV left Spritz ----
 // The TV finished this film. As DLNA and Google Cast (F3 part A, rc.19): release the finished session, then Up
 // Next on the Mac. If the next item is taken, it is sent to the same TV once it has loaded here
 // (continueOnReceiver, from file-loaded). Nothing next, or Cancel → Replay.
@@ -2086,6 +2099,76 @@ function tvNextEpisode() {
   const f = torrentQueue[torrentIdx + 1];
   return { key: SpritzEpisodeKey.make(torrentBase, f.index), title: f.name };
 }
+// ---- TV episode keys (CH+ / CH−, 2026-12-21, mockup tv-redesign/episode-keys) ----
+// The episode before or after the one playing, in the list the Mac's own Previous / Next buttons walk (season pack,
+// then queue, then the folder), strictly in order: a remote key names a direction, so shuffle and repeat do not apply.
+// { title, go } or null.
+async function episodeTarget(dir) {
+  const step = dir === 'next' ? 1 : -1;
+  if (torrentQueue.length > 1 && torrentIdx >= 0) {
+    const f = torrentQueue[torrentIdx + step];
+    return f ? { title: f.name.replace(/\.[^.]+$/, ''), go: () => { showSpinner(); selectTorrentFile(f.index); } } : null;
+  }
+  if (playQueue.length > 1 && qIndex >= 0) {
+    const n = qIndex + step;
+    return n >= 0 && n < playQueue.length ? { title: titleFromSrc(playQueue[n]), go: () => activateQueueItem(n) } : null;
+  }
+  if (!currentLocalPath) return null;
+  const info = await soda.fsSiblings(currentLocalPath).catch(() => null);
+  const p = !info ? null : dir === 'next' ? info.next : (info.index > 0 ? info.dir + '/' + info.files[info.index - 1] : null);
+  // Opened as the folder's next episode is, so the hand-off to the TV survives the open.
+  return p ? { title: titleFromSrc(p), go: () => routeSource(p, false, { autoNext: true }) } : null;
+}
+// The Spritz TV app asked (CH+ / CH−): name the episode (go: false) or play it (go: true). Only for the film this Mac
+// is playing on that TV. Playing it is Up Next's hand-off: let the TV go without stopping it (its card stays up),
+// open the episode here, and continueOnReceiver sends it to the same TV once it loads, at its resume point.
+async function tvEpisode(ev) {
+  if (!ev || (ev.dir !== 'next' && ev.dir !== 'prev')) return;
+  const r = activeReceiver;
+  if (!r || r.id !== ev.receiverId) return;
+  const intent = sourceIntent;
+  const t = await episodeTarget(ev.dir);
+  if (intent !== sourceIntent || activeReceiver !== r) return;
+  if (!t) { soda.receiver.command(r.id, 'episode', { dir: ev.dir, none: true }).catch(() => {}); return; }
+  if (!ev.go) { soda.receiver.command(r.id, 'episode', { dir: ev.dir, title: t.title }).catch(() => {}); return; }
+  noteInput();
+  leaveReceiver(false, true);
+  receiverAdvanceId = r.id;
+  t.go();
+}
+// The episode picker (TV, during a film; mockup tv-redesign/episodes C): every file in the same list, in order, and
+// which is playing. { names, now, go(i) } or null. Names are file names; the main process labels them.
+async function episodeList() {
+  if (torrentQueue.length > 1 && torrentIdx >= 0) {
+    const q = torrentQueue.slice();
+    return { names: q.map((f) => f.name), now: torrentIdx, go: (i) => { showSpinner(); selectTorrentFile(q[i].index); } };
+  }
+  if (playQueue.length > 1 && qIndex >= 0) return { names: playQueue.map((s) => String(s).split('/').pop()), now: qIndex, go: (i) => activateQueueItem(i) };
+  if (!currentLocalPath) return null;
+  const info = await soda.fsSiblings(currentLocalPath).catch(() => null);
+  if (!info || !Array.isArray(info.files) || info.files.length < 2 || !(info.index >= 0)) return null;
+  return { names: info.files.slice(), now: info.index, go: (i) => routeSource(info.dir + '/' + info.files[i], false, { autoNext: true }) };
+}
+// Sent once the TV holds the film. Nothing for a single file: the TV then shows no Episodes button.
+async function sendEpisodeList(r, mediaId) {
+  const intent = sourceIntent;
+  const l = await episodeList().catch(() => null); // a list is a bonus: never let it break the cast
+  if (!l || l.names.length < 2 || intent !== sourceIntent) return;
+  soda.receiver.command(r.id, 'episodes', { mediaId, names: l.names, now: l.now }).catch(() => {});
+}
+// The viewer picked a row (an index into the full list). As CH+ twice: the TV keeps its card, the Mac switches.
+async function tvEpisodePick(ev) {
+  const r = activeReceiver;
+  if (!ev || !r || r.id !== ev.receiverId || !Number.isInteger(ev.play)) return;
+  const intent = sourceIntent;
+  const l = await episodeList();
+  if (!l || intent !== sourceIntent || activeReceiver !== r || ev.play === l.now || ev.play < 0 || ev.play >= l.names.length) return;
+  noteInput();
+  leaveReceiver(false, true);
+  receiverAdvanceId = r.id;
+  l.go(ev.play);
+}
+// ---- end TV episode keys ----
 // "You stopped here" on the TV (2026-12-15): the viewer chose Resume or Start over there. `ev.key` is the film this
 // Mac offered that TV (main/receiver-last.js), never a name the TV chose. A TV does not take over a Mac that is
 // playing something, or a film already on a TV.
@@ -2123,7 +2206,7 @@ async function playOnReceiver(r, opts) {
   const res = await soda.receiver.play(r.id, subLang ? Object.assign({}, opts, { subLang }) : opts);
   if (!ownsSubtitle(owner) || request !== receiverSelection) return;
   if (!res || !res.ok) { toast((res && res.why) || 'Could not send to that receiver', 3500, 'error'); flashCastError(); }
-  else enterReceiver(r, res.mediaId);
+  else { enterReceiver(r, res.mediaId); if (typeof sendEpisodeList === 'function') sendEpisodeList(r, res.mediaId); }
 }
 function restoreReceiverPosition(position, byUser, lost = false) {
   soda.player.pause(); soda.player.seek(position); st.paused = true; showIcon('play');
@@ -2343,7 +2426,10 @@ async function initReceivers() {
     else if (ev.type === 'track-error') toast(ev.why || 'Track selection failed', 3500, 'error');
     else if (ev.type === 'closed') receiverClosed(ev.receiverId, ev.lost);
     else if (ev.type === 'upnext') tvUpNextChoice(ev);
+    else if (ev.type === 'episode') tvEpisode(ev);
+    else if (ev.type === 'episodes') tvEpisodePick(ev);
     else if (ev.type === 'activity') tvRemoteActivity(ev);
+    else if (ev.type === 'away') tvAway(ev);
     else if (ev.type === 'carryon') carryOnFromTv(ev);
     else if (ev.type === 'subtitle-choice' && engine === 'receiver' && activeReceiver && activeReceiver.id === ev.receiverId) noteReceiverSubtitleChoice(ev.lang);
     else if (ev.type === 'pairing') { ++receiverPairingRevision; receiverPending = ev.pending || []; renderReceivers(); renderHomeDevices(); refreshCast(); }
@@ -2728,7 +2814,7 @@ function handBack(byUser, reloads = true, lost = false) { // reloads: main reloa
   // A film that already finished on the TV (Replay here, the TV holding the last frame) comes back finished:
   // Replay, no note. It was coming back paused at its last second with a Play button that only ran into the end (F10a).
   const finished = !!st.ended;
-  handBackNote = { source: sourceIntent, at: lastRemoteAt, byUser: !!byUser, loaded: !reloads, finished, lost: lost === true, failed: lost === 'failed' };
+  handBackNote = { source: sourceIntent, at: lastRemoteAt, byUser: !!byUser, loaded: !reloads, finished, lost: lost === true, failed: lost === 'failed', away: lost === 'away' };
   if (finished) { if (!reloads) { clearHandBack(); showEnded(); } return; }
   showHandBack();
 }
@@ -2736,7 +2822,7 @@ function showHandBack() {
   const n = handBackNote;
   st.paused = true; showIcon('play');
   try { soda.player.playbackActive(false); } catch (e) {}
-  handBackText.textContent = (n.byUser ? 'Back on this Mac. ' : n.lost ? 'Lost contact with the TV. ' : n.failed ? "The TV couldn't play it. " : 'The TV stopped. ') + 'Paused here at ' + toPlayerTime(n.at) + '.';
+  handBackText.textContent = (n.byUser ? 'Back on this Mac. ' : n.lost ? 'Lost contact with the TV. ' : n.failed ? "The TV couldn't play it. " : n.away ? 'The TV left Spritz. ' : 'The TV stopped. ') + 'Paused here at ' + toPlayerTime(n.at) + '.';
   // Chosen (a laptop, arrow home) and unexpected (the TV with a stop badge) look different, not just read different.
   if (handBackIc) handBackIc.innerHTML = SpritzCastIcons.svg(n.byUser ? 'return-mac' : 'device-stopped');
   handBackEl.classList.remove('hidden');

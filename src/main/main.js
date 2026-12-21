@@ -684,15 +684,27 @@ if (!gotLock) {
       frame: (p, sec) => carryFrames.frame(p, sec, { spawn, ffmpeg: FFMPEG })
     });
   }
+  // The film this TV was offered, by name, if it has left the Mac (moved, deleted, drive unplugged); else null.
+  async function goneTitle(receiverId) {
+    const e = lastStore.get(receiverId);
+    if (!e) return null;
+    const src = require('../renderer/episode-key').split(e.key).src;
+    const c = await markMissing([{ src }]).then((r) => r[0] || {}).catch(() => ({}));
+    return c.missing ? receiverLast.displayTitle(e.title || path.basename(String(src))) : null;
+  }
   async function lastWatchedOffer(receiverId) {
     const c = await lastWatchedChoice(receiverId);
     if (c) maybePrefetchOffer(c); // opt-in: start fetching it before Resume is pressed
-    return c ? c.offer : null;
+    if (!c) return null;
+    // The folder's episodes, for the card's Episodes button (mockup episodes A/B). Never holds the offer back.
+    const episodes = await readyEpisodes.listForKey(c.key, siblingsOf).catch(() => null);
+    return episodes ? Object.assign({}, c.offer, { episodes }) : c.offer;
   }
   ipcMain.on('receiver:note-last', (_e, { receiverId, key, title, next } = {}) => {
     try { lastStore.note(String(receiverId || ''), String(key || ''), String(title || ''), Date.now(), next && typeof next === 'object' ? { key: String(next.key || ''), title: String(next.title || '') } : null); } catch (e) {}
   });
   const { markMissing } = require('./recent-files'); // Continue Watching hides files that are gone
+  const readyEpisodes = require('./receiver-ready-episodes');
   const deviceMemory = require('./device-memory-store')(); // what each receiver has been seen to play
   // The receiver's own opinion, which the app records nowhere. Until now the only trace of what the
   // TV thought was whether a resume marker survived — evidence destroyed by the very failure being
@@ -2165,6 +2177,10 @@ if (!gotLock) {
       setTimeout(() => { try { receivers.announceLast(receiverId); } catch (e) {} }, 1500);
     });
     receivers.on('upnext-choice', (e) => send('receiver-event', { type: 'upnext', receiverId: e.receiverId, choice: e.choice }));
+    // CH+ / CH− on the TV: the window knows the list (season pack, folder, queue) and does the switch.
+    receivers.on('episodes-play', (e) => send('receiver-event', { type: 'episodes', receiverId: e.receiverId, play: e.play }));
+    receivers.on('away', (e) => send('receiver-event', { type: 'away', receiverId: e.receiverId, hidden: e.hidden }));
+    receivers.on('episode', (e) => send('receiver-event', { type: 'episode', receiverId: e.receiverId, dir: e.dir, go: e.go }));
     receivers.on('activity', (e) => send('receiver-event', { type: 'activity', receiverId: e.receiverId }));
     // "You stopped here": the TV chose Resume or Start over. The film is the one this Mac offered that TV, checked
     // again now; if it can no longer be offered, the TV is told so (its card goes) instead of being sent anything.
@@ -2181,7 +2197,13 @@ if (!gotLock) {
     });
     receivers.on('carryon', async (e) => {
       const chosen = await lastWatchedChoice(e.receiverId).catch(() => null);
-      if (!chosen) { receivers.announceLast(e.receiverId); return; }
+      if (!chosen) { receivers.announceLast(e.receiverId, { gone: await goneTitle(e.receiverId) }); return; }
+      if (e.from === 'episode') { // a row of the offer's episode list: that file, at its saved spot if it has one
+        const key = await readyEpisodes.keyForRow(chosen.key, e.play, siblingsOf).catch(() => null);
+        if (!key) { receivers.announceLast(e.receiverId); return; }
+        send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key, title: path.basename(key), resume: true });
+        return;
+      }
       send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: chosen.key, title: chosen.offer.title, resume: chosen.next ? true : e.from === 'resume' });
     });
     receivers.on('track-request-error', (e) => send('receiver-event', { type: 'track-error', ...e }));

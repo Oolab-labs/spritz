@@ -27,6 +27,8 @@ const store = require('./receiver-store');
 const targets = require('./receiver-targets');
 const subLanguage = require('./receiver-sub-language');
 const { shouldLoad } = require('./receiver-session');
+const { displayTitle } = require('./receiver-last');
+const episodeList = require('./receiver-episodes');
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -151,12 +153,14 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
 
   // "You stopped here": tell a TV the last film it played (receiver-last.js), or that there is none. Asked of the
   // caller, which owns history; a failure offers nothing rather than something wrong.
-  function announceLast(receiverId) {
+  // opts.gone: the film the TV asked for has left the Mac; named only when there is nothing else to offer.
+  function announceLast(receiverId, opts) {
     if (typeof lastWatched !== 'function') return Promise.resolve(false);
+    const gone = opts && typeof opts.gone === 'string' ? opts.gone : null;
     return Promise.resolve().then(() => lastWatched(receiverId)).catch(() => null).then((offer) => {
       const found = hub && sessionFor(receiverId);
       if (!found) return false;
-      return hub.send(found.sessionId, proto.lastwatched(found.sessionId, offer || {}));
+      return hub.send(found.sessionId, proto.lastwatched(found.sessionId, offer || (gone ? { gone } : {})));
     });
   }
 
@@ -430,13 +434,34 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       ev.emit('upnext-choice', { receiverId: s.receiverId, choice: msg.choice });
     });
 
+    // CH+ / CH−: the viewer asked for the next or previous episode (go: false names it, go: true plays it). Only the
+    // receiverId, the direction and that flag leave here; the window steps its own list.
+    h.on('episode', ({ sessionId, msg }) => {
+      const s = sessions.get(sessionId);
+      if (!s || !s.receiverId || (msg.dir !== 'next' && msg.dir !== 'prev')) return;
+      log(R.short(s.receiverId) + ' episode: ' + msg.dir + (msg.go ? ' (play)' : ''));
+      ev.emit('episode', { receiverId: s.receiverId, dir: msg.dir, go: msg.go === true });
+    });
+
+    // Episode picker: the viewer picked a row of the list sent with this film. Only the receiverId, the film and the
+    // row leave here; the window maps the row back to its own list.
+    h.on('episodes', ({ sessionId, msg }) => {
+      const s = sessions.get(sessionId);
+      if (!s || !s.receiverId || !Number.isInteger(msg.play)) return;
+      const sent = s.episodes;
+      if (!sent || (msg.mediaId && msg.mediaId !== sent.mediaId)) return;
+      log(R.short(s.receiverId) + ' episodes: picked row ' + msg.play);
+      ev.emit('episodes-play', { receiverId: s.receiverId, play: sent.first + msg.play });
+    });
+
     // "You stopped here": the viewer chose Resume or Start over. Only the receiverId and that word leave here; main
     // looks up what it offered this TV.
     h.on('carryon', ({ sessionId, msg }) => {
       const s = sessions.get(sessionId);
-      if (!s || !s.receiverId || (msg.from !== 'resume' && msg.from !== 'start')) return;
-      log(R.short(s.receiverId) + ' carry on: ' + msg.from);
-      ev.emit('carryon', { receiverId: s.receiverId, from: msg.from });
+      const row = msg.from === 'episode' && Number.isInteger(msg.play) ? msg.play : null;
+      if (!s || !s.receiverId || (msg.from !== 'resume' && msg.from !== 'start' && row === null)) return;
+      log(R.short(s.receiverId) + ' carry on: ' + msg.from + (row !== null ? ' row ' + row : ''));
+      ev.emit('carryon', row !== null ? { receiverId: s.receiverId, from: 'episode', play: row } : { receiverId: s.receiverId, from: msg.from });
     });
 
     // Subtitle timing the viewer kept on the TV. main saves it only for the film it sent this TV.
@@ -451,6 +476,14 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     h.on('activity', ({ sessionId }) => {
       const s = sessions.get(sessionId);
       if (s) ev.emit('activity', { receiverId: s.receiverId });
+    });
+
+    // The TV left Spritz, or came back (Home, another input or app, sleep). Only that flag reaches main.
+    h.on('away', ({ sessionId, msg }) => {
+      const s = sessions.get(sessionId);
+      if (!s || !s.receiverId || typeof msg.hidden !== 'boolean') return;
+      log(R.short(s.receiverId) + (msg.hidden ? ' left Spritz (hidden)' : ' back in Spritz'));
+      ev.emit('away', { receiverId: s.receiverId, hidden: msg.hidden });
     });
 
     h.on('state', ({ sessionId, msg }) => {
@@ -685,6 +718,19 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     }
     // Up Next: the card only, so it records no desire and touches no media.
     if (what === 'upnext') return { ok: hub.send(sid, proto.upnext(sid, arg || {})) };
+    // Episode picker: the list for the film on this TV, labelled from the file names; nothing when there is one file.
+    if (what === 'episodes') {
+      const a = arg || {}, l = episodeList.listFor(a.names, a.now);
+      if (!l) return { ok: false, why: 'no list' };
+      const s = sessions.get(sid);
+      if (s) s.episodes = { mediaId: a.mediaId || null, first: l.first };
+      return { ok: hub.send(sid, proto.episodes(sid, { mediaId: a.mediaId, show: l.show, season: l.season, items: l.items, playing: l.now })) };
+    }
+    // CH+ / CH−: the episode's name for the TV's card, as the TV names films elsewhere ("Show · S02E08").
+    if (what === 'episode') {
+      const a = arg || {};
+      return { ok: hub.send(sid, proto.episode(sid, a.none ? { dir: a.dir, none: true } : { dir: a.dir, title: displayTitle(a.title) })) };
+    }
     // Torrent progress for the TV's waiting card: news only, it records no desire and touches no media.
     if (what === 'download') return { ok: hub.send(sid, proto.download(sid, arg || {})) };
     const msg = what === 'play' ? proto.play(sid)
