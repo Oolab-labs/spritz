@@ -68,6 +68,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
   const lostTimers = new Map(); // receiverId -> timer, while a TV holding the film is away
   const cancelLost = (id) => { const t = lostTimers.get(id); if (t) { clearTimeout(t); lostTimers.delete(id); } };
   const log = (m) => { try { if (onLog) onLog('receiver: ' + m); } catch (e) {} };
+  const viewing = require('./receiver-viewing-log').create({ log, clock });
   const ev = new EventEmitter();
 
   let registry = R.emptyRegistry();
@@ -497,9 +498,10 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       // Log TRANSITIONS, not every frame. A support log has to answer "did it actually play, and
       // where did it stop" without being a wall of position reports — and without the `stalled`
       // flag, which fires at every segment boundary on healthy playback and would drown the signal.
+      const who = viewing.state(s, msg); // buffering, and who asked for a pause (receiver-viewing-log.js)
       if (s.state !== msg.state) {
         log(R.short(s.receiverId) + ' ' + msg.state +
-          (Number.isFinite(s.currentTime) ? ' at ' + s.currentTime.toFixed(1) + 's' : ''));
+          (Number.isFinite(s.currentTime) ? ' at ' + s.currentTime.toFixed(1) + 's' : '') + who);
       }
       s.state = msg.state;
       const want = desired.get(s.receiverId);
@@ -524,6 +526,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     h.on('position', ({ sessionId, msg }) => {
       const s = sessions.get(sessionId);
       if (!s || !ownsReport(s, msg)) return;
+      viewing.position(s, msg);
       if ((has(msg, 'mediaId') && msg.mediaId !== s.mediaId) || (has(msg, 'epoch') && msg.epoch !== s.epoch)) {
         for (const field of ['currentTime', 'durationSec']) if (!has(msg, field)) s[field] = null;
       }
@@ -742,6 +745,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     const want = desired.get(receiverId);
     if (want && (what === 'play' || what === 'pause')) want.autoplay = what === 'play';
     if (want && what === 'seek') want.startSec = arg;
+    viewing.asked(receiverId, what);
     if (what === 'stop') {
       desired.delete(receiverId);
       // Release the media too. Measured: after a stop the television went idle and the live-HLS
