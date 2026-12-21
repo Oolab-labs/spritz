@@ -2123,6 +2123,38 @@ async function tvEpisode(ev) {
   receiverAdvanceId = r.id;
   t.go();
 }
+// The episode picker (TV, during a film; mockup tv-redesign/episodes C): every file in the same list, in order, and
+// which is playing. { names, now, go(i) } or null. Names are file names; the main process labels them.
+async function episodeList() {
+  if (torrentQueue.length > 1 && torrentIdx >= 0) {
+    const q = torrentQueue.slice();
+    return { names: q.map((f) => f.name), now: torrentIdx, go: (i) => { showSpinner(); selectTorrentFile(q[i].index); } };
+  }
+  if (playQueue.length > 1 && qIndex >= 0) return { names: playQueue.map((s) => String(s).split('/').pop()), now: qIndex, go: (i) => activateQueueItem(i) };
+  if (!currentLocalPath) return null;
+  const info = await soda.fsSiblings(currentLocalPath).catch(() => null);
+  if (!info || !Array.isArray(info.files) || info.files.length < 2 || !(info.index >= 0)) return null;
+  return { names: info.files.slice(), now: info.index, go: (i) => routeSource(info.dir + '/' + info.files[i], false, { autoNext: true }) };
+}
+// Sent once the TV holds the film. Nothing for a single file: the TV then shows no Episodes button.
+async function sendEpisodeList(r, mediaId) {
+  const intent = sourceIntent;
+  const l = await episodeList().catch(() => null); // a list is a bonus: never let it break the cast
+  if (!l || l.names.length < 2 || intent !== sourceIntent) return;
+  soda.receiver.command(r.id, 'episodes', { mediaId, names: l.names, now: l.now }).catch(() => {});
+}
+// The viewer picked a row (an index into the full list). As CH+ twice: the TV keeps its card, the Mac switches.
+async function tvEpisodePick(ev) {
+  const r = activeReceiver;
+  if (!ev || !r || r.id !== ev.receiverId || !Number.isInteger(ev.play)) return;
+  const intent = sourceIntent;
+  const l = await episodeList();
+  if (!l || intent !== sourceIntent || activeReceiver !== r || ev.play === l.now || ev.play < 0 || ev.play >= l.names.length) return;
+  noteInput();
+  leaveReceiver(false, true);
+  receiverAdvanceId = r.id;
+  l.go(ev.play);
+}
 // ---- end TV episode keys ----
 // "You stopped here" on the TV (2026-12-15): the viewer chose Resume or Start over there. `ev.key` is the film this
 // Mac offered that TV (main/receiver-last.js), never a name the TV chose. A TV does not take over a Mac that is
@@ -2161,7 +2193,7 @@ async function playOnReceiver(r, opts) {
   const res = await soda.receiver.play(r.id, subLang ? Object.assign({}, opts, { subLang }) : opts);
   if (!ownsSubtitle(owner) || request !== receiverSelection) return;
   if (!res || !res.ok) { toast((res && res.why) || 'Could not send to that receiver', 3500, 'error'); flashCastError(); }
-  else enterReceiver(r, res.mediaId);
+  else { enterReceiver(r, res.mediaId); if (typeof sendEpisodeList === 'function') sendEpisodeList(r, res.mediaId); }
 }
 function restoreReceiverPosition(position, byUser, lost = false) {
   soda.player.pause(); soda.player.seek(position); st.paused = true; showIcon('play');
@@ -2382,6 +2414,7 @@ async function initReceivers() {
     else if (ev.type === 'closed') receiverClosed(ev.receiverId, ev.lost);
     else if (ev.type === 'upnext') tvUpNextChoice(ev);
     else if (ev.type === 'episode') tvEpisode(ev);
+    else if (ev.type === 'episodes') tvEpisodePick(ev);
     else if (ev.type === 'activity') tvRemoteActivity(ev);
     else if (ev.type === 'carryon') carryOnFromTv(ev);
     else if (ev.type === 'subtitle-choice' && engine === 'receiver' && activeReceiver && activeReceiver.id === ev.receiverId) noteReceiverSubtitleChoice(ev.lang);

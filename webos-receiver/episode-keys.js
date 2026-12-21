@@ -8,7 +8,7 @@
    * starting (the Mac is switching; the card stays until the next film's `load`). */
   var OFFER_MS = 4000, NONE_MS = 3000, START_MS = 15000;
   var KEYS = { next: 'CH+', prev: 'CH\u2212' };
-  var KICKER = { next: 'Next episode', prev: 'Previous episode' };
+  var KICKER = { next: 'Next episode', prev: 'Previous episode', pick: 'Episode' };
   var NONE = { next: 'This is the last episode', prev: 'This is the first episode' };
 
   function create() { return { phase: 'idle', dir: null, title: '', until: 0 }; }
@@ -36,6 +36,9 @@
     }
   }
 
+  /* A row picked in the Episodes sheet (episode-list.js): straight to "Starting …" until the film arrives. */
+  function start(s, title, now) { s.phase = 'starting'; s.dir = 'pick'; s.title = String(title || ''); s.until = now + START_MS; }
+
   /* The next film arrived: the card has done its job. */
   function loaded(s) { s.phase = 'idle'; s.until = 0; }
 
@@ -49,7 +52,7 @@
     return null;
   }
 
-  var api = { create: create, press: press, answer: answer, loaded: loaded, view: view };
+  var api = { create: create, press: press, answer: answer, start: start, loaded: loaded, view: view };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpritzEpisodeKeys = api;
 })(typeof window !== 'undefined' ? window : this);

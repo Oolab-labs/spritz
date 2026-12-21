@@ -30,7 +30,9 @@ const COMMANDS = ['hello', 'load', 'play', 'pause', 'seek', 'stop',
   // "You stopped here" (2026-12-15): the last film this TV played and where it stopped, or nothing to offer.
   'lastwatched',
   // CH+ / CH− (2026-12-21): the episode the TV asked about, by name, or that there is none that way.
-  'episode'];
+  'episode',
+  // Episode picker (2026-12-21): the list of episodes beside the playing film, for the Episodes sheet.
+  'episodes'];
 
 // TV -> Mac. These are OBSERVATIONS. The receiver reports what its own player did; it does not
 // assert what Spritz should do next.
@@ -48,7 +50,9 @@ const EVENTS = ['hello', 'ready', 'loaded', 'state', 'position', 'error', 'capab
   'subdelay',
   // CH+ / CH− (2026-12-21): which way (next / prev), and whether to play it (go) or only name it. The TV never names
   // a file: the Mac steps its own list. An older Mac ignores it.
-  'episode'];
+  'episode',
+  // Episode picker (2026-12-21): the viewer picked a row of the list the Mac sent (its index). An older Mac ignores it.
+  'episodes'];
 
 // What an UNAUTHENTICATED socket may say. Everything else is refused before it reaches a listener.
 //
@@ -64,7 +68,7 @@ const PRE_AUTH_ALLOWED = ['hello', 'pair.request', 'auth'];
 
 // Commands the hub must never send to a socket that has not authenticated. Media URLs are the ones
 // that matter: they are the private thing this channel hands out.
-const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext', 'download', 'lastwatched', 'episode'];
+const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext', 'download', 'lastwatched', 'episode', 'episodes'];
 
 // The playback states a receiver may report. Kept small on purpose — a receiver that invents its
 // own vocabulary is a receiver the Mac cannot reason about generically.
@@ -166,6 +170,11 @@ const subdelay = (sessionId, { mediaId, sec, now } = {}) => envelope('subdelay',
 // CH+ / CH−. To the TV: the episode's name, or { none: true }. From the TV: the direction and whether to play it.
 const episode = (sessionId, { dir, title, none, now } = {}) => envelope('episode', sessionId,
   none ? { dir, none: true } : { dir, title: String(title || '').slice(0, 256) }, now);
+// Episode picker. To the TV: the list (labels, the playing row) for one film. From the TV: the row picked.
+// `playing`: the row of the film on the TV (sent as `now`; the builder's own `now` is the envelope's clock).
+const episodes = (sessionId, { mediaId, show, season, items, playing, now } = {}) => envelope('episodes', sessionId,
+  { mediaId, show: show || '', season: season || '', items: (items || []).map((i) => ({ label: String(i.label || '').slice(0, 256), n: Number.isInteger(i.n) ? i.n : null })), now: playing }, now);
+const episodesPlay = (sessionId, { mediaId, play, now } = {}) => envelope('episodes', sessionId, { mediaId, play }, now);
 const episodeAsk = (sessionId, { dir, go, now } = {}) => envelope('episode', sessionId, { dir, go: !!go }, now);
 // No title means "nothing to offer": the TV clears its card.
 // `frame`, optional: a JPEG data URL of that spot (carry-frame.js). Never a link: the TV fetches nothing for it.
@@ -360,6 +369,10 @@ function parse(text) {
     if (['still', 'close'].some(k => has(m, k) && typeof m[k] !== 'boolean')) return { ok: false, why: 'invalid upnext flag' };
   }
   if (m.type === 'carryon' && m.from !== 'resume' && m.from !== 'start') return { ok: false, why: 'invalid carryon' };
+  if (m.type === 'episodes' && (has(m, 'play') ? (!Number.isInteger(m.play) || m.play < 0 || m.play > 9999) :
+    (!Array.isArray(m.items) || m.items.length > 300 || m.items.some((i) => !i || typeof i.label !== 'string' || i.label.length > 256) ||
+     !Number.isInteger(m.now) || m.now < 0 || m.now >= m.items.length ||
+     (has(m, 'show') && (typeof m.show !== 'string' || m.show.length > 256)) || (has(m, 'season') && (typeof m.season !== 'string' || m.season.length > 64))))) return { ok: false, why: 'invalid episodes' };
   if (m.type === 'episode' && (m.dir !== 'next' && m.dir !== 'prev' || (has(m, 'go') && typeof m.go !== 'boolean') ||
     (has(m, 'none') && typeof m.none !== 'boolean') || (has(m, 'title') && (typeof m.title !== 'string' || m.title.length > 256)))) return { ok: false, why: 'invalid episode' };
   if (m.type === 'subdelay' && (typeof m.mediaId !== 'string' || !m.mediaId || m.mediaId.length > 256 || !isFiniteNum(m.sec) || Math.abs(m.sec) > 30)) return { ok: false, why: 'invalid subdelay' };
@@ -382,6 +395,6 @@ module.exports = {
   PROTOCOL_VERSION, STATES, PRE_AUTH_ALLOWED, POST_AUTH_ONLY,
   pairChallenge, pairAccepted, pairDeclined, auth, authOk, authFailed,
   envelope, parse, serialize,
-  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, activity, download, lastwatched, carryon, subdelay, episode, episodeAsk,
+  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, activity, download, lastwatched, carryon, subdelay, episode, episodeAsk, episodes, episodesPlay,
   helloFrom, loaded, state, position, error, capabilities
 };

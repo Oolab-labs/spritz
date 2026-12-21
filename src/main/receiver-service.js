@@ -28,6 +28,7 @@ const targets = require('./receiver-targets');
 const subLanguage = require('./receiver-sub-language');
 const { shouldLoad } = require('./receiver-session');
 const { displayTitle } = require('./receiver-last');
+const episodeList = require('./receiver-episodes');
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -442,6 +443,17 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       ev.emit('episode', { receiverId: s.receiverId, dir: msg.dir, go: msg.go === true });
     });
 
+    // Episode picker: the viewer picked a row of the list sent with this film. Only the receiverId, the film and the
+    // row leave here; the window maps the row back to its own list.
+    h.on('episodes', ({ sessionId, msg }) => {
+      const s = sessions.get(sessionId);
+      if (!s || !s.receiverId || !Number.isInteger(msg.play)) return;
+      const sent = s.episodes;
+      if (!sent || (msg.mediaId && msg.mediaId !== sent.mediaId)) return;
+      log(R.short(s.receiverId) + ' episodes: picked row ' + msg.play);
+      ev.emit('episodes-play', { receiverId: s.receiverId, play: sent.first + msg.play });
+    });
+
     // "You stopped here": the viewer chose Resume or Start over. Only the receiverId and that word leave here; main
     // looks up what it offered this TV.
     h.on('carryon', ({ sessionId, msg }) => {
@@ -697,6 +709,14 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     }
     // Up Next: the card only, so it records no desire and touches no media.
     if (what === 'upnext') return { ok: hub.send(sid, proto.upnext(sid, arg || {})) };
+    // Episode picker: the list for the film on this TV, labelled from the file names; nothing when there is one file.
+    if (what === 'episodes') {
+      const a = arg || {}, l = episodeList.listFor(a.names, a.now);
+      if (!l) return { ok: false, why: 'no list' };
+      const s = sessions.get(sid);
+      if (s) s.episodes = { mediaId: a.mediaId || null, first: l.first };
+      return { ok: hub.send(sid, proto.episodes(sid, { mediaId: a.mediaId, show: l.show, season: l.season, items: l.items, playing: l.now })) };
+    }
     // CH+ / CH−: the episode's name for the TV's card, as the TV names films elsewhere ("Show · S02E08").
     if (what === 'episode') {
       const a = arg || {};

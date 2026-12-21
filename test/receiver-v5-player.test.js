@@ -37,12 +37,13 @@ function player({ paused = false } = {}) {
   return { ctx, el, doc, calls, press, advance };
 }
 
-test('remote mode has no on-screen transport: one "Audio & subtitles" control', () => {
+test('remote mode has no on-screen transport: "Audio & subtitles", and "Episodes" when the Mac sent a list', () => {
   assert.match(markup, /<button id="tracks-choice"[^>]*>Audio &amp; subtitles<\/button>/);
   for (const id of ['seek-back', 'play-pause', 'seek-forward']) assert.match(markup, new RegExp(`<button id="${id}"[^>]*class="[^"]*pointer-only`), id);
   assert.doesNotMatch(markup, /id="audio-choice"|id="subtitle-choice"/);
   const p = player();
-  assert.deepEqual([...p.ctx.controlIds], ['tracks-choice']);
+  assert.deepEqual([...p.ctx.controlIds], ['tracks-choice', 'episodes-choice']);
+  assert.match(markup, /<button id="episodes-choice" type="button" hidden>Episodes<\/button>/, 'hidden until there is a list');
 });
 
 test('Down reaches Audio & subtitles; OK opens it; Back returns to the control', () => {

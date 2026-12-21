@@ -267,7 +267,16 @@
   .track-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .track-detail { font-size: 26px; font-weight: 400; color: inherit; opacity: .6; white-space: nowrap; }
   .track-detail:empty { display: none; }
-  #ui.sheet > :not(#track-panel) { visibility: hidden; }
+  #ui.sheet > :not(#track-panel):not(#ep-panel) { visibility: hidden; }
+  /* Episodes (mockup tv-redesign/episodes C, in the track sheet's look): number, name, "Playing" on the film on now. */
+  #ep-panel.sheet { position: fixed; top: 0; bottom: 0; right: 0; width: 760px; padding: 110px 0 0 90px; box-sizing: border-box;
+    background: linear-gradient(90deg, rgba(10,10,14,0) 0%, rgba(10,10,14,.88) 18%, rgba(10,10,14,.96) 100%); z-index: 3; text-shadow: none; }
+  #ep-panel[hidden], #episodes-choice[hidden] { display: none; }
+  #ep-panel .list::after { content: ''; flex: 0 0 490px; }
+  #ep-panel .list button:focus { outline: none; background: transparent; color: var(--ink); font-weight: 700; font-size: 42px; }
+  #ep-panel .list button:focus::before { content: ''; position: absolute; left: -30px; top: 16px; bottom: 16px; width: 6px; border-radius: 3px; background: var(--ink); }
+  #ep-panel .list button.now { color: var(--ink); }
+  .ep-num { flex: 0 0 64px; color: var(--ink3); font-variant-numeric: tabular-nums; font-weight: 600; }
   #ui { z-index: 1; }
   /* Notices: cards top-right, stacked, never over the picture's centre. */
   #notices { position: absolute; right: var(--safe); top: 80px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 16px; }
@@ -419,6 +428,10 @@
       <button id="seek-forward" type="button" class="pointer-only" aria-label="Forward 30 seconds">30<svg width="26" height="26" viewBox="0 0 22 22"><path d="M11 4a7 7 0 1 0 7 7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 1v6l4-3z" fill="currentColor"/></svg></button>
       <span class="spacer"></span>
       <button id="tracks-choice" type="button">Audio &amp; subtitles</button>
+      <button id="episodes-choice" type="button" hidden>Episodes</button>
+    </div>
+    <div id="ep-panel" class="sheet" hidden role="dialog" aria-labelledby="ep-head">
+      <div class="col"><h3 id="ep-head">Episodes</h3><div id="ep-options" class="list"></div></div>
     </div>
     <div id="track-panel" class="sheet" hidden role="dialog" aria-labelledby="track-heading">
       <h2 id="track-heading">Audio &amp; subtitles</h2>
@@ -459,6 +472,7 @@
 <script src="picture-format.js"></script>
 <script src="waiting.js"></script>
 <script src="episode-keys.js"></script>
+<script src="episode-list.js"></script>
 <script src="carry-on.js"></script>
 <script src="refusal.js"></script>
 <script src="name-breaks.js"></script>
@@ -1413,6 +1427,7 @@ function onMessage(m) {
   if (m.type === 'stop') return void stop();
   if (m.type === 'upnext') return void showUpNext(m);
   if (m.type === 'episode') return void episodeAnswer(m);
+  if (m.type === 'episodes') return void episodesList(m);
   if (m.type === 'download') return void noteDownload(m);
   if (m.type === 'lastwatched') return void noteLastWatched(m);
 }
@@ -1619,6 +1634,8 @@ function dropFilmPanels() {
   if (typeof timingOpen !== 'undefined' && timingOpen) { timingOpen = false; el('nudge').hidden = true; }
   if (typeof clearToast === 'function') clearToast();
   if (typeof switchingAudio !== 'undefined') switchingAudio = null;
+  if (typeof epMenu !== 'undefined' && epMenu) { epMenu = null; el('ep-panel').hidden = true; }
+  if (typeof paintEpisodesButton === 'function') paintEpisodesButton();
 }
 function closeTiming(keep) {
   if (!keep && (media.subDelay || 0) !== timingStart) { media.subDelay = timingStart; applySubtitleDelay(); }
@@ -1645,6 +1662,7 @@ function subtitleNotice(state, name) {
 }
 function backFromTrackControls() {
   if (trackMenu) { closeTrackMenu(); return true; }
+  if (typeof epMenu !== 'undefined' && epMenu) { closeEpisodes(); return true; }
   var active = document.activeElement;
   if (active && controlIds.indexOf(active.id) !== -1) {
     hideUi(); return true;
@@ -1913,6 +1931,7 @@ function load(m) {
    * transport (adopt) from a receiver still holding an older one after a far seek (reload). */
   media = { id: m.mediaId || null, epoch: m.epoch || null, url: m.url || '', title: m.title || '' };
   carryFilmArrived();
+  if (typeof paintEpisodesButton === 'function') paintEpisodesButton(); // the list may have arrived before the film
   if (typeof m.timelineOrigin === 'number' && isFinite(m.timelineOrigin) && m.timelineOrigin >= 0 && typeof m.sourceDuration === 'number' && isFinite(m.sourceDuration) && m.sourceDuration > m.timelineOrigin && !m.epoch) { media.timelineOrigin = m.timelineOrigin; media.sourceDuration = m.sourceDuration; }
   media.subtitleTrackId = m.subtitleTrackId || 'off';
   media.subtitleBindings = [];
@@ -2219,6 +2238,62 @@ function episodeAnswer(m) { if (!episodeState()) return; SpritzEpisodeKeys.answe
 function episodeLoaded() { if (!episodeState()) return; SpritzEpisodeKeys.loaded(epState); paintEpisodeCard(); }
 /* end CH+ / CH− */
 
+/* Episodes sheet (episode-list.js, mockup tv-redesign/episodes C). The Mac sends the list with each film it casts; the
+ * Episodes button shows only beside the film that list belongs to. OK on a row asks the Mac to play it, as CH+ twice
+ * does; the film plays on until the next one arrives. */
+var epList = null, epMenu = null;
+function paintEpisodesButton() {
+  el('episodes-choice').hidden = !(epList && media.id && epList.mediaId === media.id);
+}
+function episodesList(m) {
+  epList = SpritzEpisodeList.open(m);
+  paintEpisodesButton();
+}
+function openEpisodes() {
+  if (!epList || !media.id || epList.mediaId !== media.id) return;
+  epMenu = SpritzEpisodeList.open({ items: epList.items, now: epList.now, show: '', season: '', mediaId: epList.mediaId });
+  epMenu.heading = epList.heading;
+  el('ep-head').textContent = epMenu.heading;
+  var list = el('ep-options'); list.innerHTML = '';
+  for (var i = 0; i < epMenu.items.length; i++) {
+    var r = SpritzEpisodeList.row(epMenu, i), b = document.createElement('button');
+    b.type = 'button'; b.className = i === epMenu.now ? 'now' : '';
+    var num = document.createElement('span'); num.className = 'ep-num'; num.textContent = r.num;
+    var name = document.createElement('span'); name.className = 'track-name'; name.textContent = r.label;
+    var det = document.createElement('span'); det.className = 'track-detail'; det.textContent = r.detail;
+    b.appendChild(num); b.appendChild(name); b.appendChild(det);
+    b.onclick = (function (at) { return function () { if (epMenu) { epMenu.index = at; episodesKey('ok'); } }; })(i);
+    b.onfocus = (function (at) { return function () { if (epMenu) epMenu.index = at; }; })(i);
+    list.appendChild(b);
+  }
+  el('ep-panel').hidden = false; showUi(); focusEpisodeRow();
+}
+function focusEpisodeRow() {
+  var list = el('ep-options'), b = list.children[epMenu.index];
+  list.scrollTop = SpritzEpisodeList.scrollFor(epMenu, epMenu.index);
+  if (b) b.focus();
+}
+function closeEpisodes() {
+  var was = !!epMenu;
+  epMenu = null; el('ep-panel').hidden = true;
+  showUi();
+  if (was && !el('episodes-choice').hidden) el('episodes-choice').focus();
+}
+/* 'up' | 'down' | 'ok' | 'back': true when the sheet used the key. */
+function episodesKey(k) {
+  if (!epMenu) return false;
+  if (k === 'up' || k === 'down') { SpritzEpisodeList.move(epMenu, k === 'up' ? -1 : 1); focusEpisodeRow(); return true; }
+  if (k === 'back') { closeEpisodes(); return true; }
+  if (k !== 'ok') return false;
+  var at = epMenu.index, menu = epMenu;
+  if (at === menu.now) { closeEpisodes(); return true; }
+  send('episodes', { mediaId: menu.mediaId, play: at });
+  closeEpisodes();
+  if (episodeState()) { SpritzEpisodeKeys.start(epState, SpritzEpisodeList.row(menu, at).label, Date.now()); paintEpisodeCard(); }
+  return true;
+}
+/* end Episodes sheet */
+
 /* ---- overlay -------------------------------------------------------------------------------- */
 
 function hhmmss(s) {
@@ -2303,12 +2378,13 @@ function paintUiClass() {
   var c = [];
   if (uiShown) c.push('show');
   if (pointerMode) c.push('pointer');
-  if (trackMenu) c.push('sheet');
+  var epOpen = typeof epMenu !== 'undefined' && epMenu;
+  if (trackMenu || epOpen) c.push('sheet');
   if (Date.now() < seekTipUntil) c.push('seeking');
   if (media.id && !playingIntent() && !filmEnded()) c.push('paused');
   el('ui').className = c.join(' ');
   /* With the pointer out, its own play button says the state: one glyph, not two. Under the sheet, none. */
-  el('bigstate').style.visibility = pointerMode || trackMenu ? 'hidden' : '';
+  el('bigstate').style.visibility = pointerMode || trackMenu || epOpen ? 'hidden' : '';
 }
 
 /* The glyph last written: assigning innerHTML re-parses the SVG on every paint (once a second while
@@ -2327,6 +2403,7 @@ function paint() {
   el('buf').style.width = (d && b) ? (100 * b / d) + '%' : '0';
   el('bigstate').hidden = !(media.id && !playingIntent() && !filmEnded());
   el('state-label').textContent = filmEnded() ? 'Finished' : '';
+  if (typeof paintEpisodesButton === 'function') paintEpisodesButton();
   paintUiClass();
 }
 
@@ -2337,7 +2414,7 @@ function showUi() {
   uiShown = true;
   paint();
   clearTimeout(uiTimer);
-  uiTimer = setTimeout(function () { if (trackMenu || !playingIntent()) return; hideUi(); }, 5000);
+  uiTimer = setTimeout(function () { if (trackMenu || (typeof epMenu !== 'undefined' && epMenu) || !playingIntent()) return; hideUi(); }, 5000);
 }
 function hideUi() {
   uiShown = false; pointerMode = false;
@@ -2474,12 +2551,13 @@ el('play-pause').onclick = function () { togglePlayback(); };
 el('seek-back').onclick = function () { seekBy(-30); };
 el('seek-forward').onclick = function () { seekBy(30); };
 el('tracks-choice').onclick = function () { openTrackMenu('subtitle'); };
+el('episodes-choice').onclick = function () { openEpisodes(); };
 
 /* ---- remote --------------------------------------------------------------------------------- */
 
 /* Everything works with the 5-way buttons every LG remote has. In remote mode there is one control to
  * reach; the transport is for the pointer (above). */
-var controlIds = ['tracks-choice'];
+var controlIds = ['tracks-choice', 'episodes-choice'];
 var KEY = { OK: 13, LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, BACK: 461,
   PLAY: 415, PAUSE: 19, PLAYPAUSE: 179, STOP: 413, FF: 417, RW: 412, CHUP: 33, CHDOWN: 34 };
 
@@ -2565,6 +2643,11 @@ document.addEventListener('keydown', function (e) {
     else return;
     e.preventDefault(); e.stopPropagation(); return;
   }
+  if (typeof epMenu !== 'undefined' && epMenu) {
+    var ek = k === KEY.UP ? 'up' : k === KEY.DOWN ? 'down' : k === KEY.OK ? 'ok' : (k === KEY.BACK || k === 27) ? 'back' : '';
+    if (!ek || !episodesKey(ek)) return;
+    showUi(); e.preventDefault(); e.stopPropagation(); return;
+  }
   if (trackMenu) {
     if (k === KEY.UP || k === KEY.DOWN) { SpritzTrackMenu.move(trackMenu, k === KEY.UP ? -1 : 1); focusTrackRow(); }
     else if (k === KEY.LEFT && trackInventory.audio.length < 2) { /* one audio track: no column to move to */ }
@@ -2582,7 +2665,7 @@ document.addEventListener('keydown', function (e) {
   if ((k === KEY.CHUP || k === KEY.CHDOWN) && media.id && !upNextUp) { episodeKey(k === KEY.CHUP ? 'next' : 'prev'); showUi(); e.preventDefault(); return; }
   var control = e.target ? controlIds.indexOf(e.target.id) : -1;
   if (control !== -1) {
-    if (k === KEY.LEFT || k === KEY.RIGHT) el(controlIds[Math.max(0, Math.min(controlIds.length - 1, control + (k === KEY.LEFT ? -1 : 1)))]).focus();
+    if (k === KEY.LEFT || k === KEY.RIGHT) { var to = el(controlIds[Math.max(0, Math.min(controlIds.length - 1, control + (k === KEY.LEFT ? -1 : 1)))]); if (!to.hidden) to.focus(); }
     else if (k === KEY.OK) e.target.click();
     else if (k === KEY.BACK || k === 27 || k === KEY.UP) { backFromTrackControls(); e.preventDefault(); return; }
     else if (k !== KEY.DOWN) return;
