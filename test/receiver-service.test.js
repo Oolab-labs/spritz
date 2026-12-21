@@ -1512,6 +1512,21 @@ test('the TV asking for the next or previous episode reaches the Mac; the answer
   }, { seed: 'lg-1' });
 });
 
+test('episode picker: the list goes to the TV labelled; a picked row comes back as an index into the full list', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const { c, hello } = await authed(port, token, 'lg-1');
+    const names = Array.from({ length: 300 }, (_, i) => 'Show.S01E' + String(i + 1).padStart(3, '0') + '.Pilot.1080p.mkv');
+    assert.equal(svc.command('lg-1', 'episodes', { mediaId: 'm1', names, now: 250 }).ok, true);
+    const m = await c.next('episodes');
+    assert.equal(m.show, 'Show');
+    assert.equal(m.items[m.now].label, 'Episode 251 · Pilot');
+    const got = new Promise((res) => svc.once('episodes-play', res));
+    c.send(proto.episodesPlay(hello.sid, { mediaId: 'm1', play: m.now + 1 }));
+    assert.deepEqual(await got, { receiverId: 'lg-1', play: 251 });
+    assert.equal(svc.command('lg-1', 'episodes', { mediaId: 'm2', names: ['one.mkv'], now: 0 }).ok, false, 'one file: nothing sent');
+  }, { seed: 'lg-1' });
+});
+
 // A subtitle chosen ON THE TV is the viewer's choice for the show (fix 2026-12-17): the service reports it, with the
 // track's language, once the TV confirms it. The start-of-film inventory, and a stale one that arrives while the Mac's
 // own choice is on its way, are not choices.
