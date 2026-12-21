@@ -682,6 +682,22 @@ function send(type, fields) {
   try { ws.send(JSON.stringify(m)); return true; } catch (e) { return false; }
 }
 
+/* The TV left Spritz (scope SCOPE-tv-platform item 6, LG lifecycle docs): Home, another input or app, or sleep hides
+ * the page and then suspends it. Tell the Mac at once, best effort (the socket may already be going), and again when
+ * it is back (visible, or Spritz chosen again from the launcher). Only on a change. */
+var awaySent = null;
+function noteVisibility() {
+  var hidden = !!(document.hidden || document.webkitHidden);
+  if (hidden === awaySent || (awaySent === null && !hidden)) return;
+  if (send('away', { hidden: hidden })) awaySent = hidden;
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('visibilitychange', noteVisibility);
+  document.addEventListener('webkitvisibilitychange', noteVisibility);
+  document.addEventListener('webOSRelaunch', noteVisibility);
+}
+/* end The TV left Spritz */
+
 function report(state, extra) {
   lastState = state;
   var f = [];

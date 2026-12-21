@@ -2179,6 +2179,7 @@ if (!gotLock) {
     receivers.on('upnext-choice', (e) => send('receiver-event', { type: 'upnext', receiverId: e.receiverId, choice: e.choice }));
     // CH+ / CH− on the TV: the window knows the list (season pack, folder, queue) and does the switch.
     receivers.on('episodes-play', (e) => send('receiver-event', { type: 'episodes', receiverId: e.receiverId, play: e.play }));
+    receivers.on('away', (e) => send('receiver-event', { type: 'away', receiverId: e.receiverId, hidden: e.hidden }));
     receivers.on('episode', (e) => send('receiver-event', { type: 'episode', receiverId: e.receiverId, dir: e.dir, go: e.go }));
     receivers.on('activity', (e) => send('receiver-event', { type: 'activity', receiverId: e.receiverId }));
     // "You stopped here": the TV chose Resume or Start over. The film is the one this Mac offered that TV, checked

@@ -52,7 +52,10 @@ const EVENTS = ['hello', 'ready', 'loaded', 'state', 'position', 'error', 'capab
   // a file: the Mac steps its own list. An older Mac ignores it.
   'episode',
   // Episode picker (2026-12-21): the viewer picked a row of the list the Mac sent (its index). An older Mac ignores it.
-  'episodes'];
+  'episodes',
+  // The TV left Spritz (2026-12-21): Home, another input or app, or sleep hid the page (hidden: true), or it came
+  // back (false). Sent at once, so the Mac need not wait for the socket to time out. An older Mac ignores it.
+  'away'];
 
 // What an UNAUTHENTICATED socket may say. Everything else is refused before it reaches a listener.
 //
@@ -165,6 +168,7 @@ const upnext = (sessionId, { title, detail, left, seconds, still, close, now } =
     left: Number.isInteger(left) ? left : 0, seconds: Number.isInteger(seconds) ? seconds : 0, still: !!still }, now);
 const upnextChoice = (sessionId, { choice, now } = {}) => envelope('upnext', sessionId, { choice }, now);
 const activity = (sessionId, { now } = {}) => envelope('activity', sessionId, {}, now);
+const away = (sessionId, { hidden, now } = {}) => envelope('away', sessionId, { hidden }, now);
 // from 'episode' (2026-12-21): a row of the offer's episode list, `play`.
 const carryon = (sessionId, { from, play, now } = {}) => envelope('carryon', sessionId, from === 'episode' ? { from, play } : { from }, now);
 const subdelay = (sessionId, { mediaId, sec, now } = {}) => envelope('subdelay', sessionId, { mediaId, sec }, now);
@@ -372,6 +376,7 @@ function parse(text) {
     if (['left', 'seconds'].some(k => has(m, k) && (!Number.isInteger(m[k]) || m[k] < 0 || m[k] > 600))) return { ok: false, why: 'invalid upnext count' };
     if (['still', 'close'].some(k => has(m, k) && typeof m[k] !== 'boolean')) return { ok: false, why: 'invalid upnext flag' };
   }
+  if (m.type === 'away' && typeof m.hidden !== 'boolean') return { ok: false, why: 'invalid away' };
   if (m.type === 'carryon' && m.from !== 'resume' && m.from !== 'start' && !(m.from === 'episode' && Number.isInteger(m.play) && m.play >= 0 && m.play < 1000)) return { ok: false, why: 'invalid carryon' };
   if (m.type === 'lastwatched' && has(m, 'episodes') && (!m.episodes || typeof m.episodes !== 'object' || !Array.isArray(m.episodes.items) || m.episodes.items.length > 300 ||
     m.episodes.items.some((i) => !i || typeof i.label !== 'string' || i.label.length > 256) || !Number.isInteger(m.episodes.now) || m.episodes.now < 0 || m.episodes.now >= m.episodes.items.length ||
@@ -402,6 +407,6 @@ module.exports = {
   PROTOCOL_VERSION, STATES, PRE_AUTH_ALLOWED, POST_AUTH_ONLY,
   pairChallenge, pairAccepted, pairDeclined, auth, authOk, authFailed,
   envelope, parse, serialize,
-  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, activity, download, lastwatched, carryon, subdelay, episode, episodeAsk, episodes, episodesPlay,
+  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, activity, away, download, lastwatched, carryon, subdelay, episode, episodeAsk, episodes, episodesPlay,
   helloFrom, loaded, state, position, error, capabilities
 };
