@@ -4,6 +4,7 @@
 // hand-off is called off: the episode opens on the Mac, paused. Runs the real main and renderer code.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const renderer = read('src/renderer/renderer.js'), main = read('src/main/main.js');
@@ -28,7 +29,7 @@ function mac() {
     toast: (t) => calls.push('toast ' + t),
     soda: { player: { pause: () => calls.push('pause here') }, receiver: { command: async () => ({ ok: true }), onEvent: (f) => { onEvent = f; } } }
   };
-  vm.createContext(ctx);
+  vm.createContext(withTvRequest(ctx));
   const listener = block(renderer, 'soda.receiver.onEvent((ev) => {') + ');';
   // Only what the renderer itself declares beside the hand-off, so the test follows its constants.
   const decl = (renderer.match(/^const STOPPED_ON_TV = .*$/m) || [''])[0].replace('const ', 'var ');
@@ -44,7 +45,7 @@ function mainSends(event) {
   const sent = [], retired = [];
   const ctx = { receivers: { on: (n, f) => { ctx.f = f; }, announceLast() {} }, send: (c, m) => sent.push(m),
     retireReceiverRequest: (id) => retired.push(id), setTimeout() {} };
-  vm.createContext(ctx);
+  vm.createContext(withTvRequest(ctx));
   vm.runInContext(block(main, "receivers.on('playback-stopped', ({ receiverId, closed, lost }) => {") + ');', ctx);
   ctx.f(event);
   return { sent: JSON.parse(JSON.stringify(sent)), retired };

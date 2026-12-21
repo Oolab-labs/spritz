@@ -5,6 +5,7 @@
 // decision and sends the position it settled on.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
 function body(name) {
@@ -28,7 +29,7 @@ function setup(saved) {
       receiver: { play: (id, opts) => { plays.push({ id, opts }); return Promise.resolve({ ok: true, mediaId: 'm' }); } }
     }
   };
-  vm.createContext(ctx);
+  vm.createContext(withTvRequest(ctx));
   vm.runInContext([body('maybeOfferResume'), body('continueOnReceiver'), body('playOnReceiver')].join('\n') +
     '\nthis.offer = maybeOfferResume; this.cont = continueOnReceiver;', ctx);
   return { ctx, plays };

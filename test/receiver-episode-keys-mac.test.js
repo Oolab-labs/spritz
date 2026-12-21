@@ -4,6 +4,7 @@
 // reach, in order, and switches the way Up Next does: the next film loads here and is handed to the same TV.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const proto = require('../src/main/receiver-protocol');
 
@@ -35,7 +36,7 @@ function mac(state) {
     selectTorrentFile: (i) => calls.push(['torrent', i]), activateQueueItem: (n) => calls.push(['queue', n]),
     routeSource: (s, q, o) => calls.push(['open', s, q, o]), showSpinner() {}, noteInput() {}
   }, state);
-  vm.createContext(ctx);
+  vm.createContext(withTvRequest(ctx));
   vm.runInContext(source.slice(source.indexOf('// ---- TV episode keys'), source.indexOf('// ---- end TV episode keys')) +
     '\nthis.tvEpisode = tvEpisode; this.adv = () => receiverAdvanceId;', ctx);
   // Objects made inside the VM have its prototypes: compare them as plain data.

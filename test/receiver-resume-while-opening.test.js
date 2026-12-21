@@ -2,52 +2,10 @@
 // Resume on the TV while the Mac is still opening that same film (manual test 2026-12-21, 23:40). The Mac compared
 // names only, took the film as one it held, and cast an address that answered 404. After a Stop on the Mac it did the
 // same with nothing open at all. Now it waits for an opening film, and reopens one that is not open.
-// Runs the renderer's own functions together; anything they touch that is not set here is an inert stub.
+// Runs the renderer's own functions together (helpers/renderer-mac.js).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs'), path = require('path');
-const src = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
-
-function fn(name) {
-  const at = src.search(new RegExp('^(async )?function ' + name + '\\(', 'm'));
-  assert.notEqual(at, -1, name);
-  const line = src.slice(at, src.indexOf('\n', at));
-  return /\}$/.test(line) ? line : src.slice(at, src.indexOf('\n}\n', at) + 2); // a one-line function, or a block
-}
-const stub = new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : stub, apply: () => stub, set: () => true });
-const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r)); };
-const FILM = '/films/F.mkv';
-
-function mac(saved) {
-  const plays = [], loads = [];
-  let release = null, held = false;
-  const vars = {
-    currentKey: null, currentTitle: '', resumeReady: false, resumeFloor: 0, pendingResume: null, pendingFresh: null, filmOpening: false,
-    engine: 'mpv', sourceIntent: 0, folderIntent: 0, playbackTargetIntent: 0, receiverSelection: 0, receiverAdvanceId: null,
-    activeReceiver: null, torrentActive: false, torrentQueue: [], torrentIdx: -1, torrentBase: null, statsTimer: null,
-    mpvLive: false, replacingLive: false, upNext: null, castWatchdog: null, skipSponsors: false, settings: {}, playQueue: [], qIndex: -1,
-    detachedQueueSource: null, advancing: false, STOPPED_ON_TV: 'stopped-on-tv', undefined, document: stub, window: stub,
-    st: { paused: true, ended: false, loaded: false, currentTime: 0, duration: 0, subDelay: 0, audioDelay: 0 },
-    receiverTargets: [{ id: 'lg', name: 'LG', status: 'online' }],
-    SpritzEpisodeKey: require('../src/renderer/episode-key'),
-    isTorrentSrc: () => false, isPlaylistFile: () => false, youtubeId: () => null, isDirectMedia: () => true, receiverSubLang: async () => undefined,
-    soda: new Proxy({
-      history: new Proxy({ get: async () => { if (held) await new Promise((r) => { release = r; }); return saved; } }, { get: (t, k) => t[k] || stub }),
-      player: new Proxy({ load: (s) => loads.push(s) }, { get: (t, k) => t[k] || stub }),
-      receiver: new Proxy({ play: async (id, o) => { plays.push({ id, start: o && o.startSec, loaded: vars.st.loaded }); return { ok: true, mediaId: 'm' }; } }, { get: (t, k) => t[k] || stub })
-    }, { get: (t, k) => t[k] || stub })
-  };
-  const scope = new Proxy(vars, {
-    has: () => true,
-    get: (t, k) => k === Symbol.unscopables ? undefined : k in t ? t[k] : k in globalThis ? globalThis[k] : stub,
-    set: (t, k, v) => { t[k] = v; return true; }
-  });
-  for (const n of ['subtitleOwner', 'ownsSubtitle', 'titleFromSrc', 'maybeOfferResume', 'open', 'stop', 'routeSource', 'dispatch', 'onEnded', 'showEnded',
-    'carryOnFromTv', 'continueOnReceiver', 'playOnReceiver']) vars[n] = new Function('scope', 'with (scope) { return (' + fn(n) + '); }')(scope);
-  return { vars, plays, loads, hold: () => { held = true; }, release: () => { held = false; release(); },
-    loaded: () => { vars.st.duration = 1540; vars.dispatch({ type: 'file-loaded' }); },
-    tv: (resume) => vars.carryOnFromTv({ receiverId: 'lg', key: FILM, title: 'F', resume }) };
-}
+const { mac, settle, FILM } = require('./helpers/renderer-mac');
 
 test('Resume while the film is opening waits, then starts on the TV at the saved place', async () => {
   const m = mac({ pos: 466, dur: 1540 });

@@ -402,9 +402,12 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     h.on('select-track', ({ sessionId, msg }) => {
       const s = sessions.get(sessionId);
       if (!s || !trusted(sessionId) || !ownsReport(s, msg)) return;
-      Promise.resolve(command(s.receiverId, 'select-track', msg)).then(result => {
-        if (!result || !result.ok) { log(R.short(s.receiverId) + ' track request failed: ' + (result && result.why || 'unknown')); ev.emit('track-request-error', { receiverId: s.receiverId, why: result && result.why || 'Track selection failed' }); }
-      }).catch(() => ev.emit('track-request-error', { receiverId: s.receiverId, why: 'Track selection failed' }));
+      const failed = (why) => {
+        log(R.short(s.receiverId) + ' track request failed: ' + (why || 'unknown'));
+        ev.emit('track-request-error', { receiverId: s.receiverId, why: why || 'Track selection failed' });
+        if (!/superseded/.test(why || '')) command(s.receiverId, 'answer', { request: 'track', state: 'failed', reason: 'track' }); // a newer choice is not a failure
+      };
+      Promise.resolve(command(s.receiverId, 'select-track', msg)).then(result => { if (!result || !result.ok) failed(result && result.why); }, () => failed());
     });
 
     h.on('loaded', ({ sessionId, msg }) => {
@@ -733,6 +736,13 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     if (what === 'episode') {
       const a = arg || {};
       return { ok: hub.send(sid, proto.episode(sid, a.none ? { dir: a.dir, none: true } : { dir: a.dir, title: displayTitle(a.title) })) };
+    }
+    // What became of the TV's request. Logged, so a refusal can be told from a request that went missing.
+    if (what === 'answer') {
+      const a = arg || {};
+      if (!proto.answerOk(a)) return { ok: false, why: 'invalid answer' };
+      log(R.short(receiverId) + ' answered ' + a.request + ': ' + a.state + ' (' + (a.stage || a.reason) + ')');
+      return { ok: hub.send(sid, proto.answer(sid, a)) };
     }
     // Torrent progress for the TV's waiting card: news only, it records no desire and touches no media.
     if (what === 'download') return { ok: hub.send(sid, proto.download(sid, arg || {})) };
