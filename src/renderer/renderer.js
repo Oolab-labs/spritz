@@ -2224,9 +2224,15 @@ function carryOnFromTv(ev) {
   // the film loads, continueOnReceiver hands it to this TV (#214).
   receiverAdvanceId = ev.receiverId;
 }
+// Stop on the TV while the next film is still opening here (assessment 2026-12-21 X2). The Mac has already let go of
+// the TV by then, so its idle report says nothing about this film. The mark replaces the pending hand-off, so
+// whatever clears or restarts a hand-off (opening something else, a later episode) clears the mark too.
+const STOPPED_ON_TV = 'stopped-on-tv';
+function receiverStopped(id) { if (receiverAdvanceId && receiverAdvanceId === id) receiverAdvanceId = STOPPED_ON_TV; }
 async function continueOnReceiver(startAt) {
   const id = receiverAdvanceId; receiverAdvanceId = null;
   if (!id) return;
+  if (id === STOPPED_ON_TV) { soda.player.pause(); toast('Stopped on the TV, so the next episode is paused here', 4000, 'info'); return; }
   const r = receiverTargets.find((t) => t.id === id);
   if (!r || r.status !== 'online') { toast('The TV is no longer connected, so the next episode is playing here', 4000, 'info'); return; }
   soda.player.pause(); // it plays on the TV, not here
@@ -2458,6 +2464,7 @@ async function initReceivers() {
     } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500, 'info');
     else if (ev.type === 'track-error') toast(ev.why || 'Track selection failed', 3500, 'error');
     else if (ev.type === 'closed') receiverClosed(ev.receiverId, ev.lost);
+    else if (ev.type === 'stopped') receiverStopped(ev.receiverId);
     else if (ev.type === 'upnext') tvUpNextChoice(ev);
     else if (ev.type === 'episode') tvEpisode(ev);
     else if (ev.type === 'episodes') tvEpisodePick(ev);

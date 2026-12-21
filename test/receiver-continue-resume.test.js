@@ -19,7 +19,7 @@ function setup(saved) {
   const plays = [];
   const ctx = {
     currentKey: '/films/F.mkv', pendingResume: '/films/F.mkv', engine: 'mpv', resumeReady: false, resumeFloor: 0,
-    st: { currentTime: 0, duration: 3800 }, receiverAdvanceId: 'lg-1', receiverSelection: 0,
+    st: { currentTime: 0, duration: 3800 }, receiverAdvanceId: 'lg-1', STOPPED_ON_TV: 'stopped-on-tv', receiverSelection: 0,
     receiverTargets: [{ id: 'lg-1', status: 'online' }],
     subtitleOwner: () => 1, ownsSubtitle: () => true, receiverSubLang: async () => undefined, updateNowPlaying() {}, toast() {}, flashCastError() {}, enterReceiver() {},
     soda: {
