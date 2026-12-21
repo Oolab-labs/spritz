@@ -126,7 +126,8 @@
     font-size: 132px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink);
     background: rgba(255,255,255,.06); border: 1.5px solid var(--line); }
   #codebar { width: 684px; height: 6px; margin-top: 30px; border-radius: 3px; background: rgba(255,255,255,.10); overflow: hidden; }
-  #codebar i { display: block; height: 100%; width: 100%; background: var(--blue); border-radius: 3px; transition: width 1s linear; }
+  /* Countdown fills scale from the left (transform, applied by the compositor) rather than resize (a layout per frame). */
+  #codebar i { display: block; height: 100%; width: 100%; background: var(--blue); transform-origin: 0 50%; transition: transform 1s linear; will-change: transform; }
   #paircount { margin-top: 14px; font-variant-numeric: tabular-nums; }
   /* Its own position, not .body: showPairing() owns this element's className ('over' or ''). */
   #pairbox { position: fixed; z-index: 5; left: var(--safe); top: 260px; width: 1200px; }
@@ -351,7 +352,7 @@
   #upnext button { height: 72px; padding: 0 36px; border-radius: 36px; font-size: 28px; font-weight: 600; background: rgba(255,255,255,.12); color: var(--ink); white-space: nowrap; }
   #upnext button:focus { outline: none; background: var(--ink); color: var(--on-ink); }
   #upnext-bar { margin-top: 36px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.16); overflow: hidden; }
-  #upnext-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--blue); transition: width .9s linear; }
+  #upnext-bar i { display: block; height: 100%; width: 100%; background: var(--blue); transform-origin: 0 50%; transform: scaleX(0); transition: transform .9s linear; will-change: transform; }
   /* Up Next motion (assessment-2026-12/tv-anim-ideas/mockups.html, 3). The card rises from the corner once when it
      first appears; on Play now it lifts away towards the top-left, where the next film's title then settles, so the
      eye follows the title from the card into the new film. Transform and opacity only; each plays once. */
@@ -963,7 +964,7 @@ function startPairCountdown(localExpiry) {
   var total = Math.max(1, pairExpiresAt - Date.now());
   var tick = function () {
     var now = Date.now();
-    try { var f = document.getElementById('barfill'); if (f) f.style.width = Math.max(0, Math.min(100, (pairExpiresAt - now) / total * 100)) + '%'; } catch (e) {}
+    try { var f = document.getElementById('barfill'); if (f) f.style.transform = 'scaleX(' + Math.max(0, Math.min(1, (pairExpiresAt - now) / total)) + ')'; } catch (e) {}
     if (SpritzHomeFlow.refreshDue(pairExpiresAt, now)) {
       /* The code on screen no longer works. Ask for another rather than leave a dead number up. */
       if (SpritzHomeFlow.canRequestCode(lastCodeRequestAt, now)) { el('paircount').textContent = 'Getting a new code\u2026'; requestPairingCode(); }
@@ -2009,7 +2010,7 @@ function showUpNext(m) {
   el('upnext-go').textContent = v.primary;
   el('upnext-cancel').textContent = v.secondary;
   el('upnext-bar').style.display = v.fill === null ? 'none' : '';
-  if (v.fill !== null) el('upnext-fill').style.width = v.fill;
+  if (v.fill !== null) el('upnext-fill').style.transform = 'scaleX(' + Math.max(0, Math.min(1, parseFloat(v.fill) / 100)) + ')';
   if (fresh) {
     hideUi(); upNextFocus = 0;
     endLift(); upNextHandoff = false;
