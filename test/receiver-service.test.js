@@ -1429,6 +1429,18 @@ test('remote use on the TV comes back as an activity event', async () => {
   }, { seed: 'lg-1' });
 });
 
+test('the TV leaving Spritz and coming back reach the app as away events', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const { c, hello } = await authed(port, token, 'lg-1');
+    let got = new Promise((res) => svc.once('away', res));
+    c.send(proto.away(hello.sid, { hidden: true }));
+    assert.deepEqual(await got, { receiverId: 'lg-1', hidden: true });
+    got = new Promise((res) => svc.once('away', res));
+    c.send(proto.away(hello.sid, { hidden: false }));
+    assert.deepEqual(await got, { receiverId: 'lg-1', hidden: false });
+  }, { seed: 'lg-1' });
+});
+
 test('auth.ok names the Mac once the TV has proved itself', async () => {
   await withService(async ({ port, token }) => {
     const c = await client(port);

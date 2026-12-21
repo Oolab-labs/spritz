@@ -478,6 +478,14 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       if (s) ev.emit('activity', { receiverId: s.receiverId });
     });
 
+    // The TV left Spritz, or came back (Home, another input or app, sleep). Only that flag reaches main.
+    h.on('away', ({ sessionId, msg }) => {
+      const s = sessions.get(sessionId);
+      if (!s || !s.receiverId || typeof msg.hidden !== 'boolean') return;
+      log(R.short(s.receiverId) + (msg.hidden ? ' left Spritz (hidden)' : ' back in Spritz'));
+      ev.emit('away', { receiverId: s.receiverId, hidden: msg.hidden });
+    });
+
     h.on('state', ({ sessionId, msg }) => {
       const s = sessions.get(sessionId);
       if (!s || !ownsReport(s, msg)) return;

@@ -2032,6 +2032,7 @@ function releaseFromReceiver(lost = false) {
   const owner = activeReceiver;
   if (!owner) return;
   activeReceiver = null;
+  if (!lost && owner.away) lost = 'away'; // it said it left Spritz first: the note names that, not "The TV stopped" 
   setPlaybackEngine('mpv'); document.body.classList.remove('casting'); castOverlay.classList.add('hidden');
   volSlider.disabled = muteBtn.disabled = false;
   refreshCast();
@@ -2070,6 +2071,18 @@ function receiverClosed(id, lost) {
   // note says so; a toast on top of it said "playing here instead" while the film came back paused (review rx-2).
   releaseFromReceiver(!!lost);
 }
+// ---- TV left Spritz (2026-12-21; scope SCOPE-tv-platform item 6) ----
+// Home, another input or app, or sleep suspends the TV page; it says so at once instead of the Mac finding out when
+// the socket times out. The cast line says the TV left and the film shows paused (the TV froze it); nothing is
+// stopped or relaunched from here. Back in Spritz restores the line; the TV's own reports take over again.
+function tvAway(ev) {
+  if (!ev || engine !== 'receiver' || !activeReceiver || activeReceiver.id !== ev.receiverId) return;
+  const t = receiverTargets.find((r) => r.id === ev.receiverId), name = (t && t.name) || 'TV';
+  activeReceiver.away = !!ev.hidden;
+  castOverlay.querySelector('.cast-text').textContent = ev.hidden ? name + ' left Spritz · paused there' : 'Playing on ' + name;
+  if (ev.hidden) st.paused = true;
+}
+// ---- end TV left Spritz ----
 // The TV finished this film. As DLNA and Google Cast (F3 part A, rc.19): release the finished session, then Up
 // Next on the Mac. If the next item is taken, it is sent to the same TV once it has loaded here
 // (continueOnReceiver, from file-loaded). Nothing next, or Cancel → Replay.
@@ -2416,6 +2429,7 @@ async function initReceivers() {
     else if (ev.type === 'episode') tvEpisode(ev);
     else if (ev.type === 'episodes') tvEpisodePick(ev);
     else if (ev.type === 'activity') tvRemoteActivity(ev);
+    else if (ev.type === 'away') tvAway(ev);
     else if (ev.type === 'carryon') carryOnFromTv(ev);
     else if (ev.type === 'subtitle-choice' && engine === 'receiver' && activeReceiver && activeReceiver.id === ev.receiverId) noteReceiverSubtitleChoice(ev.lang);
     else if (ev.type === 'pairing') { ++receiverPairingRevision; receiverPending = ev.pending || []; renderReceivers(); renderHomeDevices(); refreshCast(); }
@@ -2800,7 +2814,7 @@ function handBack(byUser, reloads = true, lost = false) { // reloads: main reloa
   // A film that already finished on the TV (Replay here, the TV holding the last frame) comes back finished:
   // Replay, no note. It was coming back paused at its last second with a Play button that only ran into the end (F10a).
   const finished = !!st.ended;
-  handBackNote = { source: sourceIntent, at: lastRemoteAt, byUser: !!byUser, loaded: !reloads, finished, lost: lost === true, failed: lost === 'failed' };
+  handBackNote = { source: sourceIntent, at: lastRemoteAt, byUser: !!byUser, loaded: !reloads, finished, lost: lost === true, failed: lost === 'failed', away: lost === 'away' };
   if (finished) { if (!reloads) { clearHandBack(); showEnded(); } return; }
   showHandBack();
 }
@@ -2808,7 +2822,7 @@ function showHandBack() {
   const n = handBackNote;
   st.paused = true; showIcon('play');
   try { soda.player.playbackActive(false); } catch (e) {}
-  handBackText.textContent = (n.byUser ? 'Back on this Mac. ' : n.lost ? 'Lost contact with the TV. ' : n.failed ? "The TV couldn't play it. " : 'The TV stopped. ') + 'Paused here at ' + toPlayerTime(n.at) + '.';
+  handBackText.textContent = (n.byUser ? 'Back on this Mac. ' : n.lost ? 'Lost contact with the TV. ' : n.failed ? "The TV couldn't play it. " : n.away ? 'The TV left Spritz. ' : 'The TV stopped. ') + 'Paused here at ' + toPlayerTime(n.at) + '.';
   // Chosen (a laptop, arrow home) and unexpected (the TV with a stop badge) look different, not just read different.
   if (handBackIc) handBackIc.innerHTML = SpritzCastIcons.svg(n.byUser ? 'return-mac' : 'device-stopped');
   handBackEl.classList.remove('hidden');
