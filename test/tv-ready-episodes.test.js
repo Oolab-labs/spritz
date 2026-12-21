@@ -107,3 +107,15 @@ test('a row is one line: the name gets an ellipsis, the row the column width', (
   for (const d of [/white-space: nowrap/, /overflow: hidden/, /text-overflow: ellipsis/, /min-width: 0/]) assert.match(name, d);
   assert.match(html, /name\.className = 'ep-name'; name\.textContent = r\.label;/);
 });
+
+// Review 2026-12-21 #3, TV half: the Mac re-offers on reconnect and keeps the rows it offered then. An open list
+// with other rows would send a row number that now means a different file, so it closes; the same rows keep it.
+test('an open list stays for the same rows and closes when a new offer brings different ones', () => {
+  const p = page();
+  p.ctx.offer(OFFER); p.ctx.openList();
+  p.ctx.offer(JSON.parse(JSON.stringify(OFFER)));
+  assert.equal(p.els.eplist.hidden, false, 'same rows: the viewer keeps their place');
+  const items = OFFER.episodes.items.slice(1);
+  p.ctx.offer(Object.assign({}, OFFER, { episodes: Object.assign({}, OFFER.episodes, { items, now: OFFER.episodes.now - 1 }) }));
+  assert.equal(p.els.eplist.hidden, true);
+});
