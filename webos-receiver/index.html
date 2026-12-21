@@ -160,51 +160,64 @@
   #rmover button:focus { outline: none; background: var(--ink); color: var(--on-ink); }
   #pairbox.over { z-index: 50; inset: 0; left: 0; top: 0; width: auto; padding: 260px var(--safe) 0; background: rgba(0,0,0,.72); }
 
-  /* v5 player. Remote mode has no on-screen transport: OK plays and pauses, Left/Right seek 30 s, Down
-     reaches the one "Audio & subtitles" control. The bottom-up scrim keeps the times legible over bright
-     scenes; the controls sit inside the 128px title-safe area. */
-  #ui { position: absolute; left: 0; right: 0; bottom: 0; padding: 260px var(--safe) 88px;
-    border: 0; background: linear-gradient(to top, rgba(0,0,0,.88), rgba(0,0,0,.55) 45%, rgba(0,0,0,0)); text-shadow: 0 1px 6px rgba(0,0,0,.8);
+  /* The player (mockup tv-redesign/up-to-par, section 2): title top-left, icons top-right, one row at the bottom with
+     the elapsed time, the bar and the time left. Remote mode has no on-screen transport: OK plays and pauses,
+     Left/Right seek 30 s, Up reaches the icons. The scrims keep both ends legible over bright scenes. */
+  #ui { position: absolute; inset: 0; border: 0; z-index: 1; text-shadow: 0 1px 6px rgba(0,0,0,.8);
+    background: linear-gradient(rgba(0,0,0,.8), rgba(0,0,0,.5) 18%, rgba(0,0,0,0) 34%, rgba(0,0,0,0) 84%, rgba(0,0,0,.55) 90%, rgba(0,0,0,.85));
     opacity: 0; transition: opacity .2s ease; pointer-events: none; }
   #ui.show { opacity: 1; pointer-events: auto; }
+  /* The lower scrim starts under the raised subtitles: it lies over the video, so any higher and it greys their text. */
+  #ui.pointer { background: linear-gradient(rgba(0,0,0,.8), rgba(0,0,0,.5) 18%, rgba(0,0,0,0) 34%, rgba(0,0,0,0) 75%, rgba(0,0,0,.55) 81%, rgba(0,0,0,.85)); }
+  /* The title's first line and the icons share a centre line, 122 px down. */
+  .phead { position: absolute; left: var(--safe); top: 98px; width: 1200px; }
   #state-label:empty { display: none; }
-  #state-label { margin-bottom: 14px; }
+  #state-label { margin-bottom: 0; }
+  /* 20 px past the safe line: an icon's drawing starts 20 px inside its circle, so the last drawing, not its empty
+     circle, lines up with the time left below it. The circle still clears the TV's 5% edge. */
+  .icons { position: absolute; right: calc(var(--safe) - 20px); top: 84px; display: flex; gap: 16px; }
+  .icons button { position: relative; box-sizing: border-box; width: 76px; height: 76px; padding: 0; border-radius: 50%; background: transparent; color: var(--ink);
+    display: flex; align-items: center; justify-content: center; }
+  .icons button[hidden] { display: none; }
+  .icons svg { flex: none; width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .icons button:focus { outline: none; background: var(--ink); color: var(--on-ink); }
+  .icons button b { display: none; position: absolute; top: 80px; left: 50%; transform: translateX(-50%); font-size: 28px; font-weight: 600; line-height: 36px; color: #fff; white-space: nowrap; }
+  .icons button:focus b { display: block; }
   /* Format chips (mockup hdrchip): beside the state word, for the whole film. */
-  .metarow { display: flex; align-items: baseline; gap: 20px; }
-  #chips { display: flex; gap: 12px; margin-bottom: 14px; }
+  .metarow { display: flex; align-items: center; gap: 20px; margin-top: 14px; }
+  #chips { display: flex; gap: 12px; }
   #chips:empty { display: none; }
-  #chips span { font-size: 20px; font-weight: 600; letter-spacing: .6px; padding: 4px 12px; border-radius: 8px;
-    border: 1.5px solid rgba(255,255,255,.35); color: var(--ink2); }
+  #chips span { font-size: 24px; font-weight: 600; line-height: 36px; padding: 0 12px; border-radius: 8px; background: rgba(0,0,0,.45); color: rgba(255,255,255,.85); text-shadow: none; }
   /* Two lines, not one with an ellipsis: a long release name lost its episode number (mockup next-ui long-playing).
    * name-breaks.js lets it wrap after . _ - ] ). */
-  #title { font-size: 52px; font-weight: 650; letter-spacing: -.5px; margin-bottom: 36px; color: var(--ink); line-height: 1.12; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  #title { font-size: 36px; font-weight: 500; color: var(--ink); line-height: 48px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   /* Read from the sofa: 20px grey was reported unreadable on the 1920x1080 surface. */
-  .times { display: flex; justify-content: space-between; margin-top: 18px; }
-  .time { font-size: 28px; font-weight: 500; color: #ffffff; font-variant-numeric: tabular-nums; letter-spacing: .02em;
+  /* The times are as wide as their digits, so the space on both sides of the bar is the same 28 px. */
+  .barrow { position: absolute; left: var(--safe); right: var(--safe); bottom: 92px; display: flex; align-items: center; gap: 28px; }
+  #ui.pointer .barrow { bottom: 200px; }
+  .time { flex: none; font-size: 28px; line-height: 39px; font-weight: 600; color: #ffffff; font-variant-numeric: tabular-nums; 
     text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 8px rgba(0,0,0,.7); }
-  .track { position: relative; height: 8px; background: rgba(255,255,255,.22); border-radius: 4px; }
+  .track { position: relative; flex: 1; height: 8px; background: rgba(255,255,255,.22); border-radius: 4px; }
+  #ui.act .track, #ui.seeking .track { height: 12px; border-radius: 6px; }
   .buf { position: absolute; inset: 0 auto 0 0; border-radius: 4px; width: 0; background: rgba(255,255,255,.28); }
-  /* The blue bar and the knob move by transform, so the seek-ghost glide below animates nothing but
+  /* The white bar and the knob move by transform, so the seek-ghost glide below animates nothing but
      transform: the bar is full width, slid left inside a clipped lane; the knob rides a full-width rail
      whose translateX(%) is a share of the track. */
-  .lane { position: absolute; inset: 0; overflow: hidden; border-radius: 4px; }
-  .lane .play { position: absolute; inset: 0; border-radius: 4px; transform: translateX(-100%); }
-  .play { background: var(--blue); }
+  .lane { position: absolute; inset: 0; overflow: hidden; border-radius: 6px; }
+  .lane .play { position: absolute; inset: 0; border-radius: 6px; transform: translateX(-100%); }
+  .play { background: #fff; }
   .knob-rail, .ghost-rail, .reach { position: absolute; inset: 0; pointer-events: none; }
-  /* The knob shows where a seek or a pause left the film; the tip carries the target time while seeking. */
-  .knob { display: none; position: absolute; left: 0; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
-    background: #fff; box-shadow: 0 0 0 8px rgba(255,255,255,.18); }
-  #ui.seeking .knob, #ui.paused .knob { display: block; }
-  #tip { display: none; position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); font-size: 26px; font-weight: 600;
-    font-variant-numeric: tabular-nums; background: #fff; color: #111; padding: 6px 14px; border-radius: 10px; text-shadow: none; white-space: nowrap; }
-  #ui.seeking #tip { display: block; }
+  /* The knob means the arrows move the film: there on the bar, gone while an icon or the pointer has the remote. */
+  .knob { display: none; position: absolute; left: 0; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%;
+    background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.6); }
+  #ui.act .knob, #ui.seeking .knob { display: block; }
   /* Seek ghost (assessment-2026-12/tv-anim-ideas/mockups.html, 5). While a held key's seek is pending
      (seekBy), a hollow knob runs to the target with a dashed reach line from the real knob and the
      target time; the film keeps playing where it is. When the one coalesced seek is issued the ghost
      fades and the real knob and blue bar glide to it, once. Transform and opacity only, no loop. */
   .ghost-rail { opacity: 0; transition: opacity .2s, transform .12s linear; }
-  .ghost { position: absolute; left: 0; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
-    box-shadow: inset 0 0 0 3px rgba(255,255,255,.9); background: rgba(255,255,255,.12); }
+  .ghost { position: absolute; left: 0; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; box-sizing: border-box; border-radius: 50%;
+    border: 5px solid #fff; background: #16161c; box-shadow: 0 0 6px rgba(0,0,0,.6); }
   #ghost-tip { position: absolute; left: 0; bottom: 34px; transform: translateX(-50%); padding: 10px 18px; border-radius: 14px;
     background: rgba(22,22,28,.92); color: var(--ink); font-size: 26px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: none; }
   #ghost-by { color: var(--ink2); font-weight: 500; margin-left: 10px; }
@@ -216,16 +229,16 @@
   #reach-dash { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.55) 0 10px, transparent 10px 18px);
     transition: transform .12s linear; }
   .track.ghosting .ghost-rail, .track.ghosting .reach { opacity: 1; }
-  #ui.seeking .track.ghosting #tip { display: none; }  /* the ghost carries the time while it is up */
   .track.glide .knob-rail, .track.glide .lane .play { transition: transform .35s cubic-bezier(.2,.8,.2,1); }
   @media (prefers-reduced-motion: reduce) { .track .ghost-rail, .track .reach, .track #reach-dash, .track .knob-rail, .track .lane .play { transition: none; } }
   button { font: inherit; color: inherit; cursor: pointer; border: 2px solid transparent; }
-  .tabs { margin-top: 34px; display: flex; align-items: center; gap: 20px; }
-  .tabs .spacer { flex: 1; }
-  .tabs button { height: 64px; padding: 0 30px; border-radius: 32px; font-size: 24px; font-weight: 600; background: rgba(255,255,255,.12);
-    display: inline-flex; align-items: center; gap: 12px; }
-  .tabs button svg { flex: none; }
-  .tabs .pp { width: 64px; padding: 0; justify-content: center; }
+  /* The pointer's own row, under the bar: back 30, play or pause, forward 30. */
+  .transport { position: absolute; left: 0; right: 0; bottom: 72px; display: flex; justify-content: center; align-items: center; gap: 48px; pointer-events: none; }
+  .transport button { pointer-events: auto; height: 76px; padding: 0 20px; border-radius: 38px; font-size: 24px; font-weight: 700; background: transparent; color: var(--ink);
+    align-items: center; gap: 8px; }
+  .transport button:focus { outline: none; background: var(--ink); color: var(--on-ink); }
+  .transport svg { flex: none; width: 40px; height: 40px; }
+  .transport .pp { box-sizing: border-box; width: 104px; height: 104px; padding: 0; border-radius: 50%; justify-content: center; background: rgba(255,255,255,.2); }
   .pointer-only { display: none !important; }
   #ui.pointer .pointer-only { display: inline-flex !important; }
   /* Magic Remote: hover is focus (the white fill), so the pointer always shows where it is (mockup next-ui ptr-error).
@@ -292,16 +305,23 @@
   /* Episodes (mockup tv-redesign/episodes C, in the track sheet's look): number, name, "Playing" on the film on now. */
   #ep-panel.sheet { position: fixed; top: 0; bottom: 0; right: 0; width: 760px; padding: 110px 0 0 90px; box-sizing: border-box;
     background: linear-gradient(90deg, rgba(10,10,14,0) 0%, rgba(10,10,14,.88) 18%, rgba(10,10,14,.96) 100%); z-index: 3; text-shadow: none; }
-  #ep-panel[hidden], #episodes-choice[hidden] { display: none; }
+  #ep-panel[hidden] { display: none; }
   #ep-panel .list::after { content: ''; flex: 0 0 490px; }
   #ep-panel .list button:focus { outline: none; background: transparent; color: var(--ink); font-weight: 700; font-size: 42px; }
   #ep-panel .list button:focus::before { content: ''; position: absolute; left: -30px; top: 16px; bottom: 16px; width: 6px; border-radius: 3px; background: var(--ink); }
   #ep-panel .list button.now { color: var(--ink); }
   .ep-num { flex: 0 0 64px; color: var(--ink3); font-variant-numeric: tabular-nums; font-weight: 600; }
-  #ui { z-index: 1; }
+  /* While the controls are up: subtitles rise clear of the bar (the container moves, not the cue: a cue's own `line`
+     does not come back to its place on the LG, tested 2026-12-22), and hide while a held seek runs; notices go under the
+     icons and their names; the film's title is already top-left, so "Now playing" stays out of its way. */
+  #stage.controls video::-webkit-media-text-track-container { transform: translateY(-160px); }
+  #stage.controls.pointer video::-webkit-media-text-track-container { transform: translateY(-266px); }
+  #stage.seeking video::-webkit-media-text-track-container { visibility: hidden; }
+  #stage.controls #notices { top: 216px; }
+  #stage.controls #nowtitle { visibility: hidden; }
   /* Notices: cards top-right, stacked, never over the picture's centre. */
   #notices { position: absolute; right: var(--safe); top: 80px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 16px; }
-  #toast[hidden], #epcard[hidden] { display: none; }
+  #toast[hidden], #epcard[hidden], #badge:empty, #err:empty { display: none; }  /* an empty slot still took the 16 px gap */
   #toast, #epcard { display: flex; gap: 22px; align-items: flex-start; }
   /* The episode card for CH+ and CH− (mockup tv-redesign/episode-keys): kicker, name, which key plays it. */
   #ep-ic { flex-shrink: 0; width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; font-size: 26px; font-weight: 800; background: rgba(255,255,255,.14); }
@@ -440,23 +460,26 @@
   </div>
   <div id="nowtitle" aria-hidden="true"><small>Now playing</small><span id="nowtitle-name"></span></div>
   <div id="ui">
-    <div class="metarow"><div id="state-label" class="eyebrow"></div><div id="chips"></div></div>
-    <div id="title"></div>
+    <div class="phead"><div id="title"></div>
+      <div class="metarow"><div id="state-label" class="eyebrow"></div><div id="chips"></div></div></div>
+    <div class="icons" role="toolbar" aria-label="Film options">
+      <button id="tracks-choice" type="button" aria-label="Subtitles"><svg viewBox="0 0 24 24"><path d="M3 4h18v13H10l-5 4v-4H3z"/><path d="M7 9h10M7 13h6"/></svg><b>Subtitles</b></button>
+      <button id="audio-choice" type="button" aria-label="Audio" hidden><svg viewBox="0 0 24 24"><path d="M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"/></svg><b>Audio</b></button>
+      <button id="episodes-choice" type="button" aria-label="Episodes" hidden><svg viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="12" rx="2"/><path d="M5.5 6h13M8 3h8"/><path d="M10.5 12.5v5l4-2.5z" fill="currentColor"/></svg><b>Episodes</b></button>
+    </div>
+    <div class="barrow"><span id="cur" class="time">00:00</span>
     <div class="track" id="track"><div class="buf" id="buf"></div><div class="lane"><div class="play" id="pos"></div></div>
       <div class="reach" id="reach"><div id="reach-dash"></div></div>
-      <div class="knob-rail" id="knob-rail"><div class="knob" id="knob"><span id="tip"></span></div></div>
+      <div class="knob-rail" id="knob-rail"><div class="knob" id="knob"></div></div>
       <div class="ghost-rail" id="ghost"><div class="ghost"></div><div id="ghost-tip"><span id="ghost-at"></span><span id="ghost-by"></span></div></div>
       <div id="hov" aria-hidden="true"></div><div id="htip" aria-hidden="true"><span id="htip-at"></span><small id="htip-by"></small></div></div>
-    <div class="times"><span id="cur" class="time">00:00</span><span id="dur" class="time">00:00</span></div>
+      <span id="dur" class="time">00:00</span></div>
     <!-- No transport in remote mode: OK plays and pauses, Left/Right seek 30 s. The three transport
          buttons appear only while the Magic Remote pointer is moving (LG requires pointer support). -->
-    <div class="tabs" role="toolbar" aria-label="Playback controls">
+    <div class="transport" role="toolbar" aria-label="Playback controls">
       <button id="seek-back" type="button" class="pointer-only" aria-label="Back 30 seconds"><svg width="26" height="26" viewBox="0 0 22 22"><path d="M11 4a7 7 0 1 1-7 7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 1v6L7 4z" fill="currentColor"/></svg>30</button>
       <button id="play-pause" type="button" class="pointer-only pp" aria-label="Play or pause"></button>
       <button id="seek-forward" type="button" class="pointer-only" aria-label="Forward 30 seconds">30<svg width="26" height="26" viewBox="0 0 22 22"><path d="M11 4a7 7 0 1 0 7 7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 1v6l4-3z" fill="currentColor"/></svg></button>
-      <span class="spacer"></span>
-      <button id="tracks-choice" type="button">Audio &amp; subtitles</button>
-      <button id="episodes-choice" type="button" hidden>Episodes</button>
     </div>
     <div id="ep-panel" class="sheet" hidden role="dialog" aria-labelledby="ep-head">
       <div class="col"><h3 id="ep-head">Episodes</h3><div id="ep-options" class="list"></div></div>
@@ -1808,7 +1831,7 @@ function closeTrackMenu() {
   trackMenu = null; el('track-panel').hidden = true;
   /* Repaint first: until #ui loses `sheet`, the control is visibility:hidden and the TV refuses it focus. */
   showUi();
-  if (kind) el('tracks-choice').focus();
+  if (kind) { el(kind === 'audio' && !el('audio-choice').hidden ? 'audio-choice' : 'tracks-choice').focus(); paintUiClass(); }
 }
 function trackList(kind) { return el(kind === 'audio' ? 'track-audio-options' : 'track-subtitle-options'); }
 /* Both columns are painted every time; `trackMenu` is the column the remote is in. A row in the other
@@ -2578,7 +2601,7 @@ function closeEpisodes() {
   var was = !!epMenu;
   epMenu = null; el('ep-panel').hidden = true;
   showUi();
-  if (was && !el('episodes-choice').hidden) el('episodes-choice').focus();
+  if (was && !el('episodes-choice').hidden) { el('episodes-choice').focus(); paintUiClass(); }
 }
 /* 'up' | 'down' | 'ok' | 'back': true when the sheet used the key. */
 function episodesKey(k) {
@@ -2680,6 +2703,17 @@ function filmEnded() { return !!(media.id && (video.ended || media.ranOut)); }
 function playingIntent() { return pendingMetadataLoad ? media.autoplay : !video.paused; }
 
 var uiShown = false, pointerMode = false, seekTipUntil = 0;
+function onIcon() { var a = document.activeElement; return !!(a && controlIds && controlIds.indexOf(a.id) !== -1); }
+/* What lies outside #ui and has to make room for it (see the CSS). Up Next keeps its own class on the same element. */
+function paintStageClass(up) {
+  var s = el('stage'), was = String(s.className || ''), c = /\bupnext\b/.test(was) ? ['upnext'] : [];
+  if (up) c.push('controls');
+  if (up && pointerMode) c.push('pointer');
+  if (up && seekGhost) c.push('seeking');
+  if (c.join(' ') !== was) s.className = c.join(' ');
+}
+/* Audio has an icon only when there is a choice of it. */
+function paintAudioButton() { el('audio-choice').hidden = !(typeof trackInventory !== 'undefined' && trackInventory.audio.length > 1); }
 function paintUiClass() {
   var c = [];
   if (uiShown) c.push('show');
@@ -2687,8 +2721,9 @@ function paintUiClass() {
   var epOpen = typeof epMenu !== 'undefined' && epMenu;
   if (trackMenu || epOpen) c.push('sheet');
   if (Date.now() < seekTipUntil) c.push('seeking');
-  if (media.id && !playingIntent() && !filmEnded()) c.push('paused');
+  if (uiShown && !pointerMode && !onIcon()) c.push('act');
   el('ui').className = c.join(' ');
+  paintStageClass(uiShown && !trackMenu && !epOpen);
   /* With the pointer out, its own play button says the state: one glyph, not two. Under the sheet, none. */
   el('bigstate').style.visibility = pointerMode || trackMenu || epOpen ? 'hidden' : '';
 }
@@ -2709,6 +2744,7 @@ function paint() {
   el('buf').style.width = (d && b) ? (100 * b / d) + '%' : '0';
   el('bigstate').hidden = !(media.id && !playingIntent() && !filmEnded());
   el('state-label').textContent = filmEnded() ? 'Finished' : '';
+  paintAudioButton();
   if (typeof paintEpisodesButton === 'function') paintEpisodesButton();
   paintUiClass();
 }
@@ -2739,7 +2775,7 @@ function cancelPendingSeek() { clearTimeout(seekTimer); seekTimer = null; seekPe
 /* Seek ghost (mockups.html, 5): drawn from seekPending while a burst holds it back; see the CSS. */
 var seekGhost = false, seekGlide = false, seekGlideTimer = null, ghostPlaced = false;
 function paintTrackClass() { el('track').className = 'track' + (seekGhost ? ' ghosting' : '') + (seekGlide ? ' glide' : ''); }
-function setSeekGhost(on) { if (seekGhost === on) return; seekGhost = on; ghostPlaced = false; paintTrackClass(); }
+function setSeekGhost(on) { if (seekGhost === on) return; seekGhost = on; ghostPlaced = false; paintTrackClass(); paintUiClass(); }
 function reducedMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
 /* Once per landing: the class is on for the .35s transition and taken off, so ordinary paints jump. */
 function glideOnce() {
@@ -2789,7 +2825,6 @@ function seekBy(sec) {
     seekTo(t);
   }, SEEK_SETTLE_MS);
   seekTipUntil = Date.now() + 1500;
-  el('tip').textContent = hhmmss(Math.max(0, to));
   showUi();
   setTimeout(paintUiClass, 1600);
 }
@@ -2857,13 +2892,18 @@ el('play-pause').onclick = function () { togglePlayback(); };
 el('seek-back').onclick = function () { seekBy(-30); };
 el('seek-forward').onclick = function () { seekBy(30); };
 el('tracks-choice').onclick = function () { openTrackMenu('subtitle'); };
+el('audio-choice').onclick = function () { openTrackMenu('audio'); };
 el('episodes-choice').onclick = function () { openEpisodes(); };
 
 /* ---- remote --------------------------------------------------------------------------------- */
 
-/* Everything works with the 5-way buttons every LG remote has. In remote mode there is one control to
- * reach; the transport is for the pointer (above). */
-var controlIds = ['tracks-choice', 'episodes-choice'];
+/* Everything works with the 5-way buttons every LG remote has. On the bar: Left/Right seek, OK plays or pauses, Up goes
+ * to the icons. On the icons: Left/Right move along, OK opens, Down returns to the bar, Back hides everything. */
+var controlIds = ['tracks-choice', 'audio-choice', 'episodes-choice'];
+function nextIcon(from, step) {
+  for (var i = from + step; i >= 0 && i < controlIds.length; i += step) if (!el(controlIds[i]).hidden) return el(controlIds[i]);
+  return null;
+}
 var KEY = { OK: 13, LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, BACK: 461,
   PLAY: 415, PAUSE: 19, PLAYPAUSE: 179, STOP: 413, FF: 417, RW: 412, CHUP: 33, CHDOWN: 34 };
 
@@ -2986,15 +3026,17 @@ document.addEventListener('keydown', function (e) {
   if ((k === KEY.CHUP || k === KEY.CHDOWN) && media.id && !upNextUp) { episodeKey(k === KEY.CHUP ? 'next' : 'prev'); showUi(); e.preventDefault(); return; }
   var control = e.target ? controlIds.indexOf(e.target.id) : -1;
   if (control !== -1) {
-    if (k === KEY.LEFT || k === KEY.RIGHT) { var to = el(controlIds[Math.max(0, Math.min(controlIds.length - 1, control + (k === KEY.LEFT ? -1 : 1)))]); if (!to.hidden) to.focus(); }
+    if (k === KEY.LEFT || k === KEY.RIGHT) { var to = nextIcon(control, k === KEY.LEFT ? -1 : 1); if (to) to.focus(); }
     else if (k === KEY.OK) e.target.click();
-    else if (k === KEY.BACK || k === 27 || k === KEY.UP) { backFromTrackControls(); e.preventDefault(); return; }
-    else if (k !== KEY.DOWN) return;
+    else if (k === KEY.BACK || k === 27) { backFromTrackControls(); e.preventDefault(); return; }
+    else if (k === KEY.DOWN) e.target.blur();
+    else if (k !== KEY.UP) return;
     showUi(); e.preventDefault(); e.stopPropagation(); return;
   }
   if (k === KEY.OK) { togglePlayback(); e.preventDefault(); return; }
   if (k === KEY.LEFT || k === KEY.RIGHT) { seekBy(k === KEY.RIGHT ? 30 : -30); e.preventDefault(); return; }
-  if (k === KEY.UP || k === KEY.DOWN) { showUi(); el('tracks-choice').focus(); e.preventDefault(); return; }
+  if (k === KEY.UP) { showUi(); el('tracks-choice').focus(); paintUiClass(); e.preventDefault(); return; }
+  if (k === KEY.DOWN) { showUi(); e.preventDefault(); return; }
   if (k === KEY.BACK || k === 27) {
     if (uiShown) hideUi();
     else backFromPlayback();

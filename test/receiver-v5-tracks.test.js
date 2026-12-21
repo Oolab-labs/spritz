@@ -101,14 +101,14 @@ test('subtitle progress and failure are notice cards: a title and one line under
   assert.doesNotMatch(source, /el\('err'\)\.textContent = state ===/);
 });
 
-test('closing the sheet returns focus to Audio & subtitles only after the controls are visible again', () => {
+test('closing the sheet returns focus to its icon only after the controls are visible again', () => {
   // Measured on the LG 2026-12-08: Back closed the sheet and focus fell to the page, because the
   // control was still under `#ui.sheet` (visibility: hidden) when it was focused, and a hidden
   // element cannot take focus.
   const s = sheet();
   const control = s.el('tracks-choice');
   control.focus = function () { if (!/\bsheet\b/.test(s.el('ui').className)) s.doc.activeElement = this; };
-  s.ctx.openTrackMenu('audio');
+  s.ctx.openTrackMenu('subtitle');
   assert.match(s.el('ui').className, /\bsheet\b/);
   s.press(KEY.BACK);
   assert.equal(s.el('track-panel').hidden, true);
