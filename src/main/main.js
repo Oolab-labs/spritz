@@ -2182,6 +2182,8 @@ if (!gotLock) {
       retireReceiverRequest(receiverId);
       // The app quit on the TV, or the TV has been gone too long (lost): no idle report will come.
       if (closed) send('receiver-event', { type: 'closed', receiverId, ...(lost ? { lost: true } : {}) });
+      // Stop or Back on its remote: a next episode still opening for that TV must not start there.
+      else send('receiver-event', { type: 'stopped', receiverId });
       // The renderer saves the place it stopped as it takes the film back; offer it once that has landed.
       setTimeout(() => { try { receivers.announceLast(receiverId); } catch (e) {} }, 1500);
     });
