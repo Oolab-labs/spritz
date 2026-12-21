@@ -108,6 +108,24 @@ test('a row is one line: the name gets an ellipsis, the row the column width', (
   assert.match(html, /name\.className = 'ep-name'; name\.textContent = r\.label;/);
 });
 
+// Review 2026-12-21 #2: the list stayed up (status hidden, remote captured) after a disconnect or a refusal.
+for (const [what, set] of [['the Mac drops', (c) => { c.macLinked = false; }], ['auth is lost', (c) => { c.authed = false; }],
+  ['the Mac refuses this TV', (c) => { c.refusal = 'removed'; }]]) {
+  test(`the Ready list closes and gives the status back when ${what}`, () => {
+    const p = page();
+    p.ctx.offer(OFFER); p.ctx.openList();
+    assert.equal(p.els.eplist.hidden, false);
+    set(p.ctx); p.ctx.paintCarry();
+    assert.equal(p.els.eplist.hidden, true);
+    assert.equal(p.els.statusbox.style.visibility, '');
+    assert.equal(p.ctx.key('down'), false, 'the arrows go back to the screen');
+  });
+}
+test('pairing and find screens close the Ready list first', () => {
+  for (const f of ['showPairing', 'showFind']) {
+    const s = html.indexOf('function ' + f + '('), body = html.slice(s, html.indexOf('\n}', s));
+    assert.match(body, /closeReadyEpisodes\(\)/, f);
+  }
 // Review 2026-12-21 #3, TV half: the Mac re-offers on reconnect and keeps the rows it offered then. An open list
 // with other rows would send a row number that now means a different file, so it closes; the same rows keep it.
 test('an open list stays for the same rows and closes when a new offer brings different ones', () => {

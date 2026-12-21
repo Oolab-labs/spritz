@@ -566,6 +566,7 @@ var refusal = null;    // why the last Mac was not trusted; stays on screen thro
 /* Told to the Mac only once authenticated: what we are, and what we are already doing. Splitting
  * this out of the hello handler is what keeps "who am I" separate from "am I allowed to speak". */
 function announce() {
+  if (typeof flushAway === 'function') flushAway();
   send('capabilities', { reported: reportedCapabilities() });
   lastTrackSnapshot = null;
   if (media.id) {
@@ -578,6 +579,7 @@ function announce() {
 }
 
 function showPairing(message, code) {
+  if (typeof readyEps !== 'undefined' && readyEps) closeReadyEpisodes();
   var box = document.getElementById('pairbox');
   var appearing = box.style.display === 'none';
   box.style.display = 'block';
@@ -687,11 +689,16 @@ function send(type, fields) {
 /* The TV left Spritz (scope SCOPE-tv-platform item 6, LG lifecycle docs): Home, another input or app, or sleep hides
  * the page and then suspends it. Tell the Mac at once, best effort (the socket may already be going), and again when
  * it is back (visible, or Spritz chosen again from the launcher). Only on a change. */
-var awaySent = null;
+var awaySent = null, awayWant = null;
 function noteVisibility() {
-  var hidden = !!(document.hidden || document.webkitHidden);
-  if (hidden === awaySent || (awaySent === null && !hidden)) return;
-  if (send('away', { hidden: hidden })) awaySent = hidden;
+  awayWant = !!(document.hidden || document.webkitHidden);
+  flushAway();
+}
+/* Also on every proven connection (announce): after Home the socket is usually down when the page comes back, so
+ * the "back" message fails; it goes once the Mac is reachable again (review 2026-12-21 #1). */
+function flushAway() {
+  if (awayWant === null || awayWant === awaySent || (awaySent === null && !awayWant)) return;
+  if (send('away', { hidden: awayWant })) awaySent = awayWant;
 }
 if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('visibilitychange', noteVisibility);
@@ -1011,6 +1018,7 @@ function startPairCountdown(localExpiry) {
 }
 
 function showFind(message) {
+  if (typeof readyEps !== 'undefined' && readyEps) closeReadyEpisodes();
   var appearing = el('findbox').hidden;
   el('pairbox').style.display = 'none';
   el('statusbox').style.display = 'none';
@@ -1092,7 +1100,11 @@ var readyEps = null, carryPickTitle = null; /* the Episodes list from the card (
 function carryPhase() { return carryGone ? 'gone' : carryWaiting ? 'starting' : carryFailed ? 'failed' : undefined; }
 function paintCarry() {
   var v = window.SpritzCarryOn ? SpritzCarryOn.view(lastOffer, Date.now(), carryPhase()) : null;
-  var show = !!(v && macLinked && authed && !media.id && !refusal && !readyEps);
+  var allowed = !!(v && macLinked && authed && !media.id && !refusal);
+  /* The list belongs to the card: when the card can't be shown (disconnect, refusal, a film), neither can the list,
+   * or it hides the status and keeps the remote (review 2026-12-21 #2). */
+  if (readyEps && !allowed) { closeReadyEpisodes(); return; }
+  var show = allowed && !readyEps;
   var box = el('carry'), was = !box.hidden;
   box.hidden = !show;
   if (!show) return;
@@ -2387,7 +2399,7 @@ function episodesKey(k) {
   if (k !== 'ok') return false;
   var at = epMenu.index, menu = epMenu;
   if (at === menu.now) { closeEpisodes(); return true; }
-  send('episodes', { mediaId: menu.mediaId, play: at });
+  if (!send('episodes', { mediaId: menu.mediaId, play: at })) return true; /* Mac unreachable: no false "Starting…" (review 2026-12-21 #5) */
   closeEpisodes();
   if (episodeState()) { SpritzEpisodeKeys.start(epState, SpritzEpisodeList.row(menu, at).label, Date.now()); paintEpisodeCard(); }
   return true;

@@ -90,3 +90,29 @@ test('Mac: if the TV closes Spritz after leaving, the hand-back note says it lef
   vm.createContext(c); vm.runInContext(fn('showHandBack') + 'showHandBack()', c);
   assert.equal(el.textContent, 'The TV left Spritz. Paused here at 1:07.');
 });
+
+// Review 2026-12-21 #1: after Home the socket is usually down when the page comes back, so the "back" message failed
+// and nothing re-sent it: the Mac kept "left Spritz" and the next Home press was never reported.
+test('TV: a failed send is retried on reconnect, and the next Home press is still reported', () => {
+  const p = tvPage(false);
+  let up = true;
+  p.ctx.send = (type, body) => { if (!up) return false; p.sent.push(JSON.parse(JSON.stringify({ type, body }))); return true; };
+  p.fire('visibilitychange', true);          // Home: sent
+  up = false;
+  p.fire('visibilitychange', false);         // back, socket still down: lost
+  up = true;
+  p.ctx.flushAway();                          // the socket is proven again (announce)
+  p.fire('visibilitychange', true);           // Home again
+  assert.deepEqual(p.sent.map((s) => s.body.hidden), [true, false, true]);
+});
+
+test('Mac: the TV reporting this film playing ends a stuck "left Spritz"', () => {
+  const m = mac();
+  m.ctx.tvAway({ receiverId: 'lg-1', hidden: true });
+  m.ctx.awayHeardPlaying({ state: 'paused' });
+  assert.equal(m.ctx.activeReceiver.away, true, 'paused says nothing about being back');
+  m.ctx.awayHeardPlaying({ state: 'playing' });
+  assert.equal(m.ctx.activeReceiver.away, false);
+  assert.equal(m.text.textContent, 'Playing on Living Room');
+  assert.match(renderer, /if \(p\.state === 'ended'\)[^\n]*\n[^\n]*\n?[\s\S]{0,400}awayHeardPlaying\(p\)/, 'syncReceiverPlayback calls it for this film');
+});
