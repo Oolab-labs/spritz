@@ -35,10 +35,11 @@ Already checked on an LG webOS TV (2024 model), on development builds as each ch
 - rc.21 build 2 (packaged, Dec 21): a torrent seeked near its end on the Spritz TV app ends and Up Next plays the
   next episode; with **Get ready for Resume on the TV** on, Resume played after 5 seconds.
 
-Not run on the TV: a real stall for the torrent waiting card, Magic
-Remote pointer use, Forget and the connection screens, and a real 4K HDR file.
-**Nothing was watched on screen.** Every result comes from what the Mac and the TV reported about their own
-playback, including which audio track and subtitles were on.
+- rc.21 build 3 (packaged, Dec 21): the new picker with one and with three audio tracks; the seek, connected and
+  Up next animations; *You stopped here* disappearing once its film is gone; and a real torrent stall: the card
+  offers **Keep waiting** and **Stop** after a minute, and **Stop** brings the film back to the Mac.
+
+Not run on the TV: AirPlay, the Magic Remote pointer, the Forget and connection screens, and 4K HDR.
 
 ### New on the TV (Spritz Receiver 0.6.2)
 Marked *(Mac)* where the TV also needs rc.21 on the Mac; with an older Mac the TV simply doesn't show them.
