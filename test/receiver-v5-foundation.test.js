@@ -40,10 +40,7 @@ test('focus is a white fill, everywhere a remote can land', () => {
   for (const r of focus) {
     if (r.sel === '.icons button:focus b') continue; // the icon's name under it; the icon itself is filled
     if (/#addr/.test(r.sel)) { assert.match(r.body, /border-color:\s*var\(--ink\)/, r.sel); continue; }
-    // The audio & subtitles panel: bold white text and a bar, not a fill (mockup tracks-minimal, 2026-12-21).
-    // The Episodes sheet (2026-12-21) uses the same look.
-    if (/#(track|ep)-panel \.list button:focus::before/.test(r.sel)) { assert.match(r.body, /background:\s*var\(--ink\)/, r.sel); continue; }
-    if (/#(track|ep)-panel \.list button:focus/.test(r.sel)) { assert.match(r.body, /font-weight:\s*700/, r.sel); continue; }
+    if (/^\.card button:focus \./.test(r.sel)) { assert.match(r.body, /^\s*color:\s*#444;?\s*$/, r.sel); continue; } // the grey text on the white row
     assert.match(r.body, /background(-color)?:\s*var\(--ink\)/, r.sel);
     assert.match(r.body, /color:\s*var\(--on-ink\)/, r.sel);
   }

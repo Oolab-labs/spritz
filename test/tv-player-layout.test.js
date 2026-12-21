@@ -41,7 +41,8 @@ test('Up goes to the icons; Left and Right move along only the ones on show; Dow
   p.press(KEY.UP); assert.equal(p.on(), 'tracks-choice');
   p.press(KEY.RIGHT); assert.equal(p.on(), 'audio-choice');
   p.press(KEY.RIGHT); assert.equal(p.on(), 'episodes-choice');
-  p.press(KEY.RIGHT); assert.equal(p.on(), 'episodes-choice', 'the row does not wrap');
+  p.press(KEY.RIGHT); assert.equal(p.on(), 'settings-choice');
+  p.press(KEY.RIGHT); assert.equal(p.on(), 'settings-choice', 'the row does not wrap');
   p.press(KEY.DOWN); assert.equal(p.on(), null);
   assert.ok(p.ui().includes('show'), 'Down leaves the controls up');
   p.press(KEY.RIGHT); assert.deepEqual(p.calls, ['seek:992'], 'back on the bar, the arrows seek');

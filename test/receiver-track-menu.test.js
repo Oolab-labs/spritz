@@ -43,10 +43,10 @@ test('remote journey opens visible choices and Back returns through list, contro
   ctx.trackInventory = { audio: [{ id: 'a', selected: true }, { id: 'b', selected: false }], subtitles: [{ id: 's', title: 'English', selected: false }] };
   const key = code => keydown({ keyCode: code, target: document.activeElement, preventDefault() {}, stopPropagation() {} });
   key(38); assert.equal(document.activeElement.id, 'tracks-choice');
-  key(13); assert.equal(element('track-panel').hidden, false); assert.equal(element('track-audio-options').children.length, 2);
+  key(13); assert.equal(element('track-panel').hidden, false); assert.equal(element('track-subtitle-options').children.length, 2);
   key(40); assert.equal(selected.length, 0);
   key(461); assert.equal(element('track-panel').hidden, true); assert.equal(document.activeElement.id, 'tracks-choice');
-  key(13); key(39); assert.equal(document.activeElement, element('track-subtitle-options').children[0]);   // Right: the subtitle column, on Off
+  key(13); assert.equal(document.activeElement, element('track-subtitle-options').children[0]);   // the Subtitles card, on Off
   key(40); key(13); assert.deepEqual(selected, [{ kind: 'subtitle', id: 's' }]);
   assert.equal(document.activeElement.id, 'tracks-choice'); assert.equal(stopped, 0);
   key(461); assert.equal(document.activeElement, null); assert.equal(stopped, 0);
@@ -66,7 +66,7 @@ function paintFixture() {
   const vm = require('vm'), fs = require('fs'), path = require('path');
   const html = fs.readFileSync(path.join(__dirname, '../webos-receiver/index.html'), 'utf8');
   const elements = {}, document = { activeElement: null };
-  const make = (id) => ({ id, children: [], hidden: false, scrollTop: 0,
+  const make = (id) => ({ id, children: [], hidden: false, scrollTop: 0, style: {},
     focus() { document.activeElement = this; if (this.onfocus) this.onfocus(); },
     appendChild(child) { this.children.push(child); }, setAttribute() {},
     set innerHTML(_) { this.children = []; } });
