@@ -59,13 +59,17 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac; with an older Mac the T
 - **The TV names your Mac**, for example *Connected to Kenny's MacBook Pro*. *(Mac)*
 
 **Subtitles and audio**
-- **Subtitle timing from the remote:** Subtitles → Timing, then Left or Right moves subtitles 0.1 s at a time;
+- **A new, quieter audio & subtitles picker:** a narrow panel on the right while the film keeps playing. It lists
+  language names only, such as *English [CC]* or *Chinese (Simplified)*: Off and your languages first, then every
+  other language A–Z. Your languages are the TV's language and the last two you picked. The list wraps, so
+  **Subtitle timing** is two presses from the top. The Audio column only appears when there is more than one audio
+  track.
+- **Subtitle timing from the remote:** Subtitles → Subtitle timing, then Left or Right moves subtitles 0.1 s at a time;
   Back undoes, OK keeps. For files on your Mac the change is remembered for the show's folder and shared with the
   Mac. *(sharing: Mac)*
 - **The subtitle and audio language you pick, on the Mac or on the TV, is kept for the next episode** of the
   same show. *(Mac)*
-- **Cleaner track lists:** unnamed tracks are numbered; FORCED and SDH tags; nine rows fit; the sheet opens on
-  Subtitles; audio rows show channels and codec, e.g. *5.1 · E-AC-3* *(channels and codec: Mac)*.
+- Unnamed tracks are numbered (*Track 4*), and the picker opens on Subtitles.
 
 **Connection screens**
 - Instead of *Connecting…* forever: *{Mac} removed this TV* or *{Mac} doesn't know this TV*, with
