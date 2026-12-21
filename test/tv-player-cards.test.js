@@ -98,6 +98,17 @@ test('Subtitle timing stays in view under the list, not at the end of it', () =>
   p.press(KEY.OK); assert.deepEqual(p.calls, ['timing']); assert.deepEqual(p.open(), []);
 });
 
+test('Subtitle timing opens over the film alone: the controls go away and stay away', () => {
+  // Seen on the LG 2026-12-22: the key that opened it showed the controls again straight after.
+  const p = player();
+  const line = (name) => source.slice(source.indexOf('function ' + name + '('), source.indexOf('\n', source.indexOf('function ' + name + '(')));
+  p.ctx.SpritzSubtitleTiming = { number: String };
+  vm.runInContext('var timingOpen = false, timingStart = 0;' + line('paintTiming') + line('openTiming'), p.ctx);
+  p.press(KEY.UP, KEY.OK, KEY.UP, KEY.UP, KEY.OK);
+  assert.equal(p.el('nudge').hidden, false);
+  assert.doesNotMatch(p.el('ui').className, /\bshow\b/);
+});
+
 test('a film with no subtitles says so, and OK picks nothing', () => {
   const p = player({ subtitles: [], timing: false });
   p.press(KEY.UP, KEY.OK);

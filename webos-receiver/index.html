@@ -200,14 +200,14 @@
   #dur { text-align: right; }
   .time { flex: none; white-space: nowrap; font-size: 28px; line-height: 39px; font-weight: 600; color: #ffffff; font-variant-numeric: tabular-nums; 
     text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 8px rgba(0,0,0,.7); }
+  /* One size always: it once grew under the remote and twitched on every Up and Down. */
   .track { position: relative; flex: 1; height: 8px; background: rgba(255,255,255,.22); border-radius: 4px; }
-  #ui.act .track, #ui.seeking .track { height: 12px; border-radius: 6px; }
   .buf { position: absolute; inset: 0 auto 0 0; border-radius: 4px; width: 0; background: rgba(255,255,255,.28); }
   /* The white bar and the knob move by transform, so the seek-ghost glide below animates nothing but
      transform: the bar is full width, slid left inside a clipped lane; the knob rides a full-width rail
      whose translateX(%) is a share of the track. */
-  .lane { position: absolute; inset: 0; overflow: hidden; border-radius: 6px; }
-  .lane .play { position: absolute; inset: 0; border-radius: 6px; transform: translateX(-100%); }
+  .lane { position: absolute; inset: 0; overflow: hidden; border-radius: 4px; }
+  .lane .play { position: absolute; inset: 0; border-radius: 4px; transform: translateX(-100%); }
   .play { background: #fff; }
   .knob-rail, .ghost-rail, .reach { position: absolute; inset: 0; pointer-events: none; }
   /* The knob means the arrows move the film: there on the bar, gone while an icon or the pointer has the remote. */
@@ -246,7 +246,7 @@
   #ui.pointer .pointer-only { display: inline-flex !important; }
   /* Magic Remote: hover is focus (the white fill), so the pointer always shows where it is (mockup next-ui ptr-error).
    * Over the progress bar it grows, and a tick and a time tip follow it; a click seeks there (ptr-seek). */
-  #track.hot { height: 12px; border-radius: 6px; cursor: pointer; }
+  #track.hot { cursor: pointer; }
   #hov, #htip { display: none; }
   #track.hot #hov { display: block; position: absolute; top: -10px; bottom: -10px; width: 4px; margin-left: -2px; border-radius: 2px; background: #fff; pointer-events: none; }
   #track.hot #htip { display: flex; position: absolute; bottom: 40px; transform: translateX(-50%); gap: 12px; align-items: baseline; white-space: nowrap; pointer-events: none;
@@ -3155,7 +3155,8 @@ document.addEventListener('keydown', function (e) {
     else if (k === KEY.OK) pickTrackRow();
     else if (k === KEY.BACK || k === 27) closeTrackMenu(true);
     else if (k !== KEY.LEFT && k !== KEY.RIGHT) return;
-    showUi(); e.preventDefault(); e.stopPropagation(); return;
+    if (typeof timingOpen === 'undefined' || !timingOpen) showUi(); /* timing opens over the film alone */
+    e.preventDefault(); e.stopPropagation(); return;
   }
   /* CH+ / CH− change episode, only during a film (the picker above keeps the remote; it returned already). */
   if ((k === KEY.CHUP || k === KEY.CHDOWN) && media.id && !upNextUp) { episodeKey(k === KEY.CHUP ? 'next' : 'prev'); showUi(); e.preventDefault(); return; }

@@ -22,7 +22,7 @@ test('where the pointer is on the bar, as a time and a difference', () => {
 test('the bar has a hover tick and tip, and click seeks', () => {
   assert.match(html, /<script src="pointer-seek\.js"><\/script>/);
   assert.match(html, /<div id="hov" aria-hidden="true"><\/div><div id="htip" aria-hidden="true"><span id="htip-at"><\/span><small id="htip-by"><\/small><\/div>/);
-  assert.match(html, /#track\.hot \{[^}]*height: 12px;/);
+  assert.match(html, /#track\.hot \{ cursor: pointer; \}/);
   assert.match(html, /el\('track'\)\.addEventListener\('click', function \(e\) \{/);
   const f = html.slice(html.indexOf("el('track').addEventListener('click'"), html.indexOf("el('track').addEventListener('click'") + 400);
   assert.match(f, /seekTo\(h\.time\)/);
