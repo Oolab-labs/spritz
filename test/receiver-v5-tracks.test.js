@@ -39,50 +39,42 @@ function sheet(inventory) {
   return { ctx, el, doc, selected, press, text };
 }
 
-test('the sheet has Audio and Subtitles side by side, and no tabs or close button', () => {
-  assert.match(markup, /id="track-panel"[^>]*class="sheet"/);
+test('one card holds either list, with no tabs or close button', () => {
+  assert.match(markup, /id="track-panel"[^>]*class="card"/);
   assert.match(markup, /id="track-audio-options"/);
   assert.match(markup, /id="track-subtitle-options"/);
   assert.doesNotMatch(markup, /id="track-audio-tab"|id="track-subtitle-tab"|id="track-close"|class="panel-tabs"/);
 });
 
-test('opening paints both columns and focuses the selected audio row', () => {
+test('opening paints that kind only and focuses its selected row', () => {
   const s = sheet();
   s.ctx.openTrackMenu('audio');
   assert.equal(s.el('track-audio-options').children.length, 3);
+  assert.equal(s.el('track-subtitle-options').children.length, 0);
+  assert.equal(s.doc.activeElement, s.el('track-audio-options').children[0]);
+  s.press(KEY.BACK);
+  s.ctx.openTrackMenu('subtitle');
   assert.equal(s.el('track-subtitle-options').children.length, 3, 'Off plus two subtitle tracks');
-  assert.equal(s.doc.activeElement, s.el('track-audio-options').children[0]);
-});
-
-test('Right and Left move between the columns, landing on that column\'s selected row', () => {
-  const s = sheet();
-  s.ctx.openTrackMenu('audio');
-  s.press(KEY.DOWN);
-  assert.equal(s.doc.activeElement, s.el('track-audio-options').children[1]);
-  s.press(KEY.RIGHT);
   assert.equal(s.doc.activeElement, s.el('track-subtitle-options').children[1], 'English is selected, after Off');
-  s.press(KEY.LEFT);
-  assert.equal(s.doc.activeElement, s.el('track-audio-options').children[0]);
-  s.press(KEY.RIGHT); s.press(KEY.UP); s.press(KEY.OK);
+  s.press(KEY.UP); s.press(KEY.OK);
   assert.deepEqual(s.selected, ['subtitle:off']);
   assert.equal(s.el('track-panel').hidden, true);
 });
 
-test('a row carries a check when selected, and its detail from track-menu.js beside the name', () => {
+test('a row carries a check when selected, and its state under the name', () => {
   const s = sheet();
-  s.ctx.openTrackMenu('audio');
-  const english = s.el('track-subtitle-options').children[1];
-  assert.ok(english.children.some((c) => c.className === 'check'), 'selected row has a check');
-  assert.match(s.text(english), /English/);
-  assert.match(s.text(english), /Preparing…/);
-  const sdh = s.el('track-subtitle-options').children[2];
-  assert.ok(!sdh.children.some((c) => c.className === 'check' && !c.hidden && c.textContent), 'unselected row has no check');
+  s.ctx.openTrackMenu('subtitle');
+  const rows = s.el('track-subtitle-options').children;
+  assert.equal(s.text(rows[1]), '\u2713EnglishPreparing\u2026');
+  assert.match(rows[1].className, /\btwo\b/, 'a taller row for the second line');
+  assert.doesNotMatch(s.text(rows[2]), /\u2713/, 'unselected row has no check');
+  s.press(KEY.BACK); s.ctx.openTrackMenu('audio');
   assert.match(s.text(s.el('track-audio-options').children[1]), /Commentary/);
 });
 
-test('the pointer can pick a row in the other column directly', () => {
+test('the pointer can pick any row directly', () => {
   const s = sheet();
-  s.ctx.openTrackMenu('audio');
+  s.ctx.openTrackMenu('subtitle');
   s.el('track-subtitle-options').children[2].click();
   assert.deepEqual(s.selected, ['subtitle:s2']);
 });

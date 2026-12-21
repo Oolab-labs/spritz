@@ -71,14 +71,6 @@ test('audio: language names, Commentary only when the release says so', () => {
   assert.equal(a.gapAt, -1);
 });
 
-test('the focus line: rows scroll under a fixed line, the gap counted, never above the top', () => {
-  const m = menu.open('subtitle', pack(0), { prefer: ['en'], timing: '+0.0 s' });
-  assert.equal(menu.scrollFor(m, 0), 0);
-  assert.equal(menu.scrollFor(m, 3), 0, 'the first rows sit where they are');
-  assert.equal(menu.scrollFor(m, 10), (10 - 4) * menu.ROW + menu.GAP, 'the line is the fifth row');
-  assert.equal(menu.scrollFor(m, 2), 0);
-});
-
 function sheet(audio, subtitles) {
   const doc = { activeElement: null, listeners: {} };
   const els = {}, stored = {};
@@ -110,30 +102,23 @@ function sheet(audio, subtitles) {
 }
 const ONE_AUDIO = [{ id: 'a0', lang: 'en', selected: true, channels: 6, codec: 'eac3' }];
 
-test('the panel: one audio track means no audio column, and Left does nothing', () => {
+test('the card: Off and 34 languages, a gap before A-Z, Subtitle timing under them', () => {
   const s = sheet(ONE_AUDIO);
   s.ctx.openTrackMenu('subtitle');
-  assert.match(s.el('track-panel').className, /\bone-audio\b/);
-  assert.equal(s.rows().length, 36, 'Off, 34 languages, Subtitle timing');
+  assert.equal(s.rows().length, 35);
   assert.equal(s.focused(), 'English');
   assert.match(s.rows()[3].className, /\bgap\b/, 'the first A-Z row carries the gap');
   assert.equal(s.text(s.rows()[2]), 'English [CC]', 'the row says the name and nothing else');
   s.press(KEY.LEFT);
   assert.equal(s.ctx.trackMenu.kind, 'subtitle');
-  const two = sheet([ONE_AUDIO[0], { id: 'a1', lang: 'ja' }]);
-  two.ctx.openTrackMenu('subtitle');
-  assert.doesNotMatch(two.el('track-panel').className, /\bone-audio\b/);
-  two.press(KEY.LEFT);
-  assert.equal(two.ctx.trackMenu.kind, 'audio', 'a real choice gets its column');
-  assert.equal(two.text(two.el('track-audio-options').children[0]), '\u2713English', 'no format beside the name');
 });
 
-test('the remote: Up twice and OK opens Subtitle timing; the list scrolls to keep focus on its line', () => {
+test('the remote: Up twice and OK opens Subtitle timing, and the list stays where it was', () => {
   const s = sheet(ONE_AUDIO);
   s.ctx.openTrackMenu('subtitle');
   s.press(KEY.UP); s.press(KEY.UP);
   assert.equal(s.focused(), 'Subtitle timing');
-  assert.equal(s.el('track-subtitle-options').scrollTop, menu.scrollFor(s.ctx.trackMenu, 35));
+  assert.equal(s.el('track-subtitle-options').scrollTop, 0);
   s.press(KEY.OK);
   assert.deepEqual(s.selected, ['timing']);
   assert.equal(s.el('track-panel').hidden, true);
@@ -152,12 +137,10 @@ test('picking a language selects it, closes the panel and remembers it for next 
   assert.deepEqual(m.items.slice(0, m.gapAt).map((i) => i.id), ['off', 'r0', 'r1', 'r31'], 'Vietnamese joins your languages');
 });
 
-test('the panel sits on the right, narrow, over the film, with no filled focus pill', () => {
-  assert.match(html, /#track-panel\.sheet \{[^}]*right: 0;[^}]*width: 680px;/);
-  assert.match(html, /#track-panel\.sheet:not\(\.one-audio\) \{[^}]*width: 1240px;/);
-  assert.match(html, /#track-panel \.list button:focus \{[^}]*background: transparent;[^}]*font-weight: 700;/);
-  assert.match(html, /#track-panel \.list button\.gap \{[^}]*margin-top: 30px;/);
-  // The last row can still scroll up to the focus line: list height 860 less the line's 5 rows of 74.
-  assert.match(html, /#track-panel \.list::after \{ content: ''; flex: 0 0 490px; \}/);
-  assert.equal(860 - 5 * menu.ROW, 490);
+test('the row heights the scroll is worked out from are the ones in the styles', () => {
+  assert.match(html, /\.card button \{[^}]*height: 68px;/);
+  assert.match(html, /\.card \.roomy button \{ height: 84px; \}/);
+  assert.match(html, /\.card button\.two \{ height: 108px; \}/);
+  assert.match(html, /\.card button\.gap \{ margin-top: 28px; \}/);
+  assert.match(html, /=== 'audio' \? 84 : SpritzTrackMenu\.detail\(t\) \? 108 : 68\) \+ \(i === menu\.gapAt \? 28 : 0\)/);
 });

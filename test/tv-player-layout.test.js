@@ -41,7 +41,8 @@ test('Up goes to the icons; Left and Right move along only the ones on show; Dow
   p.press(KEY.UP); assert.equal(p.on(), 'tracks-choice');
   p.press(KEY.RIGHT); assert.equal(p.on(), 'audio-choice');
   p.press(KEY.RIGHT); assert.equal(p.on(), 'episodes-choice');
-  p.press(KEY.RIGHT); assert.equal(p.on(), 'episodes-choice', 'the row does not wrap');
+  p.press(KEY.RIGHT); assert.equal(p.on(), 'settings-choice');
+  p.press(KEY.RIGHT); assert.equal(p.on(), 'settings-choice', 'the row does not wrap');
   p.press(KEY.DOWN); assert.equal(p.on(), null);
   assert.ok(p.ui().includes('show'), 'Down leaves the controls up');
   p.press(KEY.RIGHT); assert.deepEqual(p.calls, ['seek:992'], 'back on the bar, the arrows seek');
@@ -131,4 +132,11 @@ test('the bar keeps still while the seconds change, in a font whose digits diffe
 
 test('with the controls away, subtitles rest 110 px up, not on the edge of the screen', () => {
   assert.match(css, /(^|\n)\s*video::-webkit-media-text-track-container\s*\{[^}]*transform: translateY\(-108px\)/);
+});
+
+test('the bar keeps one size wherever the remote is; the knob says you are on it', () => {
+  // Seen on the LG 2026-12-22: 12 px on the bar and 8 px on the icons, so it twitched on every Up and Down.
+  const css = source.slice(source.indexOf('<style'), source.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const sized = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /(^|[\s,])(\.track|#track)(\.[a-z]+)?\s*(,|$)/.test(m[1].trim()) && /(^|[;\s])height:/.test(m[2])).map((m) => m[1].trim());
+  assert.deepEqual(sized, ['.track']);
 });

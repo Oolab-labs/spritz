@@ -69,13 +69,6 @@
     return { kind: kind, items: items, names: names, gapAt: gapAt, index: Math.max(0, selected) };
   }
   function name(menu, index) { return menu.names && menu.names[index] != null ? menu.names[index] : label(menu.items[index], index + 1); }
-  /* Rows scroll under a fixed focus line, the fifth row (mockup frame 2). Worked out, not measured: no layout read
-   * per key press on the TV. */
-  var ROW = 74, GAP = 30, LINE = 4;
-  function scrollFor(menu, index) {
-    var top = index * ROW + (menu.gapAt > 0 && index >= menu.gapAt ? GAP : 0);
-    return Math.max(0, top - LINE * ROW);
-  }
   /* The last two subtitle languages picked on this TV, newest first, as base languages. */
   function remember(list, lang) {
     var b = base(lang), out = (list || []).filter(function (x) { return x !== b; });
@@ -148,15 +141,17 @@
   /* "5.1 · E-AC-3" for an audio track, from what the Mac probed (mockup tracks-next). Nothing when it sent neither. */
   var CODECS = { aac: 'AAC', ac3: 'AC-3', eac3: 'E-AC-3', dts: 'DTS', truehd: 'TrueHD', flac: 'FLAC', opus: 'Opus', mp3: 'MP3', mp2: 'MP2', pcm_s16le: 'PCM', pcm_s24le: 'PCM' };
   var LAYOUTS = { 1: 'Mono', 2: '2.0', 6: '5.1', 8: '7.1' }; // 3 could be 2.1 or 3.0: shown as a count
-  function audioFormat(item) {
-    var parts = [];
+  function layout(item) {
     var ch = item && item.channels;
-    if (typeof ch === 'number' && ch >= 1) parts.push(LAYOUTS[ch] || ch + ' ch');
+    return typeof ch === 'number' && ch >= 1 ? LAYOUTS[ch] || ch + ' ch' : '';
+  }
+  function audioFormat(item) {
+    var parts = layout(item) ? [layout(item)] : [];
     var c = item && typeof item.codec === 'string' ? item.codec : '';
     if (c) parts.push(CODECS[c] || c.toUpperCase());
     return parts.join(' \u00b7 ');
   }
-  var api = { open: open, name: name, scrollFor: scrollFor, ROW: ROW, GAP: GAP, remember: remember, move: move, choice: choice, refresh: refresh, label: label, detail: detail, tags: tags, audioFormat: audioFormat };
+  var api = { open: open, name: name, remember: remember, move: move, choice: choice, refresh: refresh, label: label, detail: detail, tags: tags, layout: layout, audioFormat: audioFormat };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpritzTrackMenu = api;
 })(typeof window !== 'undefined' ? window : this);

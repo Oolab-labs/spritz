@@ -34,9 +34,9 @@ test('forced and SDH are recognised, and read into the name rather than the deta
 });
 
 test('the panel: names from track-menu.js, white tick, opens in Subtitles', () => {
-  const f = html.slice(html.indexOf('function paintTrackColumn('), html.indexOf('function paintTrackColumn(') + 2200);
+  const f = html.slice(html.indexOf('function paintTrackMenu('), html.indexOf('function placeCardList('));
   assert.match(f, /SpritzTrackMenu\.name\(menu, index\)/);
   assert.doesNotMatch(f, /track-tag/, 'no boxed tags');
-  assert.match(html, /\.sheet \.check \{[^}]*color: inherit;/);
+  assert.match(html, /\.card \.check \{ flex: none; width: 44px; text-align: center; \}/, 'no colour of its own: white, or black on the white row');
   assert.match(html, /el\('tracks-choice'\)\.onclick = function \(\) \{ openTrackMenu\('subtitle'\); \};/);
 });

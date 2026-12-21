@@ -25,8 +25,6 @@ test('the list opens on the next episode, wraps at the ends, and marks the playi
   const plain = L.open({ items: [{ label: 'Holiday Film', n: null }, { label: 'Another', n: null }], now: 0, show: '', season: '' });
   assert.equal(plain.heading, 'Episodes');
   assert.equal(L.row(plain, 1).num, '2', 'rows without episode numbers count from 1');
-  assert.equal(L.scrollFor(m, 0), 0);
-  assert.equal(L.scrollFor(m, 7), 7 * L.ROW - 4 * L.ROW, 'the focus line stays put, as in the track sheet');
 });
 
 test('a pick shows the Starting card with the episode name', () => {
@@ -39,9 +37,9 @@ test('a pick shows the Starting card with the episode name', () => {
 test('the page wires it: button, sheet, message, trust, keys', () => {
   assert.match(html, /<script src="episode-list\.js"><\/script>/);
   assert.match(html, /<button id="episodes-choice" type="button" aria-label="Episodes" hidden>/);
-  assert.match(html, /<div id="ep-panel" class="sheet" hidden role="dialog"/);
+  assert.match(html, /<div id="ep-panel" class="card" hidden role="dialog"/);
   assert.match(html, /if \(m\.type === 'episodes'\) return void episodesList\(m\);/);
-  assert.match(html, /var controlIds = \['tracks-choice', 'audio-choice', 'episodes-choice'\];/);
+  assert.match(html, /var controlIds = \['tracks-choice', 'audio-choice', 'episodes-choice', 'settings-choice'\];/);
   assert.match(trust, /'episodes': 1/);
 });
 
