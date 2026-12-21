@@ -10,7 +10,7 @@ function completedPlaylist(text, duration, code, signal, opts) {
   if (typeof text !== 'string' || code !== 0 || signal || !Number.isFinite(duration) || duration <= 0 ||
       !text.startsWith('#EXTM3U') || /^#EXT-X-ENDLIST/m.test(text) ||
       !/^#EXT-X-PLAYLIST-TYPE:EVENT/m.test(text)) return null;
-  let seconds = 0, segments = 0;
+  let seconds = 0, segments = 0, longest = 0;
   const lines = text.trim().split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
     if (!lines[i].startsWith('#EXTINF:')) continue;
@@ -18,11 +18,13 @@ function completedPlaylist(text, duration, code, signal, opts) {
     if (!match || !lines[i + 1] || lines[i + 1].startsWith('#')) return null;
     const length = Number(match[1]);
     if (!(length > 0)) return null;
-    seconds += length; segments++;
+    seconds += length; segments++; if (length > longest) longest = length;
   }
-  // Allow sub-frame/audio-padding disagreement in the probed container duration,
-  // not a whole missing segment. Segment history itself remains unchanged.
-  if (!segments || seconds < duration - 0.25 || seconds > duration + 2) return null;
+  // Allow the container's duration to run past the last video frame (audio padding: 0.284 s on a resume measured
+  // on the LG, 2026-12-21), up to half the longest segment, which a whole missing segment always exceeds. Never
+  // less than the 0.25 s this used to allow. Segment history itself remains unchanged.
+  const shortBy = Math.max(0.25, longest / 2);
+  if (!segments || seconds < duration - shortBy || seconds > duration + 2) return null;
   const done = text.trimEnd() + '\n#EXT-X-ENDLIST\n';
   return opts && opts.vod ? done.replace(/^#EXT-X-PLAYLIST-TYPE:EVENT/m, '#EXT-X-PLAYLIST-TYPE:VOD') : done;
 }
