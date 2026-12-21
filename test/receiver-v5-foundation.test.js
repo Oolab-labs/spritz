@@ -39,6 +39,9 @@ test('focus is a white fill, everywhere a remote can land', () => {
   assert.ok(focus.length > 0);
   for (const r of focus) {
     if (/#addr/.test(r.sel)) { assert.match(r.body, /border-color:\s*var\(--ink\)/, r.sel); continue; }
+    // The audio & subtitles panel: bold white text and a bar, not a fill (mockup tracks-minimal, 2026-12-21).
+    if (/#track-panel \.list button:focus::before/.test(r.sel)) { assert.match(r.body, /background:\s*var\(--ink\)/, r.sel); continue; }
+    if (/#track-panel \.list button:focus/.test(r.sel)) { assert.match(r.body, /font-weight:\s*700/, r.sel); continue; }
     assert.match(r.body, /background(-color)?:\s*var\(--ink\)/, r.sel);
     assert.match(r.body, /color:\s*var\(--on-ink\)/, r.sel);
   }
