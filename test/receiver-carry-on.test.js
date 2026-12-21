@@ -87,7 +87,8 @@ test('Start over opens it from the beginning', () => {
 
 test('the film the Mac already holds goes straight back, from where the Mac holds it', () => {
   const { ctx, calls } = answer();
-  Object.assign(ctx, { currentKey: '/films/F.mkv' }); ctx.st.currentTime = 2531;
+  Object.assign(ctx, { currentKey: '/films/F.mkv', resumeReady: true, filmOpening: true }); // as an open film leaves them
+  Object.assign(ctx.st, { loaded: true, currentTime: 2531 });
   ctx.carryOnFromTv({ receiverId: 'lg-1', key: '/films/F.mkv', title: 'F', resume: true });
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [['pause'], ['play', 'lg-1', { startSec: 2531 }]]);
   calls.length = 0;
