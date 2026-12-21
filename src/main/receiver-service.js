@@ -458,9 +458,10 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     // looks up what it offered this TV.
     h.on('carryon', ({ sessionId, msg }) => {
       const s = sessions.get(sessionId);
-      if (!s || !s.receiverId || (msg.from !== 'resume' && msg.from !== 'start')) return;
-      log(R.short(s.receiverId) + ' carry on: ' + msg.from);
-      ev.emit('carryon', { receiverId: s.receiverId, from: msg.from });
+      const row = msg.from === 'episode' && Number.isInteger(msg.play) ? msg.play : null;
+      if (!s || !s.receiverId || (msg.from !== 'resume' && msg.from !== 'start' && row === null)) return;
+      log(R.short(s.receiverId) + ' carry on: ' + msg.from + (row !== null ? ' row ' + row : ''));
+      ev.emit('carryon', row !== null ? { receiverId: s.receiverId, from: 'episode', play: row } : { receiverId: s.receiverId, from: msg.from });
     });
 
     // Subtitle timing the viewer kept on the TV. main saves it only for the film it sent this TV.
