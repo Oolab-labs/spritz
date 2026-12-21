@@ -63,16 +63,18 @@
   #carry .p i { display: block; height: 100%; width: 0; background: var(--blue); }
   #carry .btnrow { margin-top: 28px; gap: 16px; }
   /* Episodes list from the Ready screen (mockup tv-redesign/episodes B). */
-  #eplist { position: absolute; left: var(--safe); right: var(--safe); top: 200px; bottom: 150px; display: grid; grid-template-columns: 560px 1fr; gap: 64px; }
+  #eplist { position: absolute; left: var(--safe); right: var(--safe); width: auto; top: 200px; bottom: 150px; display: grid; grid-template-columns: 560px 1fr; gap: 64px; }
   #eplist[hidden] { display: none; }
   #eplist .show { font-size: 56px; font-weight: 700; letter-spacing: -1px; line-height: 1.05; overflow-wrap: anywhere; }
   #eplist .meta { font-size: 28px; color: var(--ink2); margin-top: 16px; }
   #eplist .eprows { display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
   #eplist .eprows::after { content: ''; flex: 0 0 400px; }
-  #eplist .eprows button { flex-shrink: 0; display: grid; grid-template-columns: 96px 1fr auto; align-items: center; height: 76px; padding: 0 28px; border-radius: 18px;
+  #eplist .eprows button { flex-shrink: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; column-gap: 24px; align-items: center; width: 100%; height: 76px; padding: 0 28px; border-radius: 18px;
     font-size: 30px; font-weight: 500; text-align: left; background: transparent; color: var(--ink); }
   /* Number and note take the row's colour, dimmed, so they read on the white focus fill too. */
   #eplist .eprows button .ep-num { color: inherit; opacity: .5; font-variant-numeric: tabular-nums; font-weight: 600; }
+  /* One line per row: a long name ends in an ellipsis rather than wrapping beside "You stopped here". */
+  #eplist .eprows button .ep-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   #eplist .eprows button .ep-det { font-size: 24px; color: inherit; opacity: .65; }
   #eplist .eprows button:focus { outline: none; background: var(--ink); color: var(--on-ink); }
   #home button, #pairbox button, #fail button { height: 76px; padding: 0 40px; border-radius: 38px; font-size: 28px; font-weight: 600;
@@ -1153,7 +1155,7 @@ function openReadyEpisodes() {
     var r = SpritzEpisodeList.row(readyEps, i), b = document.createElement('button');
     b.type = 'button';
     var num = document.createElement('span'); num.className = 'ep-num'; num.textContent = r.num;
-    var name = document.createElement('span'); name.textContent = r.label;
+    var name = document.createElement('span'); name.className = 'ep-name'; name.textContent = r.label;
     var det = document.createElement('span'); det.className = 'ep-det'; det.textContent = i === readyEps.now ? 'You stopped here' : '';
     b.appendChild(num); b.appendChild(name); b.appendChild(det);
     b.onclick = (function (at) { return function () { if (readyEps) { readyEps.index = at; readyEpisodesKey('ok'); } }; })(i);
