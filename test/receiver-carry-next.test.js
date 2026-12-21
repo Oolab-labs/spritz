@@ -94,7 +94,7 @@ test('the card reads "Up next" and what was finished', () => {
 
 test('the window notes the next episode of a torrent pack as it sends one to the TV', () => {
   const src = read('src/renderer/renderer.js');
-  assert.match(src, /soda\.receiver\.noteLast\(target\.id, currentKey, currentTitle, tvNextEpisode\(\)\)/);
+  assert.match(src, /soda\.receiver\.noteLast\(target\.id, currentKey, currentTitle, tvNextEpisode\(\), tvPackFiles\(\)\)/);
   const i = src.indexOf('function tvNextEpisode(');
   const ctx = { torrentQueue: [{ index: 0, name: 'S01E01.mkv' }, { index: 4, name: 'S01E02.mkv' }], torrentIdx: 0, torrentBase: 'magnet:x', SpritzEpisodeKey: require('../src/renderer/episode-key') };
   vm.createContext(ctx); vm.runInContext(src.slice(i, src.indexOf('\n}\n', i) + 2) + '\nthis.f = tvNextEpisode;', ctx);
@@ -107,5 +107,5 @@ test('main offers through choose(), and Play on a next episode opens it where it
   const main = read('src/main/main.js');
   assert.match(main, /receiverLast\.choose\(lastStore\.get\(receiverId\), \{/);
   assert.match(main, /resume: chosen\.next \? true : e\.from === 'resume'/);
-  assert.match(read('src/preload/preload.js'), /noteLast: \(receiverId, key, title, next\) => ipcRenderer\.send\('receiver:note-last', \{ receiverId, key, title, next \}\)/);
+  assert.match(read('src/preload/preload.js'), /noteLast: \(receiverId, key, title, next, pack\) => ipcRenderer\.send\('receiver:note-last', \{ receiverId, key, title, next, pack \}\)/);
 });

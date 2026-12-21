@@ -1,9 +1,10 @@
 'use strict';
 // Episodes from the Ready screen (mockup tv-redesign/episodes, screens A/B; 2026-12-21). The "You stopped here" offer
-// carries the episode list of the folder its film is in, and a row the TV picks maps back to that file. Local
-// folders only: once a torrent stops, the Mac no longer holds its pack's file list.
+// carries the episode list of the folder its film is in, and a row the TV picks maps back to that file. A torrent
+// season pack uses the files the window noted with the TV's last film (receiver-last.js `pack`): once a torrent
+// stops, the Mac no longer holds its file list.
 const path = require('path');
-const { split } = require('../renderer/episode-key');
+const { split, make } = require('../renderer/episode-key');
 const { listFor } = require('./receiver-episodes');
 
 async function folderOf(key, siblingsOf) {
@@ -14,19 +15,41 @@ async function folderOf(key, siblingsOf) {
   return s;
 }
 
-// { show, season, items, now } for the TV, or null.
-async function listForKey(key, siblingsOf) {
+// A torrent key's place in the noted pack: { src, files: [{ name, index }], index } or null.
+function packOf(key, pack) {
+  const k = split(key);
+  if (k.fileIndex === null || !Array.isArray(pack) || pack.length < 2) return null;
+  const at = pack.findIndex((f) => f && f.index === k.fileIndex);
+  return at >= 0 ? { src: k.src, files: pack, index: at } : null;
+}
+
+// Where the list comes from: { names, index, keyAt(i), nameAt(i) } or null.
+async function sourceOf(key, siblingsOf, pack) {
+  const p = packOf(key, pack);
+  if (p) return { names: p.files.map((f) => f.name), index: p.index, keyAt: (i) => make(p.src, p.files[i].index), nameAt: (i) => p.files[i].name };
   const s = await folderOf(key, siblingsOf);
-  const l = s && listFor(s.files, s.index);
+  return s ? { names: s.files, index: s.index, keyAt: (i) => path.join(s.dir, s.files[i]), nameAt: (i) => s.files[i] } : null;
+}
+
+// { show, season, items, now } for the TV, or null.
+async function listForKey(key, siblingsOf, pack) {
+  const s = await sourceOf(key, siblingsOf, pack);
+  const l = s && listFor(s.names, s.index);
   return l ? { show: l.show, season: l.season, items: l.items, now: l.now } : null;
 }
 
-// The key (a path) of the row the TV picked, from the same list, or null.
-async function keyForRow(key, row, siblingsOf) {
-  const s = await folderOf(key, siblingsOf);
-  const l = s && listFor(s.files, s.index);
+// The row the TV picked, from the same list: { key, title } or null.
+async function pickRow(key, row, siblingsOf, pack) {
+  const s = await sourceOf(key, siblingsOf, pack);
+  const l = s && listFor(s.names, s.index);
   if (!l || !Number.isInteger(row) || row < 0 || row >= l.items.length) return null;
-  return path.join(s.dir, s.files[l.first + row]);
+  return { key: s.keyAt(l.first + row), title: s.nameAt(l.first + row) };
 }
 
-module.exports = { listForKey, keyForRow };
+// The path of a picked row (folders); kept for callers that only need the key.
+async function keyForRow(key, row, siblingsOf, pack) {
+  const r = await pickRow(key, row, siblingsOf, pack);
+  return r ? r.key : null;
+}
+
+module.exports = { listForKey, pickRow, keyForRow };

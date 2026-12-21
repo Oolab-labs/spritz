@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const MAX_TVS = 32;
 const str = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
 
+const MAX_PACK = 500;
 function entry(v) {
   if (!v || typeof v !== 'object' || !str(v.key, 4096) || typeof v.title !== 'string' || v.title.length > 256 ||
       typeof v.at !== 'number' || !Number.isFinite(v.at)) return null;
@@ -16,6 +17,9 @@ function entry(v) {
   // The next episode of a torrent pack, noted by the window (it alone knows the pack's files). A folder's next
   // episode is found when offered instead (choose()).
   if (v.next && typeof v.next === 'object' && str(v.next.key, 4096) && typeof v.next.title === 'string' && v.next.title.length <= 256) e.next = { key: v.next.key, title: v.next.title };
+  // A torrent pack's files (2026-12-21), for the Ready screen's Episodes list: [{ name, index }], at most MAX_PACK.
+  if (Array.isArray(v.pack) && v.pack.length >= 2 && v.pack.length <= MAX_PACK &&
+      v.pack.every((f) => f && str(f.name, 256) && Number.isInteger(f.index) && f.index >= 0)) e.pack = v.pack.map((f) => ({ name: f.name, index: f.index }));
   return e;
 }
 
@@ -37,8 +41,8 @@ function createStore(file) {
     try { fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, file); return true; }
     catch (e) { try { fs.unlinkSync(tmp); } catch (err) {} return false; }
   }
-  function note(receiverId, key, title, at, next) {
-    const e = entry({ key, title: typeof title === 'string' ? title.slice(0, 256) : '', at, next });
+  function note(receiverId, key, title, at, next, pack) {
+    const e = entry({ key, title: typeof title === 'string' ? title.slice(0, 256) : '', at, next, pack });
     if (!str(receiverId, 128) || !e) return false;
     data[receiverId] = e;
     const ids = Object.keys(data);
