@@ -48,8 +48,13 @@ async function pickRow(key, row, siblingsOf, pack) {
 
 // What the offer shows and what each row plays: { key, list: { show, season, items, now }, rows: [{ key, title }] }
 // or null. The Mac keeps it with the offer, so a pick maps to the row the TV showed even if the folder changed since.
-async function offerFor(key, siblingsOf, pack) {
-  const s = await sourceOf(key, siblingsOf, pack);
+// opts.timeoutMs: give up (null) on a folder that doesn't answer in time, so the card is never held back by a
+// share that has dropped (review 2026-12-21 #4).
+async function offerFor(key, siblingsOf, pack, opts) {
+  const ms = opts && opts.timeoutMs;
+  let timer = null;
+  const late = ms > 0 ? new Promise((r) => { timer = setTimeout(() => r(null), ms); }) : null;
+  const s = await (late ? Promise.race([sourceOf(key, siblingsOf, pack), late]) : sourceOf(key, siblingsOf, pack)).finally(() => clearTimeout(timer));
   const l = s && listFor(s.names, s.index);
   if (!l) return null;
   const rows = l.items.map((_, i) => ({ key: s.keyAt(l.first + i), title: s.nameAt(l.first + i) }));

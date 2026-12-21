@@ -695,14 +695,16 @@ if (!gotLock) {
   // What each TV's card offered in its Episodes list: a pick maps to those rows, not to the folder as it is when
   // OK is pressed (review 2026-12-21 #3).
   const readyOffered = new Map();
+  const READY_LIST_MS = 1500; // the card's episode list waits this long for a folder at most
   async function lastWatchedOffer(receiverId) {
     const c = await lastWatchedChoice(receiverId);
     if (c) maybePrefetchOffer(c); // opt-in: start fetching it before Resume is pressed
     readyOffered.delete(receiverId);
     if (!c) return null;
+    if (c.slow) return c.offer; // a share found slow: the card now, without an episode list (review 2026-12-21 #4)
     // The folder's episodes, for the card's Episodes button (mockup episodes A/B). Never holds the offer back.
     const noted = lastStore.get(receiverId);
-    const offered = await readyEpisodes.offerFor(c.key, siblingsOf, noted && noted.pack).catch(() => null);
+    const offered = await readyEpisodes.offerFor(c.key, siblingsOf, noted && noted.pack, { timeoutMs: READY_LIST_MS }).catch(() => null);
     if (!offered) return c.offer;
     readyOffered.set(receiverId, offered);
     return Object.assign({}, c.offer, { episodes: offered.list });
