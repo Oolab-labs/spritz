@@ -1927,7 +1927,7 @@ function dlnaRefForHost(host) {
 let receiverSelection = 0, activeReceiver = null;
 function enterReceiver(target, mediaId) {
   activeReceiver = { id: target.id, mediaId, source: sourceIntent, position: st.currentTime };
-  if (typeof currentKey !== 'undefined' && currentKey && soda.receiver.noteLast) soda.receiver.noteLast(target.id, currentKey, currentTitle, tvNextEpisode()); // "You stopped here" / "Up next" on this TV
+  if (typeof currentKey !== 'undefined' && currentKey && soda.receiver.noteLast) soda.receiver.noteLast(target.id, currentKey, currentTitle, tvNextEpisode(), tvPackFiles()); // "You stopped here" / "Up next" on this TV
   if (typeof castStarted === 'function') castStarted(); // playing on the TV is not ended: a mid-film stop there must come back paused (rc.19 audit #13)
   setPlaybackEngine('receiver');
   soda.player.pause();
@@ -2093,6 +2093,12 @@ function receiverFinished(target) {
   onEnded(true); // forgets the resume point, and counts toward "Still watching?" if the card plays on
 }
 // "Up next" on the TV: the next episode of the torrent pack now playing, which only the window knows, or null.
+// The torrent pack now playing, as its files ({ name, index }), so the TV's Ready screen can list its episodes after
+// the torrent stops (the Mac keeps no pack list of its own). Null for a single file, a folder or a queue.
+function tvPackFiles() {
+  if (typeof torrentQueue === 'undefined' || !torrentBase || torrentQueue.length < 2) return null;
+  return torrentQueue.slice(0, 500).map((f) => ({ name: f.name, index: f.index }));
+}
 // A folder's next episode the Mac finds itself.
 function tvNextEpisode() {
   if (typeof torrentQueue === 'undefined' || !torrentBase || torrentQueue.length < 2 || torrentIdx < 0 || torrentIdx >= torrentQueue.length - 1) return null;
