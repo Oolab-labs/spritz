@@ -1473,6 +1473,17 @@ test('a TV that proves itself is told the last film it played, and told again on
   }, { seed: 'lg-1', lastWatched: (id) => Promise.resolve(id === 'lg-1' ? offer : null) });
 });
 
+test('a film that has left the Mac is named when its offer is withdrawn', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const { c } = await authed(port, token, 'lg-1');
+    await c.next('lastwatched');
+    await svc.announceLast('lg-1', { gone: 'Haunted Hotel · S02E06' });
+    const m = await c.next('lastwatched');
+    assert.equal(m.gone, 'Haunted Hotel · S02E06');
+    assert.equal('title' in m, false);
+  }, { seed: 'lg-1', lastWatched: () => Promise.resolve(null) });
+});
+
 test('the TV asking to carry on reaches the Mac as an event; anything else is dropped', async () => {
   await withService(async ({ svc, port, token }) => {
     const { c, hello } = await authed(port, token, 'lg-1');

@@ -684,6 +684,14 @@ if (!gotLock) {
       frame: (p, sec) => carryFrames.frame(p, sec, { spawn, ffmpeg: FFMPEG })
     });
   }
+  // The film this TV was offered, by name, if it has left the Mac (moved, deleted, drive unplugged); else null.
+  async function goneTitle(receiverId) {
+    const e = lastStore.get(receiverId);
+    if (!e) return null;
+    const src = require('../renderer/episode-key').split(e.key).src;
+    const c = await markMissing([{ src }]).then((r) => r[0] || {}).catch(() => ({}));
+    return c.missing ? receiverLast.displayTitle(e.title || path.basename(String(src))) : null;
+  }
   async function lastWatchedOffer(receiverId) {
     const c = await lastWatchedChoice(receiverId);
     if (c) maybePrefetchOffer(c); // opt-in: start fetching it before Resume is pressed
@@ -2181,7 +2189,7 @@ if (!gotLock) {
     });
     receivers.on('carryon', async (e) => {
       const chosen = await lastWatchedChoice(e.receiverId).catch(() => null);
-      if (!chosen) { receivers.announceLast(e.receiverId); return; }
+      if (!chosen) { receivers.announceLast(e.receiverId, { gone: await goneTitle(e.receiverId) }); return; }
       send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: chosen.key, title: chosen.offer.title, resume: chosen.next ? true : e.from === 'resume' });
     });
     receivers.on('track-request-error', (e) => send('receiver-event', { type: 'track-error', ...e }));

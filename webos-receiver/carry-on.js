@@ -18,13 +18,15 @@
   function finite(v) { return typeof v === 'number' && isFinite(v); }
   /* After Resume / Start over / Play the card says it is starting until the film arrives or the Mac sends a new offer.
    * A torrent can take 15 s or more to reach the TV (2026-12-17: about 12 s on the LG), so the wait is a minute; then
-   * the card comes back saying the Mac did not start it. phase: undefined, 'starting' or 'failed'. */
-  var WAIT_MS = 60000;
+   * the card comes back saying the Mac did not start it. 'gone' (2026-12-21): the film has left the Mac; the card says
+   * so, without buttons, for GONE_MS, then goes. phase: undefined, 'starting', 'failed' or 'gone'. */
+  var WAIT_MS = 60000, GONE_MS = 6000;
   function view(offer, now, phase) {
     var v = card(offer, now);
     if (!v) return null;
     if (phase === 'starting') v.starting = true;
     else if (phase === 'failed') v.line = 'Your Mac didn\u2019t start it \u00b7 ' + v.line;
+    else if (phase === 'gone') { v.gone = true; v.line = 'No longer on your Mac'; }
     return v;
   }
   function card(offer, now) {
@@ -41,7 +43,7 @@
       progress: Math.min(1, Math.max(0, offer.positionSec / offer.durationSec))
     };
   }
-  var api = { view: view, clock: clock, WAIT_MS: WAIT_MS };
+  var api = { view: view, clock: clock, WAIT_MS: WAIT_MS, GONE_MS: GONE_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpritzCarryOn = api;
 })(typeof window !== 'undefined' ? window : this);
