@@ -35,6 +35,11 @@ Already checked on an LG webOS TV (2024 model), on development builds as each ch
 - rc.21 build 2 (packaged, Dec 21): a torrent seeked near its end on the Spritz TV app ends and Up Next plays the
   next episode; with **Get ready for Resume on the TV** on, Resume played after 5 seconds.
 
+- rc.21 build 5 (packaged, Dec 21): build 4 plus the torrent-pack Episodes list (checked on the LG with a
+  season pack), one-line rows in that list, and six fixes from a code review of the new TV features: *left Spritz*
+  no longer sticks after Home, the Episodes list gives way to the connection screens, *Starting…* only when the pick
+  was sent, and the episode list and CH+/CH− after the playing item is removed from the queue. Not yet run as a whole.
+
 - rc.21 build 4 (packaged, Dec 21): not yet run as a whole; its new parts were each checked on the LG on development
   builds (episode keys and both Episodes lists on a three-file folder, the launch timing, *the TV left Spritz* when
   another app opened). Not run: Home, input switching and sleep; the screensaver itself.
@@ -56,8 +61,8 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac; with an older Mac the T
 - A film resumed on the Mac and sent straight to the TV starts at the resume point, not at 0:00. *(Mac)*
 - **Episodes:** during a film, an **Episodes** button beside Audio & subtitles lists every episode in the season
   pack, queue or folder; OK plays one, and the film keeps playing until it arrives. The *You stopped here* card also
-  gets **Episodes**, a full list that opens on the episode you stopped in (folders of local files; not yet torrent
-  packs). *(Mac)*
+  gets **Episodes**, a full list that opens on the episode you stopped in (folders of local files and torrent
+  season packs). *(Mac)*
 - **CH+ / CH−** on the remote: press once to see the next or previous episode, again to play it. *(Mac)*
 - If the film offered on *You stopped here* is no longer on the Mac, the card says so instead of doing nothing. *(Mac)*
 
