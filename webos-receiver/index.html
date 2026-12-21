@@ -314,6 +314,17 @@
   .card button:focus .track-detail { color: #444; }
   .card .go { width: 30px; height: 30px; margin: 0 0 0 -10px; opacity: .7; }
   .card .empty { height: auto; padding: 36px 0 48px; text-align: center; font-size: 34px; color: var(--ink2); }
+  /* Subtitles Settings: each choice is a cell of the same width; white is where you are, the round tick what is saved. */
+  .card h3 { display: flex; align-items: baseline; justify-content: space-between; margin: 0 20px 10px; font-size: 34px; line-height: 44px; font-weight: 700; color: var(--ink); }
+  .card h3 em { font-style: normal; font-weight: 400; font-size: 30px; color: var(--ink2); }
+  .card .cells { display: flex; }
+  .card .cells + h3 { margin-top: 18px; padding-top: 18px; border-top: 2px solid rgba(255,255,255,.26); margin-left: 0; margin-right: 0; padding-left: 20px; padding-right: 20px; }
+  .card .cells button { position: relative; flex: 1; width: auto; height: 104px; padding: 0; justify-content: center; font-weight: 600; }
+  .card #style-presets button { height: 128px; }
+  .card .cells .swatch { width: 104px; height: 104px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 42px; box-shadow: 0 0 0 2px rgba(255,255,255,.22); }
+  .card .cells .on::after { content: '\2713'; position: absolute; right: 4px; top: 4px; width: 32px; height: 32px; border-radius: 50%; background: #fff; color: #111; font-size: 22px; line-height: 32px;
+    font-weight: 700; text-align: center; box-shadow: 0 0 0 3px #020812; }
+  .card .note { margin: 18px 20px 0; font-size: 26px; line-height: 34px; color: var(--ink2); }
   /* Subtitles rest 110 px up: the TV puts them 2 px from the edge of the screen by itself (LG, 2026-12-22). */
   video::-webkit-media-text-track-container { transform: translateY(-108px); }
   /* While the controls are up: subtitles rise clear of the bar (the container moves, not the cue: a cue's own `line`
@@ -417,6 +428,7 @@
   @media (prefers-reduced-motion: reduce) { #upnext.in, #upnext.out { animation: none; } #nowtitle { transform: none; transition: none; } }
 
 </style>
+<style id="cue-style"></style>
 
 <div id="home" class="waiting">
   <div class="brand"><canvas id="mark" class="mark" style="--m:56px" aria-hidden="true"></canvas><div class="wordmark">Spritz</div></div>
@@ -498,6 +510,12 @@
       <div class="hd"><div id="ep-up" class="up"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></div><h2 id="ep-head">Episodes</h2></div>
       <div id="ep-rows" class="rows"><div id="ep-options" class="list"></div><div id="ep-rail" class="rail" hidden><i id="ep-mark"></i></div></div>
     </div>
+    <div id="style-panel" class="card" hidden role="dialog" aria-labelledby="style-head">
+      <div class="hd"><div id="style-up" class="up"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></div><h2 id="style-head">Subtitles Settings</h2></div>
+      <h3>Size<em id="style-size-name"></em></h3><div id="style-sizes" class="cells"></div>
+      <h3>Presets<em id="style-preset-name"></em></h3><div id="style-presets" class="cells"></div>
+      <p class="note">OK keeps, Back undoes. Same for every film.</p>
+    </div>
     <div id="track-panel" class="card" hidden role="dialog" aria-labelledby="track-heading">
       <div class="hd"><div id="track-up" class="up"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></div><h2 id="track-heading">Subtitles</h2></div>
       <div id="track-rows" class="rows"><div id="track-audio-options" class="list roomy"></div><div id="track-subtitle-options" class="list"></div><div id="track-rail" class="rail" hidden><i id="track-mark"></i></div></div>
@@ -529,6 +547,7 @@
 <script src="track-menu.js"></script>
 <script src="card-scroll.js"></script>
 <script src="settings-card.js"></script>
+<script src="subtitle-style.js"></script>
 <script src="upnext.js"></script>
 <script src="remote-activity.js"></script>
 <script src="connected-anim.js"></script>
@@ -1857,8 +1876,9 @@ function reportMediaTracks() {
 var trackInventory = { audio: [], subtitles: [] }, trackMenu = null;
 /* One card at a time. `cardFrom` 'settings': the card was opened from the Settings card, so Back returns there; from its
  * own icon, Back returns to the icon. A pick closes everything. */
-var cardFrom = null, trackRows = [], setMenu = null;
+var cardFrom = null, trackRows = [], setMenu = null, styleMenu = null;
 function hideCards() {
+  dropStyleCard();
   trackMenu = null; setMenu = null; trackRows = []; el('track-panel').hidden = true; el('set-panel').hidden = true;
   if (typeof epMenu !== 'undefined') { epMenu = null; el('ep-panel').hidden = true; }
 }
@@ -1879,7 +1899,10 @@ function closeTrackMenu(up) {
 function trackList(kind) { return el(kind === 'audio' ? 'track-audio-options' : 'track-subtitle-options'); }
 function cardSpan(cls, text) { var n = document.createElement('span'); n.className = cls; n.textContent = text; return n; }
 var CARD_ICONS = { go: '<svg class="go" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
-  timing: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>' };
+  timing: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
+  look: '<svg viewBox="0 0 24 24"><path d="M3 19L8 6l5 13M4.8 15h6.4M15 19l3-8 3 8M16 16.5h4"/></svg>' };
+/* The rows under the subtitle list, always in view. */
+function footRow(item) { return !!(item.timing || item.look); }
 function cardIcon(html) { var n = document.createElement('span'); n.innerHTML = html; return n; }
 function paintTrackMenu() {
   var menu = trackMenu, kind = menu.kind, list = trackList(kind), other = trackList(kind === 'audio' ? 'subtitle' : 'audio'), foot = el('track-foot');
@@ -1893,20 +1916,20 @@ function paintTrackMenu() {
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     return; }
   menu.items.forEach(function (item, index) {
-    var button = document.createElement('button'), state = item.timing ? '' : SpritzTrackMenu.detail(item); button.type = 'button';
+    var button = document.createElement('button'), state = footRow(item) ? '' : SpritzTrackMenu.detail(item); button.type = 'button';
     button.className = (item.selected ? 'selected' : '') + (index === menu.gapAt ? ' gap' : '') + (state ? ' two' : '');
     button.setAttribute('aria-pressed', item.selected ? 'true' : 'false');
     button.onfocus = function () { if (trackMenu === menu) menu.index = index; };
-    button.appendChild(item.timing ? cardIcon(CARD_ICONS.timing) : cardSpan('check', item.selected ? '\u2713' : ''));
+    button.appendChild(footRow(item) ? cardIcon(CARD_ICONS[item.id]) : cardSpan('check', item.selected ? '\u2713' : ''));
     var names = cardSpan('names', '');
     names.appendChild(cardSpan('track-name', SpritzTrackMenu.name(menu, index)));
     if (state) names.appendChild(cardSpan('track-state', state));
     button.appendChild(names);
     button.appendChild(cardSpan('track-detail', item.timing ? SpritzTrackMenu.detail(item) : kind === 'audio' ? SpritzTrackMenu.layout(item) : ''));
-    if (item.timing) button.appendChild(cardIcon(CARD_ICONS.go));
+    if (footRow(item)) button.appendChild(cardIcon(CARD_ICONS.go));
     button.onclick = function () { if (trackMenu) { trackMenu.index = index; pickTrackRow(); } };
     trackRows.push(button);
-    (item.timing ? foot : list).appendChild(button);
+    (footRow(item) ? foot : list).appendChild(button);
   });
   focusTrackRow();
 }
@@ -1925,20 +1948,21 @@ function placeCardList(name, list, heights, index, max) {
 function focusTrackRow() {
   var menu = trackMenu, item = SpritzTrackMenu.choice(menu);
   if (!trackRows.length) return;
-  if (!item.timing) menu.seen = menu.index; /* Subtitle timing sits under the list: going there leaves the list where it is */
+  if (!footRow(item)) menu.seen = menu.index; /* the rows under the list leave it where it is */
   var at = menu.seen;
   if (at === undefined) { at = 0; menu.items.forEach(function (t, i) { if (t.selected) at = i; }); }
-  var foot = false, heights = [];
+  var foot = 0, heights = [];
   menu.items.forEach(function (t, i) {
-    if (t.timing) { foot = true; return; }
+    if (footRow(t)) { foot++; return; }
     heights.push((menu.kind === 'audio' ? 84 : SpritzTrackMenu.detail(t) ? 108 : 68) + (i === menu.gapAt ? 28 : 0));
   });
-  placeCardList('track', trackList(menu.kind), heights, at, foot ? 538 : 544);
+  placeCardList('track', trackList(menu.kind), heights, at, foot ? 606 - 68 * foot : 544);
   trackRows[menu.index].focus();
 }
 function pickTrackRow() {
   var item = trackRows.length ? SpritzTrackMenu.choice(trackMenu) : null;
   if (!item) return;
+  if (item.look) { openStyleCard(); return; }
   if (item.timing) { closeTrackMenu(); openTiming(); return; }
   chooseTrack(trackMenu.kind, item); closeTrackMenu();
 }
@@ -1984,6 +2008,57 @@ function pickSetting() {
   if (!r) return;
   if (r.id === 'episodes') openEpisodes('settings'); else openTrackMenu(r.id, 'settings');
 }
+/* Subtitles Settings (subtitle-style.js): opened from the Subtitles card, so Back returns there. Moving tries a choice on
+ * the film; only OK keeps it. One style for every film, kept on this TV. */
+var CUE_STYLE_KEY = 'spritz.subtitleStyle';
+function savedCueStyle() {
+  var v = null;
+  try { v = localStorage.getItem(CUE_STYLE_KEY); } catch (e) {}
+  return SpritzSubtitleStyle.parse(v);
+}
+function showCueStyle(style) { var css = SpritzSubtitleStyle.css(style), node = el('cue-style'); if (node.textContent !== css) node.textContent = css; }
+function loadCueStyle() { if (typeof SpritzSubtitleStyle !== 'undefined') showCueStyle(savedCueStyle()); }
+function dropStyleCard() {
+  if (!styleMenu) return;
+  styleMenu = null; el('style-panel').hidden = true; loadCueStyle();
+}
+function openStyleCard() {
+  hideCards(); /* cardFrom stays: Back twice still ends where the Subtitles card was opened from */
+  var menu = styleMenu = SpritzSubtitleStyle.open(savedCueStyle());
+  [['style-sizes', SpritzSubtitleStyle.SIZES], ['style-presets', SpritzSubtitleStyle.PRESETS]].forEach(function (part, r) {
+    var box = el(part[0]); box.innerHTML = '';
+    part[1].forEach(function (c, i) {
+      var b = document.createElement('button'), s = cardSpan(r ? 'swatch' : 'sample', 'Aa'); b.type = 'button'; b.setAttribute('aria-label', c.label);
+      if (r) { s.style.color = c.color; s.style.background = c.box === 'transparent' ? '#3a4250' : c.box; if (c.box === 'transparent') s.style.textShadow = '0 0 4px #000,0 2px 6px #000'; }
+      else s.style.fontSize = c.show + 'px';
+      b.appendChild(s);
+      b.onfocus = function () { if (styleMenu === menu && (menu.row !== r || menu.col !== i)) { menu.row = r; menu.col = i; paintStyleCard(); } };
+      b.onclick = function () { if (styleMenu === menu) { menu.row = r; menu.col = i; keepCueStyle(); } };
+      box.appendChild(b);
+    });
+  });
+  el('style-panel').hidden = false; focusStyle(); showUi();
+}
+function paintStyleCard() {
+  var menu = styleMenu, now = SpritzSubtitleStyle.look(menu), i, cells = el('style-sizes').children;
+  for (i = 0; i < cells.length; i++) cells[i].className = i === menu.saved.size ? 'on' : '';
+  for (i = 0, cells = el('style-presets').children; i < cells.length; i++) cells[i].className = i === menu.saved.preset ? 'on' : '';
+  el('style-size-name').textContent = SpritzSubtitleStyle.SIZES[now.size].label;
+  el('style-preset-name').textContent = SpritzSubtitleStyle.PRESETS[now.preset].label;
+  showCueStyle(now);
+}
+function focusStyle() { paintStyleCard(); el(styleMenu.row ? 'style-presets' : 'style-sizes').children[styleMenu.col].focus(); }
+function keepCueStyle() {
+  var saved = SpritzSubtitleStyle.keep(styleMenu);
+  try { localStorage.setItem(CUE_STYLE_KEY, JSON.stringify(saved)); } catch (e) {}
+  focusStyle();
+}
+function closeStyleCard() {
+  openTrackMenu('subtitle', cardFrom);
+  trackMenu.items.forEach(function (t, i) { if (t.look) trackMenu.index = i; });
+  if (trackRows.length) focusTrackRow();
+}
+loadCueStyle();
 var SUB_LANGS_KEY = 'spritz.subtitleLangs';
 function rememberedSubtitleLangs() {
   try { var v = JSON.parse(localStorage.getItem(SUB_LANGS_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
@@ -1991,6 +2066,7 @@ function rememberedSubtitleLangs() {
 /* "Your languages": the selected track's, the TV's own, and the last two picked on this TV. */
 function trackMenuOptions() {
   var o = timingOption() || {};
+  o.look = typeof SpritzSubtitleStyle !== 'undefined';
   var chosen = trackInventory.subtitles.filter(function (t) { return t.selected; })[0];
   var tv = typeof navigator !== 'undefined' && navigator.language ? navigator.language : '';
   o.prefer = [chosen && chosen.lang, tv].concat(rememberedSubtitleLangs()).filter(function (l) { return !!l; });
@@ -2030,6 +2106,7 @@ function dropFilmPanels() {
   if (typeof switchingAudio !== 'undefined') switchingAudio = null;
   if (typeof epMenu !== 'undefined' && epMenu) { epMenu = null; el('ep-panel').hidden = true; }
   if (typeof setMenu !== 'undefined' && setMenu) { setMenu = null; el('set-panel').hidden = true; }
+  if (typeof styleMenu !== 'undefined' && styleMenu) dropStyleCard();
   if (typeof paintEpisodesButton === 'function') paintEpisodesButton();
 }
 function closeTiming(keep) {
@@ -2816,11 +2893,13 @@ function onIcon() { var a = document.activeElement; return !!(a && controlIds &&
 /* While a card is up the words use half the screen's width, so a long line wraps instead of leaving the screen. Only
  * what is showing is touched, and each line gets its own width back. */
 var cuesFitted = [], cuesTrack = null;
+/* Set twice: one change leaves a line that is already on screen wrapped the old way. */
+function setCueWidth(cue, size) { cue.size = size - 1; cue.size = size; }
 function fitActiveCues() {
   var cues = cuesTrack && cuesTrack.activeCues;
   for (var i = 0; cues && i < cues.length; i++) {
     if (cues[i].size !== 100) continue;
-    cuesFitted.push(cues[i]); cues[i].size = 50;
+    cuesFitted.push(cues[i]); setCueWidth(cues[i], 50);
   }
 }
 function fitCues(on) {
@@ -2828,7 +2907,7 @@ function fitCues(on) {
   for (i = 0; on && list && i < list.length; i++) if (list[i].mode === 'showing') showing = list[i];
   if (showing === cuesTrack) return;
   if (cuesTrack) cuesTrack.removeEventListener('cuechange', fitActiveCues);
-  for (i = 0; i < cuesFitted.length; i++) cuesFitted[i].size = 100;
+  for (i = 0; i < cuesFitted.length; i++) setCueWidth(cuesFitted[i], 100);
   cuesFitted = []; cuesTrack = showing;
   if (showing) { showing.addEventListener('cuechange', fitActiveCues); fitActiveCues(); }
 }
@@ -2847,7 +2926,7 @@ function paintUiClass() {
   var c = [];
   if (uiShown) c.push('show');
   var epOpen = typeof epMenu !== 'undefined' && epMenu;
-  var card = trackMenu ? (trackMenu.kind === 'audio' ? 'audio-choice' : 'tracks-choice') : epOpen ? 'episodes-choice' : typeof setMenu !== 'undefined' && setMenu ? 'settings-choice' : '';
+  var card = typeof styleMenu !== 'undefined' && styleMenu ? 'tracks-choice' : trackMenu ? (trackMenu.kind === 'audio' ? 'audio-choice' : 'tracks-choice') : epOpen ? 'episodes-choice' : typeof setMenu !== 'undefined' && setMenu ? 'settings-choice' : '';
   if (card) c.push('sheet');
   else if (pointerMode) c.push('pointer'); /* the pointer's buttons lift the bar into the card */
   if (Date.now() < seekTipUntil) c.push('seeking');
@@ -3042,6 +3121,7 @@ el('settings-choice').onclick = function () { openSettings(); };
 /* The card's own way back, for the pointer. */
 el('track-up').onclick = function () { closeTrackMenu(true); };
 el('ep-up').onclick = function () { closeEpisodes(true); };
+el('style-up').onclick = function () { closeStyleCard(); };
 
 /* ---- remote --------------------------------------------------------------------------------- */
 
@@ -3066,7 +3146,7 @@ function noteRemoteActivity() {
 (function () { var b = el('fail-back'); if (b && b.addEventListener) b.addEventListener('click', function () { stop(); }); })();
 /* Subtitle timing, the track sheet or the Episodes list is up over the film. The one place that names them: a new
  * panel goes here, so nothing takes the remote from it. */
-function filmPanelOpen() { return !!((typeof timingOpen !== 'undefined' && timingOpen) || trackMenu || (typeof epMenu !== 'undefined' && epMenu) || (typeof setMenu !== 'undefined' && setMenu)); }
+function filmPanelOpen() { return !!((typeof timingOpen !== 'undefined' && timingOpen) || trackMenu || (typeof epMenu !== 'undefined' && epMenu) || (typeof setMenu !== 'undefined' && setMenu) || (typeof styleMenu !== 'undefined' && styleMenu)); }
 document.addEventListener('keydown', function (e) {
   noteRemoteActivity();
   var k = e.keyCode;
@@ -3155,6 +3235,14 @@ document.addEventListener('keydown', function (e) {
   if (typeof epMenu !== 'undefined' && epMenu) {
     var ek = k === KEY.UP ? 'up' : k === KEY.DOWN ? 'down' : k === KEY.OK ? 'ok' : (k === KEY.BACK || k === 27) ? 'back' : '';
     if (!ek || !episodesKey(ek)) return;
+    showUi(); e.preventDefault(); e.stopPropagation(); return;
+  }
+  if (typeof styleMenu !== 'undefined' && styleMenu) {
+    if (k === KEY.LEFT || k === KEY.RIGHT) { SpritzSubtitleStyle.side(styleMenu, k === KEY.RIGHT ? 1 : -1); focusStyle(); }
+    else if (k === KEY.UP || k === KEY.DOWN) { SpritzSubtitleStyle.row(styleMenu, k === KEY.DOWN ? 1 : 0); focusStyle(); }
+    else if (k === KEY.OK) keepCueStyle();
+    else if (k === KEY.BACK || k === 27) closeStyleCard();
+    else return;
     showUi(); e.preventDefault(); e.stopPropagation(); return;
   }
   if (typeof setMenu !== 'undefined' && setMenu) {
