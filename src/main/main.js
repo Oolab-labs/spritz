@@ -1870,6 +1870,8 @@ if (!gotLock) {
     const mediaLan = receiverTransportFor();
     const previous = receiverPlan && receiverPlan.receiverId === receiverId ? receiverPlan : null;
     const title = receiverTitle(src);
+    const pressedAt = Date.now(); // the viewer's wait, from picking the TV to its film being ready
+    console.log('[spritz] ' + new Date(pressedAt).toISOString() + ' receiver: play requested at ' + startSec.toFixed(1) + 's');
     return new Promise((resolve) => {
       let finished = false, preparing = false, deadline = null, disposeEpoch = null, disposeSource = null, failed = false;
       let releaseAirplay = null, holdTimer = null;
@@ -1888,6 +1890,7 @@ if (!gotLock) {
       const finish = (result) => {
         if (finished) return;
         finished = true;
+        console.log('[spritz] ' + new Date().toISOString() + ' receiver: play ' + (result.ok ? 'sent to the TV' : 'failed') + ' after ' + ((Date.now() - pressedAt) / 1000).toFixed(1) + 's' + (result.ok ? '' : ' — ' + result.why));
         if (deadline !== null) clearTimeout(deadline);
         deadline = null;
         if (holdTimer !== null) clearTimeout(holdTimer);
@@ -2174,7 +2177,7 @@ if (!gotLock) {
       macName: () => macName,
       lastWatched: (receiverId) => lastWatchedOffer(receiverId),
       onSelectTrack: (receiverId, arg) => switchReceiverAudio(receiverId, arg),
-      onLog: (m) => { try { console.log('[spritz] ' + m); } catch (e) {} }
+      onLog: (m) => { try { console.log('[spritz] ' + new Date().toISOString() + ' ' + m); } catch (e) {} }
     });
     // The renderer is told about targets and pending pairings; it is never told a credential.
     receivers.on('targets', (list) => send('receiver-event', { type: 'targets', targets: presentTargets(list, receiverTimelineTransport().vodLogical, receiverTimelineTransport().vodSourceDuration) }));
