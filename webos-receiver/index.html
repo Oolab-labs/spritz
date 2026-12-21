@@ -241,25 +241,32 @@
   #fail-title.fname { font-size: 60px; line-height: 1.12; letter-spacing: -.6px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   #fail.wide h1, #fail.wide .lede { max-width: 1500px; }
   #fail .btnrow { margin-top: 48px; }
-  /* Audio & subtitles: one bottom sheet, both lists side by side (v5 "tracks"). */
-  #track-panel.sheet { position: fixed; left: 0; right: 0; bottom: 0; top: 240px; padding: 70px var(--safe) 60px; box-sizing: border-box;
-    background: rgba(22,22,28,.94); display: grid; grid-template-columns: 1fr 1fr; column-gap: 48px; z-index: 3; text-shadow: none; }
+  /* Audio & subtitles: a narrow panel on the right, the film playing beside it (mockup tracks-minimal, 2026-12-21).
+   * An Audio column only when there is a choice of audio. */
+  #track-panel.sheet { position: fixed; top: 0; bottom: 0; right: 0; width: 680px; padding: 110px 0 0 90px; box-sizing: border-box;
+    background: linear-gradient(90deg, rgba(10,10,14,0) 0%, rgba(10,10,14,.88) 18%, rgba(10,10,14,.96) 100%);
+    display: grid; grid-template-columns: 1fr; z-index: 3; text-shadow: none; }
+  #track-panel.sheet:not(.one-audio) { width: 1240px; grid-template-columns: 470px 1fr; column-gap: 50px; }
+  #track-panel.one-audio .col:first-of-type { display: none; }
   #track-panel[hidden] { display: none; }
   #track-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
-  .sheet h3 { margin: 0 0 34px; font-size: 26px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: var(--ink3); }
-  .sheet .list { display: flex; flex-direction: column; max-height: 648px; overflow-y: auto; font-size: 28px; color: var(--ink3); }
-  .sheet .list button { position: relative; flex-shrink: 0; display: flex; align-items: baseline; gap: 32px; width: 100%; height: 72px; padding: 0 30px 0 72px;
-    border-radius: 16px; background: transparent; color: var(--ink2); font-size: 32px; font-weight: 500; text-align: left; scroll-margin: 10px; }
+  .sheet h3 { margin: 0 0 36px; font-size: 30px; font-weight: 600; color: var(--ink3); }
+  .sheet .list { display: flex; flex-direction: column; height: 860px; overflow: hidden; font-size: 38px; color: var(--ink2);
+    margin-left: -30px; padding-left: 30px; box-sizing: border-box; -webkit-mask-image: linear-gradient(#000 78%, transparent); }
+  /* The 30 px in front of the rows keeps the focus bar inside the list's clip; the mask fades the rows below. The space
+   * after the last row (list height less five rows) lets the last rows reach the focus line too. */
+  #track-panel .list::after { content: ''; flex: 0 0 490px; }
+  .sheet .list button { position: relative; flex-shrink: 0; display: flex; align-items: baseline; gap: 24px; width: 100%; height: 74px; padding: 0 30px 0 56px;
+    border-radius: 0; background: transparent; color: var(--ink2); font-size: 38px; font-weight: 400; text-align: left; white-space: nowrap; }
   .sheet .list button.selected { color: var(--ink); }
-  #track-panel .list button:focus { outline: none; background: var(--ink); color: var(--on-ink); }
-  /* White, as the selected row's text, and dark with it on the focus fill (was blue; mockup tracks-next). */
-  .sheet .check { position: absolute; left: 24px; font-weight: 700; color: inherit; }
-  .track-tag { flex-shrink: 0; align-self: center; font-size: 18px; font-weight: 700; letter-spacing: .08em; padding: 4px 10px; border-radius: 8px;
-    border: 2px solid currentColor; opacity: .7; margin-left: -12px; }
+  /* Focus is bold white text with a bar on its left, not a filled pill. */
+  #track-panel .list button:focus { outline: none; background: transparent; color: var(--ink); font-weight: 700; font-size: 42px; }
+  #track-panel .list button:focus::before { content: ''; position: absolute; left: -30px; top: 16px; bottom: 16px; width: 6px; border-radius: 3px; background: var(--ink); }
+  #track-panel .list button.gap { margin-top: 30px; }
+  .sheet .check { position: absolute; left: 0; font-weight: 400; color: inherit; }
   .track-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .track-detail { font-size: 24px; font-weight: 400; color: inherit; opacity: .6; white-space: nowrap; }
+  .track-detail { font-size: 26px; font-weight: 400; color: inherit; opacity: .6; white-space: nowrap; }
   .track-detail:empty { display: none; }
-  .track-fmt { margin-left: auto; flex-shrink: 0; font-size: 24px; font-weight: 500; opacity: .6; white-space: nowrap; font-variant-numeric: tabular-nums; }
   #ui.sheet > :not(#track-panel) { visibility: hidden; }
   #ui { z-index: 1; }
   /* Notices: cards top-right, stacked, never over the picture's centre. */
@@ -302,7 +309,6 @@
   #nudge .lbls { display: flex; justify-content: space-between; font-size: 22px; color: var(--ink3); margin-top: 10px; }
   #nudge .foot { font-size: 22px; color: var(--ink3); margin-top: 24px; padding-top: 20px; border-top: 1.5px solid var(--line); }
   #nudge .foot kbd { font: inherit; color: var(--ink2); border: 1.5px solid var(--line); border-radius: 8px; padding: 1px 9px; margin: 0 3px; }
-  #track-panel .list button.timing { margin-top: 14px; border-top: 1.5px solid var(--line); }
   /* Picture format: a chip, briefly, top-right (mockup next `hdr`, `sdr`). */
   #fmt { display: flex; align-items: center; gap: 18px; padding: 18px 26px; border-radius: 18px; background: rgba(22,22,28,.86); border: 1.5px solid var(--line); }
   #fmt[hidden] { display: none; }
@@ -1493,7 +1499,7 @@ function reportMediaTracks() {
   send('tracks', { mediaId: media.id, epoch: media.epoch, tracks: tracks });
   trackInventory = tracks;
   if (trackMenu) {
-    trackMenu = SpritzTrackMenu.refresh(trackMenu, trackMenu.kind === 'audio' ? tracks.audio : tracks.subtitles, timingOption());
+    trackMenu = SpritzTrackMenu.refresh(trackMenu, trackMenu.kind === 'audio' ? tracks.audio : tracks.subtitles, trackMenuOptions());
     paintTrackMenu(true);
   }
 }
@@ -1510,27 +1516,21 @@ function trackList(kind) { return el(kind === 'audio' ? 'track-audio-options' : 
  * column is still a target for the Magic Remote pointer. */
 function paintTrackColumn(kind, menu) {
   var list = trackList(kind); list.innerHTML = ''; list.textContent = '';
+  list.className = 'list';
   if (!menu.items.length) { list.textContent = kind === 'audio' ? 'No audio tracks available' : 'No subtitles'; return list; }
   menu.items.forEach(function (item, index) {
     var button = document.createElement('button'); button.type = 'button';
-    button.className = item.selected ? 'selected' : '';
+    button.className = (item.selected ? 'selected' : '') + (index === menu.gapAt ? ' gap' : '') + (item.timing ? ' timing' : '');
     button.setAttribute('aria-pressed', item.selected ? 'true' : 'false');
     button.onfocus = function () { if (trackMenu === menu) menu.index = index; };
     var check = document.createElement('span'); check.className = 'check'; check.textContent = item.selected ? '\u2713' : '';
-    var number = kind === 'subtitle' ? index : index + 1; // "Off" heads the subtitle list
-    var name = document.createElement('span'); name.className = 'track-name'; name.textContent = SpritzTrackMenu.label(item, number);
+    var name = document.createElement('span'); name.className = 'track-name'; name.textContent = SpritzTrackMenu.name(menu, index);
     var detail = document.createElement('span'); detail.className = 'track-detail'; detail.textContent = SpritzTrackMenu.detail(item, kind);
-    button.appendChild(check); button.appendChild(name);
-    var tagged = typeof SpritzTrackMenu.tags === 'function' ? SpritzTrackMenu.tags(item) : [];
-    for (var t = 0; t < tagged.length; t++) { var tag = document.createElement('span'); tag.className = 'track-tag'; tag.textContent = tagged[t]; button.appendChild(tag); }
-    button.appendChild(detail);
-    var format = kind === 'audio' && typeof SpritzTrackMenu.audioFormat === 'function' ? SpritzTrackMenu.audioFormat(item) : '';
-    if (format) { var fmt = document.createElement('span'); fmt.className = 'track-fmt'; fmt.textContent = format; button.appendChild(fmt); }
-    if (item.timing) button.className = 'timing';
+    button.appendChild(check); button.appendChild(name); button.appendChild(detail);
     button.onclick = function () {
       if (!trackMenu) return;
       if (item.timing) { closeTrackMenu(); openTiming(); return; }
-      selectMediaTrack(kind, item.id); closeTrackMenu();
+      chooseTrack(kind, item); closeTrackMenu();
     };
     list.appendChild(button);
   });
@@ -1538,24 +1538,42 @@ function paintTrackColumn(kind, menu) {
 }
 function paintTrackMenu() {
   var menu = trackMenu, other = menu.kind === 'audio' ? 'subtitle' : 'audio';
-  var scroll = trackList(menu.kind).scrollTop;
-  paintTrackColumn(other, SpritzTrackMenu.open(other, other === 'audio' ? trackInventory.audio : trackInventory.subtitles));
-  var list = paintTrackColumn(menu.kind, menu);
-  var focused = list.children[menu.index];
-  list.scrollTop = scroll;
-  if (focused) { focused.focus(); if (focused.scrollIntoView) focused.scrollIntoView({ block: 'nearest' }); }
+  var single = trackInventory.audio.length < 2;
+  el('track-panel').className = 'sheet' + (single ? ' one-audio' : '');
+  paintTrackColumn(other, SpritzTrackMenu.open(other, other === 'audio' ? trackInventory.audio : trackInventory.subtitles, trackMenuOptions()));
+  paintTrackColumn(menu.kind, menu);
+  focusTrackRow();
 }
 
 /* Up/Down only moves focus: the rows have not changed. Repainting here rebuilt both columns per press,
  * and on a 40-track release the TV lagged and queued presses. */
 function focusTrackRow() {
-  var focused = trackList(trackMenu.kind).children[trackMenu.index];
-  if (focused) { focused.focus(); if (focused.scrollIntoView) focused.scrollIntoView({ block: 'nearest' }); }
+  var list = trackList(trackMenu.kind), focused = list.children[trackMenu.index];
+  list.scrollTop = SpritzTrackMenu.scrollFor(trackMenu, trackMenu.index); // the focus line stays put (mockup frame 2)
+  if (focused) focused.focus();
 }
 
 function openTrackMenu(kind) {
-  trackMenu = SpritzTrackMenu.open(kind, kind === 'audio' ? trackInventory.audio : trackInventory.subtitles, timingOption());
+  trackMenu = SpritzTrackMenu.open(kind, kind === 'audio' ? trackInventory.audio : trackInventory.subtitles, trackMenuOptions());
   el('track-panel').hidden = false; showUi(); paintTrackMenu();
+}
+var SUB_LANGS_KEY = 'spritz.subtitleLangs';
+function rememberedSubtitleLangs() {
+  try { var v = JSON.parse(localStorage.getItem(SUB_LANGS_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+}
+/* "Your languages": the selected track's, the TV's own, and the last two picked on this TV. */
+function trackMenuOptions() {
+  var o = timingOption() || {};
+  var chosen = trackInventory.subtitles.filter(function (t) { return t.selected; })[0];
+  var tv = typeof navigator !== 'undefined' && navigator.language ? navigator.language : '';
+  o.prefer = [chosen && chosen.lang, tv].concat(rememberedSubtitleLangs()).filter(function (l) { return !!l; });
+  return o;
+}
+function chooseTrack(kind, item) {
+  selectMediaTrack(kind, item.id);
+  if (kind === 'subtitle' && item.lang) {
+    try { localStorage.setItem(SUB_LANGS_KEY, JSON.stringify(SpritzTrackMenu.remember(rememberedSubtitleLangs(), item.lang))); } catch (e) {}
+  }
 }
 /* Subtitle timing (subtitle-timing.js). Offered while one of Spritz's own subtitle tracks is on: those are the
  * cue lists this page loaded, so it can move them. Per film, kept on the TV. */
@@ -2502,11 +2520,12 @@ document.addEventListener('keydown', function (e) {
   }
   if (trackMenu) {
     if (k === KEY.UP || k === KEY.DOWN) { SpritzTrackMenu.move(trackMenu, k === KEY.UP ? -1 : 1); focusTrackRow(); }
+    else if (k === KEY.LEFT && trackInventory.audio.length < 2) { /* one audio track: no column to move to */ }
     else if (k === KEY.LEFT || k === KEY.RIGHT) openTrackMenu(k === KEY.LEFT ? 'audio' : 'subtitle');
     else if (k === KEY.OK) {
       var item = SpritzTrackMenu.choice(trackMenu);
       if (item && item.timing) { closeTrackMenu(); openTiming(); }
-      else { if (item) selectMediaTrack(trackMenu.kind, item.id); closeTrackMenu(); }
+      else { if (item) chooseTrack(trackMenu.kind, item); closeTrackMenu(); }
     }
     else if (k === KEY.BACK || k === 27) closeTrackMenu();
     else return;

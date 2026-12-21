@@ -16,26 +16,27 @@ test('an unnamed track gets its number', () => {
   assert.equal(M.label({ id: 'a2', lang: '', title: 'Director' }, 2), 'Director');
 });
 
-test('forced and SDH become tags, not words in the detail', () => {
+// Since the minimal picker (2026-12-21) the tags are read into the row's name ("English [CC]", "English (Forced)")
+// and what else a title says joins the name too; the detail is only Subtitle timing's value and a track's state.
+test('forced and SDH are recognised, and read into the name rather than the detail', () => {
   assert.deepEqual(M.tags({ title: 'English Forced' }), ['FORCED']);
   assert.deepEqual(M.tags({ title: 'English SDH' }), ['SDH']);
   assert.deepEqual(M.tags({ title: 'English (CC)' }), ['SDH']);
   assert.deepEqual(M.tags({ title: 'Signs & Songs' }), []);
   assert.deepEqual(M.tags({ title: '', forced: true, sdh: true }), ['FORCED', 'SDH']);
   assert.deepEqual(M.tags({ id: 'off', title: 'Off' }), []);
-  assert.equal(M.detail({ id: 's1', lang: 'en', title: 'English SDH' }), '');
-  assert.equal(M.detail({ id: 's2', lang: 'en', title: 'English Forced' }), '');
-  assert.equal(M.detail({ id: 's3', lang: 'ja', title: 'Signs & Songs' }), 'Signs & Songs');
-  assert.equal(M.detail({ id: 's4', lang: 'en', title: 'Commentary SDH' }), 'Commentary');
+  const subs = [{ id: 's1', lang: 'en', title: 'English SDH' }, { id: 's2', lang: 'en', title: 'English Forced' },
+    { id: 's3', lang: 'ja', title: 'Signs & Songs' }, { id: 's4', lang: 'en', title: 'Commentary SDH' }];
+  const m = M.open('subtitle', subs);
+  assert.deepEqual(m.items.slice(1).map((t, i) => [t.id, M.name(m, i + 1)]),
+    [['s4', 'English (Commentary) [CC]'], ['s2', 'English (Forced)'], ['s1', 'English [CC]'], ['s3', 'Japanese (Signs & Songs)']]);
+  for (const t of subs) assert.equal(M.detail(t), '');
 });
 
-test('the sheet: numbers, tags, white tick, 9 rows, opens in Subtitles', () => {
+test('the panel: names from track-menu.js, white tick, opens in Subtitles', () => {
   const f = html.slice(html.indexOf('function paintTrackColumn('), html.indexOf('function paintTrackColumn(') + 2200);
-  assert.match(f, /SpritzTrackMenu\.label\(item, number\)/);
-  assert.match(f, /SpritzTrackMenu\.tags\(item\)/);
-  assert.match(f, /tag\.className = 'track-tag'/);
+  assert.match(f, /SpritzTrackMenu\.name\(menu, index\)/);
+  assert.doesNotMatch(f, /track-tag/, 'no boxed tags');
   assert.match(html, /\.sheet \.check \{[^}]*color: inherit;/);
-  assert.match(html, /\.sheet \.list \{[^}]*max-height: 648px;/);
-  assert.match(html, /#track-panel\.sheet \{[^}]*top: 240px;/);
   assert.match(html, /el\('tracks-choice'\)\.onclick = function \(\) \{ openTrackMenu\('subtitle'\); \};/);
 });

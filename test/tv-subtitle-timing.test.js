@@ -43,7 +43,7 @@ test('the Subtitles list offers Timing only when asked, as its last row', () => 
   const withTiming = M.open('subtitle', tracks, { timing: '+0.4 s' });
   const last = withTiming.items[withTiming.items.length - 1];
   assert.equal(last.timing, true);
-  assert.equal(M.label(last), 'Timing');
+  assert.equal(M.label(last), 'Subtitle timing'); // renamed with the minimal picker, 2026-12-21
   assert.equal(M.detail(last), '+0.4 s');
   assert.equal(M.open('audio', tracks, { timing: '+0.4 s' }).items.some((i) => i.timing), false, 'never in Audio');
   assert.equal(M.refresh(withTiming, tracks, { timing: '0.0 s' }).items.slice(-1)[0].timing, true);
@@ -65,7 +65,9 @@ test('the TV wires it', () => {
   assert.match(html, /media\.subDelay = typeof m\.subDelay === 'number' \? m\.subDelay : 0;/); // a new film starts with the Mac's remembered delay, or none (receiver-sub-delay-sync.test.js)
   assert.equal((html.match(/applySubtitleDelayTo\((node|track)\);/g) || []).length, 2, 'both kinds of subtitle track get the offset when they load');
   assert.match(html, /if \(timingOpen\) \{/);
-  assert.match(html, /SpritzTrackMenu\.open\(kind, kind === 'audio' \? trackInventory\.audio : trackInventory\.subtitles, timingOption\(\)\)/);
+  // Sheet A (2026-12-21): the menu options carry Timing along with "your languages".
+  assert.match(html, /SpritzTrackMenu\.open\(kind, kind === 'audio' \? trackInventory\.audio : trackInventory\.subtitles, trackMenuOptions\(\)\)/);
+  assert.match(html, /function trackMenuOptions\(\) \{\n  var o = timingOption\(\) \|\| \{\};/);
 });
 
 // Review 2026-12-15 (bug 4): the TV capped at ±10 s while the Mac, the protocol and the per-folder memory allow ±30, so
