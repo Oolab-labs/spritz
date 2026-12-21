@@ -1992,6 +1992,7 @@ function syncReceiverPlayback() {
   if (!p || p.mediaId !== activeReceiver.mediaId) return;
   activeReceiver.confirmed = true;
   if (p.state === 'ended') { if (!activeReceiver.finished) { activeReceiver.finished = true; receiverFinished(target); } return; }
+  if (typeof awayHeardPlaying === 'function') awayHeardPlaying(p);
   if (typeof receiverTrackMenus === 'function') receiverTrackMenus(p);
   if (p.state === 'playing' || (Number.isFinite(p.currentTime) && p.currentTime > 0)) castReached();
   if (p.state === 'playing' || p.state === 'paused') st.paused = p.state === 'paused';
@@ -2081,6 +2082,10 @@ function tvAway(ev) {
   activeReceiver.away = !!ev.hidden;
   castOverlay.querySelector('.cast-text').textContent = ev.hidden ? name + ' left Spritz · paused there' : 'Playing on ' + name;
   if (ev.hidden) st.paused = true;
+}
+// The TV playing this film is proof it is back in Spritz, if its "back" message was lost (review 2026-12-21 #1).
+function awayHeardPlaying(p) {
+  if (activeReceiver && activeReceiver.away && p && p.state === 'playing') tvAway({ receiverId: activeReceiver.id, hidden: false });
 }
 // ---- end TV left Spritz ----
 // The TV finished this film. As DLNA and Google Cast (F3 part A, rc.19): release the finished session, then Up
