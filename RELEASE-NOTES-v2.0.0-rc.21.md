@@ -35,6 +35,11 @@ Already checked on an LG webOS TV (2024 model), on development builds as each ch
 - rc.21 build 2 (packaged, Dec 21): a torrent seeked near its end on the Spritz TV app ends and Up Next plays the
   next episode; with **Get ready for Resume on the TV** on, Resume played after 5 seconds.
 
+- rc.21 build 6 (packaged, Dec 21): build 5 plus picking an episode on the Ready screen when the offer changed, a
+  *You stopped here* card that no longer waits on a slow folder, the stalled-download card leaving the remote to the
+  Episodes list, Stop while the next episode is starting, and log lines for the wait, buffering and pauses. Not yet
+  run on a TV.
+
 - rc.21 build 5 (packaged, Dec 21): build 4 plus the torrent-pack Episodes list (checked on the LG with a
   season pack), one-line rows in that list, and six fixes from a code review of the new TV features: *left Spritz*
   no longer sticks after Home, the Episodes list gives way to the connection screens, *Starting…* only when the pick
