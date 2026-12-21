@@ -65,6 +65,11 @@ let lastRemotePos = 0, lastRemoteDur = 0; // the TV's last reported place, for f
 // pendingResume: the source a Continue Watching card opened, resumed without asking.
 // resumeFloor: a resume offer's position; no history save goes below it until the user seeks.
 let pendingResume = null, pendingFresh = null, resumeFloor = 0;
+// filmOpening: currentKey was asked for and has neither loaded, failed nor been stopped. Read with !resumeReady, which
+// ends the wait. currentKey alone says nothing: it outlives a Stop, and is set before anything is open.
+let filmOpening = false;
+// The TV's request being served, and how it is told what became of it.
+const tvRequest = SpritzTvRequest.create((id, answer) => { soda.receiver.command(id, 'answer', answer).catch(() => {}); });
 let sourceIntent = 0, folderIntent = 0;
 let errorStopTimer = null, errorStopSerial = 0;
 function clearErrorStop() {
@@ -210,7 +215,10 @@ function dispatch(ev) {
     $('#sub-delay-val').textContent = fmtDelay(st.subDelay); $('#audio-delay-val').textContent = fmtDelay(st.audioDelay);
     hideSpinner(); armIdle(); refreshAir();
     const resumed = maybeOfferResume(); handBackAfterLoad(); updateNowPlaying();
-    if (receiverAdvanceId) { const handIntent = sourceIntent; resumed.then((at) => { if (handIntent === sourceIntent) return continueOnReceiver(at); }); } // after the resume decision: the TV starts where the film resumes, not at 0:00; only for the file that loaded
+    // After the resume decision: the TV starts where the film resumes, not at 0:00; only for the file that loaded. The
+    // hand-off is read then too, since the TV may ask during that read. (A pack switch keeps sourceIntent, not the key.)
+    const handIntent = sourceIntent, handKey = currentKey;
+    resumed.then((at) => { if (receiverAdvanceId && handIntent === sourceIntent && handKey === currentKey) return continueOnReceiver(at); });
     return;
   }
   // end-file reason: 0=EOF (genuine finish) vs 2=STOP / 5=REDIRECT (replace/stop) — authoritative
@@ -332,7 +340,8 @@ function onEnded(genuine) {
 function showEnded() {
   advancing = false; tvAdvance = null; // not going on: a TV that finished the last file is let go
   releaseTvUpNext();
-  st.ended = true; showIcon('replay'); hideSpinner();
+  if (filmOpening) tvRequest.end('open'); // it never opened
+  st.ended = true; filmOpening = false; showIcon('replay'); hideSpinner();
   controls.classList.remove('idle'); document.body.style.cursor = 'default';
   if (st.fs) soda.fullscreen.toggle();
   // Nothing is playing now, so the display may sleep. Only stop() let go of the lock before, so a Mac left on
@@ -367,7 +376,7 @@ function releaseTvUpNext() {
 // The viewer answered on the TV remote: the same as the button on the Mac.
 function tvUpNextChoice(ev) {
   if (!upNext || !ev || ev.receiverId !== tvUpNext) return;
-  if (ev.choice === 'play') acceptUpNext(false);
+  if (ev.choice === 'play') { tvRequest.begin(ev.receiverId, 'upnext', ev.req); acceptUpNext(false); }
   else if (ev.choice === 'cancel') { if (upNext.still) { closeUpNext(); releaseTvUpNext(); stop(); } else cancelUpNext(); }
 }
 function goNext(t) { const tv = tvAdvance; tvAdvance = null; if (tv) tv(); t.go(); }
@@ -452,13 +461,16 @@ function titleFromSrc(s) {
 }
 async function maybeOfferResume() {
   const owner = subtitleOwner(), key = currentKey;
-  const direct = pendingResume === key; pendingResume = null;
-  const fresh = typeof pendingFresh !== 'undefined' && pendingFresh === key; // "Start over" from the TV: no offer to resume here
+  let direct = pendingResume === key; pendingResume = null;
+  let fresh = typeof pendingFresh !== 'undefined' && pendingFresh === key; // "Start over" from the TV: no offer to resume here
   if (fresh) pendingFresh = null;
   if (!currentKey || engine !== 'mpv') { resumeReady = true; return; }
   let e = null; try { e = await soda.history.get(key); } catch (err) {}
   if (!ownsSubtitle(owner) || currentKey !== key || engine !== 'mpv') return;
   resumeReady = true; // saving may now resume (we've read the old position)
+  // The TV's Resume or Start over can arrive during that read (carryOnFromTv).
+  if (pendingResume === key) { direct = true; fresh = false; pendingResume = null; }
+  else if (typeof pendingFresh !== 'undefined' && pendingFresh === key) { fresh = true; pendingFresh = null; }
   if (fresh) return 0;
   if (!e || !e.pos) return;
   const dur = st.duration || e.dur || 0;
@@ -536,6 +548,7 @@ function stop() {
   if (engine === 'receiver') leaveReceiver(false);
   ++sourceIntent; ++folderIntent;
   replacingLive = false; // a Stop's own end-file still ends on Replay, as before
+  filmOpening = false; tvRequest.end('stopped');
   if (engine === 'airplay') { soda.airplay.stop(); soda.airplay.hideButton(); setPlaybackEngine('mpv'); document.body.classList.remove('casting'); castOverlay.classList.add('hidden'); pickerShown = false; airPreparing = false; }
   if (engine === 'chromecast') { soda.cast.stop(); exitChromecast(); }
   if (engine === 'dlna') { soda.dlna.stop(); exitChromecast(); }
@@ -1226,7 +1239,7 @@ function activateQueueItem(index) {
   qIndex = index;
   routeSource(playQueue[index], true);
 }
-function enqueue(list, start = 0) { castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; playQueue = list.slice(); detachedQueueSource = null; qIndex = start; if (playQueue[qIndex]) routeSource(playQueue[qIndex], true); }
+function enqueue(list, start = 0) { tvRequest.end('replaced'); castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; playQueue = list.slice(); detachedQueueSource = null; qIndex = start; if (playQueue[qIndex]) routeSource(playQueue[qIndex], true); }
 // What would play next, without playing it: { title, from, go }, { loop, go } for repeat-one,
 // 'folder' when only the folder can say, or null.
 function nextTarget() {
@@ -1496,7 +1509,7 @@ function routeSource(src, fromQueue, opts) {
     playQueue = [s]; detachedQueueSource = null; qIndex = 0; advancing = false; // single-item queue
     // A manual open cancels any pending auto-next re-cast. The folder's next episode is not a manual open:
     // it must keep going on the TV that finished the last one (found on the LG over Spritz Receiver).
-    if (!(opts && opts.autoNext)) { castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; tvAdvance = null; }
+    if (!(opts && opts.autoNext)) { castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; tvAdvance = null; tvRequest.end('replaced'); }
   }
   // Any non-torrent source clears the torrent playlist (a new torrent repopulates via onMetadata). This used to
   // run for user opens only, so a queue opened after a pack episode (multi-select, .m3u) kept the old episodes:
@@ -1504,7 +1517,7 @@ function routeSource(src, fromQueue, opts) {
   // never stopped while the queue never moved on.
   if (!isTorrentSrc(s)) { torrentQueue = []; torrentIdx = -1; }
   currentLocalPath = /^\//.test(s) ? s : null; // folder auto-next only for local files
-  currentKey = s; currentTitle = titleFromSrc(s); lastSaveT = 0; resumeReady = false; resumeFloor = 0; lastRemotePos = lastRemoteDur = 0; // key resume/history by original source
+  currentKey = s; currentTitle = titleFromSrc(s); lastSaveT = 0; resumeReady = false; filmOpening = true; resumeFloor = 0; lastRemotePos = lastRemoteDur = 0; // key resume/history by original source
   // A Continue Watching card resumes without asking; for an episode of a pack, that episode's own key.
   const cardFile = opts && Number.isInteger(opts.fileIndex) ? opts.fileIndex : null;
   pendingResume = opts && opts.resume ? (cardFile !== null ? SpritzEpisodeKey.make(s, cardFile) : s) : null;
@@ -1521,7 +1534,7 @@ function routeSource(src, fromQueue, opts) {
       soda.vpnStatus().then((v) => {
         if (intent !== sourceIntent) return;
         if (v && v.active) startTorrent(s);
-        else toast('Torrent blocked — no VPN active (kill-switch is on in Settings)', 5000);
+        else { filmOpening = false; tvRequest.end('vpn'); toast('Torrent blocked — no VPN active (kill-switch is on in Settings)', 5000); }
       });
       return;
     }
@@ -1540,6 +1553,7 @@ function routeSource(src, fromQueue, opts) {
 soda.player.onNotice(({ message }) => {
   console.warn('[notice]', message);
   torrentStatus.classList.remove('hidden'); torrentStatus.textContent = message;
+  if (filmOpening) tvRequest.end('open');
   scheduleErrorStop(2400);
 });
 
@@ -1586,7 +1600,7 @@ function selectTorrentFile(index) {
     currentKey = SpritzEpisodeKey.make(torrentBase, index);
     if (t) currentTitle = t.name.replace(/\.[^.]+$/, '');
     playerTitle.textContent = currentTitle;
-    lastSaveT = 0; resumeReady = false; resumeFloor = 0; hideResume(); // read this episode's own place first
+    lastSaveT = 0; resumeReady = false; filmOpening = true; resumeFloor = 0; hideResume(); // read this episode's own place first
   }
   soda.torrent.selectFile(index);
 }
@@ -1627,12 +1641,14 @@ soda.torrent.onProgress((p) => {
 // the next track list is this episode's, not at selectTorrentFile() while the last one still plays.
 soda.torrent.onReady(({ url }) => { if (torrentActive) { replacingLive = mpvLive; resetLangPrefForNewFile(); soda.player.load(url); } }); // an episode switch replaces a live file
 soda.torrent.onWarning(({ message }) => { if (torrentActive) showTorrentNotice(message); });
-soda.torrent.onError(({ message }) => {
+function torrentFailed({ message }) {
   if (!torrentActive) return;
   console.error('[torrent]', message);
+  tvRequest.end('download'); // before stop(), which would call it a Stop
   stop();
   showTorrentNotice(message, true); // home-screen explanation survives progress ticks until dismissed
-});
+}
+soda.torrent.onError(torrentFailed);
 torrentCancel.addEventListener('click', () => { torrentModal.classList.add('hidden'); stop(); });
 
 // ---- Cast / AirPlay — ONE button, unified menu (AirPlay + Chromecast + DLNA) ----
@@ -2157,7 +2173,7 @@ async function tvEpisode(ev) {
   if (!ev.go) { soda.receiver.command(r.id, 'episode', { dir: ev.dir, title: t.title }).catch(() => {}); return; }
   noteInput();
   leaveReceiver(false, true);
-  receiverAdvanceId = r.id;
+  receiverAdvanceId = r.id; tvRequest.begin(r.id, 'episode', ev.req);
   t.go();
 }
 // The episode picker (TV, during a film; mockup tv-redesign/episodes C): every file in the same list, in order, and
@@ -2194,26 +2210,42 @@ async function tvEpisodePick(ev) {
   if (!l || intent !== sourceIntent || activeReceiver !== r) return;
   const sent = episodesSent;
   if (!sent || sent.receiverId !== r.id) return;
-  if (JSON.stringify(sent.names) !== JSON.stringify(l.names)) { sendEpisodeList(r, sent.mediaId); return; }
+  if (JSON.stringify(sent.names) !== JSON.stringify(l.names)) { tvRequest.refuse(r.id, 'episodes', 'changed', ev.req); sendEpisodeList(r, sent.mediaId); return; }
   if (ev.play === l.now || ev.play < 0 || ev.play >= l.names.length) return;
   noteInput();
   leaveReceiver(false, true);
-  receiverAdvanceId = r.id;
+  receiverAdvanceId = r.id; tvRequest.begin(r.id, 'episodes', ev.req);
   l.go(ev.play);
 }
 // ---- end TV episode keys ----
 // "You stopped here" on the TV (2026-12-15): the viewer chose Resume or Start over there. `ev.key` is the film this
-// Mac offered that TV (main/receiver-last.js), never a name the TV chose. A TV does not take over a Mac that is
-// playing something, or a film already on a TV.
+// Mac offered that TV (main/receiver-last.js), never a name the TV chose. A TV takes over the film or show this Mac is
+// playing on its own screen (decided 2026-12-21), but not another one, nor a film already on a TV.
+// Why this Mac will not play `ev` on the TV now, or null.
+function tvFilmBusy(ev) {
+  // Casting anywhere else (AirPlay, Google Cast, DLNA) is busy too: replacing that film would leave its cast behind.
+  if (activeReceiver || engine !== 'mpv') return 'casting';
+  if (!currentKey || st.paused || st.ended || currentKey === ev.key) return null;
+  const now = SpritzEpisodeKey.split(currentKey), want = SpritzEpisodeKey.split(ev.key);
+  const samePack = now.fileIndex !== null && want.fileIndex !== null && now.src === want.src;
+  return samePack || SpritzTvRequest.sameShow(currentTitle, ev.title) ? null : 'playing';
+}
 function carryOnFromTv(ev) {
   const r = receiverTargets.find((t) => t.id === ev.receiverId);
   if (!r || r.status !== 'online') return;
-  // Casting anywhere else (AirPlay, Google Cast, DLNA) is busy too: replacing that film would leave its cast behind.
-  const busy = activeReceiver || engine !== 'mpv' || (currentKey && !st.paused && !st.ended);
-  if (busy) { toast((r.name || 'The TV') + ' asked to play ' + (ev.title || 'a film') + ', but something is playing', 4000, 'info'); return; }
-  if (currentKey === ev.key && engine === 'mpv') { // the film the Mac holds (the TV stopped it): straight back
+  const busy = tvFilmBusy(ev);
+  if (busy) { tvRequest.refuse(r.id, 'carryon', busy, ev.req); toast((r.name || 'The TV') + ' asked to play ' + (ev.title || 'a film') + ', but something is playing', 4000, 'info'); return; }
+  if (currentKey === ev.key && resumeReady && st.loaded) { // the film the Mac holds (the TV stopped it): straight back
+    tvRequest.begin(r.id, 'carryon', ev.req);
     soda.player.pause();
     playOnReceiver(r, { startSec: ev.resume ? st.currentTime : 0 });
+    return;
+  }
+  // Still opening here: sent now, the TV was given a stream that did not exist yet (404, 2026-12-21). It goes to the
+  // TV once it loads. A film that was stopped or failed to open is not open at all, and is opened again below.
+  if (currentKey === ev.key && !resumeReady && filmOpening) {
+    pendingResume = ev.resume ? currentKey : null; pendingFresh = ev.resume ? null : currentKey;
+    receiverAdvanceId = r.id; tvRequest.begin(r.id, 'carryon', ev.req);
     return;
   }
   const ek = SpritzEpisodeKey.split(ev.key);
@@ -2222,30 +2254,39 @@ function carryOnFromTv(ev) {
   routeSource(ek.src, false, opts);
   // After the open, not before: routeSource clears any pending hand-off on a manual open (review 2026-12-15). Once
   // the film loads, continueOnReceiver hands it to this TV (#214).
-  receiverAdvanceId = ev.receiverId;
+  receiverAdvanceId = ev.receiverId; tvRequest.begin(r.id, 'carryon', ev.req);
 }
 // Stop on the TV while the next film is still opening here (assessment 2026-12-21 X2). The Mac has already let go of
 // the TV by then, so its idle report says nothing about this film. The mark replaces the pending hand-off, so
 // whatever clears or restarts a hand-off (opening something else, a later episode) clears the mark too.
 const STOPPED_ON_TV = 'stopped-on-tv';
-function receiverStopped(id) { if (receiverAdvanceId && receiverAdvanceId === id) receiverAdvanceId = STOPPED_ON_TV; }
+function receiverStopped(id) { if (receiverAdvanceId && receiverAdvanceId === id) { receiverAdvanceId = STOPPED_ON_TV; tvRequest.done(); } }
+// Cancel on the TV: stop opening it here too. A stream being prepared for the TV, or just sent, is dropped first. While the
+// film is only opening here the TV holds nothing, and a stop could cross with its next request.
+function tvCancel(ev) {
+  const at = ev && tvRequest.cancel(ev.receiverId, ev.req);
+  if (!at) return;
+  if (at !== 'opening') soda.receiver.command(ev.receiverId, 'stop').catch(() => {});
+  stop();
+}
 async function continueOnReceiver(startAt) {
   const id = receiverAdvanceId; receiverAdvanceId = null;
   if (!id) return;
   if (id === STOPPED_ON_TV) { soda.player.pause(); toast('Stopped on the TV, so the next episode is paused here', 4000, 'info'); return; }
   const r = receiverTargets.find((t) => t.id === id);
-  if (!r || r.status !== 'online') { toast('The TV is no longer connected, so the next episode is playing here', 4000, 'info'); return; }
+  if (!r || r.status !== 'online') { tvRequest.done(); toast('The TV is no longer connected, so the next episode is playing here', 4000, 'info'); return; }
   soda.player.pause(); // it plays on the TV, not here
   await playOnReceiver(r, typeof startAt === 'number' && startAt >= 0 ? { startSec: startAt } : undefined);
 }
 async function playOnReceiver(r, opts) {
   const owner = subtitleOwner(), request = ++receiverSelection;
+  tvRequest.preparing(r.id);
   const subLang = await receiverSubLang();
   if (!ownsSubtitle(owner) || request !== receiverSelection) return;
   const res = await soda.receiver.play(r.id, subLang ? Object.assign({}, opts, { subLang }) : opts);
   if (!ownsSubtitle(owner) || request !== receiverSelection) return;
-  if (!res || !res.ok) { toast((res && res.why) || 'Could not send to that receiver', 3500, 'error'); flashCastError(); }
-  else { enterReceiver(r, res.mediaId); if (typeof sendEpisodeList === 'function') sendEpisodeList(r, res.mediaId); }
+  if (!res || !res.ok) { tvRequest.end('prepare'); toast((res && res.why) || 'Could not send to that receiver', 3500, 'error'); flashCastError(); }
+  else { tvRequest.done(); enterReceiver(r, res.mediaId); if (typeof sendEpisodeList === 'function') sendEpisodeList(r, res.mediaId); }
 }
 function restoreReceiverPosition(position, byUser, lost = false) {
   soda.player.pause(); soda.player.seek(position); st.paused = true; showIcon('play');
@@ -2471,6 +2512,7 @@ async function initReceivers() {
     else if (ev.type === 'activity') tvRemoteActivity(ev);
     else if (ev.type === 'away') tvAway(ev);
     else if (ev.type === 'carryon') carryOnFromTv(ev);
+    else if (ev.type === 'cancel') tvCancel(ev);
     else if (ev.type === 'subtitle-choice' && engine === 'receiver' && activeReceiver && activeReceiver.id === ev.receiverId) noteReceiverSubtitleChoice(ev.lang);
     else if (ev.type === 'pairing') { ++receiverPairingRevision; receiverPending = ev.pending || []; renderReceivers(); renderHomeDevices(); refreshCast(); }
     else if (ev.type === 'position') {

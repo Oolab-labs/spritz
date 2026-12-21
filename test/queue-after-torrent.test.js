@@ -7,6 +7,7 @@
 // stopped and the queue never moved on.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -55,7 +56,7 @@ function fixture() {
       history: { remove() {} }
     }
   };
-  vm.createContext(ctx);
+  vm.createContext(withTvRequest(ctx));
   vm.runInContext(source.slice(source.indexOf('function startTorrent('), source.indexOf('torrentCancel.addEventListener('))
     + '\n' + body('enqueue') + '\n' + body('nextTarget') + '\n' + body('playPrev')
     + '\nthis.route = routeSource; this.enqueue = enqueue; this.nextTarget = nextTarget; this.playPrev = playPrev; this.pick = selectTorrentFile;', ctx);

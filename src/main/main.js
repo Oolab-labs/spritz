@@ -2190,11 +2190,12 @@ if (!gotLock) {
       // The renderer saves the place it stopped as it takes the film back; offer it once that has landed.
       setTimeout(() => { try { receivers.announceLast(receiverId); } catch (e) {} }, 1500);
     });
-    receivers.on('upnext-choice', (e) => send('receiver-event', { type: 'upnext', receiverId: e.receiverId, choice: e.choice }));
+    receivers.on('upnext-choice', (e) => send('receiver-event', { type: 'upnext', receiverId: e.receiverId, choice: e.choice, req: e.req }));
     // CH+ / CH− on the TV: the window knows the list (season pack, folder, queue) and does the switch.
-    receivers.on('episodes-play', (e) => send('receiver-event', { type: 'episodes', receiverId: e.receiverId, play: e.play }));
+    receivers.on('episodes-play', (e) => send('receiver-event', { type: 'episodes', receiverId: e.receiverId, play: e.play, req: e.req }));
     receivers.on('away', (e) => send('receiver-event', { type: 'away', receiverId: e.receiverId, hidden: e.hidden }));
-    receivers.on('episode', (e) => send('receiver-event', { type: 'episode', receiverId: e.receiverId, dir: e.dir, go: e.go }));
+    receivers.on('episode', (e) => send('receiver-event', { type: 'episode', receiverId: e.receiverId, dir: e.dir, go: e.go, req: e.req }));
+    receivers.on('cancel', (e) => send('receiver-event', { type: 'cancel', receiverId: e.receiverId, req: e.req }));
     receivers.on('activity', (e) => send('receiver-event', { type: 'activity', receiverId: e.receiverId }));
     // "You stopped here": the TV chose Resume or Start over. The film is the one this Mac offered that TV, checked
     // again now; if it can no longer be offered, the TV is told so (its card goes) instead of being sent anything.
@@ -2214,11 +2215,11 @@ if (!gotLock) {
       if (!chosen) { receivers.announceLast(e.receiverId, { gone: await goneTitle(e.receiverId) }); return; }
       if (e.from === 'episode') { // a row of the offer's episode list: that file, at its saved spot if it has one
         const pick = readyEpisodes.pickOffered(readyOffered.get(e.receiverId), chosen.key, e.play);
-        if (!pick) { receivers.announceLast(e.receiverId); return; }
-        send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: pick.key, title: pick.title, resume: true });
+        if (!pick) { receivers.command(e.receiverId, 'answer', { request: 'carryon', state: 'refused', reason: 'changed', req: e.req }); receivers.announceLast(e.receiverId); return; }
+        send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: pick.key, title: pick.title, resume: true, req: e.req });
         return;
       }
-      send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: chosen.key, title: chosen.offer.title, resume: chosen.next ? true : e.from === 'resume' });
+      send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: chosen.key, title: chosen.offer.title, resume: chosen.next ? true : e.from === 'resume', req: e.req });
     });
     receivers.on('track-request-error', (e) => send('receiver-event', { type: 'track-error', ...e }));
     receivers.on('pairing', (pending) => send('receiver-event', { type: 'pairing', pending }));

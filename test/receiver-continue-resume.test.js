@@ -5,6 +5,7 @@
 // decision and sends the position it settled on.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
 function body(name) {
@@ -28,7 +29,7 @@ function setup(saved) {
       receiver: { play: (id, opts) => { plays.push({ id, opts }); return Promise.resolve({ ok: true, mediaId: 'm' }); } }
     }
   };
-  vm.createContext(ctx);
+  vm.createContext(withTvRequest(ctx));
   vm.runInContext([body('maybeOfferResume'), body('continueOnReceiver'), body('playOnReceiver')].join('\n') +
     '\nthis.offer = maybeOfferResume; this.cont = continueOnReceiver;', ctx);
   return { ctx, plays };
@@ -49,7 +50,7 @@ test('with nothing to resume, the Mac decides as before (where mpv is)', async (
 });
 
 test('file-loaded hands to the TV only after the resume decision', () => {
-  assert.match(source, /const resumed = maybeOfferResume\(\); handBackAfterLoad\(\); updateNowPlaying\(\);\n\s*if \(receiverAdvanceId\) \{ const handIntent = sourceIntent; resumed\.then\(\(at\) => \{ if \(handIntent === sourceIntent\) return continueOnReceiver\(at\); \}\); \}/);
+  assert.match(source, /const resumed = maybeOfferResume\(\); handBackAfterLoad\(\); updateNowPlaying\(\);\n(?:\s*\/\/.*\n)*\s*const handIntent = sourceIntent, handKey = currentKey;\n\s*resumed\.then\(\(at\) => \{ if \(receiverAdvanceId && handIntent === sourceIntent && handKey === currentKey\) return continueOnReceiver\(at\); \}\);/);
 });
 
 test('the Mac takes a given start point, else where mpv is', () => {

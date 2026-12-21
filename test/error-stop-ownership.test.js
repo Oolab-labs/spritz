@@ -1,6 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -9,7 +10,7 @@ function fixture() {
   const timers = new Map(); let id = 0, stopped = 0;
   const ctx = { playbackTargetIntent: 0, stop: () => stopped++,
     setTimeout: (fn) => { timers.set(++id, fn); return id; }, clearTimeout: (key) => timers.delete(key) };
-  vm.createContext(ctx);
+  vm.createContext(withTvRequest(ctx));
   vm.runInContext(source.slice(source.indexOf('let sourceIntent ='), source.indexOf('let detachedQueueSource =')) + '\nthis.schedule = scheduleErrorStop; this.clear = clearErrorStop; this.changeSource = () => ++sourceIntent;', ctx);
   return { ctx, timers, stopped: () => stopped };
 }
@@ -35,7 +36,7 @@ for (const changed of [false, true]) {
       settings: { requireVpn: true }, titleFromSrc: () => 'movie', playerTitle: {}, hideResume() {}, syncNavButtons() {},
       youtubeId: () => null, skipSponsors: false, startTorrent: (src) => started.push(src), toast() {},
       soda: { vpnStatus: () => new Promise((resolve) => { finish = resolve; }) } };
-    vm.createContext(ctx);
+    vm.createContext(withTvRequest(ctx));
     vm.runInContext(source.slice(source.indexOf('function routeSource('), source.indexOf('soda.player.onNotice(')) + '\nthis.route = routeSource;', ctx);
     ctx.route('magnet:?xt=A', false); if (changed) ctx.sourceIntent++;
     finish({ active: true }); await Promise.resolve();

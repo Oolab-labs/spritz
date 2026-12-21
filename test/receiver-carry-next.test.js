@@ -86,7 +86,7 @@ test('the card reads "Up next" and what was finished', () => {
   assert.deepEqual(C.view({ kind: 'next', title: 'Show · S01E03', finished: 'S01E02', at }, now),
     { kind: 'next', title: 'Show · S01E03', line: 'You finished S01E02 yesterday', progress: null });
   const html = read('webos-receiver/index.html');
-  assert.match(html, /el\('carry-k'\)\.textContent = next \? 'Up next' : 'You stopped here';/);
+  assert.match(html, /el\('carry-k'\)\.textContent = ask && ask\.title \? 'Episode' : next \? 'Up next' : 'You stopped here';/);
   assert.match(html, /el\('carry-resume'\)\.textContent = v\.starting \? 'Starting\\u2026' : next \? 'Play' : 'Resume';/);
   assert.match(html, /el\('carry-start'\)\.hidden = next \|\| !!v\.starting \|\| !!v\.gone;/);
   assert.match(html, /#carry \{[^}]*background: rgba\(255,255,255,\.05\)/, 'both cards sit on the raised panel');

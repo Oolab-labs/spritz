@@ -39,7 +39,7 @@ function page() {
     appendChild(c) { this.children.push(c); }, set innerHTML(v) { this.children = []; }, focus() { ctx.document.activeElement = this; } });
   const el = (id) => els[id] || (els[id] = mk(id));
   el('carry').hidden = true; el('eplist').hidden = true;
-  const ctx = { el, SpritzCarryOn: C, SpritzEpisodeList: L, macLinked: true, authed: true, refusal: null, media: { id: null },
+  const ctx = { el, SpritzCarryOn: C, SpritzEpisodeList: L, macLinked: true, macAnswers: false /* an older Mac: no request numbers */, SpritzAnswers: require('../webos-receiver/answers'), authed: true, refusal: null, media: { id: null },
     document: { activeElement: null, body: null, createElement: () => mk('') }, Date: { now: () => now },
     send: (type, body) => { sent.push(JSON.parse(JSON.stringify({ type, body }))); return true; },
     setTimeout: (fn, ms) => { timers.push({ fn, at: now + ms }); return timers.length; }, clearTimeout: (i) => { if (timers[i - 1]) timers[i - 1].fn = null; } };

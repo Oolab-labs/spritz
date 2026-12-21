@@ -5,6 +5,7 @@
 // in-progress titles off the row.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
 
@@ -25,7 +26,7 @@ function harness(over = {}) {
     nextTarget: () => null, releaseTvUpNext() {}, showIcon() {}, hideSpinner() {},
     controls: { classList: { remove() {} } }, document: { body: { style: {} } } }, over);
   ctx.Date = { now: () => 1e12 };
-  vm.createContext(ctx);
+  vm.createContext(withTvRequest(ctx));
   vm.runInContext(slice('function onEnded(', '\n// ---- Up Next') + slice('function saveProgress(', 'let resumeOwner =') +
     '\nthis.onEnded = onEnded; this.flush = flushProgress;', ctx);
   return { ctx, log };

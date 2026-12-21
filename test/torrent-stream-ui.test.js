@@ -1,5 +1,6 @@
 'use strict';
 const { test } = require('node:test');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = process.env.SPRITZ_TEST_APP_ROOT || path.join(__dirname, '..');
@@ -14,7 +15,7 @@ function fixture() {
     soda: { torrent: { onProgress: fn => callbacks.progress = fn, onReady: fn => callbacks.ready = fn, onError: fn => callbacks.error = fn, onWarning: fn => callbacks.warning = fn }, player: { load() {} } },
     scheduleErrorStop() { delayed++; }, stop() { stops++; ctx.torrentActive = false; },
     showTorrentNotice(message) { notice.text = message; } };
-  vm.runInNewContext(source.slice(source.indexOf('soda.torrent.onProgress('), source.indexOf('torrentCancel.addEventListener(')), ctx);
+  vm.runInNewContext(source.slice(source.indexOf('soda.torrent.onProgress('), source.indexOf('torrentCancel.addEventListener(')), withTvRequest(ctx));
   return { callbacks, notice, status, stops: () => stops, delayed: () => delayed };
 }
 test('torrent error stops the failed source and persists through late progress until dismissal', () => {

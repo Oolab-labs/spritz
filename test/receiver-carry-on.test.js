@@ -4,6 +4,7 @@
 // to that TV (receiver-last.js).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const proto = require('../src/main/receiver-protocol');
 const L = require('../src/main/receiver-last');
@@ -59,7 +60,7 @@ function answer() {
   const body = src.slice(i, src.indexOf('\n}\n', i) + 2);
   const calls = [];
   const ctx = {
-    st: { paused: true, ended: false, currentTime: 0 }, engine: 'mpv', currentKey: null, activeReceiver: null,
+    st: { paused: true, ended: false, currentTime: 0 }, engine: 'mpv', currentKey: null, currentTitle: '', activeReceiver: null,
     receiverAdvanceId: null, receiverTargets: [{ id: 'lg-1', name: 'LG', status: 'online' }],
     SpritzEpisodeKey: require('../src/renderer/episode-key'),
     routeSource: (s, q, o) => calls.push(['open', s, o]),
@@ -67,8 +68,9 @@ function answer() {
     soda: { player: { pause: () => calls.push(['pause']) } },
     toast: (t) => calls.push(['toast', t])
   };
-  vm.createContext(ctx);
-  vm.runInContext(body + '\nthis.carryOnFromTv = carryOnFromTv;', ctx);
+  vm.createContext(withTvRequest(ctx));
+  const j = src.indexOf('function tvFilmBusy(');
+  vm.runInContext(src.slice(j, src.indexOf('\n}\n', j) + 2) + '\n' + body + '\nthis.carryOnFromTv = carryOnFromTv;', ctx);
   return { ctx, calls };
 }
 
@@ -87,7 +89,8 @@ test('Start over opens it from the beginning', () => {
 
 test('the film the Mac already holds goes straight back, from where the Mac holds it', () => {
   const { ctx, calls } = answer();
-  Object.assign(ctx, { currentKey: '/films/F.mkv' }); ctx.st.currentTime = 2531;
+  Object.assign(ctx, { currentKey: '/films/F.mkv', resumeReady: true, filmOpening: true }); // as an open film leaves them
+  Object.assign(ctx.st, { loaded: true, currentTime: 2531 });
   ctx.carryOnFromTv({ receiverId: 'lg-1', key: '/films/F.mkv', title: 'F', resume: true });
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [['pause'], ['play', 'lg-1', { startSec: 2531 }]]);
   calls.length = 0;

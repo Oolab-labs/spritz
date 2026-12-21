@@ -24,6 +24,7 @@ function tv() {
     refusal: null, refusalView: null, refusalOffersRepair: false, macLinked: true, connMoment: null,
     macNameText: () => 'Kenny’s MacBook Pro', connectedMoment: (w) => { w(); return { cancel() {} }; }
   };
+  ctx.episodeMissed = () => {}; // the episode card: tv-request-answers.test.js
   vm.createContext(ctx);
   vm.runInContext(['closeTiming', 'clearToast', 'hideRemovedOver', 'refreshIdleActions', 'setConn', 'stop'].map(fn).join('\n'), ctx);
   const extra = html.indexOf('function dropFilmPanels(');
