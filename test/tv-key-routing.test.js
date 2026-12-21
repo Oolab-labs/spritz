@@ -72,3 +72,21 @@ test('the stuck card does not take focus from an open panel when it starts askin
     assert.equal(t.document.activeElement.id, 'timing-panel-row', JSON.stringify(open));
   }
 });
+
+// Streaming assessment 2026-12-21, X1: the Episodes list is a panel like the other two. While it is open the card waits.
+test('the stuck card does not take Up/Down/Left/Right/OK from the open Episodes list', () => {
+  const t = tv(); t.ctx.waitAsking = true;
+  const used = []; t.ctx.epMenu = { index: 1 }; t.ctx.episodesKey = (k) => { used.push(k); return true; };
+  t.key(39); t.key(13); // Right then OK stopped the film; OK alone answered Keep waiting
+  assert.deepEqual(used, ['ok'], 'OK picks the episode');
+  assert.deepEqual(t.calls, [], 'the film is neither stopped nor told to keep waiting');
+});
+test('the stuck card does not take focus from the open Episodes list, and gets the remote once it closes', () => {
+  const src = html.slice(html.indexOf('function setWaitAsking'), html.indexOf('\n}\n', html.indexOf('function setWaitAsking')) + 3);
+  const t = tv(); vm.runInContext(src, t.ctx);
+  const row = t.element('row'); row.focus();
+  t.ctx.epMenu = { index: 1 }; t.ctx.setWaitAsking(true);
+  assert.equal(t.document.activeElement, row, 'the list keeps its row focused');
+  t.ctx.epMenu = null; t.key(39); t.key(13);
+  assert.deepEqual(t.calls, ['stop'], 'with the list closed, Right then OK is the card\'s Stop again');
+});
