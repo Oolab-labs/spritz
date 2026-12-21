@@ -99,7 +99,7 @@ async function choose(e, deps) {
   if (resume) {
     const frame = local(src) && !c.slow ? await deps.frame(src, resume.positionSec) : null;
     if (frame) resume.frame = frame;
-    return { offer: resume, key: e.key, next: false };
+    return { offer: resume, key: e.key, next: false, slow: !!c.slow };
   }
   if (!finished(hist)) return null;
   let next = null;
@@ -113,7 +113,7 @@ async function choose(e, deps) {
   const out = { kind: 'next', title: displayTitle(next.title).slice(0, 256), finished: (episodeCode(lastTitle) || lastTitle).slice(0, 64), at: e.at };
   const frame = local(nsrc) && !nc.slow ? await deps.frame(nsrc, NEXT_FRAME_SEC) : null;
   if (frame) out.frame = frame;
-  return { offer: out, key: next.key, next: true };
+  return { offer: out, key: next.key, next: true, slow: !!nc.slow };
 }
 
 // What the TV is offered, or null. The same rule Continue Watching follows: a place worth resuming (not in the

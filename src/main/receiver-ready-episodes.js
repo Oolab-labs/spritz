@@ -46,10 +46,31 @@ async function pickRow(key, row, siblingsOf, pack) {
   return { key: s.keyAt(l.first + row), title: s.nameAt(l.first + row) };
 }
 
+// What the offer shows and what each row plays: { key, list: { show, season, items, now }, rows: [{ key, title }] }
+// or null. The Mac keeps it with the offer, so a pick maps to the row the TV showed even if the folder changed since.
+// opts.timeoutMs: give up (null) on a folder that doesn't answer in time, so the card is never held back by a
+// share that has dropped (review 2026-12-21 #4).
+async function offerFor(key, siblingsOf, pack, opts) {
+  const ms = opts && opts.timeoutMs;
+  let timer = null;
+  const late = ms > 0 ? new Promise((r) => { timer = setTimeout(() => r(null), ms); }) : null;
+  const s = await (late ? Promise.race([sourceOf(key, siblingsOf, pack), late]) : sourceOf(key, siblingsOf, pack)).finally(() => clearTimeout(timer));
+  const l = s && listFor(s.names, s.index);
+  if (!l) return null;
+  const rows = l.items.map((_, i) => ({ key: s.keyAt(l.first + i), title: s.nameAt(l.first + i) }));
+  return { key, list: { show: l.show, season: l.season, items: l.items, now: l.now }, rows };
+}
+
+// The row the TV picked from that offer: { key, title } or null (another film's offer, or no such row).
+function pickOffered(offered, key, row) {
+  if (!offered || offered.key !== key || !Number.isInteger(row) || row < 0 || row >= offered.rows.length) return null;
+  return Object.assign({}, offered.rows[row]);
+}
+
 // The path of a picked row (folders); kept for callers that only need the key.
 async function keyForRow(key, row, siblingsOf, pack) {
   const r = await pickRow(key, row, siblingsOf, pack);
   return r ? r.key : null;
 }
 
-module.exports = { listForKey, pickRow, keyForRow };
+module.exports = { listForKey, pickRow, keyForRow, offerFor, pickOffered };

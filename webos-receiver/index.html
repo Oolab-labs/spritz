@@ -1129,6 +1129,7 @@ function noteLastWatched(m) {
    * going. It keeps the offer it showed (the name the viewer pressed), without buttons. */
   var gone = !!(carryWaiting && typeof m.title !== 'string' && typeof m.gone === 'string' && m.gone);
   clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryFailed = false; carryGone = false; // the Mac's word ends any wait
+  var shown = lastOffer && lastOffer.episodes; /* the rows an open list shows */
   if (gone) {
     carryGone = true; paintCarry();
     carryRetry = setTimeout(function () { carryRetry = null; carryGone = false; lastOffer = null; paintCarry(); }, SpritzCarryOn.GONE_MS);
@@ -1140,7 +1141,8 @@ function noteLastWatched(m) {
     frame: typeof m.frame === 'string' && m.frame.length <= 70000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.frame) ? m.frame : null,
     episodes: typeof SpritzEpisodeList !== 'undefined' && SpritzEpisodeList.open(m.episodes || null, { at: 'now' }) ? m.episodes : null } : null;
   carryPickTitle = null;
-  if (readyEps && !(lastOffer && lastOffer.episodes)) closeReadyEpisodes();
+  /* The Mac maps a pick to the rows it offered last: a list showing other rows closes (review 2026-12-21 #3). */
+  if (readyEps && !(lastOffer && lastOffer.episodes && JSON.stringify(lastOffer.episodes) === JSON.stringify(shown))) closeReadyEpisodes();
   paintCarry();
 }
 function carryOn(from) {
@@ -2680,6 +2682,9 @@ function noteRemoteActivity() {
   remoteActivity.note(Date.now());
 }
 (function () { var b = el('fail-back'); if (b && b.addEventListener) b.addEventListener('click', function () { stop(); }); })();
+/* Subtitle timing, the track sheet or the Episodes list is up over the film. The one place that names them: a new
+ * panel goes here, so nothing takes the remote from it. */
+function filmPanelOpen() { return !!(timingOpen || trackMenu || (typeof epMenu !== 'undefined' && epMenu)); }
 document.addEventListener('keydown', function (e) {
   noteRemoteActivity();
   var k = e.keyCode;
@@ -2743,8 +2748,8 @@ document.addEventListener('keydown', function (e) {
     e.preventDefault(); e.stopPropagation(); return;
   }
   /* The stuck card owns Left/Right/OK while it asks; Back and the media keys keep their meaning. */
-  /* An open timing panel or track sheet keeps the remote; the card waits behind it (review 2026-12-15). */
-  if (typeof waitAsking !== 'undefined' && waitAsking && !timingOpen && !trackMenu) {
+  /* An open panel keeps the remote; the card waits behind it (review 2026-12-15, assessment 2026-12-21 X1). */
+  if (typeof waitAsking !== 'undefined' && waitAsking && !filmPanelOpen()) {
     if (document.activeElement === el('wait-stop')) waitFocus = 1; else if (document.activeElement === el('wait-keep')) waitFocus = 0;
     var wk = SpritzWaiting.key(k === KEY.LEFT ? 'Left' : k === KEY.RIGHT ? 'Right' : k === KEY.OK ? 'Enter' : '', waitFocus);
     if (wk && typeof wk.focus === 'number') { waitFocus = wk.focus; el(wk.focus ? 'wait-stop' : 'wait-keep').focus(); e.preventDefault(); e.stopPropagation(); return; }
@@ -2806,7 +2811,7 @@ function setWaitAsking(on) {
   if (on === waitAsking) return;
   waitAsking = on;
   el('wait-acts').hidden = !on;
-  if (on) { waitFocus = 0; if (!timingOpen && !trackMenu) { try { el('wait-keep').focus(); } catch (e) {} } } /* never from an open panel */
+  if (on) { waitFocus = 0; if (!filmPanelOpen()) { try { el('wait-keep').focus(); } catch (e) {} } } /* never from an open panel */
   else if (document.activeElement === el('wait-keep') || document.activeElement === el('wait-stop')) { try { document.activeElement.blur(); } catch (e) {} }
 }
 /* Another minute before it asks again. */
