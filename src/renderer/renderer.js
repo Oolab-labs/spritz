@@ -1931,12 +1931,14 @@ function enterReceiver(target, mediaId) {
   castOverlay.querySelector('.cast-text').textContent = 'Playing on ' + (target.name || 'TV');
   setStopControl('receiver');
   castOverlay.classList.remove('hidden'); hideSpinner();
+  if (typeof setCastOverlayState === 'function') setCastOverlayState('playing'); // a failed cast's error mark must not carry over
   showPicker(false); refreshCast(); // the Cast button stays, showing the route
   btnAudio.classList.remove('hidden'); btnSubs.classList.remove('hidden');
   if (typeof receiverTrackMenus === 'function') receiverTrackMenus({ epoch: null, tracks: { audio: [], subtitles: [] } });
   volSlider.disabled = muteBtn.disabled = true;
   controls.classList.remove('idle'); document.body.style.cursor = 'default';
   syncReceiverPlayback();
+  if (takeEarlyReceiverFailure(target.id, mediaId)) releaseFromReceiver('failed'); // the TV failed before this switch completed
 }
 async function receiverControl(command, arg) {
   const owner = activeReceiver;
@@ -2036,6 +2038,28 @@ function releaseFromReceiver(lost = false) {
 }
 // The receiver app was quit on the TV mid-film: it closed its session, so no idle report will come. Same as
 // Stop on its remote, once it had reported holding this film.
+// A fatal error on the TV for this film. It names the film, so unlike an idle report it needs no prior
+// confirmation: a TV that fails while still loading (seen on the LG 2026-12-18, "Format error") never confirms,
+// and the window sat on "Playing on TV" with nothing playing anywhere. Bring the film back, paused, with a card
+// that says the TV couldn't play it. One that arrives before the switch to the TV completes is held for
+// enterReceiver; non-fatal errors (autoplay refusal) are not stops.
+let earlyReceiverFailure = null;
+function receiverPlaybackFailed(error) {
+  if (!error || !error.fatal) return false;
+  const a = activeReceiver;
+  if (a && a.id === error.receiverId) {
+    if (error.mediaId != null && error.mediaId !== a.mediaId) return false;
+    releaseFromReceiver('failed');
+    return true;
+  }
+  if (error.mediaId != null) earlyReceiverFailure = { receiverId: error.receiverId, mediaId: error.mediaId, at: Date.now() };
+  return false;
+}
+function takeEarlyReceiverFailure(id, mediaId) {
+  const e = earlyReceiverFailure;
+  earlyReceiverFailure = null;
+  return !!(e && e.receiverId === id && e.mediaId === mediaId && Date.now() - e.at < 60000);
+}
 function receiverClosed(id, lost) {
   if (!(activeReceiver && activeReceiver.id === id && activeReceiver.confirmed)) return;
   // lost: switched off, or off the network, for two minutes (receiver-service.js LOST_AFTER_MS). The hand-back
@@ -2331,8 +2355,8 @@ async function initReceivers() {
       const target = receiverTargets.find((r) => r.id === ev.error.receiverId), playback = target && target.playback;
       if (playback && playback.mediaId != null && ev.error.mediaId != null && playback.mediaId !== ev.error.mediaId) return;
       if (playback && playback.epoch != null && ev.error.epoch != null && playback.epoch !== ev.error.epoch) return;
-      toast('Receiver playback error: ' + (ev.error.message || ev.error.code || 'unknown'), 4000, 'error');
-      if (typeof activeReceiver !== 'undefined' && activeReceiver && activeReceiver.id === ev.error.receiverId) setCastOverlayState('error');
+      // This film's cast ends on the Mac with a card that says so; anything else gets the toast as before.
+      if (!(typeof receiverPlaybackFailed === 'function' && receiverPlaybackFailed(ev.error))) toast('Receiver playback error: ' + (ev.error.message || ev.error.code || 'unknown'), 4000, 'error');
     }
   });
   wirePairForm('receiver-pair-go', 'receiver-code', 'receiver-pair-error');
@@ -2700,7 +2724,7 @@ function handBack(byUser, reloads = true, lost = false) { // reloads: main reloa
   // A film that already finished on the TV (Replay here, the TV holding the last frame) comes back finished:
   // Replay, no note. It was coming back paused at its last second with a Play button that only ran into the end (F10a).
   const finished = !!st.ended;
-  handBackNote = { source: sourceIntent, at: lastRemoteAt, byUser: !!byUser, loaded: !reloads, finished, lost: !!lost };
+  handBackNote = { source: sourceIntent, at: lastRemoteAt, byUser: !!byUser, loaded: !reloads, finished, lost: lost === true, failed: lost === 'failed' };
   if (finished) { if (!reloads) { clearHandBack(); showEnded(); } return; }
   showHandBack();
 }
@@ -2708,7 +2732,7 @@ function showHandBack() {
   const n = handBackNote;
   st.paused = true; showIcon('play');
   try { soda.player.playbackActive(false); } catch (e) {}
-  handBackText.textContent = (n.byUser ? 'Back on this Mac. ' : n.lost ? 'Lost contact with the TV. ' : 'The TV stopped. ') + 'Paused here at ' + toPlayerTime(n.at) + '.';
+  handBackText.textContent = (n.byUser ? 'Back on this Mac. ' : n.lost ? 'Lost contact with the TV. ' : n.failed ? "The TV couldn't play it. " : 'The TV stopped. ') + 'Paused here at ' + toPlayerTime(n.at) + '.';
   // Chosen (a laptop, arrow home) and unexpected (the TV with a stop badge) look different, not just read different.
   if (handBackIc) handBackIc.innerHTML = SpritzCastIcons.svg(n.byUser ? 'return-mac' : 'device-stopped');
   handBackEl.classList.remove('hidden');
