@@ -153,6 +153,10 @@ function armBufferWatchdog() {
   // reading it again after an await compares the present against itself and always looks stalled.
   const posAtArm = st.currentTime, seqAtArm = posSeq;
   bufTimer = setTimeout(async () => {
+    // A receiver cast pauses mpv, but receiver-mode dispatch drops that pause, so st.paused still says
+    // "playing": the check armed by the last local frame drew a spinner over the whole cast. The TV owns
+    // playback then; the local watchdog has nothing to report.
+    if (engine === 'receiver') return;
     if (st.paused || st.ended || !st.loaded) return;
     // "No time-pos for 800ms" is not the same as "playback stalled". Delivery of these events
     // pauses periodically while mpv plays on perfectly, so ask the player where it really is.
