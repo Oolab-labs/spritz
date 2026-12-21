@@ -27,7 +27,7 @@ function mac(state) {
   const calls = [];
   const ctx = Object.assign({
     activeReceiver: { id: 'lg' }, sourceIntent: 1, receiverAdvanceId: null,
-    torrentQueue: [], torrentIdx: -1, playQueue: [], qIndex: -1, currentLocalPath: null,
+    torrentQueue: [], torrentIdx: -1, playQueue: [], qIndex: -1, detachedQueueSource: null, currentLocalPath: null,
     titleFromSrc: (s) => path.basename(s).replace(/\.[^.]+$/, ''),
     soda: { receiver: { command: (id, cmd, arg) => { calls.push(['tv', id, cmd, arg]); return Promise.resolve({ ok: true }); } },
       fsSiblings: async () => state.siblings || null },

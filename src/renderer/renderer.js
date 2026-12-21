@@ -2109,15 +2109,28 @@ function tvNextEpisode() {
 // The episode before or after the one playing, in the list the Mac's own Previous / Next buttons walk (season pack,
 // then queue, then the folder), strictly in order: a remote key names a direction, so shuffle and repeat do not apply.
 // { title, go } or null.
+// The queue as the viewer sees it: { srcs, now, go(i) } or null. The playing item removed from the queue
+// (detachedQueueSource) still plays, so it keeps its place after the cursor, as Previous / Next treat it
+// (review 2026-12-21 #6).
+function queueEpisodes() {
+  if (detachedQueueSource !== null && playQueue.length > 0) {
+    const now = qIndex + 1;
+    const srcs = playQueue.slice(0, now).concat([detachedQueueSource], playQueue.slice(now));
+    return { srcs, now, go: (i) => activateQueueItem(i < now ? i : i - 1) };
+  }
+  if (playQueue.length > 1 && qIndex >= 0) return { srcs: playQueue.slice(), now: qIndex, go: (i) => activateQueueItem(i) };
+  return null;
+}
 async function episodeTarget(dir) {
   const step = dir === 'next' ? 1 : -1;
   if (torrentQueue.length > 1 && torrentIdx >= 0) {
     const f = torrentQueue[torrentIdx + step];
     return f ? { title: f.name.replace(/\.[^.]+$/, ''), go: () => { showSpinner(); selectTorrentFile(f.index); } } : null;
   }
-  if (playQueue.length > 1 && qIndex >= 0) {
-    const n = qIndex + step;
-    return n >= 0 && n < playQueue.length ? { title: titleFromSrc(playQueue[n]), go: () => activateQueueItem(n) } : null;
+  const q = queueEpisodes();
+  if (q) {
+    const n = q.now + step;
+    return n >= 0 && n < q.srcs.length ? { title: titleFromSrc(q.srcs[n]), go: () => q.go(n) } : null;
   }
   if (!currentLocalPath) return null;
   const info = await soda.fsSiblings(currentLocalPath).catch(() => null);
@@ -2149,7 +2162,8 @@ async function episodeList() {
     const q = torrentQueue.slice();
     return { names: q.map((f) => f.name), now: torrentIdx, go: (i) => { showSpinner(); selectTorrentFile(q[i].index); } };
   }
-  if (playQueue.length > 1 && qIndex >= 0) return { names: playQueue.map((s) => String(s).split('/').pop()), now: qIndex, go: (i) => activateQueueItem(i) };
+  const q = queueEpisodes();
+  if (q) return { names: q.srcs.map((s) => String(s).split('/').pop()), now: q.now, go: q.go };
   if (!currentLocalPath) return null;
   const info = await soda.fsSiblings(currentLocalPath).catch(() => null);
   if (!info || !Array.isArray(info.files) || info.files.length < 2 || !(info.index >= 0)) return null;
@@ -2160,15 +2174,23 @@ async function sendEpisodeList(r, mediaId) {
   const intent = sourceIntent;
   const l = await episodeList().catch(() => null); // a list is a bonus: never let it break the cast
   if (!l || l.names.length < 2 || intent !== sourceIntent) return;
+  episodesSent = { receiverId: r.id, mediaId, names: l.names.slice() };
   soda.receiver.command(r.id, 'episodes', { mediaId, names: l.names, now: l.now }).catch(() => {});
 }
+// What the TV was last sent: a row number means a file only in that list. If the queue or folder changed since, the
+// pick is not played and the TV gets the list as it is now (review 2026-12-21 #6).
+let episodesSent = null;
 // The viewer picked a row (an index into the full list). As CH+ twice: the TV keeps its card, the Mac switches.
 async function tvEpisodePick(ev) {
   const r = activeReceiver;
   if (!ev || !r || r.id !== ev.receiverId || !Number.isInteger(ev.play)) return;
   const intent = sourceIntent;
   const l = await episodeList();
-  if (!l || intent !== sourceIntent || activeReceiver !== r || ev.play === l.now || ev.play < 0 || ev.play >= l.names.length) return;
+  if (!l || intent !== sourceIntent || activeReceiver !== r) return;
+  const sent = episodesSent;
+  if (!sent || sent.receiverId !== r.id) return;
+  if (JSON.stringify(sent.names) !== JSON.stringify(l.names)) { sendEpisodeList(r, sent.mediaId); return; }
+  if (ev.play === l.now || ev.play < 0 || ev.play >= l.names.length) return;
   noteInput();
   leaveReceiver(false, true);
   receiverAdvanceId = r.id;
