@@ -96,6 +96,8 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac; with an older Mac the T
 - **Google Cast while the Spritz TV app is open:** the TV takes about 20 seconds to switch to its Cast app. Spritz
   used to give up after 12 seconds, decide the TV was asleep and try again, and the cast failed. It now waits.
 - **Spritz TV app:** the Mac no longer shows a buffering spinner over a film the TV is already playing.
+- **Get ready for Resume on the TV** now also fetches the parts Spritz reads to find where to start. On the test TV,
+  Resume played after 2 seconds instead of 24.
 
 **When the TV stops or goes away**
 - **Spritz TV app: if the TV can't play the film** (for example *Format error*), the film comes back to the Mac,
@@ -107,6 +109,10 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac; with an older Mac the T
   torrent), the film comes back to the Mac. The Mac used to stay on *casting* with a frozen clock.
 - **Google Cast:** a torrent that stops downloading mid-film no longer looks like the film ended, so your place
   is kept and Up Next doesn't appear.
+- **Spritz TV app, torrents: the TV now notices when the film ends**, so Up Next appears. It used to wait on the
+  last second for good, on every torrent that played to its end.
+- **Spritz TV app, torrents:** when nothing has arrived for a minute, the waiting card now offers **Keep waiting**
+  and **Stop**. A trickle of data from no one used to keep resetting the minute.
 - **DLNA:** Spritz no longer stops keeping track of the TV when one of its replies arrives cut off, and no longer
   shows a false *the TV rejected the file* after you've already moved on.
 - **DLNA: a TV switched off and on while Spritz is open is listed once** in the cast menu. It used to get a new
@@ -138,8 +144,8 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac; with an older Mac the T
 - **AirPlay, resuming a torrent partway through:** the TV waits while Spritz prepares the film from the beginning
   up to your place (about a minute at 5 MB/s), and it can then start about 25 seconds early. Local files are not
   affected.
-- **Spritz TV app, resuming a slow torrent:** positions and subtitles can be a few seconds early for that film,
-  and the TV may not notice its end (no Up Next).
+- **Spritz TV app, resuming a torrent without Get ready for Resume:** Resume takes about half a minute on a cold
+  torrent, and positions and subtitles can be a few seconds early for that film if its start couldn't be found in time.
 - **On Google Cast, AirPlay and DLNA, Up Next and *Still watching?* show on the Mac only.** On the Spritz TV app
   they show on both.
 - **A torrent that stops downloading during a Google Cast cast** leaves the TV waiting with no message.

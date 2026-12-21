@@ -224,7 +224,7 @@ live. That responsibility is not transferred by this notice — see
 - **On Google Cast, AirPlay and DLNA, Up Next and *Still watching?* show on the Mac only.** On the Spritz TV app they show on both. Keys pressed on the TV remote during a film don't count as activity for *Still watching?*.
 - **When casting starts or AirPlay hands over**, the TV can start a few seconds before where you were.
 - **AirPlay, resuming a torrent partway through:** the TV waits while Spritz prepares the film from the beginning up to your place (about a minute at 5 MB/s), and it can then start about 25 seconds early. Local files are not affected.
-- **Spritz TV app, resuming a slow torrent:** positions and subtitles can be a few seconds early for that film, and the TV may not notice its end (no Up Next).
+- **Spritz TV app, resuming a torrent without Get ready for Resume:** Resume takes about half a minute on a cold torrent, and positions and subtitles can be a few seconds early for that film if its start couldn't be found in time.
 - **Google Cast:** the LG sometimes closes Spritz's Cast connection mid-film. Spritz reconnects, which can restart the picture once or twice at the same spot.
 - **Holding an arrow key on the TV remote** jumps once when you let go, but on a busy TV it can jump once or twice more on the way.
 - **A torrent that stops downloading during a Google Cast cast** leaves the TV waiting with no message; Spritz does not say it is waiting for data. (The Spritz TV app shows a waiting card since receiver 0.6.2.)
