@@ -50,8 +50,8 @@ test('Up/Down moves focus among the existing rows without rebuilding either colu
   assert.deepEqual(s.el('track-audio-options').children, audioRows);
   assert.equal(s.doc.activeElement, rows[2]);
   assert.equal(s.ctx.trackMenu.index, 2);
-  s.press(KEY.UP); s.press(KEY.UP); s.press(KEY.UP);
-  assert.equal(s.doc.activeElement, rows[0], 'clamped at Off');
+  s.press(KEY.UP); s.press(KEY.UP);
+  assert.equal(s.doc.activeElement, rows[0], 'at Off (one more Up wraps to the end: tv-track-picker-minimal.test.js)');
   s.press(KEY.OK);
   assert.deepEqual(s.selected, ['subtitle:off']);
 });

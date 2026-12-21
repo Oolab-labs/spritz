@@ -26,7 +26,9 @@ test('the protocol accepts them, and only sane values', () => {
   assert.equal(parse({ codec: 'x'.repeat(17) }).ok, false);
 });
 
-test('the TV shows them on the right', () => {
+// The minimal picker (2026-12-21) shows audio rows as names only; audioFormat() stays for the Mac's data and
+// any later "details" view, but the TV no longer prints it.
+test('audioFormat reads them, and the TV panel does not print them', () => {
   assert.equal(M.audioFormat({ channels: 6, codec: 'eac3' }), '5.1 · E-AC-3');
   assert.equal(M.audioFormat({ channels: 2, codec: 'aac' }), '2.0 · AAC');
   assert.equal(M.audioFormat({ channels: 1, codec: 'ac3' }), 'Mono · AC-3');
@@ -34,8 +36,6 @@ test('the TV shows them on the right', () => {
   assert.equal(M.audioFormat({ channels: 3, codec: 'vorbis' }), '3 ch · VORBIS');
   assert.equal(M.audioFormat({ codec: 'dts' }), 'DTS');
   assert.equal(M.audioFormat({}), '');
-  const f = html.slice(html.indexOf('function paintTrackColumn('), html.indexOf('function paintTrackColumn(') + 2400);
-  assert.match(f, /kind === 'audio' && typeof SpritzTrackMenu\.audioFormat === 'function'/);
-  assert.match(f, /fmt\.className = 'track-fmt'/);
-  assert.match(html, /\.track-fmt \{[^}]*margin-left: auto;/);
+  const f = html.slice(html.indexOf('function paintTrackColumn('), html.indexOf('function paintTrackMenu('));
+  assert.doesNotMatch(f, /audioFormat|track-fmt/);
 });
