@@ -56,6 +56,7 @@ function page() {
     document: { activeElement: null, createElement: () => mk('') },
     send: (type, body) => { sent.push(JSON.parse(JSON.stringify({ type, body }))); return true; },
     showUi() {}, paintEpisodeCard() {}, episodeState() { return ctx.epState || (ctx.epState = K.create()); } };
+  ctx.sendAsk = (type, body) => (ctx.send(type, body) ? { req: null } : null); // an older Mac: no request numbers
   vm.createContext(ctx);
   const i = html.indexOf('/* Episodes sheet'), j = html.indexOf('/* end Episodes sheet */');
   assert.ok(i >= 0 && j > i, 'index.html has the Episodes sheet block');

@@ -1531,6 +1531,20 @@ test('the TV asking to carry on reaches the Mac as an event; anything else is dr
   }, { seed: 'lg-1' });
 });
 
+test('a numbered request, its answer and its Cancel all carry the number; the Mac says at sign-in that it answers', async () => {
+  await withService(async ({ svc, port, token }) => {
+    const { c, hello } = await authed(port, token, 'lg-1');
+    const got = new Promise((res) => svc.once('carryon', res));
+    c.send(Object.assign(proto.carryon(hello.sid, { from: 'episode', play: 2 }), { req: 9 }));
+    assert.deepEqual(await got, { receiverId: 'lg-1', from: 'episode', play: 2, req: 9 });
+    svc.command('lg-1', 'answer', { request: 'carryon', state: 'working', stage: 'opening', req: 9 });
+    assert.equal((await c.next('answer')).req, 9);
+    const gone = new Promise((res) => svc.once('cancel', res));
+    c.send(proto.cancel(hello.sid, { req: 9 }));
+    assert.deepEqual(await gone, { receiverId: 'lg-1', req: 9 });
+  }, { seed: 'lg-1' });
+});
+
 // ---- CH+ / CH− change episode (2026-12-21) ---------------------------------------------------------------
 
 test('the TV asking for the next or previous episode reaches the Mac; the answer goes back with a display name', async () => {

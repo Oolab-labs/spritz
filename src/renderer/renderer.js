@@ -376,7 +376,7 @@ function releaseTvUpNext() {
 // The viewer answered on the TV remote: the same as the button on the Mac.
 function tvUpNextChoice(ev) {
   if (!upNext || !ev || ev.receiverId !== tvUpNext) return;
-  if (ev.choice === 'play') { tvRequest.begin(ev.receiverId, 'upnext'); acceptUpNext(false); }
+  if (ev.choice === 'play') { tvRequest.begin(ev.receiverId, 'upnext', ev.req); acceptUpNext(false); }
   else if (ev.choice === 'cancel') { if (upNext.still) { closeUpNext(); releaseTvUpNext(); stop(); } else cancelUpNext(); }
 }
 function goNext(t) { const tv = tvAdvance; tvAdvance = null; if (tv) tv(); t.go(); }
@@ -2173,7 +2173,7 @@ async function tvEpisode(ev) {
   if (!ev.go) { soda.receiver.command(r.id, 'episode', { dir: ev.dir, title: t.title }).catch(() => {}); return; }
   noteInput();
   leaveReceiver(false, true);
-  receiverAdvanceId = r.id; tvRequest.begin(r.id, 'episode');
+  receiverAdvanceId = r.id; tvRequest.begin(r.id, 'episode', ev.req);
   t.go();
 }
 // The episode picker (TV, during a film; mockup tv-redesign/episodes C): every file in the same list, in order, and
@@ -2210,11 +2210,11 @@ async function tvEpisodePick(ev) {
   if (!l || intent !== sourceIntent || activeReceiver !== r) return;
   const sent = episodesSent;
   if (!sent || sent.receiverId !== r.id) return;
-  if (JSON.stringify(sent.names) !== JSON.stringify(l.names)) { tvRequest.refuse(r.id, 'episodes', 'changed'); sendEpisodeList(r, sent.mediaId); return; }
+  if (JSON.stringify(sent.names) !== JSON.stringify(l.names)) { tvRequest.refuse(r.id, 'episodes', 'changed', ev.req); sendEpisodeList(r, sent.mediaId); return; }
   if (ev.play === l.now || ev.play < 0 || ev.play >= l.names.length) return;
   noteInput();
   leaveReceiver(false, true);
-  receiverAdvanceId = r.id; tvRequest.begin(r.id, 'episodes');
+  receiverAdvanceId = r.id; tvRequest.begin(r.id, 'episodes', ev.req);
   l.go(ev.play);
 }
 // ---- end TV episode keys ----
@@ -2234,9 +2234,9 @@ function carryOnFromTv(ev) {
   const r = receiverTargets.find((t) => t.id === ev.receiverId);
   if (!r || r.status !== 'online') return;
   const busy = tvFilmBusy(ev);
-  if (busy) { tvRequest.refuse(r.id, 'carryon', busy); toast((r.name || 'The TV') + ' asked to play ' + (ev.title || 'a film') + ', but something is playing', 4000, 'info'); return; }
+  if (busy) { tvRequest.refuse(r.id, 'carryon', busy, ev.req); toast((r.name || 'The TV') + ' asked to play ' + (ev.title || 'a film') + ', but something is playing', 4000, 'info'); return; }
   if (currentKey === ev.key && resumeReady && st.loaded) { // the film the Mac holds (the TV stopped it): straight back
-    tvRequest.begin(r.id, 'carryon');
+    tvRequest.begin(r.id, 'carryon', ev.req);
     soda.player.pause();
     playOnReceiver(r, { startSec: ev.resume ? st.currentTime : 0 });
     return;
@@ -2245,7 +2245,7 @@ function carryOnFromTv(ev) {
   // TV once it loads. A film that was stopped or failed to open is not open at all, and is opened again below.
   if (currentKey === ev.key && !resumeReady && filmOpening) {
     pendingResume = ev.resume ? currentKey : null; pendingFresh = ev.resume ? null : currentKey;
-    receiverAdvanceId = r.id; tvRequest.begin(r.id, 'carryon');
+    receiverAdvanceId = r.id; tvRequest.begin(r.id, 'carryon', ev.req);
     return;
   }
   const ek = SpritzEpisodeKey.split(ev.key);
@@ -2254,13 +2254,21 @@ function carryOnFromTv(ev) {
   routeSource(ek.src, false, opts);
   // After the open, not before: routeSource clears any pending hand-off on a manual open (review 2026-12-15). Once
   // the film loads, continueOnReceiver hands it to this TV (#214).
-  receiverAdvanceId = ev.receiverId; tvRequest.begin(r.id, 'carryon');
+  receiverAdvanceId = ev.receiverId; tvRequest.begin(r.id, 'carryon', ev.req);
 }
 // Stop on the TV while the next film is still opening here (assessment 2026-12-21 X2). The Mac has already let go of
 // the TV by then, so its idle report says nothing about this film. The mark replaces the pending hand-off, so
 // whatever clears or restarts a hand-off (opening something else, a later episode) clears the mark too.
 const STOPPED_ON_TV = 'stopped-on-tv';
 function receiverStopped(id) { if (receiverAdvanceId && receiverAdvanceId === id) { receiverAdvanceId = STOPPED_ON_TV; tvRequest.done(); } }
+// Cancel on the TV: stop opening it here too. A stream being prepared for the TV, or just sent, is dropped first. While the
+// film is only opening here the TV holds nothing, and a stop could cross with its next request.
+function tvCancel(ev) {
+  const at = ev && tvRequest.cancel(ev.receiverId, ev.req);
+  if (!at) return;
+  if (at !== 'opening') soda.receiver.command(ev.receiverId, 'stop').catch(() => {});
+  stop();
+}
 async function continueOnReceiver(startAt) {
   const id = receiverAdvanceId; receiverAdvanceId = null;
   if (!id) return;
@@ -2504,6 +2512,7 @@ async function initReceivers() {
     else if (ev.type === 'activity') tvRemoteActivity(ev);
     else if (ev.type === 'away') tvAway(ev);
     else if (ev.type === 'carryon') carryOnFromTv(ev);
+    else if (ev.type === 'cancel') tvCancel(ev);
     else if (ev.type === 'subtitle-choice' && engine === 'receiver' && activeReceiver && activeReceiver.id === ev.receiverId) noteReceiverSubtitleChoice(ev.lang);
     else if (ev.type === 'pairing') { ++receiverPairingRevision; receiverPending = ev.pending || []; renderReceivers(); renderHomeDevices(); refreshCast(); }
     else if (ev.type === 'position') {

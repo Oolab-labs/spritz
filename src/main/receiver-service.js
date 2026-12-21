@@ -430,12 +430,14 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       emitTargets();
     });
 
+    const reqOf = (msg) => (has(msg, 'req') ? { req: msg.req } : {}); // the TV's number for a request, for the answer
+
     // The viewer answered the Up Next card with the TV remote.
     h.on('upnext', ({ sessionId, msg }) => {
       const s = sessions.get(sessionId);
       if (!s || (msg.choice !== 'play' && msg.choice !== 'cancel')) return;
       log(R.short(s.receiverId) + ' up next: ' + msg.choice);
-      ev.emit('upnext-choice', { receiverId: s.receiverId, choice: msg.choice });
+      ev.emit('upnext-choice', { receiverId: s.receiverId, choice: msg.choice, ...reqOf(msg) });
     });
 
     // CH+ / CH−: the viewer asked for the next or previous episode (go: false names it, go: true plays it). Only the
@@ -444,7 +446,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       const s = sessions.get(sessionId);
       if (!s || !s.receiverId || (msg.dir !== 'next' && msg.dir !== 'prev')) return;
       log(R.short(s.receiverId) + ' episode: ' + msg.dir + (msg.go ? ' (play)' : ''));
-      ev.emit('episode', { receiverId: s.receiverId, dir: msg.dir, go: msg.go === true });
+      ev.emit('episode', { receiverId: s.receiverId, dir: msg.dir, go: msg.go === true, ...reqOf(msg) });
     });
 
     // Episode picker: the viewer picked a row of the list sent with this film. Only the receiverId, the film and the
@@ -455,7 +457,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       const sent = s.episodes;
       if (!sent || (msg.mediaId && msg.mediaId !== sent.mediaId)) return;
       log(R.short(s.receiverId) + ' episodes: picked row ' + msg.play);
-      ev.emit('episodes-play', { receiverId: s.receiverId, play: sent.first + msg.play });
+      ev.emit('episodes-play', { receiverId: s.receiverId, play: sent.first + msg.play, ...reqOf(msg) });
     });
 
     // "You stopped here": the viewer chose Resume or Start over. Only the receiverId and that word leave here; main
@@ -465,7 +467,15 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       const row = msg.from === 'episode' && Number.isInteger(msg.play) ? msg.play : null;
       if (!s || !s.receiverId || (msg.from !== 'resume' && msg.from !== 'start' && row === null)) return;
       log(R.short(s.receiverId) + ' carry on: ' + msg.from + (row !== null ? ' row ' + row : ''));
-      ev.emit('carryon', row !== null ? { receiverId: s.receiverId, from: 'episode', play: row } : { receiverId: s.receiverId, from: msg.from });
+      ev.emit('carryon', { receiverId: s.receiverId, from: msg.from, ...(row !== null ? { play: row } : {}), ...reqOf(msg) });
+    });
+
+    // Cancel: the viewer gave up waiting for that request.
+    h.on('cancel', ({ sessionId, msg }) => {
+      const s = sessions.get(sessionId);
+      if (!s || !s.receiverId) return;
+      log(R.short(s.receiverId) + ' cancelled its request');
+      ev.emit('cancel', { receiverId: s.receiverId, req: msg.req });
     });
 
     // Subtitle timing the viewer kept on the TV. main saves it only for the film it sent this TV.
