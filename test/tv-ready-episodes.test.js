@@ -95,3 +95,15 @@ test('markup: the button on the card and the list screen', () => {
   assert.match(html, /<div id="eplist" class="body" hidden>/);
   assert.match(html, /<script src="episode-list\.js"><\/script>/);
 });
+
+// Seen on the LG (2026-12-21, Haunted Hotel S02): "Episode 3 · The Witch" wrapped to two lines on the focused row,
+// beside "You stopped here". A row is one line: the name ends in an ellipsis instead, and rows span the column.
+test('a row is one line: the name gets an ellipsis, the row the column width', () => {
+  const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
+  const rule = (sel) => { const i = css.indexOf(sel + ' {'); assert.ok(i >= 0, sel); return css.slice(i, css.indexOf('}', i)); };
+  assert.match(rule('#eplist .eprows button'), /width: 100%/);
+  assert.match(rule('#eplist'), /right: var\(--safe\); width: auto;/, 'the list spans the screen, not the .body box (1200 px)');
+  const name = rule('#eplist .eprows button .ep-name');
+  for (const d of [/white-space: nowrap/, /overflow: hidden/, /text-overflow: ellipsis/, /min-width: 0/]) assert.match(name, d);
+  assert.match(html, /name\.className = 'ep-name'; name\.textContent = r\.label;/);
+});
