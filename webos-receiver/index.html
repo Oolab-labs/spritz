@@ -409,6 +409,7 @@
     <p class="lede" id="lede" hidden></p>
     <div class="seek" aria-hidden="true"></div>
     <div class="btnrow" id="statusactions" hidden><button id="pair-again" type="button">Pair again</button><button id="change-mac" type="button">Change Mac</button></div>
+    <div class="btnrow" id="quietactions" hidden><button id="type-addr" type="button">Type an address</button></div>
     <div id="carry" hidden><div class="pic" id="carry-pic" hidden><img id="carry-img" alt=""></div><div class="txt"><div class="k" id="carry-k">You stopped here</div><div class="n" id="carry-name"></div><div class="lead" id="carry-lead" hidden><span id="carry-lead-ic"></span><span id="carry-lead-t"></span></div><div class="w" id="carry-lead-h" hidden></div><div class="w" id="carry-when"></div><div class="p" id="carry-p"><i id="carry-bar"></i></div>
       <div class="btnrow" id="carry-btns"><button id="carry-cancel" type="button" hidden>Cancel</button><button id="carry-again" type="button" hidden>Try again</button><button id="carry-resume" type="button">Resume</button><button id="carry-start" type="button">Start over</button><button id="carry-eps" type="button" hidden>Episodes</button></div></div></div>
   </div>
@@ -1052,6 +1053,7 @@ function showFind(message) {
 }
 function hideFind() {
   el('findbox').hidden = true;
+  addressAsked = false;
   el('statusbox').style.display = 'block';
 }
 /* Only a refused Mac gets Pair again / Change Mac (PR #75). On Ready they were one stray Down+OK away
@@ -1060,6 +1062,7 @@ function hideFind() {
  * Pair again would delete it (UI scope 2026-12-15). Updating the Mac is the only fix there. */
 function refreshIdleActions() {
   el('statusactions').hidden = !(!media.id && refusal && refusalOffersRepair);
+  if (typeof paintQuietActions === 'function') paintQuietActions();
 }
 /* Typed address -> probe it -> remember it -> connect. A refused or silent address keeps the person
  * on this screen with the reason; it must NOT fall back to the network sweep, which would hide the
@@ -1111,6 +1114,7 @@ el('pair-again').addEventListener('click', pairAgain);
 el('rm-later').addEventListener('click', function () { hideRemovedOver(); });
 el('rm-pair').addEventListener('click', function () { pairAgainOverFilm(); });
 el('change-mac').addEventListener('click', changeMac);
+el('type-addr').addEventListener('click', openAddress);
 
 /* "You stopped here" (2026-12-15). The Mac offers the last film this TV played (`lastwatched`); Resume / Start over
  * ask it to play that film here. The TV says only which: the Mac opens what it offered. Shown on the ready screen
@@ -1317,7 +1321,7 @@ el('addr').addEventListener('keydown', function (e) { if (e.keyCode === 13) { e.
 /* Remote navigation on these screens: arrows move between the visible controls, OK activates (a
  * focused button already turns Enter into a click). Not active while a film is up. */
 function idleControls() {
-  var ids = ['addr', 'addr-go', 'find-again', 'new-code', 'pair-again', 'change-mac', 'carry-cancel', 'carry-again', 'carry-resume', 'carry-start', 'carry-eps'], out = [];
+  var ids = ['addr', 'addr-go', 'find-again', 'new-code', 'pair-again', 'change-mac', 'type-addr', 'carry-cancel', 'carry-again', 'carry-resume', 'carry-start', 'carry-eps'], out = [];
   for (var i = 0; i < ids.length; i++) {
     var n = el(ids[i]), box = n.parentNode;
     var hidden = false;
@@ -1340,6 +1344,21 @@ function idleNav(e) {
     return true;
   }
   return false;
+}
+
+/* "Type an address" from the not-answering screen: today's search screen, with Back leading here again. */
+var addressAsked = false;
+function openAddress() {
+  addressAsked = true;
+  showFind('');
+  el('addr').focus();
+}
+function backFromAddress() {
+  if (!addressAsked || el('findbox').hidden || !macSearch || !rememberedHost()) return false;
+  hideFind();
+  setConn(false, null);
+  if (!el('quietactions').hidden) el('type-addr').focus();
+  return true;
 }
 
 function rememberHost(h) { try { localStorage.setItem(HOST_KEY, h); } catch (e) {} }
@@ -1367,18 +1386,29 @@ function connect() {
     return;
   }
   var attempt = ++connectAttempt;
+  /* A search for a Mac this TV knows says which one. Once that Mac is known to be quiet the words stay, so each new
+   * search does not flick back to "Reconnecting". */
+  if (rememberedHost() && !macLinked) { if (macSearch !== 'quiet') macSearch = 'looking'; setConn(false, null); }
   host(function (h, controlPort) {
     if (attempt !== connectAttempt) return;
     if (controlPort) PORT = controlPort;
     if (!h) {
       /* Nothing answered. Say so plainly rather than sitting on "connecting" forever — a television
        * that cannot find Spritz should tell the person in the room what is wrong. */
-      setConn(false, 'No Spritz found on this network');
-      showFind();
+      if (rememberedHost() && !refusal) {
+        macSearch = 'quiet';
+        if (el('findbox').hidden) hidePairing(); /* a code nobody can enter any more */
+        setConn(false, null);
+      } else {
+        macSearch = null;
+        setConn(false, 'No Spritz found on this network');
+        showFind();
+      }
       retry();
       return watchRemembered();
     }
     rememberHost(h);
+    if (macSearch) macSearch = 'looking'; /* it answered: connecting to it now */
     if (beaconNewer(h)) return showTvUpdate(h);
     if (beaconFull(h)) return showMacFull(h);
     var url = 'ws://' + h + ':' + PORT + '/receiver';
@@ -1408,7 +1438,7 @@ function connect() {
     };
     /* The video is NOT touched here. That is the whole point: a control-channel outage during a
      * film must not interrupt the film. */
-    sock.onclose = function () { if (ws !== sock) return; setConn(false, 'Reconnecting…'); retry(); };
+    sock.onclose = function () { if (ws !== sock) return; if (rememberedHost()) macSearch = 'looking'; setConn(false, 'Reconnecting…'); retry(); };
     sock.onerror = function () { try { sock.close(); } catch (e) {} };
   });
 }
@@ -1456,13 +1486,26 @@ function rememberMacName(n) {
   try { localStorage.setItem(MAC_NAME_KEY, n.slice(0, 64)); } catch (e) {}
 }
 /* end mac name */
-function say(msg) { try { el('conn').textContent = msg; } catch (e) {} }
+function say(msg) { try { el('conn').textContent = macSearch && !refusal ? searchLine() : msg; } catch (e) {} }
+
+/* Waiting for a Mac this TV knows (mockup up-to-par `wake`): 'looking' until a whole search has found nothing, then
+ * 'quiet'. Null while connected, and on a TV that knows no Mac, which gets the search screen (showFind) instead. */
+function rememberedHost() { try { return localStorage.getItem(HOST_KEY); } catch (e) { return null; } }
+function searchLine() { return macSearch === 'quiet' ? 'Still looking for ' + (macNameText() || 'your Mac') + '\u2026' : 'Looking on your network'; }
+function paintQuietActions() {
+  var box = el('quietactions'), show = macSearch === 'quiet' && !macLinked && !refusal && !media.id;
+  var appearing = show && box.hidden && el('findbox').hidden;
+  box.hidden = !show;
+  if (appearing) el('type-addr').focus();
+}
 
 /* Whether the Mac is on the line now. A media error while it is not is the Mac going away, not the film. */
 var macLinked = false;
+var macSearch = null; /* what the home screen says while it looks for a Mac this TV knows: see searchLine() */
 function setConn(on, text) {
   var was = macLinked;
   macLinked = !!on;
+  if (on) macSearch = null;
   /* Whatever this call says replaces a "Connected" moment still in flight, so a drop mid-way is not overwritten. */
   if (connMoment) { connMoment.cancel(); connMoment = null; }
   el('dot').className = 'dot' + (on ? ' on' : (refusal ? '' : ' wait'));
@@ -1472,11 +1515,24 @@ function setConn(on, text) {
   el('home').className = on || refusal ? '' : 'waiting';
   function words() {
     el('conn').textContent = on ? (macNameText() ? 'Connected to ' + macNameText() : 'Connected') : (refusal || text || 'Disconnected');
+    var ms = !on && !refusal ? macSearch : null;
     var rv = !on && refusal && refusalView && refusalView.h1 === refusal ? refusalView : null;
     el('eyebrow').textContent = rv && rv.eyebrow ? rv.eyebrow : on ? 'Connected' : refusal ? 'Not connected' : 'Spritz Receiver';
     el('hint').textContent = on ? (media.id ? 'Playing' : 'Ready to play') : (refusal || 'Waiting for Spritz');
     el('lede').textContent = rv ? rv.lede : '';
     el('lede').hidden = !rv;
+    el('eyebrow').hidden = !!ms;
+    if (ms) {
+      var mac = macNameText();
+      el('hint').textContent = ms === 'quiet' ? (mac || 'Your Mac') + ' isn\u2019t answering' : 'Reconnecting to ' + (mac || 'your Mac') + '\u2026';
+      if (!text) el('conn').textContent = searchLine();
+      if (ms === 'quiet') {
+        el('lede').textContent = 'It may be asleep or switched off, or Spritz may be closed. Wake the Mac and open Spritz. This TV connects by itself.';
+        el('lede').hidden = false;
+        el('home').className = '';
+      }
+    }
+    if (typeof paintQuietActions === 'function') paintQuietActions();
     el('eyebrow').className = 'eyebrow' + (rv && rv.tone !== 'wait' ? ' warn' : '');
     if (rv && rv.tone === 'wait') el('dot').className = 'dot wait';
     if (rv && rv.sweep) el('home').className = 'waiting';
@@ -2312,7 +2368,7 @@ function stop() {
   episodeMissed();
   /* Removed (or refused) while the film played: the socket stays open on purpose, so nothing else repaints home. It keeps
    * the reason and offers Pair again (review 2026-12-15). */
-  if (refusal) setConn(macLinked, null); else el('hint').textContent = 'Ready to play';
+  if (refusal || (typeof macSearch !== 'undefined' && macSearch)) setConn(macLinked, null); else el('hint').textContent = 'Ready to play';
   if (typeof refreshIdleActions === 'function') refreshIdleActions();
   report('idle');
 }
@@ -2858,6 +2914,7 @@ document.addEventListener('keydown', function (e) {
       if (k === KEY.LEFT || k === KEY.RIGHT) { e.preventDefault(); return; }
     }
     if ((k === KEY.BACK || k === 27) && typeof carryCancel === 'function' && carryCancel()) { e.preventDefault(); return; } /* Back while waiting: cancel, not leave the app */
+    if ((k === KEY.BACK || k === 27) && backFromAddress()) { e.preventDefault(); return; }
     if (idleNav(e)) return;
     /* After a playback error the stage is still up with the reason; Back goes home, not out of the app. */
     if (k === KEY.BACK && el('stage').style.display === 'block') { stop(); e.preventDefault(); return; }
