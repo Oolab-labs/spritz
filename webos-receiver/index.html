@@ -192,10 +192,11 @@
    * name-breaks.js lets it wrap after . _ - ] ). */
   #title { font-size: 36px; font-weight: 500; color: var(--ink); line-height: 48px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   /* Read from the sofa: 20px grey was reported unreadable on the 1920x1080 surface. */
-  /* The times are as wide as their digits, so the space on both sides of the bar is the same 28 px. */
+  /* The times are as wide as their digits (setTime), so the space on both sides of the bar is the same 28 px. */
   .barrow { position: absolute; left: var(--safe); right: var(--safe); bottom: 92px; display: flex; align-items: center; gap: 28px; }
   #ui.pointer .barrow { bottom: 200px; }
-  .time { flex: none; font-size: 28px; line-height: 39px; font-weight: 600; color: #ffffff; font-variant-numeric: tabular-nums; 
+  #dur { text-align: right; }
+  .time { flex: none; white-space: nowrap; font-size: 28px; line-height: 39px; font-weight: 600; color: #ffffff; font-variant-numeric: tabular-nums; 
     text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 8px rgba(0,0,0,.7); }
   .track { position: relative; flex: 1; height: 8px; background: rgba(255,255,255,.22); border-radius: 4px; }
   #ui.act .track, #ui.seeking .track { height: 12px; border-radius: 6px; }
@@ -311,10 +312,12 @@
   #ep-panel .list button:focus::before { content: ''; position: absolute; left: -30px; top: 16px; bottom: 16px; width: 6px; border-radius: 3px; background: var(--ink); }
   #ep-panel .list button.now { color: var(--ink); }
   .ep-num { flex: 0 0 64px; color: var(--ink3); font-variant-numeric: tabular-nums; font-weight: 600; }
+  /* Subtitles rest 110 px up: the TV puts them 2 px from the edge of the screen by itself (LG, 2026-12-22). */
+  video::-webkit-media-text-track-container { transform: translateY(-108px); }
   /* While the controls are up: subtitles rise clear of the bar (the container moves, not the cue: a cue's own `line`
      does not come back to its place on the LG, tested 2026-12-22), and hide while a held seek runs; notices go under the
      icons and their names; the film's title is already top-left, so "Now playing" stays out of its way. */
-  #stage.controls video::-webkit-media-text-track-container { transform: translateY(-160px); }
+  #stage.controls video::-webkit-media-text-track-container { transform: translateY(-162px); }
   #stage.controls.pointer video::-webkit-media-text-track-container { transform: translateY(-266px); }
   #stage.seeking video::-webkit-media-text-track-container { visibility: hidden; }
   #stage.controls #notices { top: 216px; }
@@ -2731,10 +2734,23 @@ function paintUiClass() {
 /* The glyph last written: assigning innerHTML re-parses the SVG on every paint (once a second while
    playing, more under the pointer) even when it has not changed. */
 var shownGlyph = null;
+/* The LG's font has no equal-width digits, so the time's width, and with it the bar, changed every second. Each time is
+   as wide as its widest digit in every place; measured again only when a digit comes or goes. */
+var timeShape = {};
+function setTime(id, text) {
+  var n = el(id), shape = text.replace(/\d/g, '0');
+  if (timeShape[id] !== shape && n.offsetWidth !== undefined) {
+    var most = 0;
+    n.style.width = '';
+    for (var i = 0; i < 10; i++) { n.textContent = shape.replace(/0/g, String(i)); most = Math.max(most, n.offsetWidth); }
+    if (most) { n.style.width = most + 'px'; timeShape[id] = shape; }
+  }
+  n.textContent = text;
+}
 function paint() {
   var d = filmDuration() || 0, t = filmTime(video.currentTime);
-  el('cur').textContent = hhmmss(t);
-  el('dur').textContent = d ? '\u2212' + hhmmss(Math.max(0, d - (t || 0))) : '—';
+  setTime('cur', hhmmss(t));
+  setTime('dur', d ? '\u2212' + hhmmss(Math.max(0, d - (t || 0))) : '—');
   var glyph = playingIntent() && !filmEnded() ? GLYPH_PAUSE : GLYPH_PLAY;
   if (glyph !== shownGlyph) { el('play-pause').innerHTML = glyph; shownGlyph = glyph; }
   var b = bufferedUntil(), at = d ? 100 * t / d : 0;

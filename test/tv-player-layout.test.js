@@ -116,3 +116,19 @@ test('the times share one row with the bar', () => {
 test('an empty notice takes no space, so the first real one sits where it should', () => {
   assert.match(css, /#badge:empty, #err:empty\s*\{\s*display: none/);
 });
+
+// Measured on the LG 2026-12-22: its font has no equal-width digits, so the bar moved 1-3 px every second.
+test('the bar keeps still while the seconds change, in a font whose digits differ in width', () => {
+  const p = player();
+  for (const id of ['cur', 'dur']) {
+    Object.defineProperty(p.el(id), 'offsetWidth', { get() { return [...this.textContent].reduce((w, c) => w + (c === '1' ? 9 : c === '4' ? 17 : 15), 0); } });
+  }
+  const at = (t) => { p.ctx.video.currentTime = t; p.ctx.paint(); return [p.el('cur').style.width, p.el('dur').style.width, p.el('cur').textContent]; };
+  const a = at(671), b = at(684); // 11:11, 11:24
+  assert.deepEqual(a.slice(0, 2), b.slice(0, 2)); assert.equal(a[0], '83px', 'the widest digit in every place'); assert.equal(b[2], '11:24');
+  assert.notEqual(at(3700)[0], a[0], 'an hour adds a digit');
+});
+
+test('with the controls away, subtitles rest 110 px up, not on the edge of the screen', () => {
+  assert.match(css, /(^|\n)\s*video::-webkit-media-text-track-container\s*\{[^}]*transform: translateY\(-108px\)/);
+});
