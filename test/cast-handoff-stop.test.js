@@ -5,6 +5,7 @@
 // ended — it moved to the TV — so a stop while a TV route is playing must leave the controls alone.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
 const slice = (from, to) => { const a = source.indexOf(from), b = source.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return source.slice(a, b); };
@@ -14,7 +15,7 @@ function harness(engine) {
   const ctx = { engine, castWatchdog: null, advancing: false, currentKey: 'k', tvAdvance: null, releaseTvUpNext() {}, st: { ended: false, fs: false },
     showIcon: (i) => icons.push(i), hideSpinner() {}, controls: { classList: { remove() {} } }, document: { body: { style: {} } },
     soda: { power: { block() {}, unblock() {} }, history: { remove() {} }, fullscreen: { toggle() {} } }, nextTarget: () => null };
-  vm.createContext(ctx);
+  vm.createContext(withTvRequest(ctx));
   vm.runInContext(slice('function onEnded(genuine) {', '\n// ---- Up Next'), ctx);
   return { ctx, icons };
 }

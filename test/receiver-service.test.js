@@ -1127,6 +1127,32 @@ test('track selections use reported choices and reject stale media ownership', a
 });
 
 
+test('an answer to the TV is sent and logged; an audio choice that fails gets one, a superseded one does not', async () => {
+  let why = 'Audio selection superseded';
+  await withService(async ({ svc, port, token, logs }) => {
+    const { c, hello } = await authed(port, token, 'lg-1', null);
+    assert.equal(svc.command('lg-1', 'answer', { request: 'carryon', state: 'refused', reason: 'playing' }).ok, true);
+    const said = await c.next('answer');
+    assert.deepEqual([said.request, said.state, said.reason], ['carryon', 'refused', 'playing']);
+    assert.ok(logs.some((l) => /answered carryon: refused \(playing\)/.test(l)));
+    assert.equal(svc.command('lg-1', 'answer', { request: 'carryon', state: 'failed', reason: '/Users/me/F.mkv' }).ok, false, 'only the fixed words');
+    svc.play('lg-1', { mediaId: 'film', url: 'http://mac/a.m3u8', audioCatalog: [{ id: 'source-audio-0', title: 'English', lang: 'eng', selected: true }] });
+    await c.next('load');
+    let changed = new Promise((r) => svc.once('targets', r));
+    c.send(proto.envelope('tracks', hello.sid, { mediaId: 'film', epoch: null, tracks: { audio: [{ id: '0', title: 'Native', lang: 'eng', selected: true }], subtitles: [] } })); await changed;
+    changed = new Promise((r) => svc.once('targets', r));
+    c.send(proto.envelope('loaded', hello.sid, { mediaId: 'film', epoch: null, durationSec: 12 })); await changed;
+    const pick = async () => { const e = new Promise((r) => svc.once('track-request-error', r));
+      c.send(proto.envelope('select-track', hello.sid, { mediaId: 'film', epoch: null, kind: 'audio', trackId: 'source-audio-0' })); await e; };
+    await pick(); why = 'Audio preparation failed; previous stream retained'; await pick();
+    const failed = await c.next('answer');
+    assert.deepEqual([failed.request, failed.state, failed.reason], ['track', 'failed', 'track']);
+    assert.deepEqual(logs.filter((l) => /track request failed/.test(l)).map((l) => l.split('failed: ')[1]), ['Audio selection superseded', 'Audio preparation failed; previous stream retained']);
+    assert.equal(logs.filter((l) => /answered track/.test(l)).length, 1);
+    c.close();
+  }, { seed: 'lg-1', onSelectTrack: () => ({ ok: false, why }) });
+});
+
 test('source audio catalog survives native one-track report and TV requests reach source selector', async () => {
   const selections = [];
   await withService(async ({ svc, port, token }) => {

@@ -3,6 +3,7 @@
 // Mac side: the list the TV shows (labels from file names), the protocol, and the renderer's list and pick.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const E = require('../src/main/receiver-episodes');
 const proto = require('../src/main/receiver-protocol');
@@ -62,7 +63,7 @@ function mac(state) {
     selectTorrentFile: (i) => calls.push(['torrent', i]), activateQueueItem: (n) => calls.push(['queue', n]),
     routeSource: (s, q, o) => calls.push(['open', s, q, o]), showSpinner() {}, noteInput() {}
   }, state);
-  vm.createContext(ctx);
+  vm.createContext(withTvRequest(ctx));
   vm.runInContext(source.slice(source.indexOf('// ---- TV episode keys'), source.indexOf('// ---- end TV episode keys')) +
     '\nthis.sendList = sendEpisodeList; this.pick = tvEpisodePick; this.adv = () => receiverAdvanceId; this.target = episodeTarget;', ctx);
   return { ctx, get calls() { return JSON.parse(JSON.stringify(calls)); } };
@@ -102,7 +103,7 @@ test('the Mac sends the list once the TV holds the film, and relays a pick', () 
   const main = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
   assert.match(main, /receivers\.on\('episodes-play', \(e\) => send\('receiver-event', \{ type: 'episodes', receiverId: e\.receiverId, play: e\.play \}\)\);/);
   assert.match(source, /else if \(ev\.type === 'episodes'\) tvEpisodePick\(ev\);/);
-  assert.match(source, /else \{ enterReceiver\(r, res\.mediaId\); if \(typeof sendEpisodeList === 'function'\) sendEpisodeList\(r, res\.mediaId\); \}/);
+  assert.match(source, /else \{ tvRequest\.done\(\); enterReceiver\(r, res\.mediaId\); if \(typeof sendEpisodeList === 'function'\) sendEpisodeList\(r, res\.mediaId\); \}/);
 });
 
 // Review 2026-12-21 #6: the playing item removed from the queue (detachedQueueSource) is still what plays. The TV's

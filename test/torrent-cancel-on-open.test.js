@@ -5,6 +5,7 @@
 // META/STALL timeout error ran stop() and dropped the user on the home screen.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -45,7 +46,7 @@ function fixture() {
       history: { remove() {} }
     }
   };
-  vm.createContext(ctx);
+  vm.createContext(withTvRequest(ctx));
   vm.runInContext(source.slice(source.indexOf('function startTorrent('), source.indexOf('torrentCancel.addEventListener(')) + '\nthis.route = routeSource;', ctx);
   return { ctx, handlers, calls };
 }

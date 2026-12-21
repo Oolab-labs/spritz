@@ -7,6 +7,7 @@ const withCastIcons = require('./helpers/cast-icon-stubs');
 // cast, and another file (open, torrent, stream site, another episode of the torrent).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
 const slice = (from, to) => { const a = source.indexOf(from), b = source.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return source.slice(a, b); };
@@ -21,7 +22,7 @@ test('a film that ends with nothing next lets the display sleep', () => {
   const ctx = { advancing: false, tvAdvance: null, releaseTvUpNext() {}, st: { ended: false, fs: false },
     showIcon() {}, hideSpinner() {}, controls: { classList: { remove() {} } }, document: { body: { style: {} } },
     soda: { power: p.power, fullscreen: { toggle() {} } } };
-  vm.createContext(withCastIcons(ctx));
+  vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(slice('function showEnded() {', '\n// ---- Up Next'), ctx);
   vm.runInContext('showEnded()', ctx);
   assert.deepEqual(p.log, ['unblock']);
@@ -36,7 +37,7 @@ function playButton(engine, shown) {
     icPlay: icon(shown !== 'play'), icReplay: icon(shown !== 'replay'), showIcon() {}, receiverControl() {}, remoteSeek() {},
     playpause: { addEventListener: (_t, fn) => { click = fn; } },
     soda: { power: p.power, airplay: remote, cast: remote, dlna: remote, player: remote } };
-  vm.createContext(withCastIcons(ctx));
+  vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(slice("playpause.addEventListener('click', () => {", 'stopBtn.addEventListener'), ctx);
   return { log: p.log, press: () => click() };
 }
@@ -56,7 +57,7 @@ test('the TV playing a finished film again (AirPlay) takes the lock again', () =
   const p = powerLog();
   const text = { textContent: '' };
   const ctx = { engine: 'airplay', st: { ended: true }, castOverlay: { querySelector: () => text }, updateRemoteTime() {}, soda: { power: p.power } };
-  vm.createContext(withCastIcons(ctx));
+  vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext('function onTime(ev) { switch (ev.type) {' + slice("    case 'time':", "    case 'status':") + '} }', ctx);
   vm.runInContext('onTime({ type: "time", cur: 1, dur: 100 })', ctx);
   assert.deepEqual(p.log, ['block']);
@@ -66,7 +67,7 @@ test('the TV playing a finished film again (AirPlay) takes the lock again', () =
 test('a new cast takes the lock again', () => {
   const p = powerLog();
   const ctx = { st: { ended: true }, soda: { power: p.power } };
-  vm.createContext(withCastIcons(ctx));
+  vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(slice('function castStarted() {', '\n'), ctx);
   vm.runInContext('castStarted()', ctx);
   assert.deepEqual(p.log, ['block']);
@@ -76,7 +77,7 @@ test('another episode of the torrent takes the lock again', () => {
   const p = powerLog();
   const ctx = { advancing: false, st: { ended: true }, flushProgress() {}, torrentQueue: [{ index: 3, name: 'b.mkv' }], torrentIdx: 0, torrentBase: null, clearTorrentNotice() {}, syncNavButtons() {},
     soda: { power: p.power, torrent: { selectFile() {} } } };
-  vm.createContext(withCastIcons(ctx));
+  vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(slice('function selectTorrentFile(index) {', '\nconst seekBuffered'), ctx);
   vm.runInContext('selectTorrentFile(3)', ctx);
   assert.deepEqual(p.log, ['block']);

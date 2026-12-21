@@ -5,6 +5,7 @@ const withCastIcons = require('./helpers/cast-icon-stubs');
 // end; an AirPlay film ending left Replay up with the TV parked on the last frame. Neither moved on.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
 const slice = (from, to) => { const a = source.indexOf(from), b = source.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return source.slice(a, b); };
@@ -30,7 +31,7 @@ function handlers(next) {
     soda: { power: { block() {}, unblock() {} }, history: { remove: (k) => calls.push('forget ' + k) }, cast: { load: (h) => calls.push('cast ' + h) },
       dlna: { onEvent: (fn) => { on.dlna = fn; }, load: (r) => calls.push('dlna ' + r) },
       airplay: { onEvent: (fn) => { on.airplay = fn; }, rejoin: () => calls.push('rejoin') } } };
-  vm.createContext(withCastIcons(ctx));
+  vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(slice('soda.airplay.onEvent((ev) => {', 'castStop.addEventListener') + slice('soda.dlna.onEvent((ev) => {', "window.addEventListener('resize', repositionPicker);"), ctx);
   const fire = (kind, ev, engine) => { if (engine) ctx.engine = engine; calls.length = 0; on[kind](ev); return calls.slice(); };
   return { ctx, calls, fire };
@@ -67,7 +68,7 @@ function route(opts) {
   const ctx = { engine: 'mpv', torrentActive: false, clearErrorStop() {}, clearTorrentNotice() {}, flushProgress() {}, applyRouteHints() {}, sourceIntent: 0, folderIntent: 0,
     st: {}, paintBuffered() {}, updateQuality() {}, isPlaylistFile: () => false, isTorrentSrc: () => false,
     playQueue: [], receiverAdvanceId: 'lg', castAdvanceHost: '192.168.1.5', dlnaAdvanceRef: 'loc', airplayAdvance: true, tvAdvance: () => {} };
-  vm.createContext(withCastIcons(ctx));
+  vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(slice('function routeSource(', 'soda.player.onNotice(') + '\nthis.route = routeSource;', ctx);
   try { ctx.route('/Show/Show.S01E03.mp4', false, opts); } catch (e) { /* the rest of the load needs the whole app */ }
   return ctx;
@@ -113,7 +114,7 @@ test('AirPlay: a folder with nothing after the last episode lets the TV go, and 
     nextTarget: () => 'folder', askFolderNext: (found, none) => none(), offerUpNext: () => calls.push('card'),
     playNext: () => true, // the folder is still being asked: what playNext reported before #63
     soda: { power: { block() {}, unblock() {} }, history: { remove() {} }, fullscreen: { toggle() {} }, airplay: { onEvent: (fn) => { handler = fn; }, rejoin: () => calls.push('rejoin') }, cast: { load() {} } } };
-  vm.createContext(withCastIcons(ctx));
+  vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(slice('function onEnded(genuine) {', 'function showEnded()') + slice('function showEnded()', '\n}\n') + '\n}\n'
     + 'var tvAdvance = null;\n' + slice('soda.airplay.onEvent((ev) => {', 'castStop.addEventListener'), ctx);
   handler({ type: 'ended' });

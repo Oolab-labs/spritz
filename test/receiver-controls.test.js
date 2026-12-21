@@ -2,6 +2,7 @@
 const withCastIcons = require('./helpers/cast-icon-stubs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs'), vm = require('vm');
 const source = fs.readFileSync(require('path').join(__dirname, '../src/renderer/renderer.js'), 'utf8');
 function fixture() {
@@ -18,7 +19,7 @@ function fixture() {
     showIcon: icon => calls.push(['icon', icon]), updateRemoteTime: (t, d) => calls.push(['clock', t, d]),
     playpause: { addEventListener: (type, cb) => { handlers[type] = cb; } },
     icPlay: element, icReplay: element };
-  vm.createContext(withCastIcons(ctx));
+  vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(source.slice(source.indexOf('let receiverSelection ='), source.indexOf('let receiverPending =')) +
     '\nthis.enter = enterReceiver; this.leave = leaveReceiver; this.sync = syncReceiverPlayback; this.control = receiverControl; this.targets = x => receiverTargets = x; this.continueOnReceiver = typeof continueOnReceiver === "function" ? continueOnReceiver : () => {};', ctx);
   vm.runInContext(source.slice(source.indexOf("playpause.addEventListener('click'"), source.indexOf("stopBtn.addEventListener('click'")), ctx);

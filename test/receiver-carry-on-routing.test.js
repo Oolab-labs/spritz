@@ -4,6 +4,7 @@
 // the film on the Mac. These run the real lines from renderer.js.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const src = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
 
@@ -25,8 +26,8 @@ function answer(extra) {
   }, extra || {});
   ctx.routeSource = (s, fromQueue, opts) => { calls.push(['open', s]); ctx.__opts = opts; ctx.__q = fromQueue;
     vm.runInContext('(function (opts, fromQueue) { if (!fromQueue) { ' + clearLine + ' } })(__opts, __q)', ctx); };
-  vm.createContext(ctx);
-  vm.runInContext(slice('function carryOnFromTv(', '\n}\n') + '\nthis.carryOnFromTv = carryOnFromTv;', ctx);
+  vm.createContext(withTvRequest(ctx));
+  vm.runInContext(slice('function tvFilmBusy(', '\n}\n') + slice('function carryOnFromTv(', '\n}\n') + '\nthis.carryOnFromTv = carryOnFromTv;', ctx);
   return { ctx, calls };
 }
 
@@ -53,7 +54,7 @@ test('the hand-off after loading goes only to the file that loaded', async () =>
     const handed = [];
     const ctx = { receiverAdvanceId: 'lg-1', sourceIntent: 5, currentKey: 'pack#1', continueOnReceiver: (at) => handed.push(at) };
     let release; ctx.resumed = new Promise((r) => { release = r; });
-    vm.createContext(ctx);
+    vm.createContext(withTvRequest(ctx));
     vm.runInContext(line, ctx);
     Object.assign(ctx, change); // while the history read was in flight
     release(42); await new Promise((r) => setImmediate(r));

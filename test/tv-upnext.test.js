@@ -5,6 +5,7 @@
 // answer answers both: OK plays the next episode now, Back cancels.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const proto = require('../src/main/receiver-protocol');
 
@@ -66,7 +67,7 @@ function mac() {
     noteInput() {}, goNext: (t) => log.push('go ' + t.title), stop: () => log.push('local stop'),
     soda: { power: { block() {}, unblock() {} }, receiver: { command: (id, what, arg) => { sent.push([id, what, arg]); return Promise.resolve({ ok: true }); } }, fullscreen: { toggle() {} } },
   };
-  vm.createContext(ctx);
+  vm.createContext(withTvRequest(ctx));
   const names = ['countdownWidth', 'offerUpNext', 'tickUpNext', 'closeUpNext', 'acceptUpNext', 'cancelUpNext', 'showEnded', 'sendTvUpNext', 'releaseTvUpNext', 'tvUpNextChoice'];
   vm.runInContext(names.map((n) => body(renderer, n)).join('\n') + '\nthis.api = { ' + names.join(', ') + ' };', ctx);
   return { ctx, sent, log, api: ctx.api };

@@ -5,6 +5,7 @@
 // nothing until asked (on by default, decided 2026-12-06: otherwise a torrent season downloads all night).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
 const slice = (from, to) => { const a = source.indexOf(from), b = source.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return source.slice(a, b); };
@@ -31,7 +32,7 @@ function harness({ queue = ['/A.mp4', '/B.mp4'], index = 0, settings = {}, folde
     routeSource: (s) => loads.push(s), selectTorrentFile: (i) => loads.push('file ' + i),
     soda: { power: { block() {}, unblock() {} }, history: { remove() {} }, fullscreen: { toggle() {} }, fsSiblings: async () => folder },
   };
-  vm.createContext(ctx);
+  vm.createContext(withTvRequest(ctx));
   vm.runInContext(slice('function onEnded(', '// ---- resume playback') +
     slice('function removeQueueItem(', '// Prev/Next + playlist buttons') +
     '\nthis.onEnded = onEnded; this.cancel = cancelUpNext; this.accept = acceptUpNext; this.playNext = playNext;' +

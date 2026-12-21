@@ -9,6 +9,7 @@ const withCastIcons = require('./helpers/cast-icon-stubs');
 // they must not end the wait for it.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const withTvRequest = require('./helpers/tv-request-ctx');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
 const slice = (from, to) => { const a = source.indexOf(from), b = source.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return source.slice(a, b); };
@@ -29,7 +30,7 @@ function harness() {
     nextTarget: () => null, closeUpNext() {}, handBackTime() {}, saveProgress() {},
     performance: { now: () => 0 }, seek: {}, paint() {}, curEl: {}, toPlayerTime: () => '', sponsorSegments: [], skipSponsors: false,
   };
-  vm.createContext(withCastIcons(ctx));
+  vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(
     slice('const showSpinner = ', 'function showIcon(which)') +
     slice('// ---- buffering watchdog', '// ---- the single event dispatcher') +
