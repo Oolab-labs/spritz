@@ -69,3 +69,16 @@ test('the server serves finished playlists once the producer has exited', () => 
   assert.ok(serve.indexOf('const start = ') < serve.indexOf('servedPlaylist('), 'it must come after `start` is defined');
   assert.ok(/hlsFinish = \{ token: tok/.test(src), 'the producer exit records it');
 });
+
+// Measured on the LG (2026-12-21, rc.21 checklist): E07 resumed at 1524 s, a keyframe, so 28.448 s of the
+// container's 1552.448 s were left. ffmpeg wrote fourteen 2 s segments and a last one of 0.164 s, 28.164 s in all:
+// the container's duration runs past the last video frame (the audio ends a little later). Short by 0.284 s, more
+// than the 0.25 s allowed, so the playlist never got its ENDLIST and the TV waited on the last second for good:
+// no end, no Up next. Up to half a segment short is padding; a whole segment short is still a cut-off film.
+const resumedTail = playlist([...Array(14).fill(2), 0.164]);
+test('a stream started mid-film is finished when it is short by audio padding, not by a segment', () => {
+  assert.ok(completedPlaylist(resumedTail, 1552.448 - 1524, 0, null), 'the 12-21 E07 resume must finish');
+  assert.ok(vod(resumedTail, 28.448, 0, null));
+  assert.strictEqual(completedPlaylist(playlist([...Array(13).fill(2), 0.164]), 28.448, 0, null), null, 'one 2 s segment missing');
+  assert.strictEqual(completedPlaylist(playlist([...Array(14).fill(2)]), 28.448 + 1.1, 0, null), null, 'more than half a segment short');
+});

@@ -1895,7 +1895,7 @@ module.exports = function createLanServer(opts) {
         // position (receiverInputStart, resolved before launch), the same origin rule the Chromecast
         // path uses (resolveOrigin / castSeekArgs). See test/receiver-torrent-resume-origin.test.js.
         let timelineOrigin = 0;
-        let producerExit = null;
+        let producerExit = null, finalizeRefusalLogged = false;
         const receiverInputStart = () => {
           if (!sourceAudio || !opts || typeof opts.receiverStartSec !== 'function' || !isTorrentSource(input)) return 0;
           let at = NaN;
@@ -1909,8 +1909,16 @@ module.exports = function createLanServer(opts) {
         const finalizePlaylist = () => {
           if (!finalizeReceiver || !producerExit || hlsToken !== tok) return;
           try {
-            const complete = require('./receiver-hls-finalize').completedPlaylist(fs.readFileSync(m3u8, 'utf8'), info.dur - timelineOrigin, producerExit.code, producerExit.signal);
+            const text = fs.readFileSync(m3u8, 'utf8');
+            const complete = require('./receiver-hls-finalize').completedPlaylist(text, info.dur - timelineOrigin, producerExit.code, producerExit.signal);
             if (complete) { fs.writeFileSync(m3u8 + '.complete', complete); fs.renameSync(m3u8 + '.complete', m3u8); }
+            // Said once: a playlist left open makes the TV wait on its last second for good (no end, no Up next).
+            else if (!finalizeRefusalLogged && !/^#EXT-X-ENDLIST/m.test(text)) {
+              finalizeRefusalLogged = true;
+              const sum = (text.match(/^#EXTINF:(\d+(?:\.\d+)?)/mg) || []).reduce((t, l) => t + Number(l.slice(8)), 0);
+              clog('receiver HLS left open: producer exit ' + producerExit.code + (producerExit.signal ? '/' + producerExit.signal : '') +
+                ', segments ' + sum.toFixed(3) + 's for ' + (info.dur - timelineOrigin).toFixed(3) + 's of film');
+            }
           } catch (e) { clog('receiver HLS finalization skipped: ' + e.message); }
         };
         startHlsWatch(myDir);
