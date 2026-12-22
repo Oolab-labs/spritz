@@ -10,11 +10,11 @@ const real = createRequire(filename), GB = 1024 ** 3, STALL = 40000, NOT_TAKEN =
 const magnet = (c) => 'magnet:?xt=urn:btih:' + c.repeat(40);
 
 function fixture(t, { free = 500 * GB, slowClose = false } = {}) {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-keep-')), added = [], events = [], timers = new Map(), disk = { free }; let seq = 0;
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-keep-')), added = [], events = [], timers = new Map(), repeats = new Map(), disk = { free }; let seq = 0;
   class Client extends EventEmitter {
     add(src, opts, ready) {
       const bits = new Uint8Array(opts.bitfield || 2), tor = new EventEmitter();
-      Object.assign(tor, { src, opts, name: 'T', infoHash: 'h', numPeers: 0, downloadSpeed: 0, wires: [], pieceLength: 4194304, length: 10 * 4194304, torrentFile: Buffer.from('torrent file of ' + src),
+      Object.assign(tor, { src, opts, name: 'T', infoHash: (/btih:([0-9a-z]+)/i.exec(String(src)) || [])[1]?.toLowerCase() || 'h', numPeers: 0, downloadSpeed: 0, wires: [], pieceLength: 4194304, length: 10 * 4194304, torrentFile: Buffer.from('torrent file of ' + src),
         bitfield: { buffer: bits, get: (i) => !!(bits[i >> 3] & (128 >> (i % 8))) }, pieces: Array(10).fill(null),
         get: (...pieces) => pieces.forEach((i) => { bits[i >> 3] |= 128 >> (i % 8); }), critical() {}, select() {}, deselect() {}, ready: () => ready(tor),
         destroy: (o, cb) => { tor.destroyed = true; tor.storeGone = !!o.destroyStore; tor.closed = cb; if (!slowClose) cb(); } });
@@ -27,12 +27,13 @@ function fixture(t, { free = 500 * GB, slowClose = false } = {}) {
   }
   const context = { module: { exports: {} }, Date, Buffer, Uint8Array, process: { env: {} }, console: { log() {}, warn() {}, error() {} },
     require: (n) => n === 'electron' ? { app: { getPath: () => temp } } : real(n),
-    setTimeout: (fn, ms) => { timers.set(++seq, { fn, ms }); return seq; }, clearTimeout: (id) => timers.delete(id), setInterval: () => 0, clearInterval() {} };
+    setTimeout: (fn, ms) => { timers.set(++seq, { fn, ms }); return seq; }, clearTimeout: (id) => timers.delete(id), setInterval: (fn, ms) => { repeats.set(++seq, { fn, ms }); return seq; }, clearInterval: (id) => repeats.delete(id) };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), context, { filename });
   const torrent = context.module.exports((type, payload) => events.push({ type, ...payload }), { loadWebTorrent: async () => ({ default: Client }), diskFreeBytes: () => disk.free });
   t.after(() => { torrent.teardown(); fs.rmSync(temp, { recursive: true, force: true }); });
   const f = { temp, torrent, added, events, disk, last: () => added[added.length - 1], errors: () => events.filter((e) => e.type === 'torrent:error').map((e) => e.message),
     fire: (ms) => { for (const [id, x] of [...timers]) if (x.ms === ms) { timers.delete(id); x.fn(); } }, armed: (ms) => [...timers.values()].some((x) => x.ms === ms),
+    every: (ms) => [...repeats.values()].filter((x) => x.ms === ms).map((x) => x.fn()).length,
     here: (tor) => fs.existsSync(tor.opts.path),
     // Opens it, fetches some pieces, returns it.
     open: async (src, ...pieces) => { await torrent.add(src); const tor = f.last(); tor.ready(); tor.get(...pieces); return tor; } };
@@ -86,7 +87,8 @@ test('with little disk space left the pieces go at once', async (t) => {
 test('kept pieces make way before a torrent is refused for lack of space', async (t) => {
   const f = fixture(t), a = await f.open(magnet('a'), 0); f.torrent.cancel();
   Object.defineProperty(f.disk, 'free', { get: () => f.here(a) ? GB / 2 : 5 * GB });
-  await f.torrent.add(magnet('a'));
+  const later = fs.promises.rm; let background = 0; fs.promises.rm = async () => { background++; }; t.after(() => { fs.promises.rm = later; });
+  await f.torrent.add(magnet('a')); assert.equal(background, 0, 'its space is needed before the check, not after');
   assert.deepEqual(f.errors(), []); assert.equal(f.added.length, 2); assert.equal(f.last().opts.bitfield, undefined);
 });
 
@@ -105,6 +107,7 @@ test('opened again while the first is still closing: neither loses the folder', 
 test('quitting leaves nothing, whether the last torrent had finished closing or not', async (t) => {
   for (const slowClose of [false, true]) {
     const f = fixture(t, { slowClose }), a = await f.open(magnet('a'), 0); f.torrent.cancel(); f.torrent.teardown(); if (slowClose) a.closed();
+    assert.equal(f.every(5000), 0, 'and nothing goes on watching the disk');
     assert.equal(fs.existsSync(path.dirname(a.opts.path)), false);
   }
 });
@@ -141,4 +144,46 @@ test('a film fetched ahead and then opened is kept like any other, and the one b
   await f.torrent.prefetch(offer('b')); const b = f.last(); b.ready(); b.get(0);
   await f.torrent.add(magnet('b')); assert.equal(f.added.length, 2, 'taken over, not added twice'); assert.equal(f.here(a), false);
   f.torrent.cancel(); assert.equal(f.here(b), true);
+});
+
+test('going back to an episode that is here ends the wait of the one that was not', async (t) => {
+  const f = fixture(t), a = await f.open(magnet('a')); f.torrent.selectFile(0); a.get(0, 1, 2, 3, 4); f.torrent.cancel();
+  await f.open(magnet('a')); f.torrent.selectFile(1); assert.equal(f.armed(STALL), true);
+  f.torrent.selectFile(0); assert.equal(f.armed(STALL), false, 'it would stop the episode being watched');
+  f.torrent.selectFile(1); f.fire(STALL); assert.match(f.errors()[0], /no seeders/, 'the other one is still reported');
+});
+
+test('opened again with only its start here and nobody sharing: said once the player runs out, not before', async (t) => {
+  const f = fixture(t), a = await f.open(magnet('a')); f.torrent.selectFile(0); a.get(0, 1, 2); f.torrent.cancel();
+  await f.open(magnet('a')); f.torrent.selectFile(0);
+  f.torrent.setPlayhead(0.1, 100); f.every(1000); assert.equal(f.armed(STALL), false, 'two pieces still to play');
+  f.torrent.setPlayhead(0.55, 100); f.last().files[0].progress = 1; f.every(1000); assert.equal(f.armed(STALL), false, 'a complete file just ends');
+  f.last().files[0].progress = 0.6; f.every(1000); assert.equal(f.armed(STALL), true);
+  f.torrent.setPlayhead(0.1, 100); f.every(1000); assert.equal(f.armed(STALL), false, 'gone back to a part that is here');
+  f.torrent.setPlayhead(0.55, 100); f.every(1000); f.every(1000); f.fire(STALL); assert.match(f.errors()[0], /no seeders/); assert.equal(f.errors().length, 1);
+});
+
+test('kept pieces are given back as soon as something else needs the disk', async (t) => {
+  const f = fixture(t), a = await f.open(magnet('a'), 0); f.torrent.cancel();
+  f.every(5000); assert.equal(f.here(a), true);
+  f.disk.free = 9 * GB; assert.equal(f.every(5000), 1); assert.equal(f.here(a), false); assert.equal(f.every(5000), 0, 'nothing left to watch');
+});
+
+test('another link to the same torrent brings its own trackers and web seeds', async (t) => {
+  const f = fixture(t); await f.open(magnet('a'), 0); f.torrent.cancel();
+  await f.torrent.add(magnet('a') + '&tr=udp%3A%2F%2Fone.test%3A1&tr.2=udp%3A%2F%2Ftwo.test%3A2&ws=https%3A%2F%2Fseed.test%2Ff&tr=%E0%A4%A');
+  assert.deepEqual([...f.last().opts.announce], ['udp://one.test:1', 'udp://two.test:2']); assert.deepEqual([...f.last().opts.urlList], ['https://seed.test/f']);
+});
+
+test('a torrent the library files under another hash than its link is not kept: nobody would recognise it', async (t) => {
+  const f = fixture(t), a = await f.open(magnet('a'), 0); a.infoHash = 'b'.repeat(40); f.torrent.cancel();
+  assert.equal(f.here(a), false);
+});
+
+test('a large film is removed beside the running app, not while it waits', async (t) => {
+  const f = fixture(t), a = await f.open(magnet('a'), 0); f.torrent.cancel();
+  const slow = fs.promises.rm; let removed = null, finish; fs.promises.rm = (p, o) => { removed = p; return new Promise((r) => { finish = () => { const done = slow(p, o); r(done); return done; }; }); };
+  t.after(() => { fs.promises.rm = slow; });
+  await f.torrent.add(magnet('b')); assert.equal(f.here(a), false, 'gone from its place at once');
+  assert.ok(removed && fs.existsSync(removed), 'the files go in the background'); await finish(); assert.equal(fs.existsSync(removed), false);
 });

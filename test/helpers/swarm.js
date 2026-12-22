@@ -24,7 +24,7 @@ async function swarm(t, { debug = false } = {}) {
   async function friend(films, { limit, name = 'Made up' } = {}) {
     const dir = fs.mkdtempSync(path.join(temp, 'friend-')), c = client(limit ? { uploadLimit: limit } : {});
     const files = Object.entries(films).map(([file, mb]) => { const p = path.join(dir, file); fs.writeFileSync(p, crypto.randomBytes(mb * 1048576 + 4321)); return p; });
-    const torrent = await new Promise((r) => c.seed(files, { name: files.length > 1 ? name : path.basename(files[0]), private: true, announceList: [], pieceLength: 1048576 }, r));
+    const torrent = await new Promise((r) => c.seed(files, { name: files.length > 1 ? name : path.basename(files[0]), path: path.join(dir, 'shared'), private: true, announceList: [], pieceLength: 1048576 }, r));
     return { client: c, torrent, hash: torrent.infoHash, leave: () => close(c), bytes: (file) => fs.readFileSync(path.join(dir, file)),
       magnet: 'magnet:?xt=urn:btih:' + torrent.infoHash + '&dn=Made+up&x.pe=127.0.0.1:' + c.torrentPort };
   }
