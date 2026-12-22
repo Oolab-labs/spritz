@@ -2142,7 +2142,7 @@ async function leaveReceiver(resumeLocal, holdTv) {
   refreshCast();
   if (resumeLocal && owner.source === sourceIntent) {
     if (typeof restoreLocalTrackMenus === 'function') restoreLocalTrackMenus();
-    restoreReceiverPosition(position, true);
+    restoreReceiverPosition(position, true); saveProgress(position, true); // its place, now: the saves on the way are up to 5 s apart, and none follows while it is paused here
   }
 }
 // The receiver is already idle, so this is Return to Mac without the Stop command. A Return to Mac
@@ -2157,7 +2157,7 @@ function releaseFromReceiver(lost = false) {
   refreshCast();
   if (owner.source === sourceIntent) {
     if (typeof restoreLocalTrackMenus === 'function') restoreLocalTrackMenus();
-    restoreReceiverPosition(owner.position, false, lost);
+    restoreReceiverPosition(owner.position, false, lost); saveProgress(owner.position, true);
   }
 }
 // The receiver app was quit on the TV mid-film: it closed its session, so no idle report will come. Same as
@@ -2424,6 +2424,8 @@ async function playOnReceiver(r, opts) {
   }
   else { tvRequest.done(); enterReceiver(r, res.mediaId); if (typeof sendEpisodeList === 'function') sendEpisodeList(r, res.mediaId); }
 }
+// The place is saved by those who end the cast (Stop on the TV, Return to Mac), not here: a film on its way to another
+// screen is opened again on the Mac, and would then offer to resume.
 function restoreReceiverPosition(position, byUser, lost = false) {
   soda.player.pause(); soda.player.seek(position); st.paused = true; showIcon('play');
   seek.disabled = false; // off while that TV was off the network, and mpv says "seekable" only when that changes
