@@ -290,7 +290,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     h.on('revoked', () => { emitTargets(); });
 
     h.on('connected', ({ sessionId }) => {
-      sessions.set(sessionId, { receiverId: null, state: 'idle', since: clock() });
+      sessions.set(sessionId, { receiverId: null, state: 'idle', since: clock(), unheard: true }); // until its greeting is read
     });
 
     h.on('authenticated', ({ sessionId, receiverId, receiver }) => {
@@ -323,6 +323,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       const s = sessions.get(sessionId);
       if (!s || !trusted(sessionId)) return;
       cancelLost(s.receiverId); // it came back
+      s.unheard = false;
       // Record what the receiver says it is holding BEFORE deciding anything. This is knowledge
       // about the television, worth having even when the application has no plans for it — without
       // it, re-picking the film already on screen looked like "holding nothing" and restarted it.
@@ -352,7 +353,12 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         log(R.short(s.receiverId) + ' load requested: ' + d.why + ', start=' + want.startSec.toFixed(1) + 's, autoplay=' + want.autoplay);
         if (!h.send(sessionId, loadFor(sessionId, want))) {
           log(R.short(s.receiverId) + ' reconnect load could not be sent; intent retained');
+        } else if (!s.mediaId) {
+          // The film is on its way to a TV that came back without it. Saying so keeps the Mac in control while it
+          // loads; a TV already reporting a film keeps its own reading until it reports the new one.
+          Object.assign(s, { mediaId: want.mediaId, epoch: want.epoch, state: 'loading', currentTime: null, at: clock() });
         }
+        emitTargets();
         return;
       }
       if (d.adopt) {
@@ -370,7 +376,9 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         if (want && want.lateSubtitles && want.mediaId === d.adopt.mediaId && (want.epoch || null) === (d.adopt.epoch || null)) {
           h.send(sessionId, proto.subtitles(sessionId, { mediaId: want.mediaId, epoch: want.epoch, subtitles: reachableSubs(sessionId, want.subtitles) }));
         }
+        return;
       }
+      emitTargets(); // greeted, holding nothing, nothing wanted: idle, and now known to be
     });
 
     h.on('tracks', ({ sessionId, msg }) => {

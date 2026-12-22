@@ -55,8 +55,9 @@ function targetsFrom({ registry, sessions } = {}) {
       versionStatus: require('./receiver-version').status(s && s.version),
       // Present only while connected. An offline receiver has no playback state, and inventing
       // 'idle' for one would be indistinguishable from a connected receiver sitting at the home
-      // screen.
-      playback: s ? {
+      // screen. The same goes for one that has connected but whose greeting has not been read yet: it may be
+      // mid-film, and "idle, holding nothing" made the Mac let go of a film still on screen (LG, 2026-12-22).
+      playback: s && !s.unheard ? {
         ...(s.tracks ? { tracks: s.tracks } : {}),
         state: s.state || 'idle',
         mediaId: s.mediaId || null,
