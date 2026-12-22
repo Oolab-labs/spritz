@@ -18,7 +18,7 @@ const asked = (t) => t.sent.filter(([type]) => type === 'carryon' || type === 'u
 function page(answers) {
   const t = tv(); t.run('macAnswers = ' + answers);
   // Whether a home button can be seen depends on the boxes it is in, as nested in index.html.
-  for (const [id, box] of [['carry-resume', 'carry-btns'], ['carry-btns', 'carry'], ['carry', 'statusbox'], ['statusbox', 'home']]) t.el(id).parentNode = t.el(box);
+  for (const [id, box] of [['carry-resume', 'carry-btns'], ['carry-btns', 'carry'], ['carry', 'home'], ['statusbox', 'home']]) t.el(id).parentNode = t.el(box);
   t.did = []; for (const name of ['play', 'pause']) { const f = t.v[name]; t.v[name] = () => { t.did.push(name); return f(); }; }
   return t;
 }
@@ -43,7 +43,7 @@ for (const key of KEYS) {
     for (const answers of [true, false]) for (const focus of ['carry-resume', 'carry-start', 'carry-eps']) {
       const t = home(answers); t.el(focus).focus(); t.press(key);
       assert.deepEqual(asked(t), ['carryon resume'], focus);
-      assert.equal(answers ? t.el('carry-lead-t').textContent : t.el('carry-resume').textContent, answers ? 'Opening on your Mac…' : 'Starting…');
+      assert.equal(answers ? t.el('carry-k').textContent : t.el('carry-resume').textContent, answers ? 'Opening on your Mac…' : 'Starting…');
     }
   });
 
@@ -91,7 +91,7 @@ for (const key of KEYS) {
   test(key + ' asks again, or plays the finished film again, once nothing is coming', () => {
     const b = home(false); press(b, key); held(b, key, 900); b.msg(OFFER); b.tick(1500); b.press(key);
     assert.deepEqual(asked(b), ['carryon resume', 'carryon resume'], 'let go and pressed again after a busy Mac');
-    const h = home(false); h.press(key); h.tick(61000); assert.match(h.el('carry-when').textContent, /didn.t start it/);
+    const h = home(false); h.press(key); h.tick(61000); assert.match(h.el('carry-k').textContent, /didn.t start it/);
     h.press(key); assert.deepEqual(asked(h), ['carryon resume', 'carryon resume']);
     const u = upNext(false); u.press(key); u.tick(61000); u.press(key);
     u.v.L.loadedmetadata.slice().forEach((f) => f({})); // a player that was emptied at the end opens the film again first
@@ -105,12 +105,12 @@ for (const key of KEYS) {
       'a pairing code': () => { const t = home(); t.run("showPairing(null, '1234')"); return t; },
       'the address field': () => { const t = home(); t.run("showFind('')"); return t; },
       'the Episodes list': () => { const t = home(); t.el('carry-eps').click(); assert.equal(t.el('eplist').hidden, false); return t; },
-      'the film gone from the Mac': () => { const t = home(); t.press('OK'); t.el('carry-resume').click(); t.sent.length = 0; t.msg({ type: 'lastwatched', gone: 'x' }); assert.equal(t.el('carry-when').textContent, 'No longer on your Mac'); return t; },
+      'the film gone from the Mac': () => { const t = home(); t.press('OK'); t.el('carry-resume').click(); t.sent.length = 0; t.msg({ type: 'lastwatched', gone: 'x' }); assert.equal(t.el('carry-k').textContent, 'No longer on your Mac'); return t; },
       'a request the Mac refused': () => { const t = home(); t.el('carry-resume').click(); const [, f] = t.sent.at(-1); t.msg({ type: 'answer', request: 'carryon', req: f.req, state: 'refused', reason: 'busy' }); assert.equal(t.el('carry-again').hidden, false); t.sent.length = 0; return t; },
       'a film that failed, with the card behind it': () => { const t = page(true); film(t); t.v.error = { code: 4 }; t.v.L.error.forEach((f) => f({})); t.el('home').style.display = 'none'; t.msg(OFFER); assert.equal(t.el('fail').hidden, false); t.sent.length = 0; return t; }
     };
     for (const [name, make] of Object.entries(screens)) {
-      const t = make(), seen = () => JSON.stringify(['carry', 'eplist', 'findbox', 'statusbox', 'pairbox', 'fail', 'carry-lead', 'carry-resume'].map((id) => [id, t.el(id).hidden, t.el(id).style.display, t.el(id).textContent]).concat(t.focus()));
+      const t = make(), seen = () => JSON.stringify(['carry', 'eplist', 'findbox', 'statusbox', 'pairbox', 'fail', 'carry-k', 'carry-resume'].map((id) => [id, t.el(id).hidden, t.el(id).style.display, t.el(id).textContent]).concat(t.focus()));
       const before = seen(); t.did.length = 0; t.press(key); assert.deepEqual([asked(t), t.did, seen()], [[], [], before], name);
     }
   });

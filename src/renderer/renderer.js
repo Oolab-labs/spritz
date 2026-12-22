@@ -1471,7 +1471,7 @@ function showSponsorToast(cat) { toast('⏭ Skipped ' + (SPONSOR_LABEL[cat] || c
 // ---- Settings (persisted in localStorage; the single source of truth for video toggles) ----
 const settingsModal = $('#settings-modal');
 const settings = (() => {
-  const def = { interpolation: false, anime4k: '', skipSponsors: true, subSize: 46, subBg: false, requireVpn: false, resumePrefetch: false, nextEpisodeAhead: false, repeat: 'off', shuffle: false, stillWatching: true };
+  const def = { interpolation: false, anime4k: '', skipSponsors: true, subSize: 46, subBg: false, requireVpn: false, resumePrefetch: false, nextEpisodeAhead: false, continueOnTv: true, repeat: 'off', shuffle: false, stillWatching: true };
   try { return Object.assign(def, JSON.parse(localStorage.getItem('spritz-settings') || '{}')); } catch (e) { return def; }
 })();
 function saveSettings() { try { localStorage.setItem('spritz-settings', JSON.stringify(settings)); } catch (e) {} }
@@ -1501,6 +1501,9 @@ function setRequireVpn(on) { settings.requireVpn = !!on; $('#set-requirevpn').ch
 // "You stopped here" prefetch lives in main (torrent.js); it needs the VPN rule too, since it starts a torrent unasked.
 function pushPrefetchSetting() { try { soda.torrent.prefetchSetting(!!settings.resumePrefetch, !!settings.requireVpn, !!settings.nextEpisodeAhead); } catch (e) {} }
 function setResumePrefetch(on) { settings.resumePrefetch = !!on; $('#set-prefetch').checked = !!on; saveSettings(); pushPrefetchSetting(); }
+// "Continue watching" on the TV: main offers it, so main is told.
+function pushContinueSetting() { try { soda.receiver.continueSetting(!!settings.continueOnTv); } catch (e) {} }
+function setContinueOnTv(on) { settings.continueOnTv = !!on; $('#set-continuetv').checked = !!on; saveSettings(); pushContinueSetting(); }
 function setNextEpisodeAhead(on) { settings.nextEpisodeAhead = !!on; $('#set-nextahead').checked = !!on; saveSettings(); pushPrefetchSetting(); }
 async function refreshVpnState() {
   let v = { active: false }; try { v = await soda.vpnStatus(); } catch (e) {}
@@ -1525,6 +1528,7 @@ function openSettings() {
   $('#set-interp').checked = settings.interpolation; $('#set-anime4k').value = settings.anime4k; $('#set-sponsors').checked = settings.skipSponsors;
   $('#set-subsize').value = String(settings.subSize); $('#set-subbg').checked = settings.subBg; $('#set-requirevpn').checked = settings.requireVpn; $('#set-prefetch').checked = !!settings.resumePrefetch;
   $('#set-nextahead').checked = !!settings.nextEpisodeAhead;
+  $('#set-continuetv').checked = !!settings.continueOnTv;
   $('#set-stillwatching').checked = settings.stillWatching !== false;
   $('#set-cast-hosts').value = settings.castHosts || '';
   refreshVpnState();
@@ -1549,7 +1553,8 @@ $('#set-stillwatching').addEventListener('change', (e) => setStillWatching(e.tar
 $('#set-requirevpn').addEventListener('change', (e) => setRequireVpn(e.target.checked));
 $('#set-prefetch').addEventListener('change', (e) => setResumePrefetch(e.target.checked));
 $('#set-nextahead').addEventListener('change', (e) => setNextEpisodeAhead(e.target.checked));
-pushPrefetchSetting(); // main starts with it off; tell it the saved choice
+$('#set-continuetv').addEventListener('change', (e) => setContinueOnTv(e.target.checked));
+pushPrefetchSetting(); pushContinueSetting(); // main starts with them off; tell it the saved choices
 $('#settings-close').addEventListener('click', closeSettings);
 settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeSettings(); });
 
@@ -2165,7 +2170,7 @@ async function leaveReceiver(resumeLocal, holdTv) {
   refreshCast();
   if (resumeLocal && owner.source === sourceIntent) {
     if (typeof restoreLocalTrackMenus === 'function') restoreLocalTrackMenus();
-    restoreReceiverPosition(position, true);
+    restoreReceiverPosition(position, true); saveProgress(position, true); // its place, now: the saves on the way are up to 5 s apart, and none follows while it is paused here
   }
 }
 // The receiver is already idle, so this is Return to Mac without the Stop command. A Return to Mac
@@ -2180,7 +2185,7 @@ function releaseFromReceiver(lost = false) {
   refreshCast();
   if (owner.source === sourceIntent) {
     if (typeof restoreLocalTrackMenus === 'function') restoreLocalTrackMenus();
-    restoreReceiverPosition(owner.position, false, lost);
+    restoreReceiverPosition(owner.position, false, lost); saveProgress(owner.position, true);
   }
 }
 // The receiver app was quit on the TV mid-film: it closed its session, so no idle report will come. Same as
@@ -2447,6 +2452,8 @@ async function playOnReceiver(r, opts) {
   }
   else { tvRequest.done(); enterReceiver(r, res.mediaId); if (typeof sendEpisodeList === 'function') sendEpisodeList(r, res.mediaId); }
 }
+// The place is saved by those who end the cast (Stop on the TV, Return to Mac), not here: a film on its way to another
+// screen is opened again on the Mac, and would then offer to resume.
 function restoreReceiverPosition(position, byUser, lost = false) {
   soda.player.pause(); soda.player.seek(position); st.paused = true; showIcon('play');
   seek.disabled = false; // off while that TV was off the network, and mpv says "seekable" only when that changes
@@ -2662,6 +2669,7 @@ async function initReceivers() {
     }
     else if (ev.type === 'track-load' && activeReceiver && activeReceiver.id === ev.receiverId && activeReceiver.mediaId === ev.previousMediaId) {
       activeReceiver.mediaId = ev.mediaId; activeReceiver.trackSignature = null; tellTvNext();
+      sendEpisodeList(activeReceiver, ev.mediaId); // the TV shows Episodes only for the film its list came with
     } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500, 'info');
     else if (ev.type === 'track-error' && !leftBehind(ev.receiverId) && filmIsOpen()) toast(ev.why || 'Track selection failed', 3500, 'error');
     else if (ev.type === 'moving') castLoadFailed('moving');

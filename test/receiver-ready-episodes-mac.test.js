@@ -83,12 +83,7 @@ test('a pick plays the row that was shown, even after the folder changed', async
   assert.equal(ready.pickOffered(o, '/m/Show.S01E02.Pilot.mkv', 1.5), null);
   assert.equal(ready.pickOffered(null, '/m/Show.S01E02.Pilot.mkv', 0), null);
 });
-test('main keeps what each TV was offered and picks from it', () => {
-  const main = require('fs').readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
-  assert.match(main, /readyOffered\.set\(receiverId, /);
-  assert.match(main, /readyEpisodes\.pickOffered\(readyOffered\.get\(e\.receiverId\), chosen\.key, e\.play\)/);
-  assert.doesNotMatch(main, /readyEpisodes\.pickRow\(/, 'no fresh listing at pick time');
-});
+// That a pick is answered from the list the TV was offered, not from the folder as it is by then: continue-watching-mac.test.js.
 
 // Review 2026-12-21 #4: the card waited on a folder listing with no time limit, even for a share already found slow.
 test('the episode list gives up on a folder that does not answer in time', async () => {
@@ -102,7 +97,7 @@ test('a slow source gets its card without an episode list', async () => {
   const e = { key: '/Volumes/nas/Show.S01E02.mkv', title: 'Show S01E02', at: 1 };
   const c = await last.choose(e, { historyGet: () => ({ pos: 600, dur: 2700 }), check: async () => ({ slow: true }), nextLocal: async () => null, frame: async () => null });
   assert.equal(c.slow, true);
-  const main = require('fs').readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
-  assert.match(main, /if \(c\.slow\) return c\.offer;/);
-  assert.match(main, /readyEpisodes\.offerFor\(c\.key, siblingsOf, noted && noted\.pack, \{ timeoutMs: READY_LIST_MS \}\)/);
+  const offers = require('../src/main/receiver-continue').create({ store: { list: () => [e] }, choose: async () => c, episodes: () => assert.fail('its folder was read') });
+  const o = await offers.offer('lg', false);
+  assert.equal(o.title, 'Show · S01E02'); assert.equal('episodes' in o, false);
 });

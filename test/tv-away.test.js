@@ -80,7 +80,7 @@ test('Mac: if the TV closes Spritz after leaving, the hand-back note says it lef
   const fn = (name) => { const a = renderer.indexOf('function ' + name + '('), b = renderer.indexOf('\n}\n', a); assert.ok(a >= 0 && b > a, name); return renderer.slice(a, b + 2); };
   const calls = [];
   const ctx = { activeReceiver: { id: 'lg-1', away: true, source: 2, position: 67 }, sourceIntent: 1, setPlaybackEngine() {}, document: { body: { classList: { remove() {} } } },
-    castOverlay: { classList: { add() {} } }, volSlider: {}, muteBtn: {}, refreshCast() {}, restoreReceiverPosition: (...a) => calls.push(a) };
+    castOverlay: { classList: { add() {} } }, volSlider: {}, muteBtn: {}, refreshCast() {}, saveProgress() {}, restoreReceiverPosition: (...a) => calls.push(a) };
   vm.createContext(ctx);
   vm.runInContext(fn('releaseFromReceiver') + 'sourceIntent = 2; releaseFromReceiver();', ctx);
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [[67, false, 'away']]);

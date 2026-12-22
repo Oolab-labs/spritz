@@ -15,30 +15,30 @@ function ready(answers = true) {
   return Object.assign(t, {
     req: () => t.sent[t.sent.length - 1][1].req,
     say: (a, req) => t.msg(Object.assign({ type: 'answer', request: 'carryon', req: req === undefined ? t.asked : req }, a)),
-    lead: () => t.el('carry-lead').hidden ? null : t.el('carry-lead-t').textContent,
-    help: () => t.el('carry-lead-h').hidden ? '' : t.el('carry-lead-h').textContent,
+    lead: () => t.el('carry-ic').hidden ? null : t.el('carry-k').textContent, // the sign beside the top line: it is about the request
+    help: () => t.el('carry-when').textContent,
     buttons: () => ['carry-resume', 'carry-start', 'carry-again', 'carry-eps', 'carry-cancel'].filter((b) => !t.el(b).hidden),
     resume() { t.run("carryOn('resume')"); t.asked = t.req(); }
   });
 }
 const OPENING = { state: 'working', stage: 'opening' };
 
-test('Resume: the card says the Mac is opening it, with no button that does nothing', () => {
+test('Resume: the top line says the Mac is opening it, and the one button is Cancel', () => {
   const t = ready(); t.resume();
   assert.ok(Number.isInteger(t.asked), 'the request is numbered');
   assert.equal(t.lead(), 'Opening on your Mac…');
-  assert.deepEqual(t.buttons(), []);
+  assert.deepEqual([t.buttons(), t.focus()], [['carry-cancel'], 'carry-cancel']);
 });
 
-test('after 15 s it says it is still opening and offers Cancel, for as long as the Mac says it is working', () => {
+test('after 15 s it says it is still opening, for as long as the Mac says it is working', () => {
   const t = ready(); t.resume(); t.say(OPENING);
   t.tick(15100);
-  assert.equal(t.lead(), 'Still opening on your Mac');
+  assert.equal(t.lead(), 'Still opening on your Mac…');
   assert.match(t.help(), /minute or more/);
   assert.deepEqual(t.buttons(), ['carry-cancel']);
   assert.equal(t.focus(), 'carry-cancel');
   for (let i = 0; i < 12; i++) { t.tick(20000); t.say(OPENING); }
-  assert.equal(t.lead(), 'Still opening on your Mac', 'four minutes in, still waiting: the Mac is working on it');
+  assert.equal(t.lead(), 'Still opening on your Mac…', 'four minutes in, still waiting: the Mac is working on it');
 });
 
 test('a Mac that says nothing for a minute is reported as not answering', () => {
@@ -127,9 +127,9 @@ test('an older Mac: the card behaves as before', () => {
   const t = ready(false); t.run("carryOn('resume')");
   assert.deepEqual(JSON.parse(JSON.stringify(t.sent)), [['carryon', { from: 'resume' }]]);
   assert.equal(t.el('carry-resume').textContent, 'Starting…');
-  assert.equal(t.lead(), null);
+  assert.ok(!t.buttons().includes('carry-cancel'), 'it cannot be cancelled there');
   t.tick(60100);
-  assert.match(t.el('carry-when').textContent, /didn.t start it/);
+  assert.match(t.lead(), /didn.t start it/);
 });
 
 // ---- during a film ----
@@ -170,7 +170,7 @@ test('a failed episode ends the old one, and its screen says why (decided 2026-1
 test('back on the Ready screen after that, the card still says which episode did not start', () => {
   const t = picking(); t.say({ state: 'failed', reason: 'download' }); t.tick(9000);
   t.run('stop()'); t.msg(offer());
-  assert.match(t.el('carry-when').textContent, /^E2 didn’t start/);
+  assert.equal(t.el('carry-k').textContent, 'E2 didn’t start');
   assert.equal(t.el('carry-resume').textContent, 'Resume');
 });
 
@@ -192,7 +192,7 @@ test('before Cancel shows, OK still pauses and Back still asks twice', () => {
 test('Stop while the next episode is opening: no stale note later', () => {
   const t = picking(); t.say(OPENING); t.press('STOP'); t.tick(140000);
   film(t); t.run('stop()'); t.msg(offer());
-  assert.doesNotMatch(t.el('carry-when').textContent, /didn.t start/);
+  assert.doesNotMatch(t.el('carry-k').textContent, /didn.t start/);
 });
 
 test('Play on Up next stays quiet unless it is slow or fails', () => {

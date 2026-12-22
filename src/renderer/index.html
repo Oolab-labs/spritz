@@ -303,18 +303,23 @@
       </div>
       <div class="setting-row">
         <div class="setting-text"><div class="setting-name">Get the next episode ready</div>
-          <div class="setting-desc">When an episode of a season pack is fully downloaded, fetch the first minute of the next one, so it starts sooner. Off by default.</div></div>
+          <div class="setting-desc">Once an episode of a season pack has downloaded, fetch the first minute of the next one. Off by default.</div></div>
         <label class="switch"><input type="checkbox" id="set-nextahead" aria-label="Get the next episode ready" /><span class="switch-track"></span></label>
       </div>
       <div class="setting-row">
-        <div class="setting-text"><div class="setting-name">TV addresses (manual)</div>
-          <div class="setting-desc">Comma-separated IPs to probe directly, for when a TV never shows up on its own. Discovery still runs normally.</div></div>
-        <input type="text" id="set-cast-hosts" aria-label="Manual TV addresses" class="setting-input" placeholder="192.168.1.8, 192.168.1.20" spellcheck="false" />
+        <div class="setting-text"><div class="setting-name">Continue watching on the TV</div>
+          <div class="setting-desc">The Spritz TV app lists the last films and shows played on that TV, up to 8. When off, it offers only the last one.</div></div>
+        <label class="switch"><input type="checkbox" id="set-continuetv" aria-label="Continue watching on the TV" /><span class="switch-track"></span></label>
       </div>
       <div class="setting-row">
         <div class="setting-text"><div class="setting-name">Get ready for Resume on the TV</div>
-          <div class="setting-desc">When the TV offers to resume a torrent episode, start fetching it right away so Resume starts sooner. This joins the torrent before you press anything and uses up to two pieces per offer. Off by default.</div></div>
+          <div class="setting-desc">Start fetching a torrent episode as soon as the TV offers to resume it. This joins the torrent before you press anything and uses up to two pieces per offer. Off by default.</div></div>
         <label class="switch"><input type="checkbox" id="set-prefetch" aria-label="Get ready for Resume on the TV" /><span class="switch-track"></span></label>
+      </div>
+      <div class="setting-row wide">
+        <div class="setting-text"><div class="setting-name">TV addresses (manual)</div>
+          <div class="setting-desc">Comma-separated IPs to probe directly, for when a TV never shows up on its own. Discovery still runs normally.</div></div>
+        <input type="text" id="set-cast-hosts" aria-label="Manual TV addresses" class="setting-input" placeholder="192.168.1.8, 192.168.1.20" spellcheck="false" />
       </div>
       <div class="modal-actions"><button class="btn primary" id="settings-close">Done</button></div>
     </div>

@@ -24,7 +24,7 @@ function mainProcess({ lan, storePath, now, offer, toWindow, seekable }) {
     ipcMain: { on: (name, f) => { on[name] = f; }, handle: (name, f) => { on[name] = f; } }, send: (_, ev) => toWindow(ev),
     require: (n) => n === './lanserver' ? () => ({ teardown() {}, vodEpoch: () => (seekable ? { current: { id: 'e1' } } : null), vodSeek: (sec, done) => { done({ kind: 'in-epoch', localSec: sec }); }, airplayMediaPlaylist: () => '' }) : require(n[0] === '.' ? path.join(__dirname, '../../src/main', n) : n),
     createReceiverService: (o) => (ctx.service = createReceiverService({ ...o, storePath, now, beaconPort: 0, onLog() {} })), app: { getPath: () => '' }, computerName: async () => 'Mac',
-    lastWatchedOffer: offer, lastWatchedChoice: async () => ({ key: FILM, offer: { title: 'Film' } }), lastStore: { forget() {} }, history: { flush() {} }, receivers: null, mainWindow: null,
+    continueOnTv: true, tvOffers: { offer, pictures: async () => {}, forget() {}, request: async () => ({ key: FILM, title: 'Film', resume: true }) }, lastStore: { forget() {} }, history: { flush() {} }, receivers: null, mainWindow: null,
     resolveCastable: (src, done, ...rest) => { if (rest.length) ctx.prepared = done; return none; }, receiverTitle: path.basename, receiverTimelineTransport: () => ({}), presentTargets: (l) => l,
     subLanguage: { pick: () => 'off' }, subDelayFor: () => 0, macAudioOrdinal: () => null, receiverSourceWaiting: () => false, externalSubs: [],
     mpvAddon: { command() {}, setProperty() {} }, mpvGuard: { allowCommand: () => true }, mpvPos: () => 0, mpvLastUrl: null, castEngine: 'mpv', engineLog: [], ENGINE_OK: {}, castMkv: null, apAddon: null,

@@ -56,7 +56,7 @@ async function home(fn, { older = [], macName = () => 'Office Mac' } = {}) {
     async offered() { const n = heard; assert.equal(await mac.announceLast(mac.targets()[0].id), true); await until('the offer', () => heard > n); },
     forgets() { offer = null; mac.revoke(mac.targets()[0].id); },
     card: () => t.el('carry').hidden ? null : t.el('carry-name').textContent,
-    lead: () => t.el('carry-lead').hidden ? null : t.el('carry-lead-t').textContent
+    lead: () => t.el('carry-ic').hidden ? null : t.el('carry-k').textContent
   };
   try { await fn(h); } finally {
     hangUp(); mac.stop();
@@ -83,7 +83,7 @@ test('just paired: the TV says which Mac it is connected to, not the one it knew
   await home(async (h) => {
     h.t.run("rememberMacName('Old Mac')");
     await h.pair();
-    assert.equal(h.t.el('conn').textContent, 'Connected to Office Mac');
+    assert.equal(h.t.el('conn').textContent, 'Office Mac');
   });
 });
 
@@ -125,11 +125,11 @@ test('paired with an older Mac: the TV keeps its own timers, whatever Mac it kne
     h.t.run('macAnswers = true'); // the Mac before this one answered
     await h.pair(); await h.offered();
     h.t.el('carry-resume').click();
-    assert.equal(h.lead(), null);
+    assert.equal(h.t.el('carry-cancel').hidden, true, 'it cannot be cancelled there');
     assert.equal(h.t.el('carry-resume').textContent, 'Starting…');
     assert.equal(h.t.el('conn').textContent, 'Connected');
     h.t.tick(60100);
-    assert.match(h.t.el('carry-when').textContent, /didn.t start it/);
+    assert.match(h.t.el('carry-k').textContent, /didn.t start it/);
   }, { older: ['answers', 'macName'] });
 });
 

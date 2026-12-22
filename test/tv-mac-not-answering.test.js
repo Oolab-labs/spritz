@@ -57,8 +57,7 @@ test('it connects by itself when the Mac answers, and the words and button go', 
   assert.equal(s.t.el('quietactions').hidden, true);
   s.t.run('authed=true; setConn(true,null)'); s.t.tick(3000);
   assert.equal(s.text('hint'), 'Ready to play');
-  assert.equal(s.t.el('lede').hidden, true);
-  assert.equal(s.t.el('eyebrow').hidden, false);
+  assert.equal(s.text('lede'), 'Choose something in Spritz on your Mac.');
 });
 
 test('a Mac with no name is "your Mac"', () => {
