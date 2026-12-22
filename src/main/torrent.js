@@ -228,7 +228,13 @@ module.exports = function createTorrent(send, opts = {}) {
   // underran mpv. Then it followed playFrac every tick. Now it follows whoever criticalAuthority
   // says — which for plain playback is still the viewer, exactly as before.
   const aim = createCriticalAim();
-  function setPlayhead(frac, durationSec) { aim.setPlayhead(frac, durationSec); }
+  // The player goes on reporting the old film while the next one is fetched, so a length counts for a file only once the
+  // player has been given it. For the log; the buffer estimate takes the last length it heard.
+  let given = null, timed = null;
+  function setPlayhead(frac, durationSec) {
+    if (durationSec > 0 && given && given === activeFile) timed = given;
+    aim.setPlayhead(frac, durationSec);
+  }
   function refreshCritical() { aim.refresh(active, activeFile); }
 
   // Contiguous downloaded bytes ahead of the play head: the runway before playback starves.
@@ -264,7 +270,7 @@ module.exports = function createTorrent(send, opts = {}) {
     refreshCritical();
     if (upcoming && activeFile && activeFile.progress >= 1) fetchAhead();
     logSelections();
-    if (swarmLog && activeFile) swarmLog.tick(active, { need: aim.duration() > 0 ? activeFile.length / aim.duration() : 0, complete: activeFile.progress >= 1 });
+    if (swarmLog && activeFile) swarmLog.tick(active, { file: activeFile, need: timed === activeFile ? activeFile.length / aim.duration() : 0, complete: activeFile.progress >= 1 });
     const ahead = bytesAheadOfPlayhead();
     // Reported, not acted on. Knowing "this stalls in about 20 seconds" is worth telling the user;
     // reacting by widening the urgent set would add contention exactly when the swarm is short of
@@ -340,7 +346,7 @@ module.exports = function createTorrent(send, opts = {}) {
       // priority, still walked head-first: the tail never came early, and the background download
       // rose to priority 1, splitting peer slots with mpv's own reads. When mpv needs MKV Cues or a
       // tail moov it reads them itself, which makes its own priority-1 stream selection.
-      const ready = (why) => { if (readied) return; readied = true; tlog('READY after ' + (Date.now() - t0) + 'ms (' + why + ') peers=' + active.numPeers + ' speed=' + Math.round(active.downloadSpeed / 1024) + 'KB/s -> ' + url); send('torrent:ready', { url }); };
+      const ready = (why) => { if (readied) return; readied = true; given = file; tlog('READY after ' + (Date.now() - t0) + 'ms (' + why + ') peers=' + active.numPeers + ' speed=' + Math.round(active.downloadSpeed / 1024) + 'KB/s -> ' + url); send('torrent:ready', { url }); };
       const check = () => {
         if (readied || !current() || activeFile !== file) return; // superseded (file switch / cancel)
         let have = 0; const total = headEnd - file._startPiece;
@@ -688,7 +694,7 @@ module.exports = function createTorrent(send, opts = {}) {
     // come here. So moving the playhead is the honest record of a viewer seek, not an
     // impersonation; and it is still what keeps the tick from re-aiming at where the receiver used
     // to be, since with no active producer the tick follows the viewer.
-    setPlayhead(byteStart / file.length, mediaDuration);
+    aim.setPlayhead(byteStart / file.length, mediaDuration);
 
     tlog('seek: byte ' + byteStart + ' needs pieces ' + win.at + '-' + win.end + ' — prioritising');
     // Deliberately no t.select(win.at, win.end, 1) here. The window lies inside the whole-file p0
