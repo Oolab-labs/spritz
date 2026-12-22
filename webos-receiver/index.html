@@ -1755,7 +1755,8 @@ function onMessage(m) {
     /* Reached only if this TV asked to pair on this socket (receiver-trust.js accepts). */
     pairRequested = false;
     writeToken(m.token);
-    authed = true;
+    authed = true; macAnswers = m.answers === true; /* as in auth.ok, which comes only after a reconnect */
+    rememberMacName(m.macName);
     refusal = null;
     backoff = RECONNECT_MIN;
     hidePairing();
