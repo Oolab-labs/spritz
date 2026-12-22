@@ -314,13 +314,17 @@ test('an authenticated reconnect while playing does NOT load', async () => {
   }, { seed: 'lg-1' });
 });
 
-test('a receiver that FINISHED the film is loaded again', async () => {
-  await withService(async ({ svc, port, token }) => {
+// It used to be: that restarted the film over the Up next card (2026-12-22, test/up-next-drop-no-reload.test.js).
+test('a receiver that comes back having FINISHED the film is not sent it again; choosing it again plays it', async () => {
+  await withService(async ({ svc, port, token, logs }) => {
     const { c } = await authed(port, token, 'lg-1', null);
     svc.play('lg-1', { mediaId: 'm1', url: 'http://mac/a.m3u8' });
     await c.next('load');
     c.close();
     const again = await authed(port, token, 'lg-1', { mediaId: 'm1', currentTime: 5980, state: 'ended' });
+    assert.equal(await again.c.quiet('load'), true, 'the finished film was started again');
+    assert.ok(logs.join('\n').includes('adopted existing playback at 5980.0s (ended)'), 'and the log says why');
+    svc.play('lg-1', { mediaId: 'm1', url: 'http://mac/a.m3u8' });
     const load = await again.c.next('load');
     assert.equal(load.mediaId, 'm1', 'a finished film should be reloadable');
     again.c.close();

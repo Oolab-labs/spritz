@@ -900,7 +900,6 @@ if (!gotLock) {
       if (String(command) === 'seek') return seekReceiver(String(receiverId || ''), arg);
       // An episode change ended without the TV getting the next one: nothing is coming to replace the old stream.
       if ((command === 'let-go' || command === 'answer' && arg && arg.state === 'failed') && outgoing.keptFor(String(receiverId || ''))) outgoing.release('the next episode did not start');
-      if (command === 'let-go') return { ok: true };
       if (String(command) === 'stop') {
         retireReceiverRequest(String(receiverId || ''));
         applyStreamCache(mpvLastUrl);
