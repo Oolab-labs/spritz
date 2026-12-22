@@ -44,6 +44,7 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
   const reg = registry || R.emptyRegistry();
   const saved = () => { try { if (onRegistryChange) onRegistryChange(reg); } catch (e) {} };
   const log = (m) => { try { if (onLog) onLog(m); } catch (e) {} };
+  const nameOfMac = () => { try { return typeof macName === 'function' ? macName() : null; } catch (e) { return null; } };
   const hub = new EventEmitter();
   const attachedServers = new Set();
   const conns = new Map();   // sessionId -> conn
@@ -221,9 +222,7 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
       return;
     }
     // r.controllerProof answers the television's challenge, so it can tell it reached its own Mac.
-    let name = null;
-    try { name = typeof macName === 'function' ? macName() : null; } catch (e) { name = null; }
-    const ok = proto.authOk(sessionId, { receiverId: r.receiverId, displayName: r.displayName, proof: r.controllerProof, macName: name });
+    const ok = proto.authOk(sessionId, { receiverId: r.receiverId, displayName: r.displayName, proof: r.controllerProof, macName: nameOfMac() });
     if (alreadyAuthenticated) {
       send(sessionId, ok);
       return; // acknowledge a duplicate proof without replaying session adoption/load events
@@ -311,8 +310,8 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
     log('receiver: pairing succeeded for ' + R.short(r.receiverId));
     // The credential crosses the wire exactly here, once, immediately after a human approved it.
     send(r.sessionId, proto.pairAccepted(r.sessionId, { receiverId: r.receiverId, token: r.token,
-      displayName: (conn.receiver && conn.receiver.name) || null }));
-    hub.emit('paired', { sessionId: r.sessionId, receiverId: r.receiverId });
+      displayName: (conn.receiver && conn.receiver.name) || null, macName: nameOfMac() }));
+    hub.emit('paired', { sessionId: r.sessionId, receiverId: r.receiverId, receiver: conn.receiver });
     replayHello(conn);
     return { ok: true, receiverId: r.receiverId };
   }

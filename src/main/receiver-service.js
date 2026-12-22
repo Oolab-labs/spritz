@@ -289,10 +289,11 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       // learn which television it is now, or it stayed unattributed and the television showed as
       // "offline" in the device list seconds after a successful pairing. Seen in the real UI.
       const s = sessions.get(e.sessionId);
-      if (s) Object.assign(s, { receiverId: e.receiverId, since: clock() });
+      if (s) Object.assign(s, { receiverId: e.receiverId, since: clock(), version: e.receiver && e.receiver.version });
       log(R.short(e.receiverId) + ' paired');
       emitTargets();
       ev.emit('pairing', targets.pendingFrom({ pending: h.pending() }));
+      announceLast(e.receiverId); // as for a TV that signed in: its last film, or that there is none any more
     });
     h.on('revoked', () => { emitTargets(); });
 
