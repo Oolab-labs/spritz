@@ -808,6 +808,8 @@ if (typeof document !== 'undefined' && document.addEventListener) {
 /* end The TV left Spritz */
 
 function report(state, extra) {
+  /* The film is over, and changing its subtitle timing with it: kept, and said first, while the Mac still takes it. */
+  if (state === 'ended' && timingOpen) closeTiming(true);
   lastState = state;
   var f = [];
   for (var k in flags) if (flags[k]) f.push(k);
@@ -2141,8 +2143,8 @@ function applySubtitleDelay() {
 var timingOpen = false, timingStart = 0;
 function paintTiming() { el('nudge-num').textContent = SpritzSubtitleTiming.number(media.subDelay || 0); }
 function openTiming() { timingOpen = true; timingStart = media.subDelay || 0; hideUi(); paintTiming(); el('nudge').hidden = false; }
-/* A film ending or being replaced takes its own panel and notices with it. An open timing change was never confirmed, so
- * it is dropped, not sent: by now media may be the next film (review 2026-12-15). */
+/* A film stopped or replaced takes its own panel and notices with it. An open timing change was never confirmed, so it is
+ * dropped, not sent: by now media may be the next film (review 2026-12-15). A film that plays to its end keeps it: report(). */
 function dropFilmPanels() {
   if (typeof timingOpen !== 'undefined' && timingOpen) { timingOpen = false; el('nudge').hidden = true; }
   if (typeof clearToast === 'function') clearToast();
