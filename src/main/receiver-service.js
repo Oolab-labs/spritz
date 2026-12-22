@@ -58,12 +58,14 @@ function clearPlayback(s) {
 // common development ports (3000/5000/8000/8080/8099) — a beacon that lost its port to another
 // process would log a line nobody reads, and discovery would silently stop working.
 const BEACON_PORT = 7737;
+// Between tries when that port is taken, most likely by the previous copy of Spritz still closing.
+const BEACON_RETRY_MS = 5000;
 
 // How long a TV that dropped off mid-film (switched off, off the Wi-Fi: no close frame) may take to come back
 // before it is lost contact and the Mac takes the film back. The outage is waited out on purpose — a TV that
 // returns resumes — but it was waited out forever: "casting" with a frozen clock until the viewer pressed Stop.
 const LOST_AFTER_MS = 2 * 60 * 1000;
-function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelectTrack, macName, lastWatched, lostAfterMs = LOST_AFTER_MS } = {}) {
+function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelectTrack, macName, lastWatched, lostAfterMs = LOST_AFTER_MS, beaconRetryMs = BEACON_RETRY_MS } = {}) {
   const clock = now || (() => Date.now());
   const lostTimers = new Map(); // receiverId -> timer, while a TV holding the film is away
   const cancelLost = (id) => { const t = lostTimers.get(id); if (t) { clearTimeout(t); lostTimers.delete(id); } };
@@ -79,6 +81,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
   let attachedTo = null;     // the http.Server the hub is currently bound to
   let upgradeHandler = null; // our listener on that server, so stop() can remove it
   let beacon = null;         // the fixed-port discovery responder
+  let beaconRetry = null;    // its next try, after the port was taken
 
   function detachUpgrade() {
     if (attachedTo && upgradeHandler) {
@@ -225,7 +228,8 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
 
   // One question, one answer, nothing else. Every other path is refused: this is a beacon, not a
   // server, and it is reachable by anything on the network before any trust exists.
-  function startBeacon() {
+  // `again`: a later try. The first failure is logged, and then only the success.
+  function startBeacon(again) {
     if (beacon) return;
     const want = Number.isFinite(beaconPort) ? beaconPort : BEACON_PORT;
     const s = http.createServer((req, res) => {
@@ -257,8 +261,16 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       res.end(req.method === 'HEAD' ? undefined : body);
     });
     // A beacon that cannot bind must not stop Spritz: another instance may already hold the port,
-    // and everything except discovery still works.
-    s.on('error', (e) => { log('discovery beacon could not listen — ' + e.message); if (beacon === s) beacon = null; });
+    // and everything except discovery still works. It keeps trying, or no TV could find this Mac
+    // until Spritz was started again.
+    s.on('error', (e) => {
+      s.close();                     // a beacon that is already answering can fail too, and would keep the port
+      if (beacon !== s) return;      // stopped meanwhile
+      beacon = null;
+      if (!again) log('discovery beacon could not listen — ' + e.message + '; it keeps trying');
+      beaconRetry = setTimeout(() => startBeacon(true), beaconRetryMs);
+      beaconRetry.unref();           // waiting must not keep Spritz from quitting
+    });
     // Recorded BEFORE listen completes, so that a stop() arriving in the same tick as start() —
     // the application quitting at once, or a caller that never yields — has something to close.
     // Recording it only in the listen callback left that stop() with nothing to do, after which the
@@ -865,6 +877,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     detachUpgrade();
     try { if (beacon) beacon.close(); } catch (e) {}
     beacon = null;
+    clearTimeout(beaconRetry);
     try { if (hub) hub.teardown(); } catch (e) {}
     hub = null;
     sessions.clear();
