@@ -69,7 +69,7 @@ test('the card goes without a next film (the Mac went quiet): the film still say
   const t = page(); t.end(); t.card(); t.tick(5000);
   assert.equal(t.el('upnext').hidden, true);
   t.run('paint()');
-  assert.equal(t.el('state-label').textContent, 'Finished');
+  assert.match(t.el('chips').textContent, /^Finished/);
   assert.equal(t.el('pos').style.transform, 'translateX(0%)', 'the bar stays full');
 });
 
