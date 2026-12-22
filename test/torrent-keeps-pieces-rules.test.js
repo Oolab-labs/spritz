@@ -118,6 +118,13 @@ test('nobody sharing: an episode that opens from what is here plays on; one that
   f.torrent.selectFile(1); f.fire(STALL); assert.match(f.errors()[0], /no seeders/);
 });
 
+test('an episode that is all here has no use for anyone sharing, whoever plays it', async (t) => {
+  const f = fixture(t); await f.open(magnet('a'), 5, 6, 7, 8, 9); f.torrent.selectFile(1); f.torrent.cancel();
+  const b = await f.open(magnet('a')); b.files[1].progress = 1; f.torrent.selectFile(1); // a DLNA TV took it before the Mac's player had it open
+  f.fire(STALL); assert.deepEqual(f.errors(), []);
+  f.torrent.selectFile(0); f.fire(STALL); assert.match(f.errors()[0], /no seeders/);
+});
+
 test('one new piece after opening again is enough to call the swarm alive', async (t) => {
   const f = fixture(t); await f.open(magnet('a'), 0); f.torrent.cancel();
   const b = await f.open(magnet('a')); f.torrent.selectFile(1); b.get(9); f.fire(STALL);

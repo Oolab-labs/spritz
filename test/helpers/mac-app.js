@@ -85,6 +85,7 @@ async function macApp({ file = '/Film.mkv', torrent = {} } = {}) {
     const give = (what, url, cb, ...rest) => { const go = () => { if (refuses === what) return cb(null); served.add(url); cb(url, ...rest); }; if (held.what === what) held.go = go; else setImmediate(go); };
     const hlsGone = () => { if (served.delete(HLS)) opts.onAirplayHlsGone(); };
     return loose({ serveVod: (_f, _o, cb) => { cb(null); }, serveHls: (_f, cb) => give('hls', HLS, cb, []), prepareCast: (_f, cb) => give('file', 'http://mac/file/film.mp4', cb, []), serve: (_f, cb) => give('dlna', 'http://mac/file/film.mkv', cb),
+      serveDlna: (url, _type, cb) => give('dlna', 'http://mac/dlna/' + url.split('/').pop(), cb), // a torrent's film, as it is
       serveMkv: (_f, o, cb) => { origin = o.startSec; give('cast', 'http://mac/mkv/film', cb, [], [], 0, LENGTH, []); }, castOrigin: () => origin, castMime: () => 'video/mp4', vodEpoch: () => null, vodLogical: null, vodSourceDuration: null,
       airplayMediaPlaylist: () => served.has(HLS) ? PLAYLIST : null, avCompatible: () => true, lanAddress: () => 'mac', hasLiveCastStream: () => false, holdReadyAirplayPrep: () => () => {}, retireReceiverHls: hlsGone, cancelActive() { hlsGone(); served.clear(); } });
   }, { receiverSubPick: () => null });
@@ -106,7 +107,7 @@ async function macApp({ file = '/Film.mkv', torrent = {} } = {}) {
   const fake = {
     electron: { BrowserWindow: Win, ipcMain: { on: (n, f) => { on[n] = f; }, handle: (n, f) => { handle[n] = f; } }, Menu: loose({}), shell: loose({}), dialog: loose({}), clipboard: loose({}), powerSaveBlocker: loose({ start: () => 1 }),
       screen: loose({ getAllDisplays: () => [{ workArea: area, bounds: area }] }), app: loose(Object.assign(new EventEmitter(), { commandLine: loose({}), requestSingleInstanceLock: () => true, getPath: () => data, getVersion: () => '0', isReady: () => true, whenReady: () => Promise.resolve() })) },
-    './torrent': () => loose({ registerProducer: () => null, completeFile: () => null, ...torrent }), './lanserver': lanserver, './cast': () => loose(tv), './dlna': () => loose(dl), './receiver-service': (opts) => { serviceLan = opts.lan; return svc; },
+    './torrent': () => loose({ registerProducer: () => null, completeFile: () => null, ensureIndexForCast: (go) => { go(); }, ...torrent }), './lanserver': lanserver, './cast': () => loose(tv), './dlna': () => loose(dl), './receiver-service': (opts) => { serviceLan = opts.lan; return svc; },
     './history': () => loose({ get: (k) => past[k] || null, save: (src, pos, dur) => { past[src] = { src, pos, dur }; }, recents: () => [], getPref: () => null }),
     './device-memory-store': () => loose({ keyFor: () => null, profileFor: (_k, c) => c }), './computer-name': { computerName: async () => 'Mac' }, './mpv-log': { createMpvLog: () => ({ handle: () => false }) },
     './credits': { createWatcher: () => () => {}, find: async () => null, onThisMac: async () => false }, child_process: { spawn() { throw new Error('no programs in a test'); } }
