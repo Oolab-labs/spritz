@@ -202,7 +202,7 @@ test('an episode picked on the TV\'s home screen starts from its beginning when 
 // ---- the window ----
 function resume(entry, over) {
   const r = read('src/renderer/renderer.js'), offers = [], seeks = [];
-  const ctx = Object.assign({ currentKey: '/tv/Show.S01E04.mkv', currentTitle: '', engine: 'mpv', resumeReady: false, lastSaveT: 0, pendingResume: null, resumeFloor: 0,
+  const ctx = Object.assign({ currentKey: '/tv/Show.S01E04.mkv', currentTitle: '', engine: 'mpv', resumeReady: false, lastSaveT: 0, pendingResume: null, resumeFloor: 0, handBackNote: null,
     st: { duration: 2100 }, subtitleOwner: () => ({}), ownsSubtitle: () => true, showResume: (p) => offers.push(p), updateNowPlaying() {},
     soda: { history: { get: async () => entry, save() {} }, player: { seek: (p) => seeks.push(p) } } }, over);
   vm.createContext(ctx);

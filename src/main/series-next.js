@@ -22,19 +22,29 @@ function parse(name) {
   return null;
 }
 
-function nextInSeries(files, current) {
+// The nearest episode beyond `current` in one direction: step 1 is after it, -1 before it.
+function inSeries(files, current, step) {
   const cur = parse(current);
   if (!cur) return null;
+  const beyond = (a, b) => step * (a.season - b.season || a.episode - b.episode) > 0;
   let best = null, bestEp = null;
   for (const f of files) {
     if (f === current) continue;
     const p = parse(f);
-    if (!p || p.key !== cur.key) continue;
-    const after = p.season > cur.season || (p.season === cur.season && p.episode > cur.episode);
-    if (!after) continue;
-    if (!bestEp || p.season < bestEp.season || (p.season === bestEp.season && p.episode < bestEp.episode)) { best = f; bestEp = p; }
+    if (!p || p.key !== cur.key || !beyond(p, cur)) continue;
+    if (!bestEp || beyond(bestEp, p)) { best = f; bestEp = p; }
   }
   return best;
 }
+const nextInSeries = (files, current) => inSeries(files, current, 1);
 
-module.exports = { nextInSeries, parse };
+// What CH− on the TV goes back to: the episode before, or null. A folder without episodes has no series to stay in, and
+// there it is the file before. A lone number only makes an episode beside another file with the same text around it: on
+// its own it is as likely the x264 or 720p in a film's name.
+function previousInFolder(files, current) {
+  const keys = files.map(parse).filter(Boolean).map((p) => p.key), lone = keys.filter((k) => k.startsWith('n|'));
+  const episodes = lone.length < keys.length || new Set(lone).size < lone.length;
+  return episodes ? inSeries(files, current, -1) : files[files.indexOf(current) - 1] || null;
+}
+
+module.exports = { nextInSeries, previousInFolder, parse };

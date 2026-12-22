@@ -23,6 +23,7 @@
     if (name === 'Right') return { focus: 1 };
     if (name === 'Enter') return { choice: focus === 1 ? 'cancel' : 'play' };
     if (name === 'Back') return { choice: 'cancel' };
+    if (name === 'Play') return { choice: 'play' }; /* the Play keys: the primary button, whichever has the focus */
     return {};
   }
   var api = { view: view, key: key };

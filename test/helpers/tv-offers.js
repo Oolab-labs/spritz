@@ -28,7 +28,7 @@ function mac(t, { finishedOf = (h) => require('../../src/main/finished').finishe
     receivers: { on: (n, f) => { on[n] = f; }, targets: () => [{ id: TV }], announceLast: (id, opts) => { did.announced.push((opts && opts.gone) || id); }, command: (_id, _type, a) => did.answers.push([a.state, a.reason, a.req]) },
     send: (_channel, e) => did.events.push([e.key, e.title, e.resume, e.req]) };
   vm.createContext(ctx);
-  vm.runInContext([line(/\nconst \{ nextInSeries \}[^\n]*/), line(/\nconst siblingOrder[^\n]*/), slice("  const receiverLast = require('./receiver-last');", "  const deviceMemory = require('./device-memory-store')"),
+  vm.runInContext([line(/\nconst \{ nextInSeries\b[^\n]*/), line(/\nconst siblingOrder[^\n]*/), slice("  const receiverLast = require('./receiver-last');", "  const deviceMemory = require('./device-memory-store')"),
     slice('  async function siblingsOf(p) {', "  app.on('activate'"), slice("    receivers.on('carryon'", "    receivers.on('track-request-error'"),
     'this.api = { tvOffers, lastStore, all: () => continueOnTv };'].join('\n'), ctx);
   const plain = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v))), { tvOffers, lastStore, all } = ctx.api;

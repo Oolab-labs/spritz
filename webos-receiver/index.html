@@ -777,9 +777,23 @@ function send(type, fields) {
  * keep their own timers. The numbers start anywhere: an answer meant for this app's last run must not match. */
 var macAnswers = false, reqSeq = Math.floor(Math.random() * 1e6);
 function sendAsk(type, fields) {
+  while (cancelledAsks().indexOf(reqSeq + 1) >= 0) reqSeq++; /* cancelled before the app was last closed: its film is turned away */
   var req = macAnswers ? ++reqSeq : null;
   if (req !== null) fields.req = req;
   return send(type, fields) ? { req: req } : null;
+}
+/* Requests cancelled here, by number. A Cancel pressed while out of touch never reached the Mac, which sent the film all
+ * the same once the TV was back (2026-12-22). So the TV turns that film away, and says Cancel again whenever the Mac
+ * shows it is still at it. The last 20: a viewer asks and cancels again before anyone knows the connection is dead.
+ * Stored, so closing the app does not lose them. */
+var CANCELLED_KEY = 'spritz.cancelled';
+function cancelledAsks() { try { var a = JSON.parse(localStorage.getItem(CANCELLED_KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function rememberCancel(req) { try { localStorage.setItem(CANCELLED_KEY, JSON.stringify(cancelledAsks().concat(req).slice(-20))); } catch (e) {} }
+/* Whether the Mac is talking about one of them. */
+function wasCancelled(req) {
+  if (cancelledAsks().indexOf(req) < 0) return false;
+  send('cancel', { req: req });
+  return true;
 }
 function requestAnswer(m) {
   if (m.request === 'track') { switchingAudio = null; showToast(SpritzAnswers.trackFailed(lastTrackKind)); return; }
@@ -808,6 +822,8 @@ if (typeof document !== 'undefined' && document.addEventListener) {
 /* end The TV left Spritz */
 
 function report(state, extra) {
+  /* The film is over, and changing its subtitle timing with it: kept, and said first, while the Mac still takes it. */
+  if (state === 'ended' && timingOpen) closeTiming(true);
   lastState = state;
   var f = [];
   for (var k in flags) if (flags[k]) f.push(k);
@@ -1286,7 +1302,7 @@ function carryAgain() { var a = carryAsk; if (a && carryNote) carryRequest(a.fro
 /* Cancel, or Back while waiting. false when there is nothing to cancel (an older Mac cannot). */
 function carryCancel() {
   if (!carryAsk || !carryWaiting) return false;
-  send('cancel', { req: carryAsk.req });
+  rememberCancel(carryAsk.req); send('cancel', { req: carryAsk.req });
   carryClear(); paintCarry();
   try { el('carry-resume').focus(); } catch (e) {}
   return true;
@@ -1413,6 +1429,8 @@ function idleNav(e) {
   if (!list.length) return false;
   var at = list.indexOf(document.activeElement);
   if (k === KEY.BACK) return false;
+  /* The Play keys do what Resume (Play, for a next episode) on the card does, whichever button has the focus. */
+  if ((k === KEY.PLAY || k === KEY.PLAYPAUSE) && list.indexOf(el('carry-resume')) !== -1) { carryOn('resume'); e.preventDefault(); return true; }
   if (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN) {
     /* Inside the address field, Left/Right belong to the text caret. */
     if (document.activeElement === el('addr') && (k === KEY.LEFT || k === KEY.RIGHT)) return false;
@@ -1790,6 +1808,7 @@ function onMessage(m) {
     return;
   }
 
+  if (wasCancelled(m.req)) return; /* word about a request given up here, or its film */
   if (m.type === 'select-track') {
     if (m.mediaId !== media.id || (m.epoch || null) !== (media.epoch || null)) return;
     selectMediaTrack(m.kind, m.trackId, false); return;
@@ -2139,8 +2158,8 @@ function applySubtitleDelay() {
 var timingOpen = false, timingStart = 0;
 function paintTiming() { el('nudge-num').textContent = SpritzSubtitleTiming.number(media.subDelay || 0); }
 function openTiming() { timingOpen = true; timingStart = media.subDelay || 0; hideUi(); paintTiming(); el('nudge').hidden = false; }
-/* A film ending or being replaced takes its own panel and notices with it. An open timing change was never confirmed, so
- * it is dropped, not sent: by now media may be the next film (review 2026-12-15). */
+/* A film stopped or replaced takes its own panel and notices with it. An open timing change was never confirmed, so it is
+ * dropped, not sent: by now media may be the next film (review 2026-12-15). A film that plays to its end keeps it: report(). */
 function dropFilmPanels() {
   if (typeof timingOpen !== 'undefined' && timingOpen) { timingOpen = false; el('nudge').hidden = true; }
   if (typeof clearToast === 'function') clearToast();
@@ -2807,7 +2826,7 @@ function episodeProgress(m) {
  * playing: the Ready screen offers it at the spot it was left. */
 function episodeCancel() {
   if (!episodeState() || epState.phase !== 'starting' || epState.req === null) return;
-  send('cancel', { req: epState.req });
+  rememberCancel(epState.req); send('cancel', { req: epState.req });
   episodeLoaded(); stop();
 }
 /* An episode that did not start often takes the film with it: say which on the Ready card too, not only on the film. */
@@ -2815,7 +2834,7 @@ function episodeMissed() {
   epGap = false;
   if (epMissed && Date.now() - epMissed.at < 300000) carryMissed = epMissed.text;
   epMissed = null;
-  if (epState && epState.phase === 'starting') SpritzEpisodeKeys.loaded(epState); /* stopping ends the wait for it too */
+  if (epState && epState.phase === 'starting') { rememberCancel(epState.req); SpritzEpisodeKeys.loaded(epState); } /* stopping ends the wait for it too */
 }
 el('ep-cancel').addEventListener('click', function () { episodeCancel(); });
 /* end CH+ / CH− */
@@ -3276,9 +3295,18 @@ function noteRemoteActivity() {
 /* Subtitle timing, the track sheet or the Episodes list is up over the film. The one place that names them: a new
  * panel goes here, so nothing takes the remote from it. */
 function filmPanelOpen() { return !!((typeof timingOpen !== 'undefined' && timingOpen) || trackMenu || (typeof epMenu !== 'undefined' && epMenu) || (typeof setMenu !== 'undefined' && setMenu) || (typeof styleMenu !== 'undefined' && styleMenu)); }
+/* A press that answered a card is done, however long the key is held: the LG repeats a held key 10 to 20 times a second,
+ * and once the card has gone the rest would reach the film. */
+var KEY_HELD_MS = 1000, doneKey = 0, doneAt = 0;
+function keyDone(k) { doneKey = k; doneAt = Date.now(); }
+/* After Play on Up next the next film is on its way: the finished one does not start again meanwhile. */
+function nextOnItsWay() { return upNextHandoff && Date.now() - upNextLiftAt < UPNEXT_HANDOFF_MS; }
 document.addEventListener('keydown', function (e) {
   noteRemoteActivity();
-  var k = e.keyCode;
+  var k = e.keyCode, playKey = k === KEY.PLAY || k === KEY.PLAYPAUSE;
+  var held = k === doneKey && Date.now() - doneAt < KEY_HELD_MS;
+  if (held || (playKey && !media.id)) keyDone(k);
+  if (held) { e.preventDefault(); return; }
   if ((k === 48 || k === 96) && !typingInField()) debugTap();
   if (typeof launch !== 'undefined' && launch && launch.running()) launch.skip(); /* a key ends the launch animation and still acts (OK at 0.4 s resumes) */
   /* Mid-film pairing overlay: it owns the remote while it is up. OK asks for a code, Back dismisses it
@@ -3290,12 +3318,13 @@ document.addEventListener('keydown', function (e) {
     else el('new-code').focus();
     e.preventDefault(); return;
   }
-  /* Up Next owns the remote while it is up: Left/Right choose, OK answers, Back cancels. */
+  /* Up Next owns the remote while it is up: Left/Right choose, OK answers, Play plays, Back cancels. */
   if (upNextUp) {
     var names = {}; names[KEY.LEFT] = 'Left'; names[KEY.RIGHT] = 'Right'; names[KEY.OK] = 'Enter'; names[KEY.BACK] = 'Back'; names[27] = 'Back';
+    names[KEY.PLAY] = names[KEY.PLAYPAUSE] = 'Play';
     var act = SpritzUpNext.key(names[k], upNextFocus);
     if (typeof act.focus === 'number') { upNextFocus = act.focus; el(act.focus ? 'upnext-cancel' : 'upnext-go').focus(); }
-    else if (act.choice) answerUpNext(act.choice);
+    else if (act.choice) { if (act.choice === 'play') keyDone(k); answerUpNext(act.choice); }
     e.preventDefault(); e.stopPropagation(); return;
   }
   if (typeof failUp !== 'undefined' && failUp && !el('fail').hidden) {
@@ -3329,6 +3358,7 @@ document.addEventListener('keydown', function (e) {
   if (pointerMode && (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN)) { pointerMode = false; paintUiClass(); }
   // Dedicated media keys always work, including inside a track drawer.
   if (k === KEY.PLAY || k === KEY.PAUSE || k === KEY.PLAYPAUSE || k === KEY.STOP || k === KEY.FF || k === KEY.RW) {
+    if (playKey && nextOnItsWay()) { keyDone(k); e.preventDefault(); return; }
     if (k === KEY.PLAYPAUSE) togglePlayback();
     else if (k === KEY.PLAY || k === KEY.PAUSE) requestPlayback(k === KEY.PLAY);
     else if (k === KEY.STOP) stop();
@@ -3405,7 +3435,7 @@ document.addEventListener('keydown', function (e) {
     showUi(); e.preventDefault(); e.stopPropagation(); return;
   }
   if (typeof nextButtonKey === 'function' && nextButtonKey(k)) { e.preventDefault(); return; }
-  if (k === KEY.OK) { togglePlayback(); e.preventDefault(); return; }
+  if (k === KEY.OK) { if (nextOnItsWay()) keyDone(k); else togglePlayback(); e.preventDefault(); return; }
   if (k === KEY.LEFT || k === KEY.RIGHT) { seekBy(k === KEY.RIGHT ? 30 : -30); e.preventDefault(); return; }
   if (k === KEY.UP) { showUi(); el('tracks-choice').focus(); paintUiClass(); e.preventDefault(); return; }
   if (k === KEY.DOWN) { showUi(); e.preventDefault(); return; }

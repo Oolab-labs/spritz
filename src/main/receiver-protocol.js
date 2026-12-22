@@ -139,7 +139,7 @@ const hello = (sessionId, { name, nonce, now } = {}) =>
 // seek can replace it while the film (mediaId) stays the same; the receiver echoes it back beside
 // mediaId so that receiver-session.shouldLoad() can tell "same film, older transport" from "same
 // film, same transport". See transport-epoch.js. Null when the URL is not epoch-backed.
-const load = (sessionId, { mediaId, epoch, url, title, startSec, autoplay, subtitles, audioCatalog, subtitleTrackId, timelineOrigin, sourceDuration, picture, subDelay, now } = {}) =>
+const load = (sessionId, { mediaId, epoch, url, title, startSec, autoplay, subtitles, audioCatalog, subtitleTrackId, timelineOrigin, sourceDuration, picture, subDelay, req, now } = {}) =>
   envelope('load', sessionId, {
     mediaId: mediaId == null ? null : String(mediaId),
     epoch: epoch == null ? null : String(epoch),
@@ -154,7 +154,8 @@ const load = (sessionId, { mediaId, epoch, url, title, startSec, autoplay, subti
     // The picture the Mac sent, for the TV's format notice (2026-12-15): 'hdr10' kept, 'sdr-converted' from HDR.
     ...(typeof picture === 'string' ? { picture } : {}),
     // The subtitle delay the Mac remembers for this film's folder (2026-12-15). None when 0.
-    ...(subDelay !== undefined && subDelay !== 0 ? { subDelay } : {})
+    ...(subDelay !== undefined && subDelay !== 0 ? { subDelay } : {}),
+    ...(reqOk(req) ? { req } : {}) // the request this film answers, if the TV asked for it (see `answer`)
   }, now);
 
 // Subtitles for the film ALREADY loaded, learned after the load was sent. A torrent MP4 keeps its
@@ -452,7 +453,7 @@ function parse(text) {
     !(m.from === 'episode' && Number.isInteger(m.play) && m.play >= 0 && m.play < 1000))) return { ok: false, why: 'invalid carryon' };
   if (m.type === 'lastwatched') { const wrong = lastwatchedWrong(m); if (wrong) return { ok: false, why: 'invalid lastwatched ' + wrong }; }
   if (m.type === 'lastframe' && (!idOk(m.id) || !require('./carry-frame').valid(m.frame))) return { ok: false, why: 'invalid lastframe' };
-  if (['carryon', 'episode', 'episodes', 'upnext', 'answer', 'cancel'].includes(m.type) && (has(m, 'req') ? !reqOk(m.req) : m.type === 'cancel')) return { ok: false, why: 'invalid req' };
+  if (['carryon', 'episode', 'episodes', 'upnext', 'answer', 'cancel', 'load'].includes(m.type) && (has(m, 'req') ? !reqOk(m.req) : m.type === 'cancel')) return { ok: false, why: 'invalid req' };
   if (m.type === 'answer' && !answerOk(m)) return { ok: false, why: 'invalid answer' };
   if (m.type === 'episodes' && (has(m, 'play') ? (!Number.isInteger(m.play) || m.play < 0 || m.play > 9999) :
     (!Array.isArray(m.items) || m.items.length > 300 || m.items.some((i) => !i || typeof i.label !== 'string' || i.label.length > 256) ||
