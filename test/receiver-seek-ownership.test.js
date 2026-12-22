@@ -26,6 +26,7 @@ function fixture() {
   vm.runInContext(source.slice(source.indexOf('  let receiverIntent ='), source.indexOf('  let castResolveRetry =')) +
     source.slice(source.indexOf('  let castResolveRetry ='), source.indexOf('  // Default receiver profile')) +
     'let receiverPlan = { receiverId: "lg", mediaId: "A", title: "A", epoch: "e1" };' +
+    source.slice(source.indexOf('  // Where the film is: on the Spritz TV'), source.indexOf('  function setCastable(')) +
     source.slice(source.indexOf('  function retireReceiverRequest('), source.indexOf('  function playToReceiver(')) +
     source.slice(source.indexOf("  ipcMain.handle('receiver:forget'"), source.indexOf("  ipcMain.handle('receiver:play'")) +
     source.slice(source.indexOf('  function playToReceiver('), source.indexOf('  // A seek on a receiver')) +
@@ -419,12 +420,13 @@ test('handoff waits for ready AirPlay preparation and cancels later polling', as
 });
 test('AirPlay playback and rollback transports are never held for receiver preparation', async () => {
   for (const mode of ['airplay', 'rollback']) {
-    const f = fixture(); let holds = 0;
+    const f = fixture(), held = []; // what had the film each time
     f.ctx.receiverTransportFor = () => ({ vodEpoch: () => null, teardown() {} });
-    f.ctx.lan.holdReadyAirplayPrep = () => { holds++; return () => {}; };
-    if (mode === 'airplay') f.ctx.castEngine = 'airplay';
+    f.ctx.lan.holdReadyAirplayPrep = () => { held.push(f.ctx.castEngine); return () => {}; };
+    // AirPlay playback ends as the TV is picked (letGoOfCast). Only then is its preparation unused, and may be held.
+    if (mode === 'airplay') Object.assign(f.ctx, { castEngine: 'airplay', mpvDur: () => 0, send() {}, endAirplay: () => { f.ctx.castEngine = 'mpv'; } });
     else vm.runInContext('receiverPlan.transport = lan;', f.ctx);
     const pending = f.ctx.play('lg'); f.ctx.retire(); await pending;
-    assert.equal(holds, 0); assert.equal(f.timers.size, 0);
+    assert.deepEqual(held, mode === 'airplay' ? ['mpv'] : []); assert.equal(f.timers.size, 0);
   }
 });

@@ -18,7 +18,7 @@ function harness() {
   const resolves = [], loads = [], failures = [];
   const ctx = {
     loadGen: 1, mpvLastUrl: 'http://127.0.0.1:9000/0/film.mp4', castUrl: null, castSubs: [], savedAid: null, lastAvTime: 0,
-    castEngine: 'mpv', castMkv: null, castRecoveries: null, apAddon: null,
+    castEngine: 'mpv', castMkv: null, castRecoveries: null, apAddon: null, receiverPlan: null, pendingReceiverOperation: null,
     ipcMain: { on: (ch, fn) => { if (ch === 'cast:load') handler = fn; } },
     cast: { capsFor: () => null, stop() {} }, dlna: { stop() {} }, stopDlnaPoll() {},
     deviceMemory: { profileFor: () => ({}), keyFor: () => null },
