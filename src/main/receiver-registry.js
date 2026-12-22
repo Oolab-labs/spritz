@@ -37,7 +37,7 @@ const CODE_TTL_MS = 5 * 60 * 1000;
 
 // Attempts against ONE pending pairing before it is burned. The realistic attacker here is a local
 // process hammering the Mac's confirm path, not a human fat-fingering: five is generous for the
-// human and useless for the machine, and a burned pairing simply means starting again on the TV.
+// human and useless for the machine. The hub gives the TV a new code for a burned one, but not endlessly.
 const MAX_CODE_ATTEMPTS = 5;
 
 const now = () => Date.now();
@@ -149,7 +149,7 @@ function pendingList(reg, at) {
 // The human has typed a code on the Mac. Find the pending pairing it belongs to and, if it matches,
 // mint the receiver's long-term credential.
 //
-// Single-use: the pending entry is deleted whether the code was right, wrong-too-often, or expired.
+// Single-use: the code is gone whether it was right, wrong-too-often, or expired.
 // Leaving a used code alive is what makes a replay possible.
 function confirmPairing(reg, { code, at } = {}) {
   const t = at || now();
@@ -171,11 +171,12 @@ function confirmPairing(reg, { code, at } = {}) {
     // Count the miss against every live pairing, and burn any that has been guessed at too often.
     // Without this a local process could grind the whole code space against a pairing that stays
     // open for five minutes.
-    for (const s of Object.keys(reg.pending)) {
-      reg.pending[s].attempts += 1;
-      if (reg.pending[s].attempts >= MAX_CODE_ATTEMPTS) delete reg.pending[s];
+    for (const p of Object.values(reg.pending)) {
+      p.attempts += 1;
+      if (p.attempts >= MAX_CODE_ATTEMPTS) p.code = null; // nothing matches it; the TV is still waiting to be paired
     }
-    return { ok: false, why: 'no pending pairing matches that code' };
+    // `spent`: the TVs left without a working code.
+    return { ok: false, why: 'no pending pairing matches that code', spent: pendingList(reg, t).filter((p) => !reg.pending[p.sessionId].code) };
   }
 
   const p = reg.pending[sessionId];
