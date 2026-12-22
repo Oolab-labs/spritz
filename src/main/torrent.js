@@ -92,6 +92,7 @@ module.exports = function createTorrent(send, opts = {}) {
   const pollTimers = new Set();
   let cleanupFailed = false, lastDiskCheck = 0, spaceWarningFile = null;
   const availableBytes = opts.diskFreeBytes || storage.diskFreeBytes;
+  const swarmLog = DBG ? require('./swarm-log')(tlog) : null; // who sends, who holds back, what goes out
 
   // Never sweep a shared root: another instance or a retiring store may still own it.
   const root = path.join(app.getPath('temp'), 'spritz', 'torrents');
@@ -263,6 +264,7 @@ module.exports = function createTorrent(send, opts = {}) {
     refreshCritical();
     if (upcoming && activeFile && activeFile.progress >= 1) fetchAhead();
     logSelections();
+    if (swarmLog && activeFile) swarmLog.tick(active, { need: aim.duration() > 0 ? activeFile.length / aim.duration() : 0, complete: activeFile.progress >= 1 });
     const ahead = bytesAheadOfPlayhead();
     // Reported, not acted on. Knowing "this stalls in about 20 seconds" is worth telling the user;
     // reacting by widening the urgent set would add contention exactly when the swarm is short of
@@ -429,6 +431,7 @@ module.exports = function createTorrent(send, opts = {}) {
       // eslint-disable-next-line require-atomic-updates
       active = t;
       sessionPaths.set(t, sessionDir); sources.set(t, src);
+      if (swarmLog) swarmLog.follow(t);
       if (spec && pre && pre.src === src && pre.t === null) pre.t = t;
     } catch (e) {
       if (sessionDir) { try { fs.rmSync(sessionDir, { recursive: true, force: true }); } catch (_) {} }
@@ -726,6 +729,7 @@ module.exports = function createTorrent(send, opts = {}) {
     if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
     const old = active;
     active = null; // invalidate callbacks before destruction can emit events
+    if (swarmLog && old) swarmLog.end(old); // while its connections are still there to count
     retire(old);
     activeFile = upcoming = null;
     aim.reset();
