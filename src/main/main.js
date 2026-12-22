@@ -612,7 +612,8 @@ if (!gotLock) {
     } catch (e) {}
     send(channel, payload);
   };
-  const torrent = require('./torrent')(torrentSend);
+  // Fetching the opening of a pack's next episode: only with its switch on, and only over the VPN when that is required.
+  const torrent = require('./torrent')(torrentSend, { mayFetchAhead: () => resumePrefetch.next && (!resumePrefetch.requireVpn || vpnStatus().active) });
   const createReceiverService = require('./receiver-service');
   const { computerName } = require('./computer-name');
   let receivers = null;   // the Spritz Receiver service; created once lanserver exists
@@ -2848,9 +2849,10 @@ if (!gotLock) {
   // sends them here). When a TV is offered a torrent film and the Mac is idle, start fetching that film's first
   // piece and the piece at the resume point, so Resume does not wait the ~10 s a cold start takes. It joins the
   // swarm before anyone presses anything, which is why it is opt-in, and it obeys the VPN requirement.
-  let resumePrefetch = { enabled: false, requireVpn: false };
-  ipcMain.on('torrent:prefetchSetting', (_e, { enabled, requireVpn } = {}) => {
-    resumePrefetch = { enabled: !!enabled, requireVpn: !!requireVpn };
+  // `next` is a switch of its own: the opening of the next episode in a pack that is already playing.
+  let resumePrefetch = { enabled: false, requireVpn: false, next: false };
+  ipcMain.on('torrent:prefetchSetting', (_e, { enabled, requireVpn, next } = {}) => {
+    resumePrefetch = { enabled: !!enabled, requireVpn: !!requireVpn, next: !!next };
     if (!resumePrefetch.enabled) { try { torrent.dropPrefetch(); } catch (e) {} }
   });
   function maybePrefetchOffer(choice) {
@@ -2867,7 +2869,7 @@ if (!gotLock) {
     } catch (e) {}
   }
   ipcMain.on('torrent:add', (_e, { src } = {}) => { if (src) { torrentCancelDeferred = false; torrent.add(src); } });
-  ipcMain.on('torrent:selectFile', (_e, { index } = {}) => torrent.selectFile(index));
+  ipcMain.on('torrent:selectFile', (_e, { index, next } = {}) => torrent.selectFile(index, next));
   ipcMain.on('torrent:cancel', () => {
     // NOT while a cast is live. This fires when the renderer returns to the home screen, and handing
     // off to AirPlay stops mpv — which the renderer reads as "playback ended" and goes home. So the

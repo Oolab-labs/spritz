@@ -85,6 +85,7 @@ module.exports = function createTorrent(send, opts = {}) {
   // A quiet prefetch for a film the TV has just been offered (prefetch() below), or null. While `quiet`, nothing
   // about it reaches the window: no picker, no progress, no error. add() for the same torrent adopts it.
   let pre = null; // { src, spec, quiet, t, metaArrived, expiry }
+  let upcoming = null; // the episode after the one playing, until its opening has been asked for (fetchAhead below)
   const loadWebTorrent = opts.loadWebTorrent || (() => import('webtorrent'));
   const sessionPaths = new WeakMap(), sources = new WeakMap(), retiring = new Set();
   const pendingReads = new Set();
@@ -260,6 +261,7 @@ module.exports = function createTorrent(send, opts = {}) {
   function emitProgress() {
     if (!active || (!(activeFile && activeFile.progress >= 1) && !checkSpace(activeFile))) return;
     refreshCritical();
+    if (upcoming && activeFile && activeFile.progress >= 1) fetchAhead();
     logSelections();
     const ahead = bytesAheadOfPlayhead();
     // Reported, not acted on. Knowing "this stalls in about 20 seconds" is worth telling the user;
@@ -521,8 +523,30 @@ module.exports = function createTorrent(send, opts = {}) {
     }, STALL_TIMEOUT);
   }
 
-  function selectFile(index) {
-    if (active && active.files[index]) { armStall(active); startServerAndPlay(active.files[index]); }
+  // `next`: the episode after this one, when the window knows it (not in a shuffled queue).
+  function selectFile(index, next) {
+    if (!active || !active.files[index]) return;
+    upcoming = Number.isInteger(next) ? active.files[next] || null : null;
+    armStall(active); startServerAndPlay(active.files[index]);
+  }
+
+  // Changing episode took 8 to 32 s (2026-12-22, on the TV), most of it waiting for the next file's first pieces and for
+  // its index, at the very end of the file, while the torrent had been idle for half an hour. So once the episode
+  // playing is all here, fetch the next one's first minute and its index, and nothing else. Picking any episode
+  // deselects everything first, so this never competes with one the viewer opened.
+  const AHEAD_SEC = 60;
+  function fetchAhead() {
+    if (!opts.mayFetchAhead || !opts.mayFetchAhead()) return; // a setting, off by default (main.js); asked again on the next tick
+    const f = upcoming, pl = active.pieceLength, base = f.offset || 0; upcoming = null;
+    if (f.progress >= 1) return;
+    // A minute by the length of the episode playing: the next one is about as long. Nobody has said: 45 minutes.
+    const head = Math.max(PREBUFFER_BYTES, f.length * Math.min(1, AHEAD_SEC / (aim.duration() || 2700)));
+    // Quietly: too little room is a reason not to fetch ahead, not an error for the viewer.
+    try { if (!(availableBytes(ensureInstance()) > storage.RESERVE_BYTES * 2 + head + PROBE_INDEX_BYTES)) return; } catch (e) { return; }
+    const headTo = Math.min(f._endPiece, Math.floor((base + head - 1) / pl));
+    const indexFrom = Math.max(f._startPiece, Math.floor((base + f.length - PROBE_INDEX_BYTES) / pl));
+    tlog('ahead: "' + f.name + '" pieces ' + f._startPiece + '-' + headTo + ' and ' + indexFrom + '-' + f._endPiece);
+    try { active.select(f._startPiece, headTo, 1); active.select(indexFrom, f._endPiece, 1); } catch (e) {}
   }
 
   // Read a byte range out of the active file. Small reads only — this exists to fetch box headers.
@@ -703,7 +727,7 @@ module.exports = function createTorrent(send, opts = {}) {
     const old = active;
     active = null; // invalidate callbacks before destruction can emit events
     retire(old);
-    activeFile = null;
+    activeFile = upcoming = null;
     aim.reset();
     spaceWarningFile = null; lastDiskCheck = 0;
   }
