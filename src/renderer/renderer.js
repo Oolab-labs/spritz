@@ -2652,6 +2652,7 @@ async function initReceivers() {
     }
     else if (ev.type === 'track-load' && activeReceiver && activeReceiver.id === ev.receiverId && activeReceiver.mediaId === ev.previousMediaId) {
       activeReceiver.mediaId = ev.mediaId; activeReceiver.trackSignature = null; tellTvNext();
+      sendEpisodeList(activeReceiver, ev.mediaId); // the TV shows Episodes only for the film its list came with
     } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500, 'info');
     else if (ev.type === 'track-error' && !leftBehind(ev.receiverId)) toast(ev.why || 'Track selection failed', 3500, 'error');
     else if (ev.type === 'moving') castLoadFailed('moving');
