@@ -29,7 +29,7 @@ test('a check that throws counts as present, so a card is never hidden by an err
 });
 
 test('the history:recents handler marks missing files', () => {
-  assert.match(main, /ipcMain\.handle\('history:recents'[^\n]*markMissing\(history\.recents\(n\)\)/);
+  assert.match(main, /ipcMain\.handle\('history:recents'[^\n]*markMissing\(history\.recents\(n, /);
 });
 
 test('Continue Watching leaves out entries whose file is missing', async () => {

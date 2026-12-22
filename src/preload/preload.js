@@ -108,8 +108,8 @@ contextBridge.exposeInMainWorld('soda', {
   parsePlaylist: (path) => ipcRenderer.invoke('playlist:parse', { path }), // .m3u/.pls/IPTV
   history: { // resume positions / recents (keyed by original source)
     get: (src) => ipcRenderer.invoke('history:get', { src }),
-    save: (src, pos, dur, title) => ipcRenderer.send('history:save', { src, pos, dur, title }),
-    remove: (src) => ipcRenderer.send('history:remove', { src }),
+    save: (src, pos, dur, title, left) => ipcRenderer.send('history:save', { src, pos, dur, title, left: !!left }), // left: the film is being left there
+    remove: (src, finished) => ipcRenderer.send('history:remove', { src, finished: !!finished }), // finished: it ran to its end
     recents: (n) => ipcRenderer.invoke('history:recents', { n })
   },
   prefs: { // per-show audio/subtitle language memory (keyed by the show folder)

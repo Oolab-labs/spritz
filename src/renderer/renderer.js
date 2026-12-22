@@ -317,7 +317,7 @@ function onEnded(genuine) {
   if (genuine && advancing) return; // a stray end-file during a handoff must not double-advance
   // Only a genuine EOF (eof-reached property) clears resume + auto-advances; the end-file
   // EVENT also fires on stop/replace, which must not count as finishing the file.
-  if (genuine && currentKey) soda.history.remove(currentKey); // finished → no resume next time
+  if (genuine && currentKey) soda.history.remove(currentKey, true); // finished → no resume next time
   // Handing the film to a TV stops mpv, and that stop can land after the overlay is up: the film moved, it did
   // not end, so the controls stay as the TV route set them (it was showing Replay over AirPlay playback).
   // Same while a Chromecast/DLNA handoff is still connecting: main stops mpv before the TV answers, and
@@ -474,7 +474,7 @@ async function maybeOfferResume() {
   if (fresh) return 0;
   if (!e || !e.pos) return;
   const dur = st.duration || e.dur || 0;
-  if (e.pos < 30 || (dur && e.pos > dur - 20)) return; // skip if near the start or the end
+  if (e.pos < 30 || (dur && e.pos > dur - 20) || (!direct && e.finished === 'known')) return; // skip if near the start, the end, or in the credits
   if (direct) { soda.player.seek(e.pos); st.currentTime = e.pos; updateNowPlaying(); return e.pos; } // the card already said "Resume"; a TV hand-off starts here
   resumeFloor = e.pos; // until the user answers (or seeks), playing from 0 must not overwrite this place
   showResume(e.pos);
@@ -485,7 +485,7 @@ function saveProgress(value, force) {
   if (!resumeReady || !currentKey || engine !== 'mpv' || !(st.duration > 0) || !(value > 1)) return;
   if (value < resumeFloor || (!force && Date.now() - lastSaveT <= 5000)) return;
   lastSaveT = Date.now();
-  soda.history.save(currentKey, value, st.duration, currentTitle);
+  soda.history.save(currentKey, value, st.duration, currentTitle, force);
 }
 // The exact place, now. The 5 s throttle above lost up to 5 s at Stop, at a file switch and at quit
 // (rc.19 hardware pass: stopped at 1:27, Continue Watching resumed at 1:22). Same guards, no throttle.
@@ -498,7 +498,7 @@ function flushProgress() {
   if (engine === 'mpv') { saveProgress(st.currentTime, true); return; }
   if (!resumeReady || !currentKey || !(lastRemoteDur > 0) || !(lastRemotePos > 1)) return;
   lastSaveT = Date.now();
-  soda.history.save(currentKey, lastRemotePos, lastRemoteDur, currentTitle);
+  soda.history.save(currentKey, lastRemotePos, lastRemoteDur, currentTitle, true);
 }
 let resumeOwner = null;
 function showResume(pos) {

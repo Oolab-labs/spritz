@@ -5,6 +5,8 @@
 // One small JSON file; a file that cannot be read is kept aside, never overwritten.
 const fs = require('fs');
 const crypto = require('crypto');
+const { finishedBy } = require('./finished');
+const { split } = require('../renderer/episode-key');
 
 const MAX_TVS = 32;
 const str = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
@@ -20,6 +22,7 @@ function entry(v) {
   // A torrent pack's files (2026-12-21), for the Ready screen's Episodes list: [{ name, index }], at most MAX_PACK.
   if (Array.isArray(v.pack) && v.pack.length >= 2 && v.pack.length <= MAX_PACK &&
       v.pack.every((f) => f && str(f.name, 256) && Number.isInteger(f.index) && f.index >= 0)) e.pack = v.pack.map((f) => ({ name: f.name, index: f.index }));
+  if (v.ended === true) e.ended = true; // it ran to its end (ended() below)
   return e;
 }
 
@@ -52,8 +55,15 @@ function createStore(file) {
     }
     return flush();
   }
+  // This film ran to its end. Its place leaves history then, so this is all that is left to say the next one may be offered.
+  function ended(key) {
+    const tvs = Object.values(data).filter((e) => e.key === key && !e.ended);
+    for (const e of tvs) e.ended = true;
+    return tvs.length > 0 && flush();
+  }
   return {
     note,
+    ended,
     get: (receiverId) => (Object.prototype.hasOwnProperty.call(data, receiverId) ? Object.assign({}, data[receiverId]) : null),
     forget: (receiverId) => { delete data[receiverId]; return flush(); },
     flush
@@ -78,30 +88,34 @@ function episodeCode(display) {
   return m ? m[1] : null;
 }
 
-// Watched to its end: the same 20 s Continue Watching uses.
-const finished = (h) => !!h && Number.isFinite(Number(h.pos)) && Number(h.dur) > 0 && Number(h.pos) > Number(h.dur) - 20;
 const NEXT_FRAME_SEC = 90; // a frame from early in an episode nobody has watched yet: past most cold opens' black
 
 // What this TV is offered, and the film that Resume / Play opens: { offer, key, next } or null.
-// - A place worth resuming: "You stopped here" (offer() below), with a frame for a local file.
-// - Watched to its end and a next episode exists: "Up next" (mockup next/tv-next.html carrynext), opened with its own
+// - Over (finished.js) and a next episode exists: "Up next" (mockup next/tv-next.html carrynext), opened with its own
 //   history so a next episode already begun resumes. A folder's next episode comes from deps.nextLocal, a torrent
 //   pack's from what the window noted.
-// deps: historyGet(key), check(src) -> { missing, slow }, nextLocal(path) -> { key, title } | null, frame(path, sec).
+// - Otherwise a place worth resuming: "You stopped here" (offer() below), with a frame for a local file. Also when it is
+//   only a guess that the film is over and nothing follows it; not when it is known to be.
+// deps: historyGet(key), finished(place) -> 'known' | 'guess' | null, check(src) -> { missing, slow },
+// nextLocal(path) -> { key, title } | null, frame(path, sec).
 async function choose(e, deps) {
   if (!e) return null;
-  const split = require('../renderer/episode-key').split;
   const hist = deps.historyGet(e.key);
   const src = split(e.key).src;
   const c = (await deps.check(src)) || {};
   const local = (p) => typeof p === 'string' && p.startsWith('/');
+  const over = hist ? (deps.finished || finishedBy)(hist) : e.ended ? 'known' : null;
+  const next = over ? await nextOf(e, hist, src, c, deps, local) : null;
+  if (next || over === 'known') return next;
   const resume = offer(e, hist, !!c.missing);
-  if (resume) {
-    const frame = local(src) && !c.slow ? await deps.frame(src, resume.positionSec) : null;
-    if (frame) resume.frame = frame;
-    return { offer: resume, key: e.key, next: false, slow: !!c.slow };
-  }
-  if (!finished(hist)) return null;
+  if (!resume) return null;
+  const frame = local(src) && !c.slow ? await deps.frame(src, resume.positionSec) : null;
+  if (frame) resume.frame = frame;
+  return { offer: resume, key: e.key, next: false, slow: !!c.slow };
+}
+
+// "Up next" after a finished film, or null when nothing follows it.
+async function nextOf(e, hist, src, c, deps, local) {
   let next = null;
   if (local(src)) next = c.slow ? null : await deps.nextLocal(src);
   else if (e.next) next = e.next;

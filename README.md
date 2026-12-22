@@ -217,6 +217,7 @@ live. That responsibility is not transferred by this notice — see
 - The **first-launch steps** above, on a Mac that has never run Spritz. (A fresh profile and the steps for a quarantined download were checked for rc.19, but on a Mac that had run Spritz before.)
 - **AirPlay** reported "Cannot Decode" once, the first time it was started partway through a film; starting it again worked. Not understood.
 
+- **A film counts as finished once its credits start.** Your Mac works that out from the file itself (its subtitle timing, then the first cut to black), once the whole file is there; nothing is sent anywhere. When it can't tell, for example without subtitles or on a network drive, the last tenth counts instead, at most 5 minutes.
 - **On Google Cast, AirPlay and DLNA, Up Next and *Still watching?* show on the Mac only.** On the Spritz TV app they show on both. Keys pressed on the TV remote during a film don't count as activity for *Still watching?*.
 - **When casting starts or AirPlay hands over**, the TV can start a few seconds before where you were. **DLNA** casts can start from the beginning.
 - **Google Cast:** the LG sometimes closes Spritz's Cast connection mid-film. Spritz reconnects, which can restart the picture once or twice at the same spot.
