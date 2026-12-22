@@ -15,10 +15,12 @@
     return {
       begin(receiverId, request, req) { sent = null; set({ receiverId, request, req, stage: 'opening' }); working(); },
       // The film is open here and a stream for `receiverId` is being prepared. For another TV, the first is not served.
+      // Returns the TV's number, which goes with the film: a TV that has cancelled turns it away.
       preparing(receiverId) {
         if (!cur) return;
         if (cur.receiverId !== receiverId) { this.end('replaced'); return; }
         cur.stage = 'preparing'; working();
+        return cur.req;
       },
       refuse(receiverId, request, reason, req) { say(receiverId, request, req, { state: 'refused', reason }); },
       end(reason) { const c = cur; set(null); if (c) say(c.receiverId, c.request, c.req, { state: 'failed', reason }); },

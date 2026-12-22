@@ -126,6 +126,7 @@ function page({ token } = {}) {
     showPairing: rec('showPairing'), hidePairing: rec('hidePairing'), showRemovedOver: rec('showRemovedOver'), refreshIdleActions() {}, rememberMacName() {}, macNameText: () => null,
     setConn: rec('setConn'), announce: rec('announce'), startPairCountdown() {}, el: () => ({}),
     load: rec('load'), requestPlayback: rec('requestPlayback'), seekTo: rec('seekTo'), stop: rec('stop'),
+    wasCancelled: () => false, // nothing was cancelled on this TV (tv-cancel-while-offline.test.js)
     lateSubtitles: rec('lateSubtitles'), selectMediaTrack: rec('selectMediaTrack')
   };
   vm.createContext(ctx);

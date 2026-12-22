@@ -702,6 +702,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       ...(plan && typeof plan.picture === 'string' ? { picture: plan.picture } : {}),
       // The remembered subtitle delay (#221). It was dropped here, so it never reached the TV (review 2026-12-15).
       ...(Number.isFinite(plan && plan.subDelay) && plan.subDelay !== 0 ? { subDelay: plan.subDelay } : {}),
+      req: plan && plan.req, // the TV's number, when it asked for this film; kept, as a reconnect may be what sends it
       title: (plan && plan.title) || null,
       startSec: Number.isFinite(plan && plan.startSec) ? plan.startSec : 0,
       autoplay: !(plan && plan.autoplay === false)
