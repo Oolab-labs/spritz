@@ -104,3 +104,12 @@ test('returning to cached captions resets another track failure budget and renew
   assert.equal(f.requests.at(-1).b, a);
   assert.equal(f.requests.at(-1).p, 81);
 });
+
+// "Preparing subtitles… French" stayed up for the rest of the film: French was still being prepared when the viewer went
+// back to English, which was ready, and nobody said so.
+test('going back to a track that is ready says it is ready', () => {
+  const f = fixture(), en = { id: 'en' }, fr = { id: 'fr' };
+  f.loader.select(en, 20); f.requests[0].cb(null, ready('1', { complete: true, rangeEnd: 9000 })); f.loads[0].cb(null, {});
+  f.loader.select(fr, 20); assert.equal(f.states.at(-1), 'loading');
+  f.loader.select(en, 20); assert.equal(f.states.at(-1), 'ready'); assert.equal(f.requests.length, 2, 'and fetches nothing');
+});

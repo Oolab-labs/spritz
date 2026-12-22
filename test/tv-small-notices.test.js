@@ -23,12 +23,12 @@ test('the TV shows them where it happens', () => {
   assert.match(html, /<script src="notices\.js"><\/script>/);
   const t = tv(); film(t); t.run('showToast(SpritzNotices.autoplayBlocked())');
   assert.deepEqual([said(t), t.el('note-ic').textContent], [['Press OK to play', 'This TV didn’t start the film by itself'], '!']);
-  t.tick(60000); assert.ok(said(t), 'it stays until the film plays'); t.v.L.playing.forEach((f) => f({})); assert.equal(said(t), null);
+  t.tick(60000); assert.ok(said(t), 'it stays until the film plays'); t.run("switchingAudio = 'French'");
+  t.v.L.playing.forEach((f) => f({})); assert.deepEqual([said(t), t.run('switchingAudio')], [null, null]);
   const auto = html.slice(html.indexOf("code: 'autoplay-blocked'") - 400, html.indexOf("code: 'autoplay-blocked'"));
   assert.match(auto, /showToast\(SpritzNotices\.autoplayBlocked\(\)\)/);
   const resume = html.slice(html.indexOf("code: 'startup-position'") - 300, html.indexOf("code: 'startup-position'"));
   assert.match(resume, /showToast\(SpritzNotices\.resumeFailed\(media\.startSec, hhmmss\)\); showUi\(\);/);
-  assert.match(html, /if \(name === 'playing'\) \{ if \(!startSawPlaying\) showPictureFormat\(\); startSawPlaying = true; paintChips\(\); checkPendingStart\(\); if \(typeof clearToast === 'function'\) clearToast\('play'\); switchingAudio = null; \}/);
   const sel = html.slice(html.indexOf('function selectMediaTrack('), html.indexOf('function selectMediaTrack(') + 900);
   assert.match(sel, /switchingAudio = chosen\.lang && chosen\.lang !== 'und' \? SpritzTrackMenu\.label\(chosen\) : true;/);
   assert.match(html, /el\('loading-line'\)\.textContent = SpritzNotices\.loadingLine\(\{ started: startSawPlaying, title: /);

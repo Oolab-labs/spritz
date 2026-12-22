@@ -26,7 +26,7 @@ test('showFailure: long names, the lede only for a playback error, Back focused'
 });
 
 test('the remote and the pointer reach Back', () => {
-  const k = html.slice(html.indexOf("document.addEventListener('keydown'"));
+  const k = html.slice(html.indexOf('function onKey(e) {'));
   const at = k.indexOf("if (typeof failUp !== 'undefined' && failUp && !el('fail').hidden) {"), idle = k.indexOf('if (!media.id) {');
   assert.ok(at > 0 && at < idle, 'the error screen takes keys before the idle screen');
   assert.match(html, /b\.addEventListener\('click', function \(\) \{ stop\(\); \}\)/);

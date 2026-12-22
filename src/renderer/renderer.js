@@ -2431,6 +2431,7 @@ async function playOnReceiver(r, opts) {
 }
 function restoreReceiverPosition(position, byUser, lost = false) {
   soda.player.pause(); soda.player.seek(position); st.paused = true; showIcon('play');
+  seek.disabled = false; // off while that TV was off the network, and mpv says "seekable" only when that changes
   noteRemoteTime(position); handBack(byUser, false, lost); // the film never left mpv, so no reload follows
 }
 let receiverTargets = [];
@@ -3023,7 +3024,8 @@ function noteRemoteTime(cur) { if (cur > 0) lastRemoteAt = cur; }
 // A new cast must not inherit the previous film's place, nor an ended state: starting a cast stops mpv, and that
 // stop's end-file can land before the engine switches (then showEnded() marks the film ended), which made a
 // mid-film Stop read as a film that had finished on the TV — Replay, no note (regression from #68, LG 2026-12-08).
-function castStarted() { lastRemoteAt = 0; st.ended = false; soda.power.block(); } // a cast from Replay: showEnded let it go
+// Nor does the note about the last cast stay up over the next one.
+function castStarted() { lastRemoteAt = 0; st.ended = false; clearHandBack(); soda.power.block(); } // a cast from Replay: showEnded let it go
 // A Chromecast/DLNA cast whose first LOAD failed: main had already stopped mpv and reloads it paused, but the window
 // never switched engines ('started' never came), so no hand-back ran and file-loaded showed Pause over a paused film.
 // The film never reached the TV, so its place is where it was here, not a previous cast's; and the stop that handed

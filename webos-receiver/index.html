@@ -5,7 +5,7 @@
 <script>document.documentElement.className += ' launching'; /* launch-anim.js: hide the mark until the bubbles land in it */</script>
 <style>
   /* Television, not desktop: read from a sofa and driven by a remote, so nothing here is sized for a mouse. One design
-     for every screen (approved 2026-12-22, assessment-2026-12/tv-redesign/whole-app; test/tv-one-design.test.js holds it):
+     for every screen (2026-12-22; test/tv-one-design.test.js holds it):
      four text sizes, two weights, one button, one panel. White is where you are, blue is progress, amber needs you, green
      is fine. A new screen uses these and brings no look of its own. */
   :root {
@@ -278,6 +278,9 @@
   .track-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .track-detail { flex: none; padding-left: 20px; font-weight: 400; color: var(--soft); }
   .track-detail:empty { display: none; }
+  /* Settings: what the row is stays whole, what it is on now gives way. */
+  #set-options .track-name { flex: none; }
+  #set-options .track-detail { flex: 1; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; }
   .card button:focus .track-detail { color: #444; }
   .list { overflow: hidden; }
   .list.empty { padding: 17px 20px; color: var(--soft); }
@@ -2394,6 +2397,7 @@ function load(m) {
   media.autoplay = m.autoplay !== false;
   media.subDelay = typeof m.subDelay === 'number' ? m.subDelay : 0;
   if (typeof dropFilmPanels === 'function') dropFilmPanels(); // a new film: the panel and notices were the old one's
+  if (typeof paintBadge === 'function') paintBadge(); // but the Mac may still be away: a frozen start is loaded again here
   media.picture = m.picture || null;
   if (typeof paintChips === 'function') paintChips();
   media.loadMsg = m; // what checkStartStall reloads, a little later, if the start freezes
@@ -2441,7 +2445,7 @@ var upNextUp = false, upNextFocus = 0, upNextStale = null;
 /* Motion (mockup tv-anim-ideas 3): upNextLift is the lift-away in progress, upNextHandoff that Play now was taken
  * and the next load is the film the card named. Both are CSS; JS only sets the class once per event. */
 var upNextLift = null, upNextLiftAt = 0, upNextHandoff = false, nowTitleTimer = null;
-var UPNEXT_LIFT_MS = 500, NOWTITLE_LAG_MS = 250, NOWTITLE_HOLD_MS = 2400, UPNEXT_HANDOFF_MS = 60000;
+var UPNEXT_LIFT_MS = 500, NOWTITLE_LAG_MS = 250, NOWTITLE_HOLD_MS = 2400, UPNEXT_HANDOFF_MS = 60000, UPNEXT_LATE_MS = 1500;
 function reducedMotion() {
   try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
 }
@@ -2467,7 +2471,7 @@ function showUpNext(m) {
   if (v.fill !== null) el('upnext-fill').style.transform = 'scaleX(' + Math.max(0, Math.min(1, parseFloat(v.fill) / 100)) + ')';
   if (fresh) {
     hideUi(); upNextFocus = 0;
-    endLift(); upNextHandoff = false;
+    endLift(); upNextHandoff = false; upNextLiftAt = 0;
     if (!reducedMotion()) card.classList.add('in'); // once, as the card appears; not on each second's update
   }
   upNextUp = true;
@@ -2618,7 +2622,7 @@ function seekTo(t) {
     /* An initial currentTime assignment can complete before playback and then be overridden by the
      * EVENT live edge at `playing`. Do not accept that pre-play `seeked` as arrival. Once playback
      * has started, either a corrective seek completion or the recurring clock can settle it. */
-    if (name === 'playing') { if (!startSawPlaying) showPictureFormat(); startSawPlaying = true; paintChips(); checkPendingStart(); if (typeof clearToast === 'function') clearToast('play'); switchingAudio = null; }
+    if (name === 'playing') { if (!media.formatSaid) { media.formatSaid = true; showPictureFormat(); } startSawPlaying = true; paintChips(); checkPendingStart(); if (typeof clearToast === 'function') clearToast('play'); switchingAudio = null; }
     else if (name === 'seeked' && (startSawPlaying || media.autoplay === false)) checkPendingStart();
     else if ((name === 'loadeddata' || name === 'canplay') && media.autoplay === false) checkPendingStart();
     if (name === 'loadedmetadata') {
@@ -2677,6 +2681,7 @@ posTimer = setInterval(function () {
 /* CH+ / CH− change episode (episode-keys.js, mockup tv-redesign/episode-keys). The Mac names the episode and does
  * the switch, as Up Next does; the card says what a second press will do. */
 var epMissed = null; // the last episode that did not start
+var epSaid = null; // that failure, handed to the message box
 var epState = null, epTimer = null; // made on first use: a page without episode-keys.js simply has no CH+ / CH−
 function episodeState() {
   if (!epState && typeof SpritzEpisodeKeys !== 'undefined') epState = SpritzEpisodeKeys.create();
@@ -2690,8 +2695,11 @@ function paintEpisodeCard() {
   if (wake) epTimer = setTimeout(paintEpisodeCard, Math.max(50, wake + 50));
   if (v && v.kind === 'failed') epMissed = { text: v.t, at: now };
   if (v && v.kind === 'failed' && epGap) return episodeDidNotStart(); /* nothing left behind the card */
+  /* A failure is said once, for its whole time: it waits while a panel is open, and the box takes it down. */
+  if (v ? v.kind === 'failed' && epSaid === epState.why : epSaid && epState.phase !== 'starting') return; // a new try takes it away
+  epSaid = v && v.kind === 'failed' ? epState.why : null;
   note('episode', v && { mark: v.kind === 'failed' ? 'warn' : v.kind === 'starting' ? 'spin' : '', t: v.t, h: v.h || (v.kind === 'asking' ? '\u00a0' : ''), /* room for the answer */
-    ask: v.cancel ? ['ep-cancel'] : [], still: v.kind === 'starting' });
+    ask: v.cancel ? ['ep-cancel'] : [], still: v.kind === 'starting', ms: epSaid ? SpritzEpisodeKeys.FAILED_MS : 0 });
   if (typeof nextUp !== 'undefined' && nextUp) paintUiClass(); // the Next episode button speaks for this card, or makes way for it
 }
 function episodeKey(dir) {
@@ -2765,7 +2773,7 @@ function nextAsked() { return !!(epState && epState.phase === 'starting' && next
  * failure and the wait for an episode need no mention: the film stands still then, or is gone. Nor does "removed": it
  * comes with the Mac out of reach. */
 function nextAlone() {
-  if ((uiShown && !pointerMode) || upNextUp || filmPanelOpen() || noteAsks()) return false;
+  if ((uiShown && !pointerMode) || upNextUp || filmPanelOpen() || failUp || noteAsks() || (notes.stuck && notes.stuck.ask.length)) return false; // a question counts behind another message too
   if (epState && epState.phase === 'starting' && !nextAsked()) return false;
   return macLinked && !video.paused && !filmEnded();
 }
@@ -2855,6 +2863,7 @@ function episodesKey(k) {
   var asked = sendAsk('episodes', { mediaId: menu.mediaId, play: at });
   if (!asked) return true; /* Mac unreachable: no false "Starting…" (review 2026-12-21 #5) */
   closeEpisodes();
+  if (onIcon()) { document.activeElement.blur(); paintUiClass(); } /* picked: the remote is back on the film, so Cancel gets it when it comes */
   if (episodeState()) {
     SpritzEpisodeKeys.start(epState, SpritzEpisodeList.row(menu, at).label, Date.now());
     if (asked.req !== null) SpritzEpisodeKeys.track(epState, asked.req, Date.now());
@@ -2882,7 +2891,7 @@ function noteAsks() { return !!(noteUp && noteUp.ask.length); }
 function pairingOver() { var b = el('pairbox'); return !!media.id && b.className === 'over' && b.style.display !== 'none'; }
 function noteWaits() {
   return typeof SpritzMessages === 'undefined' || !(media.id || (typeof epGap !== 'undefined' && epGap)) || filmPanelOpen() ||
-    (typeof rmOverUp !== 'undefined' && rmOverUp) || pairingOver();
+    (typeof rmOverUp !== 'undefined' && rmOverUp) || (typeof failUp !== 'undefined' && failUp) || pairingOver();
 }
 function paintNote() {
   var v = noteWaits() ? null : SpritzMessages.pick(notes), timed = v && v.ms ? notes[v.kind] : null, asked = noteAsks(), i;
@@ -3079,6 +3088,8 @@ function showUi() {
 }
 function hideUi() {
   uiShown = false; pointerMode = false;
+  /* A card goes with the controls it is on (Up next, a stream that died). Left open it would hold back every message, unseen. */
+  if (typeof hideCards === 'function') { cardFrom = null; hideCards(); }
   clearTimeout(uiTimer);
   var a = document.activeElement;
   if (a && a.blur && (controlIds.indexOf(a.id) !== -1 || pointerIds.indexOf(a.id) !== -1)) a.blur();
@@ -3166,6 +3177,7 @@ function showFailure(title, code, why) {
   el('loading').hidden = true;
   hideUi();
   failUp = true;
+  if (typeof paintNote === 'function') { paintUiClass(); paintNote(); }
   var fb = el('fail-back'); if (fb && typeof fb.focus === 'function') fb.focus();
 }
 /* The element can fire `error` again after the handler has released the film (seen on the LG): a
@@ -3241,19 +3253,25 @@ function noteRemoteActivity() {
 (function () { var b = el('fail-back'); if (b && b.addEventListener) b.addEventListener('click', function () { stop(); }); })();
 /* Subtitle timing, the track sheet or the Episodes list is up over the film. The one place that names them: a new
  * panel goes here, so nothing takes the remote from it. */
-function filmPanelOpen() { return !!((typeof timingOpen !== 'undefined' && timingOpen) || trackMenu || (typeof epMenu !== 'undefined' && epMenu) || (typeof setMenu !== 'undefined' && setMenu) || (typeof styleMenu !== 'undefined' && styleMenu)); }
+function filmPanel() { return (typeof timingOpen !== 'undefined' && timingOpen) || trackMenu || (typeof epMenu !== 'undefined' && epMenu) || (typeof setMenu !== 'undefined' && setMenu) || (typeof styleMenu !== 'undefined' && styleMenu) || null; }
+function filmPanelOpen() { return !!filmPanel(); }
 /* A press that answered a card is done, however long the key is held: the LG repeats a held key 10 to 20 times a second,
- * and once the card has gone the rest would reach the film. */
-var KEY_HELD_MS = 1000, doneKey = 0, doneAt = 0;
-function keyDone(k) { doneKey = k; doneAt = Date.now(); }
+ * and once the card has gone the rest would reach the film. The same for an OK that closed a panel or answered a question,
+ * also when that shows a question nobody has seen yet. A held key comes again after about half a second and then without
+ * a pause: a pause after that, or another key, means it was let go, and the press is a new one. */
+var KEY_HELD_MS = 1000, KEY_AGAIN_MS = 400, doneKey = 0, doneAt = 0, doneFor = 0;
+function keyDone(k) { doneKey = k; doneAt = Date.now(); doneFor = KEY_HELD_MS; }
 /* After Play on Up next the next film is on its way: the finished one does not start again meanwhile. */
 function nextOnItsWay() { return upNextHandoff && Date.now() - upNextLiftAt < UPNEXT_HANDOFF_MS; }
-document.addEventListener('keydown', function (e) {
-  noteRemoteActivity();
+/* A press just after the card has gone was still for its Play now, also when the next film is opening by then. */
+function meantPlayNow() { return nextOnItsWay() || (upNextLiftAt > 0 && Date.now() - upNextLiftAt < UPNEXT_LATE_MS); }
+function okHolder() { return filmPanel() || (typeof rmOverUp !== 'undefined' && rmOverUp ? 'removed' : typeof noteAsks === 'function' && noteAsks() ? noteUp.kind : null); }
+function onKey(e) {
   var k = e.keyCode, playKey = k === KEY.PLAY || k === KEY.PLAYPAUSE;
-  var held = k === doneKey && Date.now() - doneAt < KEY_HELD_MS;
+  if (k !== doneKey) doneKey = 0;
+  var held = k === doneKey && Date.now() - doneAt < doneFor;
   if (held || (playKey && !media.id)) keyDone(k);
-  if (held) { e.preventDefault(); return; }
+  if (held) { doneFor = KEY_AGAIN_MS; e.preventDefault(); return; }
   if ((k === 48 || k === 96) && !typingInField()) debugTap();
   if (typeof launch !== 'undefined' && launch && launch.running()) launch.skip(); /* a key ends the launch animation and still acts (OK at 0.4 s resumes) */
   /* Mid-film pairing overlay: it owns the remote while it is up. OK asks for a code, Back dismisses it
@@ -3304,7 +3322,7 @@ document.addEventListener('keydown', function (e) {
   if (pointerMode && (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN)) { pointerMode = false; paintUiClass(); }
   // Dedicated media keys always work, including inside a track drawer.
   if (k === KEY.PLAY || k === KEY.PAUSE || k === KEY.PLAYPAUSE || k === KEY.STOP || k === KEY.FF || k === KEY.RW) {
-    if (playKey && nextOnItsWay()) { keyDone(k); e.preventDefault(); return; }
+    if (playKey && meantPlayNow()) { keyDone(k); e.preventDefault(); return; }
     if (k === KEY.PLAYPAUSE) togglePlayback();
     else if (k === KEY.PLAY || k === KEY.PAUSE) requestPlayback(k === KEY.PLAY);
     else if (k === KEY.STOP) stop();
@@ -3380,7 +3398,7 @@ document.addEventListener('keydown', function (e) {
     showUi(); e.preventDefault(); e.stopPropagation(); return;
   }
   if (typeof nextButtonKey === 'function' && nextButtonKey(k)) { e.preventDefault(); return; }
-  if (k === KEY.OK) { if (nextOnItsWay()) keyDone(k); else togglePlayback(); e.preventDefault(); return; }
+  if (k === KEY.OK) { if (meantPlayNow()) keyDone(k); else togglePlayback(); e.preventDefault(); return; }
   if (k === KEY.LEFT || k === KEY.RIGHT) { seekBy(k === KEY.RIGHT ? 30 : -30); e.preventDefault(); return; }
   if (k === KEY.UP) { showUi(); el('tracks-choice').focus(); paintUiClass(); e.preventDefault(); return; }
   if (k === KEY.DOWN) { showUi(); e.preventDefault(); return; }
@@ -3389,6 +3407,12 @@ document.addEventListener('keydown', function (e) {
     else backFromPlayback();
     e.preventDefault(); return;
   }
+}
+document.addEventListener('keydown', function (e) {
+  noteRemoteActivity();
+  var was = e.keyCode === KEY.OK ? okHolder() : null;
+  onKey(e);
+  if (was && okHolder() !== was && !filmPanel()) keyDone(KEY.OK);
 });
 
 /* appinfo disables platform Back history; key 461 follows the explicit menu/control stack. */

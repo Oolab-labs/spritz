@@ -53,7 +53,7 @@ function page() {
   const ctx = { el, SpritzEpisodeList: L, SpritzEpisodeKeys: K, media: { id: 'm6' }, epState: null, Date,
     document: { activeElement: null, createElement: () => mk('') },
     send: (type, body) => { sent.push(JSON.parse(JSON.stringify({ type, body }))); return true; },
-    showUi() {}, paintUiClass() {}, paintEpisodeCard() {}, episodeState() { return ctx.epState || (ctx.epState = K.create()); } };
+    showUi() {}, onIcon: () => false, paintUiClass() {}, paintEpisodeCard() {}, episodeState() { return ctx.epState || (ctx.epState = K.create()); } };
   ctx.sendAsk = (type, body) => (ctx.send(type, body) ? { req: null } : null); // an older Mac: no request numbers
   vm.createContext(ctx);
   const i = html.indexOf('/* Episodes sheet'), j = html.indexOf('/* end Episodes sheet */');

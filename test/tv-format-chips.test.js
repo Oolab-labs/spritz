@@ -26,7 +26,7 @@ test('the small line under the title carries them, and a new film clears them', 
   assert.equal(t.el('chips').textContent, '1080p · HDR10 → SDR');
   t.v.ended = t.v.paused = true; t.run('paint()'); assert.equal(t.el('chips').textContent, 'Finished · 1080p · HDR10 → SDR');
   t.v.ended = false; t.v.videoWidth = t.v.videoHeight = 0; film(t, 'm2'); assert.equal(t.el('chips').textContent, '');
-  assert.match(html, /if \(name === 'playing'\) \{ if \(!startSawPlaying\) showPictureFormat\(\); startSawPlaying = true; paintChips\(\);/);
+  Object.assign(t.v, { videoWidth: 1280, videoHeight: 720 }); t.v.L.playing.forEach((f) => f({})); assert.equal(t.el('chips').textContent, '720p', 'the size is known once it plays');
   assert.match(html, /media\.picture = m\.picture \|\| null;\n\s*if \(typeof paintChips === 'function'\) paintChips\(\);/);
   const fn = html.slice(html.indexOf('function paintChips()'), html.indexOf('\n}\n', html.indexOf('function paintChips()')));
   assert.doesNotMatch(fn, /innerHTML/);
