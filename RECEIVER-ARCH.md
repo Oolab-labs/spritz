@@ -330,9 +330,10 @@ runs through the human's eyes. An eavesdropper who learns it gains nothing, beca
 own UI can redeem it and the human types the code from THEIR television.
 
 **Code expiry: 5 minutes.** Long enough to walk to another room, read it and walk back — which is the
-normal case, not the edge one. Anything under a minute fails that. Single-use, and a pending pairing
-is burned after 5 wrong attempts so a local process cannot grind the 10,000-code space during the
-window.
+normal case, not the edge one. Anything under a minute fails that. Single-use, and a code is burned
+after 5 wrong attempts so a local process cannot grind the 10,000-code space during the window. The TV
+is then sent a new one as if it had asked (`pair.challenge`), at most twice per connection; after that
+it gets `pair.declined`, and only its own `pair.request` brings another.
 
 ## Credential and storage model
 

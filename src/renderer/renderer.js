@@ -2684,9 +2684,10 @@ function wirePairForm(goId, inputId, errId) {
       renderHomeDevices();
       toast('Paired', 2000, 'success');
     } else if (err) {
-      // Codes expire and repeated wrong guesses cancel the pairing on purpose, so the honest advice is
+      // Codes expire and repeated wrong guesses use one up on purpose, so the honest advice is
       // to look at the television again.
-      err.textContent = 'Code didn\u2019t match. Check the TV for the current one.';
+      err.textContent = !(res && res.spent) ? 'Code didn\u2019t match. Check the TV for the current one.'
+        : res.newCode ? 'Too many tries. Your TV now shows a new code.' : 'Too many tries. Choose Get a new code on the TV.';
       err.classList.remove('hidden');
     }
   };

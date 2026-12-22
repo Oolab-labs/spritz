@@ -877,8 +877,9 @@ if (!gotLock) {
   // The code is typed by a human who is reading it off the television. It is not a secret and it
   // authenticates nothing — see receiver-registry — but it is single-use, short-lived and
   // rate-limited, so a wrong one is answered plainly rather than retried silently.
+  // `spent`: wrong tries used the code up. `newCode`: the TV already shows a new one.
   ipcMain.handle('receiver:pair', (_e, { code } = {}) => {
-    try { const r = startReceivers().confirmPairing(String(code || '')); return { ok: !!r.ok, why: r.why || null }; }
+    try { const r = startReceivers().confirmPairing(String(code || '')); return { ok: !!r.ok, why: r.why || null, spent: !!r.spent, newCode: !!r.newCode }; }
     catch (e) { return { ok: false, why: e.message }; }
   });
   ipcMain.handle('receiver:forget', (_e, { receiverId } = {}) => {
