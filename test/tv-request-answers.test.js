@@ -4,7 +4,7 @@
 // The whole TV page runs here (helpers/tv-page.js), driven by the remote.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { tv, film } = require('./helpers/tv-page');
+const { tv, film, said } = require('./helpers/tv-page');
 
 const ITEMS = ['Episode 4', 'Episode 5', 'Episode 7'].map((label, i) => ({ label, n: [4, 5, 7][i] }));
 const offer = (o) => Object.assign({ type: 'lastwatched', title: 'Haunted Hotel · S02E04', positionSec: 466, durationSec: 1540, at: 9e5,
@@ -138,7 +138,7 @@ function picking(answers = true) {
   t.run('openEpisodes()'); t.press('OK'); // opens on the next one
   t.asked = t.sent[t.sent.length - 1][1].req;
   t.say = (a, request) => t.msg(Object.assign({ type: 'answer', request: request || 'episodes', req: t.asked }, a));
-  t.card = () => t.el('epcard').hidden ? null : [t.el('ep-t').textContent, t.el('ep-h').textContent];
+  t.card = () => said(t);
   return t;
 }
 
@@ -147,7 +147,7 @@ test('the episode card says what is happening and stays past 15 s', () => {
   assert.deepEqual(t.card(), ['E2', 'Opening on your Mac…']);
   t.say(OPENING); t.tick(15100);
   assert.equal(t.card()[0], 'E2'); assert.match(t.card()[1], /^Still opening/);
-  assert.equal(t.el('ep-acts').hidden, false);
+  assert.deepEqual([t.el('note-btns').hidden, t.el('ep-cancel').hidden, t.el('wait-stop').hidden], [false, false, true]);
   assert.equal(t.focus(), 'ep-cancel');
 });
 
@@ -200,19 +200,18 @@ test('Play on Up next stays quiet unless it is slow or fails', () => {
   t.msg({ type: 'upnext', title: 'E2', left: 5, seconds: 8 }); t.press('OK');
   const ask = t.sent.filter((s) => s[0] === 'upnext').pop()[1];
   assert.equal(ask.choice, 'play'); assert.ok(Number.isInteger(ask.req));
-  assert.equal(t.el('epcard').hidden, true);
+  assert.equal(said(t), null);
   t.msg({ type: 'answer', request: 'upnext', req: ask.req, state: 'failed', reason: 'open' });
-  assert.equal(t.el('ep-t').textContent, 'E2 didn’t start');
+  assert.deepEqual([t.el('fail').hidden, t.el('fail-title').textContent, t.el('fail-eyebrow').textContent], [false, 'E2', 'Didn’t start']);
 });
 
 test('an audio change that fails is said on the TV for 5 s', () => {
   const t = tv(); t.run('macAnswers = true'); film(t);
   t.run("media.audioCatalog=[{id:'source-audio-0',lang:'en',selected:true},{id:'source-audio-1',lang:'fr'}]; selectMediaTrack('audio','source-audio-1')");
   t.msg({ type: 'answer', request: 'track', state: 'failed', reason: 'track' });
-  assert.equal(t.el('toast').hidden, false);
-  assert.equal(t.el('toast-t1').textContent, 'Couldn’t change the audio');
+  assert.equal(said(t)[0], 'Couldn’t change the audio');
   assert.equal(t.run('switchingAudio'), null, 'the caption no longer says it is switching');
-  t.tick(5100); assert.equal(t.el('toast').hidden, true);
+  t.tick(5100); assert.equal(said(t), null);
 });
 
 test('an older Mac: the episode card lets go after 15 s, as before', () => {

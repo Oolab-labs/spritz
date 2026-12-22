@@ -16,7 +16,7 @@ function harness() {
   let polls = 0;
   const ctx = {
     castEngine: 'mpv', loadGen: 1, mpvLastUrl: '/film.mkv', lastAvTime: 42, lastCastTitle: 'Film',
-    externalSubs: [], castMkv: null, apAddon: null, dlnaLocation: null,
+    externalSubs: [], castMkv: null, apAddon: null, dlnaLocation: null, receiverPlan: null, pendingReceiverOperation: null,
     ipcMain: { on: (ch, fn) => { handlers[ch] = fn; } },
     send: (ch, m) => sent.push(Object.assign({ ch }, m)),
     setEngine: (e) => { ctx.castEngine = e; },
@@ -27,7 +27,7 @@ function harness() {
     mpvAddon: { command: (...a) => { if (a[0] === 'loadfile') loads.push(a); } },
     cast: { stop() {} },
     dlna: { load: (loc, media, cb) => dlnaLoads.push(cb), stop() {} },
-    startDlnaPoll: () => { polls++; }, stopDlnaPoll() {},
+    startDlnaPoll: () => { polls++; }, stopDlnaPoll() {}, filmOpened() {},
     lan: { serveSubtitleForDlna: (p, cb) => cb(null) }
   };
   vm.createContext(ctx);

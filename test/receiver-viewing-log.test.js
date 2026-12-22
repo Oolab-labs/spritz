@@ -77,7 +77,7 @@ test('playToReceiver logs the request and how long the TV waited for an answer',
   const lines = [];
   const ctx = { require: (m) => (m === 'crypto' ? require('crypto') : require(path.join(__dirname, '../src/main', m))), console: { log: (m) => lines.push(m) },
     retireReceiverIntent: () => 1, receiverIntent: 1, loadGen: 1, mpvLastUrl: 'magnet:?x', startReceivers: () => ({ profile: () => null }), mpvPos: () => 714.33, lastAvTime: 0,
-    lan: {}, receiverTransportFor: () => ctx.lan, receiverPlan: null, receiverTitle: () => 'F', castEngine: 'mpv', pendingReceiverOperation: null, macAudioOrdinal: () => null,
+    lan: {}, receiverTransportFor: () => ctx.lan, receiverPlan: null, letGoOfCast() {}, receiverTitle: () => 'F', castEngine: 'mpv', pendingReceiverOperation: null, macAudioOrdinal: () => null,
     receiverSourceWaiting: () => false, recordErr() {}, setTimeout, clearTimeout, Date, Number, Promise, String, isTorrentUrl: () => false,
     resolveCastable: (_s, cb) => { setTimeout(() => cb(null), 30); return () => {}; } };
   ctx.outgoing = require('../src/main/receiver-outgoing').createOutgoing();

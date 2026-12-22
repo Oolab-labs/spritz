@@ -7,6 +7,7 @@ const fs = require('fs'), path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '../webos-receiver/index.html'), 'utf8');
 const css = html.slice(html.indexOf('<style'), html.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
 
+const tokens = Object.fromEntries([...css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {'))).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
 function declarations(selector) {
   const out = {};
   const re = /([^{}]+)\{([^{}]*)\}/g; let m;
@@ -14,7 +15,7 @@ function declarations(selector) {
     if (!m[1].split(',').map((s) => s.trim()).includes(selector)) continue;
     for (const decl of m[2].split(';')) {
       const i = decl.indexOf(':'); if (i < 0) continue;
-      out[decl.slice(0, i).trim()] = decl.slice(i + 1).trim();
+      out[decl.slice(0, i).trim()] = decl.slice(i + 1).trim().replace(/var\((--[\w-]+)\)/g, (_, k) => tokens[k] || '');
     }
   }
   return out;

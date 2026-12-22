@@ -561,7 +561,7 @@ async function maybeOfferResume() {
   if (pendingResume === key) { direct = true; fresh = false; pendingResume = null; }
   else if (typeof pendingFresh !== 'undefined' && pendingFresh === key) { fresh = true; pendingFresh = null; }
   if (fresh) return 0;
-  if (!e || !e.pos) return;
+  if (!e || !e.pos || handBackNote && handBackNote.moving) return; // moving: it is at its place already, on its way to another screen
   const dur = st.duration || e.dur || 0;
   if (e.pos < 30 || (dur && e.pos > dur - 20) || (!direct && e.finished === 'known')) return; // skip if near the start, the end, or in the credits
   if (direct) { soda.player.seek(e.pos); st.currentTime = e.pos; updateNowPlaying(); return e.pos; } // the card already said "Resume"; a TV hand-off starts here
@@ -1808,6 +1808,7 @@ function setStopControl(route) {
   castStop.classList.toggle('return', ret);
 }
 function enterCasting() {
+  leaveReceiverForCast();
   castStarted();
   setPlaybackEngine('airplay'); document.body.classList.add('casting'); setCastRoute('airplay');
   castOverlay.querySelector('.cast-text').textContent = airPreparing ? 'Getting the TV ready…' : 'Playing on AirPlay';
@@ -1819,7 +1820,7 @@ function enterCasting() {
   [menuAudio, menuSubs, menuCast, menuPlayback, menuPlaylist].forEach((m) => m.classList.add('hidden'));
   pickerShown = true; soda.airplay.showButton({ x: -9999, y: -9999, w: 1, h: 1 });
   refreshCast(); // the Cast button stays, showing the route
-  showIcon('pause'); seek.disabled = false;
+  showIcon('pause'); st.paused = false; seek.disabled = false;
   controls.classList.remove('idle'); document.body.style.cursor = 'default';
   btnAudio.classList.add('hidden'); btnSubs.classList.add('hidden'); // until AVPlayer reports tracks
   // HLS audio/subtitle selection groups load AFTER the route engages and routinely arrive past 5s
@@ -2257,7 +2258,7 @@ async function episodeTarget(dir) {
   }
   if (!currentLocalPath) return null;
   const info = await soda.fsSiblings(currentLocalPath).catch(() => null);
-  const p = !info ? null : dir === 'next' ? info.next : (info.index > 0 ? info.dir + '/' + info.files[info.index - 1] : null);
+  const p = info && (dir === 'next' ? info.next : info.prev);
   // Opened as the folder's next episode is, so the hand-off to the TV survives the open.
   return p ? { title: titleFromSrc(p), go: () => routeSource(p, false, { autoNext: true }) } : null;
 }
@@ -2387,32 +2388,45 @@ async function continueOnReceiver(startAt) {
   await playOnReceiver(r, typeof startAt === 'number' && startAt >= 0 ? { startSec: startAt } : undefined);
 }
 // The Spritz TV last picked. What still fails on another one (the stream it was on has just closed) is not this one's news.
-let receiverPicked = null;
+let receiverPicked = null; // '' once another kind of screen has the film
 const leftBehind = (id) => receiverPicked !== null && id !== receiverPicked;
+// The film moves from a Spritz TV to another screen: the TV is let go at the pick, as every other cast lets go of the old
+// screen. Meanwhile the film waits here at its place, and stays if the new one cannot take it.
+function waitHere(from, holdTv) {
+  leaveReceiver(false, holdTv); refreshCast(); restoreLocalTrackMenus();
+  restoreReceiverPosition(from.position, false, 'moving');
+}
+// Another kind of screen takes the film. Main tells the Spritz TV that has it, or was to get it, to stop.
+function leaveReceiverForCast() {
+  receiverPicked = ''; receiverAdvanceId = null; ++receiverSelection; tvRequest.end('replaced');
+  if (engine === 'receiver') waitHere(activeReceiver, true);
+}
 async function playOnReceiver(r, opts) {
-  // The film moves from another Spritz TV: that one is let go at the pick, as every other cast lets go of the old screen.
-  // Meanwhile the film waits here at its place, and stays if the new TV cannot take it.
   const from = engine === 'receiver' && activeReceiver.id !== r.id ? activeReceiver : null;
-  if (from) {
-    leaveReceiver(false); refreshCast(); restoreLocalTrackMenus();
-    soda.player.seek(from.position); st.paused = true; showIcon('play');
-    opts = { startSec: from.position };
+  if (from) { waitHere(from); opts = { startSec: from.position }; }
+  else if (engine !== 'mpv') { // any other cast: main ends it and reloads the film here ('moving')
+    st.currentTime = lastRemoteAt || st.currentTime;
+    if (engine === 'airplay') exitCasting(); else exitChromecast();
   }
+  if (castWatchdog) hideSpinner(); // a Google Cast or DLNA TV that was still to answer is no longer waited for
+  castAdvanceHost = null; dlnaAdvanceRef = null; airplayAdvance = false; // nor does the next episode go there
   receiverPicked = r.id;
   const owner = subtitleOwner(), request = ++receiverSelection;
-  tvRequest.preparing(r.id);
+  const req = tvRequest.preparing(r.id);
+  if (req !== undefined) opts = Object.assign({}, opts, { req }); // the TV's number, when it asked for this film
   const subLang = await receiverSubLang();
   if (!ownsSubtitle(owner) || request !== receiverSelection) return;
   const res = await soda.receiver.play(r.id, subLang ? Object.assign({}, opts, { subLang }) : opts);
-  if (!ownsSubtitle(owner) || request !== receiverSelection) return;
+  if (!ownsSubtitle(owner) || request !== receiverSelection || res && res.elsewhere) return; // elsewhere: AirPlay took it, and says so itself
   if (!res || !res.ok) {
     tvRequest.end('prepare'); toast((res && res.why) || 'Could not send to that receiver', 3500, 'error'); flashCastError();
-    if (from && st.paused) restoreReceiverPosition(st.currentTime, false); // unless it was played on here meanwhile
+    staysHere();
   }
   else { tvRequest.done(); enterReceiver(r, res.mediaId); if (typeof sendEpisodeList === 'function') sendEpisodeList(r, res.mediaId); }
 }
 function restoreReceiverPosition(position, byUser, lost = false) {
   soda.player.pause(); soda.player.seek(position); st.paused = true; showIcon('play');
+  seek.disabled = false; // off while that TV was off the network, and mpv says "seekable" only when that changes
   noteRemoteTime(position); handBack(byUser, false, lost); // the film never left mpv, so no reload follows
 }
 let receiverTargets = [];
@@ -2627,6 +2641,7 @@ async function initReceivers() {
       activeReceiver.mediaId = ev.mediaId; activeReceiver.trackSignature = null; tellTvNext();
     } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500, 'info');
     else if (ev.type === 'track-error' && !leftBehind(ev.receiverId)) toast(ev.why || 'Track selection failed', 3500, 'error');
+    else if (ev.type === 'moving') castLoadFailed('moving');
     else if (ev.type === 'closed') receiverClosed(ev.receiverId, ev.lost, ev.mediaId);
     else if (ev.type === 'stopped') receiverStopped(ev.receiverId, ev.mediaId);
     else if (ev.type === 'upnext') tvUpNextChoice(ev);
@@ -2717,7 +2732,7 @@ function renderCastMenu() {
     li.appendChild(nm); li.appendChild(dt);
     if (d.tooltip) li.title = d.tooltip;
     li.addEventListener('click', () => {
-      closeMenus(); showSpinner(); armCastWatchdog(d.name);
+      closeMenus(); leaveReceiverForCast(); showSpinner(); armCastWatchdog(d.name);
       if (d.kind === 'dlna') { armCastWatchdog(d.name, DLNA_WATCHDOG_MS); soda.dlna.load(d.ref); return; }
       lastCastAttempt = { name: d.name, host: d.host, hasDlna: !!dlnaRefForHost(d.host) };
       // Auto-prefer DLNA for a 4K LOCAL file when the SAME TV also exposes DLNA: the native route
@@ -2778,7 +2793,7 @@ function enterChromecast(eng, name) {
   pickerShown = false; soda.airplay.hideButton(); closeMenus(); refreshCast(); // the Cast button stays, showing the route
   btnAudio.classList.add('hidden'); btnSubs.classList.add('hidden'); // until the receiver reports tracks
   applyRouteHints();
-  showIcon('pause'); seek.disabled = false;
+  showIcon('pause'); st.paused = false; seek.disabled = false;
   controls.classList.remove('idle'); document.body.style.cursor = 'default';
   // HLS-embedded audio/subtitle renditions can surface late and asymmetrically on the receiver →
   // poll on a ladder and keep re-polling on status events for a bounded window (see cast onEvent).
@@ -2947,7 +2962,7 @@ soda.cast.onEvent((ev) => {
       console.warn('[cast]', ev.message);
       hideSpinner(); // a connect-timeout error fires before 'started' → spinner would hang
       if (engine === 'chromecast') { handBack(false); exitChromecast(); }
-      else if (ev.reloaded) castLoadFailed();
+      else if (ev.reloaded) castLoadFailed(); else staysHere();
       if (SpritzCastRoutes.isConnectFailure(ev.message) && lastCastAttempt) {
         // Say what to try instead, and remember it so the menu stops offering this route first.
         castFailures[lastCastAttempt.host] = Date.now();
@@ -2985,7 +3000,7 @@ soda.dlna.onEvent((ev) => {
       console.warn('[dlna]', ev.message);
       hideSpinner(); // resolve/remux failure fires before 'started' → spinner would hang
       if (engine === 'dlna') { handBack(false); exitChromecast(); }
-      else if (ev.reloaded) castLoadFailed();
+      else if (ev.reloaded) castLoadFailed(); else staysHere();
       toast('DLNA: ' + ev.message, 2600, 'error'); flashCastError();
       break;
   }
@@ -3004,7 +3019,8 @@ function noteRemoteTime(cur) { if (cur > 0) lastRemoteAt = cur; }
 // A new cast must not inherit the previous film's place, nor an ended state: starting a cast stops mpv, and that
 // stop's end-file can land before the engine switches (then showEnded() marks the film ended), which made a
 // mid-film Stop read as a film that had finished on the TV — Replay, no note (regression from #68, LG 2026-12-08).
-function castStarted() { lastRemoteAt = 0; st.ended = false; soda.power.block(); } // a cast from Replay: showEnded let it go
+// Nor does the note about the last cast stay up over the next one.
+function castStarted() { lastRemoteAt = 0; st.ended = false; clearHandBack(); soda.power.block(); } // a cast from Replay: showEnded let it go
 // A Chromecast/DLNA cast whose first LOAD failed: main had already stopped mpv and reloads it paused, but the window
 // never switched engines ('started' never came), so no hand-back ran and file-loaded showed Pause over a paused film.
 // The film never reached the TV, so its place is where it was here, not a previous cast's; and the stop that handed
@@ -3012,16 +3028,19 @@ function castStarted() { lastRemoteAt = 0; st.ended = false; soda.power.block();
 // Switching casts (Chromecast -> DLNA, AirPlay -> Chromecast, …) and the new one failing: main tore the old cast
 // down and reloaded the film here, but the window is still on the old engine and its overlay — the new channel's
 // handler only handed back on its own engine. Hand back from the old one: its TV's last report is where main reloads.
-function castLoadFailed() {
+// 'moving': main ended it for a Spritz TV that has just been picked (letGoOfCast), and the film waits here for that one.
+function castLoadFailed(lost) {
   if (engine === 'chromecast' || engine === 'dlna') { handBack(false); exitChromecast(); return; }
   if (engine === 'airplay') { handBack(false); exitCasting(); return; }
-  castStarted(); noteRemoteTime(st.currentTime); handBack(false);
+  castStarted(); noteRemoteTime(st.currentTime); handBack(false, true, lost);
 }
+// The screen it waited here for ('moving') cannot take it: it stays, and says so. Played on here meanwhile, it no longer waits.
+function staysHere() { if (handBackNote && handBackNote.moving) restoreReceiverPosition(st.currentTime, false); }
 function handBack(byUser, reloads = true, lost = false) { // reloads: main reloads the film (every cast type but Spritz Receiver)
   // A film that already finished on the TV (Replay here, the TV holding the last frame) comes back finished:
   // Replay, no note. It was coming back paused at its last second with a Play button that only ran into the end (F10a).
   const finished = !!st.ended;
-  handBackNote = { source: sourceIntent, at: lastRemoteAt, byUser: !!byUser, loaded: !reloads, finished, lost: lost === true, failed: lost === 'failed', away: lost === 'away' };
+  handBackNote = { source: sourceIntent, at: lastRemoteAt, byUser: !!byUser, loaded: !reloads, finished, lost: lost === true, failed: lost === 'failed', away: lost === 'away', moving: lost === 'moving' };
   if (finished) { if (!reloads) { clearHandBack(); showEnded(); } return; }
   showHandBack();
 }
@@ -3029,6 +3048,7 @@ function showHandBack() {
   const n = handBackNote;
   st.paused = true; showIcon('play');
   try { soda.player.playbackActive(false); } catch (e) {}
+  if (n.moving) return; // it waits here for another screen: there is something to say only if that one cannot take it
   handBackText.textContent = (n.byUser ? 'Back on this Mac. ' : n.lost ? 'Lost contact with the TV. ' : n.failed ? "The TV couldn't play it. " : n.away ? 'The TV left Spritz. ' : 'The TV stopped. ') + 'Paused here at ' + toPlayerTime(n.at) + '.';
   // Chosen (a laptop, arrow home) and unexpected (the TV with a stop badge) look different, not just read different.
   if (handBackIc) handBackIc.innerHTML = SpritzCastIcons.svg(n.byUser ? 'return-mac' : 'device-stopped');

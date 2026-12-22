@@ -2,7 +2,8 @@
 // The minimal audio & subtitles picker (mockup tracks-minimal, approved 2026-12-21; replaces sheet A). On a
 // 34-track season pack the old sheet was 36 rows, Timing 35 presses down, with codes ("ENG"), boxed tags and
 // format details. Now: a narrow panel on the right, language names only, Off and your languages first, a gap,
-// every other language A-Z, then Subtitle timing. The list wraps, so Subtitle timing is two presses from the top.
+// every other language A-Z, then Timing. The list wraps, so Timing is two presses from the top. Since 2026-12-22 what kind of
+// track it is stands on the right ("For hard of hearing", "5.1") instead of a code in the name.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -22,21 +23,22 @@ function pack(selected = 0) {
 }
 const names = (m) => m.items.map((_, i) => menu.name(m, i));
 
-test('opened: Off and your languages, a gap, every other language A-Z, then Subtitle timing', () => {
+test('opened: Off and your languages, a gap, every other language A-Z, then Timing', () => {
   const m = menu.open('subtitle', pack(0), { prefer: ['en-GB'], timing: '+0.0 s' });
   const n = names(m);
-  assert.deepEqual(n.slice(0, 7), ['Off', 'English', 'English [CC]', 'Arabic', 'Chinese (Simplified)', 'Chinese (Traditional)', 'Croatian']);
+  assert.deepEqual(n.slice(0, 7), ['Off', 'English', 'English', 'Arabic', 'Chinese (Simplified)', 'Chinese (Traditional)', 'Croatian']);
   assert.equal(m.gapAt, 3, 'the gap sits before the A-Z part');
   const az = n.slice(3, -1);
   assert.equal(az.length, 32);
   assert.deepEqual(az.slice().sort((a, b) => a.localeCompare(b)), az, 'A-Z by what the row says');
-  assert.equal(n[n.length - 1], 'Subtitle timing');
+  assert.equal(n[n.length - 1], 'Timing');
   assert.equal(menu.choice(m).id, 'r0', 'opens on the selected track');
 });
 
-test('names only: no codes, SDH reads [CC], forced reads (Forced), same-language tracks are told apart', () => {
-  const n = names(menu.open('subtitle', pack(0), { prefer: ['en'] }));
-  assert.equal(new Set(n).size, n.length, 'every row reads differently: ' + n.join(', '));
+test('no codes: SDH says what it is on its right, forced reads (Forced), same-language tracks are told apart', () => {
+  const all = menu.open('subtitle', pack(0), { prefer: ['en'] }), n = names(all), rows = n.map((x, i) => x + '|' + menu.detail(all.items[i]));
+  assert.equal(new Set(rows).size, rows.length, 'every row reads differently: ' + rows.join(', '));
+  assert.deepEqual(rows.slice(0, 3), ['Off|', 'English|', 'English|For hard of hearing']);
   for (const x of ['Spanish', 'Spanish (2)', 'Portuguese', 'Portuguese (2)', 'Chinese (Simplified)', 'Chinese (Traditional)']) assert.ok(n.includes(x), x);
   assert.ok(!n.some((x) => /\b[A-Z]{3}\b/.test(x)), 'no 3-letter codes');
   const forced = menu.open('subtitle', [{ id: 'f', lang: 'en', title: 'English Forced' }, { id: 'e', lang: 'en', title: 'English' }]);
@@ -44,10 +46,10 @@ test('names only: no codes, SDH reads [CC], forced reads (Forced), same-language
   assert.equal(menu.detail(menu.open('subtitle', pack(0)).items[1]), '', 'no grey detail beside a ready track');
 });
 
-test('the list wraps: Up from Off reaches Subtitle timing, Down from the end returns to Off', () => {
+test('the list wraps: Up from Off reaches Timing, Down from the end returns to Off', () => {
   const m = menu.open('subtitle', pack(0), { prefer: ['en'], timing: '+0.0 s' });
   menu.move(m, -1); assert.equal(menu.name(m, m.index), 'Off');
-  menu.move(m, -1); assert.equal(menu.name(m, m.index), 'Subtitle timing', 'two presses from English');
+  menu.move(m, -1); assert.equal(menu.name(m, m.index), 'Timing', 'two presses from English');
   menu.move(m, 1); assert.equal(menu.name(m, m.index), 'Off');
   m.index = 20; menu.move(m, 1); assert.equal(m.index, 21, 'ordinary moves are unchanged');
 });
@@ -102,22 +104,22 @@ function sheet(audio, subtitles) {
 }
 const ONE_AUDIO = [{ id: 'a0', lang: 'en', selected: true, channels: 6, codec: 'eac3' }];
 
-test('the card: Off and 34 languages, a gap before A-Z, Subtitle timing under them', () => {
+test('the card: Off and 34 languages, a gap before A-Z, Timing under them', () => {
   const s = sheet(ONE_AUDIO);
   s.ctx.openTrackMenu('subtitle');
   assert.equal(s.rows().length, 35);
   assert.equal(s.focused(), 'English');
   assert.match(s.rows()[3].className, /\bgap\b/, 'the first A-Z row carries the gap');
-  assert.equal(s.text(s.rows()[2]), 'English [CC]', 'the row says the name and nothing else');
+  assert.equal(s.text(s.rows()[2]), 'EnglishFor hard of hearing');
   s.press(KEY.LEFT);
   assert.equal(s.ctx.trackMenu.kind, 'subtitle');
 });
 
-test('the remote: Up twice and OK opens Subtitle timing, and the list stays where it was', () => {
+test('the remote: Up twice and OK opens Timing, and the list stays where it was', () => {
   const s = sheet(ONE_AUDIO);
   s.ctx.openTrackMenu('subtitle');
   s.press(KEY.UP); s.press(KEY.UP);
-  assert.equal(s.focused(), 'Subtitle timing');
+  assert.equal(s.focused(), 'Timing');
   assert.equal(s.el('track-subtitle-options').scrollTop, 0);
   s.press(KEY.OK);
   assert.deepEqual(s.selected, ['timing']);
@@ -138,9 +140,8 @@ test('picking a language selects it, closes the panel and remembers it for next 
 });
 
 test('the row heights the scroll is worked out from are the ones in the styles', () => {
-  assert.match(html, /\.card button \{[^}]*height: 68px;/);
-  assert.match(html, /\.card \.roomy button \{ height: 84px; \}/);
-  assert.match(html, /\.card button\.two \{ height: 108px; \}/);
-  assert.match(html, /\.card button\.gap \{ margin-top: 28px; \}/);
-  assert.match(html, /=== 'audio' \? 84 : SpritzTrackMenu\.detail\(t\) \? 108 : 68\) \+ \(i === menu\.gapAt \? 28 : 0\)/);
+  assert.match(html, /\n  button \{[^}]*height: 76px;/);
+  assert.match(html, /\.list button\.gap \{ margin-top: 30px; \}/);
+  assert.doesNotMatch(html, /\n  \.(card|list|foot)[^{\n]*button[^{\n]*\{[^}]*[^-]height:/, 'no row has a height of its own');
+  assert.match(html, /var ROW = 76, ROW_GAP = 30,/);
 });

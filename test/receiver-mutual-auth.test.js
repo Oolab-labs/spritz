@@ -127,6 +127,7 @@ function page({ token } = {}) {
     macHost: 'own', rememberedHost: () => 'own', rememberHost() {}, // this TV's own Mac; two Macs: tv-keeps-its-mac.test.js
     setConn: rec('setConn'), announce: rec('announce'), startPairCountdown() {}, el: () => ({}),
     load: rec('load'), requestPlayback: rec('requestPlayback'), seekTo: rec('seekTo'), stop: rec('stop'),
+    wasCancelled: () => false, // nothing was cancelled on this TV (tv-cancel-while-offline.test.js)
     lateSubtitles: rec('lateSubtitles'), selectMediaTrack: rec('selectMediaTrack')
   };
   vm.createContext(ctx);
@@ -246,7 +247,7 @@ test('before the Mac has proved itself the TV says only hello, auth and pair.req
 function livePage({ token } = {}) {
   const els = {}, wire = [];
   const el = (id) => (els[id] = els[id] || { textContent: '', className: '', hidden: false, style: {} });
-  const ctx = {
+  const ctx = { note() {},
     window: { SpritzHmac: H }, SpritzReceiverTrust: T, SpritzHomeFlow: require('../webos-receiver/home-flow'), SpritzRefusal: require('../webos-receiver/refusal'), refusalView: null,
     JSON, Object, Date, PROTOCOL_VERSION: 1, RECONNECT_MIN: 1000, RECONNECT_MAX: 15000, backoff: 1000,
     sid: 's', NONCE: null, CHALLENGE: null, authed: false, pairRequested: false, lastCodeRequestAt: 0,

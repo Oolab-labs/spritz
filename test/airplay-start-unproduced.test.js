@@ -41,7 +41,7 @@ function harness({ macPos, rate = 9, ended = false }) {
     clearTimeout(id) { timers.delete(id); },
     require: (m) => require(path.join(SRC, m)),
     setEngine(e) { c.castEngine = e; if (e !== 'airplay') c.apStartWait = null; },
-    mpvPos: () => macPos, captureTracks() {}, mpvAddon: { command() {} },
+    filmPos: () => macPos, letGoOfReceiver() {}, captureTracks() {}, mpvAddon: { command() {} },
     apAddon: tv, send(ch, ev) { sent.push(ev); },
     lan: { airplayMediaPlaylist: playlist, noteAirplayPosition() {} },
   });
@@ -137,7 +137,7 @@ test('while held, AVPlayer time ticks neither move the resume point nor reach th
   const ls = src.indexOf('        apAddon.setEventListener((ev) => {');
   const listener = src.slice(ls, src.indexOf('        // Start route detection', ls));
   let cb; const sent = [];
-  const c = vm.createContext({ castEngine: 'airplay', apExternalActive: true, apTimeSeen: 0, apLastLoggedTime: 0,
+  const c = vm.createContext({ filmOpened() {}, castEngine: 'airplay', apExternalActive: true, apTimeSeen: 0, apLastLoggedTime: 0,
     lastAvTime: 631, avItemFailed: false, castUrl: 'http://fixture/master.m3u8', apStartWait: { at: 631, play: true },
     console: { log() {}, error() {} }, setTimeout() { return 0; }, clearTimeout() {},
     resumeLocalFromAirplay() {}, send(_ch, ev) { sent.push(ev); }, lan: { noteAirplayPosition() {} },

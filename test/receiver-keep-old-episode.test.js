@@ -37,7 +37,7 @@ function fixture() {
     slice('  // The episode a TV is leaving, kept playable', '  // Default receiver profile for the PRE-RESOLVED') +
     slice('  function setEngine(next, reason) {', '\n  }\n') + '\n  }\n' +
     slice("  ipcMain.handle('receiver:forget'", "  ipcMain.on('dlna:discover'") +
-    slice('  function receiverTransportFor() {', '  function validReceiverTransport(') +
+    slice('  // Where the film is: on the Spritz TV', '  function setCastable(') + slice('  function receiverTransportFor() {', '  function validReceiverTransport(') +
     slice('  function playToReceiver(', '  function switchReceiverAudio(') +
     slice('  function startReceivers() {', '  app.whenReady()') +
     slice('  function endCastsForNewSource(', '\n  // ---- player control input') +

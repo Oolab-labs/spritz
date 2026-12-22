@@ -14,7 +14,7 @@ const listener = src.slice(listenerStart, src.indexOf('        // Start route de
 
 function harness({ external = true } = {}) {
   let now = 0, next = 0, cb; const timers = new Map(); const events = []; const resumes = [];
-  const c = vm.createContext({ castEngine: 'airplay', apExternalActive: external, apTimeSeen: 0, apLastLoggedTime: 0,
+  const c = vm.createContext({ filmOpened() {}, castEngine: 'airplay', apExternalActive: external, apTimeSeen: 0, apLastLoggedTime: 0,
     lastAvTime: 40, avItemFailed: false, castUrl: 'http://fixture/master.m3u8', apStartWait: null,
     console: { log() {}, error() {} },
     setTimeout(fn, delay) { const id = ++next; timers.set(id, { at: now + delay, fn }); return id; },
@@ -73,4 +73,12 @@ test('recovery resumes local playback at the last remote playhead, not a later l
   h.emit({ type: 'time', cur: 0, dur: 100 });                  // e.g. a stale/reset local clock
   h.advance(6000);
   assert.equal(h.resumes[0].at, 52);
+});
+
+test('the clock of AirPlay\'s waiting player counts while the film is on the Mac, and not once another cast has it or is about to', () => {
+  for (const [engine, place] of [['mpv', 2], ['pending', 40], ['chromecast', 40], ['dlna', 40]]) {
+    const h = harness({ external: false }); h.c.castEngine = engine;
+    h.emit({ type: 'time', cur: 2, dur: 100 });
+    assert.equal(h.c.lastAvTime, place, engine);
+  }
 });
