@@ -680,6 +680,21 @@ if (!gotLock) {
   const { trustPosition, effectiveState } = require('./resume-point'); // which receiver clocks are worth believing
   const { playheadUpdate, isTorrentSource } = require('./receiver-playhead'); // aiming the torrent window at the RECEIVER's position; what is a torrent stream URL
   const history = require('./history')(); // resume positions / recents
+  const { finishedBy, unfinished } = require('./finished'); // is a film over: Continue Watching, the TV's offer, Resume
+  const credits = require('./credits'); // where a film's credits start, worked out from the file while it plays
+  const creditPoints = require('./credits-store').createStore(path.join(app.getPath('userData'), 'credits.json'));
+  const finishedOf = (h) => finishedBy(h, h ? creditPoints.at(h.src, h.dur, h.title) : null);
+  const creditsLog = (m) => { try { console.log('[spritz] ' + new Date().toISOString() + ' credits: ' + m); } catch (e) {} };
+  const creditsWatch = credits.createWatcher({
+    known: creditPoints.has, log: creditsLog,
+    found: (key, r, title) => { creditPoints.set(key, r.at, r.dur, title); send('credits:found', {}); },
+    find: (file) => credits.find(file, { ffmpeg: FFMPEG, ffprobe: binPath('ffprobe') }),
+    fileOf: async (key) => {
+      const k = require('../renderer/episode-key').split(key), download = torrent.completeFile(k.src, k.fileIndex);
+      if (download || !k.src.startsWith('/') || /\.torrent$/i.test(k.src)) return download;
+      return await credits.onThisMac(k.src) ? k.src : false;
+    }
+  });
   // "You stopped here" on the TV (receiver-last.js): the last film each TV played, offered while it can still resume.
   const receiverLast = require('./receiver-last');
   const carryFrames = require('./carry-frame').createCache(8);
@@ -688,6 +703,7 @@ if (!gotLock) {
   function lastWatchedChoice(receiverId) {
     return receiverLast.choose(lastStore.get(receiverId), {
       historyGet: (k) => history.get(k),
+      finished: finishedOf,
       check: async (src) => ((await markMissing([{ src }]))[0]) || {},
       nextLocal: async (p) => { const s = await siblingsOf(p); return s && s.next ? { key: s.next, title: path.basename(s.next) } : null; },
       frame: (p, sec) => carryFrames.frame(p, sec, { spawn, ffmpeg: FFMPEG })
@@ -1235,15 +1251,21 @@ if (!gotLock) {
   }); });
 
   // ---- watch history / resume ----
-  ipcMain.handle('history:get', (_e, { src } = {}) => { try { return history.get(src); } catch (e) { return null; } });
-  ipcMain.on('history:save', (_e, { src, pos, dur, title } = {}) => {
+  ipcMain.handle('history:get', (_e, { src } = {}) => { try { const h = history.get(src); return h && { ...h, finished: finishedOf(h) }; } catch (e) { return null; } });
+  ipcMain.on('history:save', (_e, { src, pos, dur, title, left } = {}) => {
     // Debug log only: which position a Chromecast cast saves, checked against the TV's last reading
     // (cast-position-log.js). On 2026-12-16 two episodes saved the raw stream clock.
     if (castEngine === 'chromecast') { try { castLog(castPositionLog.describeSave({ pos, dur, title }).line); } catch (e) {} }
     try { history.save(src, pos, dur, title); } catch (e) {}
+    creditsWatch(src, dur, title);
+    // Where it was left, against where its credits were found: how the finder is checked on real viewing. No name.
+    const at = left ? creditPoints.at(src, dur, title) : null;
+    if (at && pos > dur / 2) creditsLog('left ' + Math.round(dur - pos) + ' s before the end; they start ' + Math.round(dur - at) + ' s before the end');
   });
-  ipcMain.on('history:remove', (_e, { src } = {}) => { try { history.remove(src); } catch (e) {} });
-  ipcMain.handle('history:recents', async (_e, { n } = {}) => { try { return await markMissing(history.recents(n)); } catch (e) { return []; } });
+  // Where this film's credits start, in seconds, or null: when the Next episode button comes up.
+  ipcMain.handle('credits:at', (_e, { src, dur, title } = {}) => { try { return creditPoints.at(src, dur, title); } catch (e) { return null; } });
+  ipcMain.on('history:remove', (_e, { src, finished } = {}) => { try { history.remove(src); if (finished) lastStore.ended(src); } catch (e) {} });
+  ipcMain.handle('history:recents', async (_e, { n } = {}) => { try { return await markMissing(history.recents(n, unfinished(finishedOf))); } catch (e) { return []; } });
   ipcMain.handle('pref:get', (_e, { key } = {}) => { try { return history.getPref(key); } catch (e) { return null; } });
   ipcMain.on('pref:save', (_e, { key, pref } = {}) => { try { history.setPref(key, pref); } catch (e) {} });
 
@@ -2205,7 +2227,7 @@ if (!gotLock) {
       // The renderer saves the place it stopped as it takes the film back; offer it once that has landed.
       setTimeout(() => { try { receivers.announceLast(receiverId); } catch (e) {} }, 1500);
     });
-    receivers.on('upnext-choice', (e) => send('receiver-event', { type: 'upnext', receiverId: e.receiverId, choice: e.choice, req: e.req }));
+    receivers.on('upnext-choice', (e) => send('receiver-event', { type: 'upnext', receiverId: e.receiverId, choice: e.choice, mediaId: e.mediaId, req: e.req }));
     // CH+ / CH− on the TV: the window knows the list (season pack, folder, queue) and does the switch.
     receivers.on('episodes-play', (e) => send('receiver-event', { type: 'episodes', receiverId: e.receiverId, play: e.play, req: e.req }));
     receivers.on('away', (e) => send('receiver-event', { type: 'away', receiverId: e.receiverId, hidden: e.hidden }));
@@ -2228,10 +2250,10 @@ if (!gotLock) {
     receivers.on('carryon', async (e) => {
       const chosen = await lastWatchedChoice(e.receiverId).catch(() => null);
       if (!chosen) { receivers.announceLast(e.receiverId, { gone: await goneTitle(e.receiverId) }); return; }
-      if (e.from === 'episode') { // a row of the offer's episode list: that file, at its saved spot if it has one
+      if (e.from === 'episode') { // a row of the offer's episode list: that file, at its saved spot if it has one and isn't over
         const pick = readyEpisodes.pickOffered(readyOffered.get(e.receiverId), chosen.key, e.play);
         if (!pick) { receivers.command(e.receiverId, 'answer', { request: 'carryon', state: 'refused', reason: 'changed', req: e.req }); receivers.announceLast(e.receiverId); return; }
-        send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: pick.key, title: pick.title, resume: true, req: e.req });
+        send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: pick.key, title: pick.title, resume: finishedOf(history.get(pick.key)) !== 'known', req: e.req });
         return;
       }
       send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: chosen.key, title: chosen.offer.title, resume: chosen.next ? true : e.from === 'resume', req: e.req });

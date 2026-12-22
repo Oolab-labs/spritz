@@ -9,7 +9,7 @@ function fixture() {
   const handlers = {}, attachments = []; let finish;
   const deferred = () => new Promise((resolve) => { finish = resolve; });
   const node = (name) => ({ addEventListener: (_, fn) => { handlers[name] = fn; }, classList: { remove() {} } });
-  const ctx = { clearErrorStop() {}, applyRouteHints() {}, sourceIntent: 1, currentLocalPath: '/A.mp4', engine: 'mpv', closeMenus() {}, toast() {},
+  const ctx = { clearErrorStop() {}, applyRouteHints() {}, paintNext() {}, refreshNext() {}, sourceIntent: 1, currentLocalPath: '/A.mp4', engine: 'mpv', closeMenus() {}, toast() {},
     subAddBtn: node('picker'), $: node,
     soda: { dialog: { openFile: deferred }, player: { onlineSubtitles: deferred, addSubtitleFile: (file) => attachments.push(file) } } };
   vm.createContext(ctx);

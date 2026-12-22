@@ -14,7 +14,7 @@ function harness() {
   const calls = { saved: [], removed: [], offered: [], ended: 0 };
   let answer = null;
   const ctx = {
-    engine: 'mpv', castWatchdog: null, advancing: false, currentKey: 'ep1', currentLocalPath: '/tv/ep1.mkv',
+    paintNext() {}, refreshNext() {}, engine: 'mpv', castWatchdog: null, advancing: false, currentKey: 'ep1', currentLocalPath: '/tv/ep1.mkv',
     sourceIntent: 1, folderIntent: 0, resumeReady: true, lastRemotePos: 0, lastRemoteDur: 0,
     st: { ended: false, loaded: true, paused: false, currentTime: 2580 },
     nextTarget: () => 'folder', titleFromSrc: (s) => s, routeSource() {},

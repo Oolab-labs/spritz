@@ -15,7 +15,7 @@ function fixture() {
   const calls = [], handlers = {}, classes = { add() {}, remove() {}, contains() { return false; }, toggle() {} };
   const element = { classList: classes, style: {}, querySelector: () => ({ classList: classes }), querySelectorAll: () => [], appendChild() {} };
   let complete;
-  const ctx = { engine: 'mpv', sourceIntent: 1, st: { loaded: true, paused: true, currentTime: 8, duration: 180 },
+  const ctx = { tellTvNext() {}, engine: 'mpv', sourceIntent: 1, st: { loaded: true, paused: true, currentTime: 8, duration: 180 },
     setPlaybackEngine: v => { ctx.engine = v; },
     soda: { receiver: { command: (id, cmd, arg) => { calls.push(['receiver', id, cmd, arg]); return new Promise(resolve => { complete = resolve; }); } },
       player: { pause: () => calls.push(['local', 'pause']), seek: t => calls.push(['local', 'seek', t]), play: () => calls.push(['local', 'play']) } },

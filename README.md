@@ -220,6 +220,10 @@ live. That responsibility is not transferred by this notice — see
 - **AirPlay** reported "Cannot Decode" once, the first time it was started partway through a film; starting it again worked. Not understood.
 - **DLNA seeking inside a torrent on a busy public swarm.** It was tested against a single local source at 1 and 5 MB/s.
 
+**Finishing a film or an episode**
+- **A film counts as finished once its credits start.** Your Mac works that out from the file itself (its subtitle timing, then the first cut to black), once the whole file is there; nothing is sent anywhere. When it can't tell, for example without subtitles or on a network drive, the last tenth counts instead, at most 5 minutes.
+- **A *Next episode* button comes up when the credits start** (*Play next* when the next film is in your queue). In the Spritz TV app it is on the TV: press OK. Everywhere else it is on the Mac, beside *Stop* while you cast. Nothing starts by itself before Up Next at the very end. When the credits can't be found, the button comes up for about the last minute.
+
 **Casting**
 - **On Google Cast, AirPlay and DLNA, Up Next and *Still watching?* show on the Mac only.** On the Spritz TV app they show on both. Keys pressed on the TV remote during a film don't count as activity for *Still watching?*.
 - **When casting starts or AirPlay hands over**, the TV can start a few seconds before where you were.
