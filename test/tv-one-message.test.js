@@ -255,3 +255,36 @@ test('OK pressed twice quickly still goes from the icon through Settings to Subt
   const t = playing(); t.run('openSettings()'); t.press('OK'); assert.ok(t.run('trackMenu'), 'Subtitles is open'); t.press('DOWN'); t.tick(100); t.press('OK');
   assert.equal(t.run('filmPanelOpen()'), false, 'and a language can be picked at once');
 });
+
+// ---- Found by the third review, 2026-12-22 --------------------------------------------------
+test('OK pressed again and again after a panel closed: the film answers by the second press', () => {
+  for (const gap of [450, 700, 900]) for (const open of ['openTiming()', "openEpisodes(); episodesKey('down')"]) {
+    const t = playing(); t.run('macAnswers = true'); t.run(open); t.press('OK'); let n = 0;
+    while (!t.v.paused && n < 12) { t.tick(gap); t.press('OK'); n++; }
+    assert.ok(n <= 2, `every ${gap} ms after ${open}: paused at press ${n}`);
+  }
+});
+
+test('OK held on Timing does not answer the question that was waiting behind it', () => {
+  for (const gaps of [[250], [400, 60, 60, 60, 60]]) {
+    const t = playing(); twice(t); t.tick(9000); t.run('openTiming()'); t.tick(7000); assert.equal(box(t), null, 'nobody has seen it');
+    t.press('OK'); assert.deepEqual(asks(t), ['ep-cancel'], 'now it is there');
+    gaps.forEach((ms) => { t.tick(ms); t.press('OK'); });
+    assert.deepEqual([t.run('media.id'), asks(t)], ['m1', ['ep-cancel']], 'the film goes on, and so does the episode');
+    t.tick(1500); t.press('OK'); assert.equal(t.run('media.id'), null, 'a press of its own cancels');
+  }
+});
+
+test('OK held, or pressed twice, on Later: the film goes on playing', () => {
+  const t = playing(); t.run('showRemovedOver()'); assert.equal(t.run('rmOverUp'), true); t.run('rmFocus = 0'); t.el('rm-later').focus();
+  const toggled = count(t, 'togglePlayback'); t.press('OK'); assert.equal(t.run('rmOverUp'), false);
+  for (const ms of [400, 60, 60]) { t.tick(ms); t.press('OK'); } assert.deepEqual([toggled(), t.v.paused], [0, false]);
+});
+
+test('a film that dies in its credits: no Next episode button over Can’t play', () => {
+  for (const dry of [0, 64]) {
+    const t = playing(); t.run('macAnswers = true'); nextButton(t); if (dry) { starve(t, dry); assert.deepEqual(asks(t), ['wait-keep', 'wait-stop']); }
+    t.v.error = { code: 4, message: '' }; fire(t, 'error'); assert.equal(t.el('fail').hidden, false);
+    assert.equal(t.el('nextep').className, ''); t.tick(5000); assert.equal(t.el('nextep').className, '');
+  }
+});

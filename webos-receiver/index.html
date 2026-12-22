@@ -2773,7 +2773,7 @@ function nextAsked() { return !!(epState && epState.phase === 'starting' && next
  * failure and the wait for an episode need no mention: the film stands still then, or is gone. Nor does "removed": it
  * comes with the Mac out of reach. */
 function nextAlone() {
-  if ((uiShown && !pointerMode) || upNextUp || filmPanelOpen() || noteAsks() || (notes.stuck && notes.stuck.ask.length)) return false; // a question counts behind another message too
+  if ((uiShown && !pointerMode) || upNextUp || filmPanelOpen() || failUp || noteAsks() || (notes.stuck && notes.stuck.ask.length)) return false; // a question counts behind another message too
   if (epState && epState.phase === 'starting' && !nextAsked()) return false;
   return macLinked && !video.paused && !filmEnded();
 }
@@ -3177,7 +3177,7 @@ function showFailure(title, code, why) {
   el('loading').hidden = true;
   hideUi();
   failUp = true;
-  if (typeof paintNote === 'function') paintNote();
+  if (typeof paintNote === 'function') { paintUiClass(); paintNote(); }
   var fb = el('fail-back'); if (fb && typeof fb.focus === 'function') fb.focus();
 }
 /* The element can fire `error` again after the handler has released the film (seen on the LG): a
@@ -3256,19 +3256,20 @@ function noteRemoteActivity() {
 function filmPanel() { return (typeof timingOpen !== 'undefined' && timingOpen) || trackMenu || (typeof epMenu !== 'undefined' && epMenu) || (typeof setMenu !== 'undefined' && setMenu) || (typeof styleMenu !== 'undefined' && styleMenu) || null; }
 function filmPanelOpen() { return !!filmPanel(); }
 /* A press that answered a card is done, however long the key is held: the LG repeats a held key 10 to 20 times a second,
- * and once the card has gone the rest would reach the film. The same for an OK that closed a panel or answered a question.
- * Another key in between means it was let go. */
-var KEY_HELD_MS = 1000, doneKey = 0, doneAt = 0;
-function keyDone(k) { doneKey = k; doneAt = Date.now(); }
+ * and once the card has gone the rest would reach the film. The same for an OK that closed a panel or answered a question,
+ * also when that shows a question nobody has seen yet. A held key comes again after about half a second and then without
+ * a pause: a pause after that, or another key, means it was let go, and the press is a new one. */
+var KEY_HELD_MS = 1000, KEY_AGAIN_MS = 400, doneKey = 0, doneAt = 0, doneFor = 0;
+function keyDone(k) { doneKey = k; doneAt = Date.now(); doneFor = KEY_HELD_MS; }
 /* After Play on Up next the next film is on its way: the finished one does not start again meanwhile. */
 function nextOnItsWay() { return upNextHandoff && Date.now() - upNextLiftAt < UPNEXT_HANDOFF_MS; }
-function okHolder() { return filmPanel() || (typeof noteAsks === 'function' && noteAsks() ? noteUp.kind : null); }
+function okHolder() { return filmPanel() || (typeof rmOverUp !== 'undefined' && rmOverUp ? 'removed' : typeof noteAsks === 'function' && noteAsks() ? noteUp.kind : null); }
 function onKey(e) {
   var k = e.keyCode, playKey = k === KEY.PLAY || k === KEY.PLAYPAUSE;
   if (k !== doneKey) doneKey = 0;
-  var held = k === doneKey && Date.now() - doneAt < KEY_HELD_MS;
+  var held = k === doneKey && Date.now() - doneAt < doneFor;
   if (held || (playKey && !media.id)) keyDone(k);
-  if (held) { e.preventDefault(); return; }
+  if (held) { doneFor = KEY_AGAIN_MS; e.preventDefault(); return; }
   if ((k === 48 || k === 96) && !typingInField()) debugTap();
   if (typeof launch !== 'undefined' && launch && launch.running()) launch.skip(); /* a key ends the launch animation and still acts (OK at 0.4 s resumes) */
   /* Mid-film pairing overlay: it owns the remote while it is up. OK asks for a code, Back dismisses it
@@ -3409,7 +3410,7 @@ document.addEventListener('keydown', function (e) {
   noteRemoteActivity();
   var was = e.keyCode === KEY.OK ? okHolder() : null;
   onKey(e);
-  if (was && !okHolder()) keyDone(KEY.OK);
+  if (was && okHolder() !== was && !filmPanel()) keyDone(KEY.OK);
 });
 
 /* appinfo disables platform Back history; key 461 follows the explicit menu/control stack. */
