@@ -74,3 +74,11 @@ test('recovery resumes local playback at the last remote playhead, not a later l
   h.advance(6000);
   assert.equal(h.resumes[0].at, 52);
 });
+
+test('the clock of AirPlay\'s waiting player counts while the film is on the Mac, and not once another cast has it or is about to', () => {
+  for (const [engine, place] of [['mpv', 2], ['pending', 40], ['chromecast', 40], ['dlna', 40]]) {
+    const h = harness({ external: false }); h.c.castEngine = engine;
+    h.emit({ type: 'time', cur: 2, dur: 100 });
+    assert.equal(h.c.lastAvTime, place, engine);
+  }
+});

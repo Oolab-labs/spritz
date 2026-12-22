@@ -30,6 +30,10 @@ const PING_INTERVAL_MS = 10000;
 const MAX_CONNECTIONS = 16;
 const MAX_QUEUED_BYTES = 1024 * 1024;
 
+// How many new codes one connection gets by itself after wrong tries used one up. Each is five more guesses, so past
+// this only the TV asking brings another. Asking does not reset the count: a TV also asks by itself when a code expires.
+const MAX_FRESH_CODES = 2;
+
 // A connection's authentication state, explicit rather than a boolean.
 //
 // A boolean would collapse the two states that behave differently before trust: a socket in PAIRING
@@ -44,6 +48,7 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
   const reg = registry || R.emptyRegistry();
   const saved = () => { try { if (onRegistryChange) onRegistryChange(reg); } catch (e) {} };
   const log = (m) => { try { if (onLog) onLog(m); } catch (e) {} };
+  const nameOfMac = () => { try { return typeof macName === 'function' ? macName() : null; } catch (e) { return null; } };
   const hub = new EventEmitter();
   const attachedServers = new Set();
   const conns = new Map();   // sessionId -> conn
@@ -125,7 +130,7 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
     // The nonce is minted per CONNECTION and never reused. It is what makes a proof captured from an
     // earlier socket useless on this one.
     const conn = { socket, sessionId, receiver: null, dead: false, buf: Buffer.alloc(0), st: null,
-      lastSeen: Date.now(), timer: null, state: STATE.UNAUTHENTICATED, nonce: R.newNonce(), receiverId: null };
+      lastSeen: Date.now(), timer: null, state: STATE.UNAUTHENTICATED, nonce: R.newNonce(), receiverId: null, freshCodes: 0 };
     conns.set(sessionId, conn);
     log('receiver: session ' + sessionId + ' connected from ' + (socket.remoteAddress || '?'));
 
@@ -221,9 +226,7 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
       return;
     }
     // r.controllerProof answers the television's challenge, so it can tell it reached its own Mac.
-    let name = null;
-    try { name = typeof macName === 'function' ? macName() : null; } catch (e) { name = null; }
-    const ok = proto.authOk(sessionId, { receiverId: r.receiverId, displayName: r.displayName, proof: r.controllerProof, macName: name });
+    const ok = proto.authOk(sessionId, { receiverId: r.receiverId, displayName: r.displayName, proof: r.controllerProof, macName: nameOfMac() });
     if (alreadyAuthenticated) {
       send(sessionId, ok);
       return; // acknowledge a duplicate proof without replaying session adoption/load events
@@ -295,11 +298,24 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
     return hub;
   }
 
+  // Wrong tries used this TV's code up, and it still shows it. It is sent a new one as if it had asked, which every TV
+  // app understands. Past MAX_FRESH_CODES it is told no, and the button on its screen brings the next.
+  function replaceCode(p) {
+    const conn = conns.get(p.sessionId), fresh = conn.freshCodes < MAX_FRESH_CODES;
+    if (fresh) { conn.freshCodes += 1; handlePairRequest(conn, p); }
+    else send(p.sessionId, proto.pairDeclined(p.sessionId, { reason: 'too many tries' })); // TV apps before 0.6.1 show the reason
+    return fresh;
+  }
+
   // The human typed a code on the Mac. Redeem it, mint the credential, and hand it to the socket
   // that asked — once.
   function confirmPairing(code) {
     const r = R.confirmPairing(reg, { code });
-    if (!r.ok) { log('receiver: pairing confirmation rejected — ' + r.why); return r; }
+    if (!r.ok) {
+      log('receiver: pairing confirmation rejected — ' + r.why);
+      const fresh = r.spent.map(replaceCode);
+      return { ok: false, why: r.why, spent: fresh.length > 0, newCode: fresh.includes(true) };
+    }
     const conn = conns.get(r.sessionId);
     if (!conn || conn.dead) {
       log('receiver: pairing confirmed but the session had gone');
@@ -311,8 +327,8 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
     log('receiver: pairing succeeded for ' + R.short(r.receiverId));
     // The credential crosses the wire exactly here, once, immediately after a human approved it.
     send(r.sessionId, proto.pairAccepted(r.sessionId, { receiverId: r.receiverId, token: r.token,
-      displayName: (conn.receiver && conn.receiver.name) || null }));
-    hub.emit('paired', { sessionId: r.sessionId, receiverId: r.receiverId });
+      displayName: (conn.receiver && conn.receiver.name) || null, macName: nameOfMac() }));
+    hub.emit('paired', { sessionId: r.sessionId, receiverId: r.receiverId, receiver: conn.receiver });
     replayHello(conn);
     return { ok: true, receiverId: r.receiverId };
   }

@@ -51,14 +51,15 @@ test('a paused receiver keeps its film and its position', () => {
   assert.equal(d.adopt.state, 'paused');
 });
 
-// `ended` is not "holding the film" — there is nothing to resume, and leaving it alone would strand
-// the viewer on a finished film with a controller that thinks all is well.
-test('a receiver that finished the film is reloaded', () => {
-  const d = shouldLoad({
-    hello: { role: 'receiver', playing: { mediaId: 'film-1', currentTime: 5980, state: 'ended' } },
-    desired: { mediaId: 'film-1' }
-  });
-  assert.equal(d.load, true);
+// Back from a dropped connection on the very film it has finished. Sending it again restarted it over the Up next card.
+// It is adopted as `ended`, so the Mac goes on to what follows or sends the TV home and nobody is stranded on it
+// (test/up-next-drop-no-reload.test.js).
+test('a receiver that finished the film is not sent it again, unless someone has just chosen it', () => {
+  const hello = { role: 'receiver', playing: { mediaId: 'film-1', currentTime: 5980, state: 'ended' } }, desired = { mediaId: 'film-1' };
+  const d = shouldLoad({ hello, desired });
+  assert.equal(d.load, false);
+  assert.equal(d.adopt.state, 'ended', 'the Mac has to know that it is over');
+  assert.equal(shouldLoad({ hello, desired, asked: true }).load, true);
 });
 
 test('a nonsense position is not adopted', () => {

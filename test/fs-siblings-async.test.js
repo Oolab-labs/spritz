@@ -7,7 +7,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const src = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
-const { nextInSeries } = require('../src/main/series-next');
+const { nextInSeries, previousInFolder } = require('../src/main/series-next');
 
 function handler() {
   // The handler is a one-liner over siblingsOf(), which "Up next" on the TV shares (receiver-last.choose()).
@@ -24,7 +24,7 @@ const FILES = ['Show S01E10.mkv', 'notes.txt', 'show s01e2.mkv', 'Show S01E1.mkv
 function run(files) {
   const calls = { sync: 0, async: 0, localeCompare: 0 };
   const ctx = {
-    path, nextInSeries, Intl,
+    path, nextInSeries, previousInFolder, Intl,
     fs: {
       readdirSync() { calls.sync++; return files.slice(); },
       promises: { readdir: async () => { calls.async++; return files.slice(); } },
@@ -58,10 +58,11 @@ test('fs:siblings sorts with one shared collator and keeps the same episode orde
   assert.equal(info.index, expected.indexOf('Show S01E03.mkv'));
   assert.equal(info.dir, '/media/Show');
   assert.equal(info.next, path.join('/media/Show', nextInSeries(expected, 'Show S01E03.mkv')));
+  assert.equal(info.prev, path.join('/media/Show', 'show s01e2.mkv'));
 });
 
 test('fs:siblings answers null when the folder cannot be read', async () => {
-  const ctx = { path, nextInSeries, Intl, fs: {
+  const ctx = { path, nextInSeries, previousInFolder, Intl, fs: {
     readdirSync() { throw new Error('EACCES'); },
     promises: { readdir: async () => { throw new Error('EACCES'); } } } };
   vm.createContext(ctx);

@@ -16,7 +16,7 @@ function world({ remembered = null, self = null, answers = () => false, latency 
   const timers = [];
   const probes = [];
   const counts = {};
-  const ctx = { macNameText: () => null,
+  const ctx = { macNameText: () => null, strangers: {},
     PROBE_CONCURRENCY: 24, HOST_KEY: 'spritz.host', connectAttempt: 1,
     say() {},
     localStorage: { getItem: () => remembered },
