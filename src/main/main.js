@@ -2748,7 +2748,9 @@ if (!gotLock) {
     const decision = castRecovery.allowRecovery(castRecoveries, Date.now());
     if (!decision.allow) {
       castLog('not recovering: ' + decision.reason);
-      send('cast-event', { type: 'error', message: 'The cast stopped and could not be resumed.' });
+      // The cast is over, so the film comes back here as after a failed re-cast: mpv was stopped for the handoff, and
+      // telling only the window left it on an empty player. reloaded: as in doCastLoad, 'started' may never have come.
+      resumeLocalFromChromecast(); send('cast-event', { type: 'error', message: 'The cast stopped and could not be resumed.', reloaded: true });
       return;
     }
     const at = lastCastPos || lastAvTime || 0;
