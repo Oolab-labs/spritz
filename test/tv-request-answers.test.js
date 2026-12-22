@@ -151,11 +151,20 @@ test('the episode card says what is happening and stays past 15 s', () => {
   assert.equal(t.focus(), 'ep-cancel');
 });
 
-test('a failed episode says so for 8 s, then goes', () => {
-  const t = picking(); t.say({ state: 'failed', reason: 'download' });
-  assert.deepEqual(t.card(), ['E2 didn’t start', 'It couldn’t be downloaded']);
+test('a refused episode says so for 8 s over the film, then goes', () => {
+  const t = picking(); t.say({ state: 'refused', reason: 'changed' });
+  assert.deepEqual(t.card(), ['E2 didn’t start', 'The episode list has changed']);
+  assert.equal(t.run('media.id'), 'm1', 'the film plays on');
   t.tick(7800); assert.ok(t.card());
   t.tick(400); assert.equal(t.card(), null);
+});
+
+test('a failed episode ends the old one, and its screen says why (decided 2026-12-22)', () => {
+  const t = picking(); t.say({ state: 'failed', reason: 'download' });
+  assert.equal(t.card(), null); assert.equal(t.run('media.id'), null);
+  assert.equal(t.el('fail').hidden, false);
+  assert.equal(t.el('fail-title').textContent, 'E2');
+  assert.match(t.el('fail-code').textContent, /^It couldn’t be downloaded/);
 });
 
 test('back on the Ready screen after that, the card still says which episode did not start', () => {

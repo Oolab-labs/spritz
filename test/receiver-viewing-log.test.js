@@ -80,6 +80,7 @@ test('playToReceiver logs the request and how long the TV waited for an answer',
     lan: {}, receiverTransportFor: () => ctx.lan, receiverPlan: null, receiverTitle: () => 'F', castEngine: 'mpv', pendingReceiverOperation: null, macAudioOrdinal: () => null,
     receiverSourceWaiting: () => false, recordErr() {}, setTimeout, clearTimeout, Date, Number, Promise, String, isTorrentUrl: () => false,
     resolveCastable: (_s, cb) => { setTimeout(() => cb(null), 30); return () => {}; } };
+  ctx.outgoing = require('../src/main/receiver-outgoing').createOutgoing();
   vm.createContext(ctx); vm.runInContext(src.slice(from, to), ctx);
   const r = await ctx.playToReceiver('lg', {});
   assert.equal(r.ok, false);

@@ -147,6 +147,9 @@ if (!gotLock) {
   let castSubs = [];        // sideloaded WebVTT text tracks for the current castUrl (HLS casts)
   let externalSubs = [];    // user-added external .srt/.ass files for the current source (carried into casts)
   let mpvTrackList = [];    // last non-empty mpv track-list: maps an AirPlay subtitle choice back to a local sid
+  // The episode a TV is leaving, kept playable until the next one is on that TV (receiver-outgoing.js).
+  const outgoing = require('./receiver-outgoing').createOutgoing({
+    log: (m) => { try { console.log('[spritz] ' + new Date().toISOString() + ' receiver: ' + m); } catch (e) {} } });
   let loadGen = 0; // invalidated by source admission and local Stop
   let receiverIntent = 0, pendingReceiverOperation = null;
   let pendingThumbnail = null;
@@ -158,13 +161,18 @@ if (!gotLock) {
     return receiverIntent;
   }
   let castResolveRetry = null;
-  function invalidateLoad() {
+  // keepFor: the TV the next source is being opened for, if it is an episode change there.
+  function invalidateLoad(keepFor) {
     ++loadGen;
     retireReceiverIntent();
+    if (!keepFor || !outgoing.keptFor(keepFor)) outgoing.release('something else was opened');
     if (receiverPlan) {
       if (receiverPlan.pendingClockTimer) clearTimeout(receiverPlan.pendingClockTimer);
       if (receiverPlan.retirePrevious) receiverPlan.retirePrevious();
-      if (receiverPlan.transport && receiverPlan.transport !== lan) receiverPlan.transport.teardown();
+      if (receiverPlan.transport && receiverPlan.transport !== lan) {
+        if (keepFor && receiverPlan.receiverId === keepFor) outgoing.keep(receiverPlan);
+        else receiverPlan.transport.teardown();
+      }
       receiverPlan = null;
     }
     if (pendingThumbnail) pendingThumbnail();
@@ -236,6 +244,7 @@ if (!gotLock) {
   function setEngine(next, reason) {
     const prev = castEngine;
     if (prev === next) return;
+    if (next !== 'mpv') outgoing.release('casting elsewhere');
     if (!(ENGINE_OK[prev] || []).includes(next)) {
       recordErr('cast-state', 'illegal transition ' + prev + ' -> ' + next + (reason ? ' (' + reason + ')' : ''));
     }
@@ -873,6 +882,9 @@ if (!gotLock) {
     try {
       if (String(command) === 'select-track' && arg && arg.kind === 'audio' && String(arg.trackId).startsWith('source-audio-')) return switchReceiverAudio(String(receiverId || ''), arg);
       if (String(command) === 'seek') return seekReceiver(String(receiverId || ''), arg);
+      // An episode change ended without the TV getting the next one: nothing is coming to replace the old stream.
+      if ((command === 'let-go' || command === 'answer' && arg && arg.state === 'failed') && outgoing.keptFor(String(receiverId || ''))) outgoing.release('the next episode did not start');
+      if (command === 'let-go') return { ok: true };
       if (String(command) === 'stop') {
         retireReceiverRequest(String(receiverId || ''));
         applyStreamCache(mpvLastUrl);
@@ -1833,6 +1845,7 @@ if (!gotLock) {
 
   let receiverPlan = null; // the last plan sent to a receiver: what a seek or a position report refers to
   function retireReceiverRequest(receiverId) {
+    if (outgoing.keptFor(receiverId)) outgoing.release('the TV was let go');
     if (pendingReceiverOperation ? pendingReceiverOperation.receiverId === receiverId :
         receiverPlan && receiverPlan.receiverId === receiverId) retireReceiverIntent();
     if (receiverPlan && receiverPlan.receiverId === receiverId) {
@@ -1862,6 +1875,7 @@ if (!gotLock) {
   }
   function playToReceiver(receiverId, opts) {
     const intent = retireReceiverIntent(), generation = loadGen;
+    if (!outgoing.keptFor(receiverId)) outgoing.release('casting to another TV');
     const svc = startReceivers();
     const src = mpvLastUrl;
     if (!src) return Promise.resolve({ ok: false, why: 'nothing is open' });
@@ -1904,6 +1918,7 @@ if (!gotLock) {
           };
         }
         if (failed) {
+          if (current()) outgoing.release('the next episode could not be sent'); // superseded: the newer request still needs it
           disposePreparation(); if (mediaLan !== lan) mediaLan.teardown();
           if (receiverPlan && receiverPlan.transport === mediaLan) receiverPlan = previous;
         }
@@ -2227,6 +2242,7 @@ if (!gotLock) {
     // anyone downstream sees it.
     receivers.on('position', (p) => {
       if (!p || !Number.isFinite(p.currentTime) || p.currentTime < 0) return;
+      outgoing.heard(p.receiverId, p.mediaId);
       let out = p;
       if (p.epoch) {
         const mediaLan = receiverTimelineTransport();
@@ -2249,6 +2265,7 @@ if (!gotLock) {
     });
     receivers.on('playback-error', (e) => {
       const failed = receiverPlan;
+      if (e.fatal) outgoing.failed(e.receiverId);
       if (e.code === 'seek-outside-transport' && Number.isFinite(e.requestedTime) && e.requestedTime >= 0 && failed && failed.mediaId === e.mediaId && failed.receiverId === e.receiverId && (failed.epoch || null) === (e.epoch || null)) {
         Promise.resolve(switchReceiverAudio(e.receiverId, { mediaId: failed.mediaId, epoch: failed.epoch, trackId: 'source-audio-' + failed.selectedAudio, seekSec: e.requestedTime })).then(result => { if (!result.ok) send('receiver-event', { type: 'track-error', receiverId: e.receiverId, why: result.why }); }).catch(error => send('receiver-event', { type: 'track-error', receiverId: e.receiverId, why: error.message }));
         return;
@@ -2375,8 +2392,9 @@ if (!gotLock) {
       }
     } catch (e) {}
   }
-  ipcMain.on('player:load', (_e, { url, referer } = {}) => {
-    const gen = invalidateLoad();
+  // forReceiver: the TV this source will be handed to, when it is the next episode there.
+  ipcMain.on('player:load', (_e, { url, referer, forReceiver } = {}) => {
+    const gen = invalidateLoad(typeof forReceiver === 'string' ? forReceiver : null);
     applyHttpHeaders(url, referer);
     applyStreamCache(url);
     endCastsForNewSource(url);
@@ -2429,6 +2447,7 @@ if (!gotLock) {
     } catch (e) {}
   });
   ipcMain.on('player:command', (_e, { args } = {}) => {
+    if (Array.isArray(args) && args[0] === 'stop') outgoing.release('stopped on the Mac');
     try { if (mpvGuard.allowCommand(args)) mpvAddon.command(...args); } catch (e) {}
   });
   ipcMain.handle('player:stat', () => { try { return mpvAddon.playerStat(); } catch (e) { return null; } });
@@ -2469,9 +2488,9 @@ if (!gotLock) {
   ipcMain.handle('player:mediaStats', () => { try { return mpvAddon.mediaStats(); } catch (e) { return null; } });
 
   // ---- stream-site URL → yt-dlp → mpv ----
-  ipcMain.on('player:openSite', (_e, { url } = {}) => {
+  ipcMain.on('player:openSite', (_e, { url, forReceiver } = {}) => {
     if (!url) return;
-    const gen = invalidateLoad();
+    const gen = invalidateLoad(typeof forReceiver === 'string' ? forReceiver : null);
     endCastsForNewSource(url);
     externalSubs = [];
     setCastable(null);

@@ -46,6 +46,7 @@ function fixture() {
       history: { remove() {} }
     }
   };
+  ctx.handOffTo = () => undefined; // no TV waiting
   vm.createContext(withTvRequest(ctx));
   vm.runInContext(source.slice(source.indexOf('function startTorrent('), source.indexOf('torrentCancel.addEventListener(')) + '\nthis.route = routeSource;', ctx);
   return { ctx, handlers, calls };

@@ -17,7 +17,7 @@ const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) 
 const FILM = '/films/F.mkv';
 
 function mac(saved) {
-  const plays = [], loads = [], answers = [], commands = [];
+  const plays = [], loads = [], handOffs = [], answers = [], commands = [];
   let release = null, held = false;
   const vars = {
     currentKey: null, currentTitle: '', resumeReady: false, resumeFloor: 0, pendingResume: null, pendingFresh: null, filmOpening: false,
@@ -33,7 +33,7 @@ function mac(saved) {
     SpritzTvRequest: TvRequest || stub,
     soda: new Proxy({
       history: new Proxy({ get: async () => { if (held) await new Promise((r) => { release = r; }); return saved; } }, { get: (t, k) => t[k] || stub }),
-      player: new Proxy({ load: (s) => loads.push(s) }, { get: (t, k) => t[k] || stub }),
+      player: new Proxy({ load: (s, o) => { loads.push(s); handOffs.push(o && o.forReceiver); } }, { get: (t, k) => t[k] || stub }),
       receiver: new Proxy({ command: async (...a) => { commands.push(a); return { ok: true }; }, play: async (id, o) => { plays.push({ id, start: o && o.startSec, loaded: vars.st.loaded }); return vars.playFails ? { ok: false, why: 'no' } : { ok: true, mediaId: 'm' }; } }, { get: (t, k) => t[k] || stub })
     }, { get: (t, k) => t[k] || stub })
   };
@@ -42,9 +42,9 @@ function mac(saved) {
     get: (t, k) => k === Symbol.unscopables ? undefined : k in t ? t[k] : k in globalThis ? globalThis[k] : stub,
     set: (t, k, v) => { t[k] = v; return true; }
   });
-  for (const n of ['subtitleOwner', 'ownsSubtitle', 'titleFromSrc', 'maybeOfferResume', 'open', 'stop', 'routeSource', 'dispatch', 'onEnded', 'showEnded',
+  for (const n of ['subtitleOwner', 'ownsSubtitle', 'titleFromSrc', 'maybeOfferResume', 'open', 'stop', 'routeSource', 'handOffTo', 'dispatch', 'onEnded', 'showEnded',
     'carryOnFromTv', 'receiverStopped', 'continueOnReceiver', 'playOnReceiver', 'tvEpisode', 'tvEpisodePick', 'tvUpNextChoice'].concat(['tvFilmBusy', 'torrentFailed', 'tvCancel'].filter((n) => src.includes('function ' + n + '(')))) vars[n] = new Function('scope', 'with (scope) { return (' + fn(n) + '); }')(scope);
-  return { vars, plays, loads, answers, commands, hold: () => { held = true; }, release: () => { held = false; release(); },
+  return { vars, plays, loads, handOffs, answers, commands, hold: () => { held = true; }, release: () => { held = false; release(); },
     loaded: () => { vars.st.duration = 1540; vars.dispatch({ type: 'file-loaded' }); },
     tv: (resume, key, title) => vars.carryOnFromTv({ receiverId: 'lg', key: key || FILM, title: title || 'F', resume }) };
 }

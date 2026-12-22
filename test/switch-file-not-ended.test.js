@@ -25,6 +25,7 @@ function harness() {
       player: { load(src) { calls.load.push(src); }, playbackActive() {} },
     },
   };
+  ctx.handOffTo = () => undefined; // no TV waiting
   vm.createContext(ctx);
   vm.runInContext(slice('function dispatch(ev) {', '\n// ---- Up Next'), ctx);
   vm.runInContext(slice('function open(src, opts) {', '\nasync function openFileDialog'), ctx);
