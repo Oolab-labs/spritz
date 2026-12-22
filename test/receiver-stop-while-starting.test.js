@@ -46,7 +46,7 @@ function mainSends(event) {
   const ctx = { receivers: { on: (n, f) => { ctx.f = f; }, announceLast() {} }, send: (c, m) => sent.push(m),
     retireReceiverRequest: (id) => retired.push(id), setTimeout() {} };
   vm.createContext(withTvRequest(ctx));
-  vm.runInContext(block(main, "receivers.on('playback-stopped', ({ receiverId, closed, lost }) => {") + ');', ctx);
+  vm.runInContext(block(main, "receivers.on('playback-stopped', ({ receiverId, mediaId, closed, lost }) => {") + ');', ctx);
   ctx.f(event);
   return { sent: JSON.parse(JSON.stringify(sent)), retired };
 }
@@ -94,5 +94,5 @@ test('a Stop with no hand-off waiting leaves the window alone', () => {
 });
 
 test('the TV app quitting is still reported as closed, not as Stop', () => {
-  assert.deepEqual(mainSends({ receiverId: 'lg', closed: true }).sent, [{ type: 'closed', receiverId: 'lg' }]);
+  assert.deepEqual(mainSends({ receiverId: 'lg', mediaId: 'm1', closed: true }).sent, [{ type: 'closed', receiverId: 'lg', mediaId: 'm1' }]);
 });

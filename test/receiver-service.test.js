@@ -686,7 +686,7 @@ test('idle with receiver flags clears every presentation field', async () => {
     assert.deepEqual(published[0].playback, cleared);
     const snapshot = svc.targets()[0].playback;
     assert.deepEqual(snapshot, cleared);
-    assert.deepEqual(stopped, [{ receiverId: 'lg-1' }]);
+    assert.deepEqual(stopped, [{ receiverId: 'lg-1', mediaId: 'm1' }]);
 
     c.send(proto.envelope('state', hello.sid, { state: 'idle', mediaId: null, flags: [] }));
     await c.quiet('nothing');
@@ -1333,7 +1333,7 @@ test('the receiver app closing its session while holding the film counts as stop
     const gone = new Promise((res) => svc.once('targets', res));
     first.c.closeClean();
     await gone;
-    assert.deepEqual(stopped, [{ receiverId: 'lg-1', closed: true }]);
+    assert.deepEqual(stopped, [{ receiverId: 'lg-1', mediaId: 'm1', closed: true }]);
     const again = await authed(port, token, 'lg-1', null); // the app is opened again later
     assert.equal(await again.c.quiet('load'), true, 'a closed app was sent the film again');
     again.c.close();
@@ -1366,7 +1366,7 @@ test('a TV that does not come back within the limit is lost contact, and the Mac
     svc.on('playback-stopped', (e) => stopped.push(e));
     first.c.close();
     await new Promise((r) => setTimeout(r, 400));
-    assert.deepEqual(stopped, [{ receiverId: 'lg-1', closed: true, lost: true }]);
+    assert.deepEqual(stopped, [{ receiverId: 'lg-1', mediaId: 'm1', closed: true, lost: true }]);
     const again = await authed(port, token, 'lg-1', null); // the TV is switched on again later
     assert.equal(await again.c.quiet('load'), true, 'a film the Mac took back was sent to the TV again');
     again.c.close();
@@ -1412,7 +1412,7 @@ test('the Mac lets go when the receiver app closes, once the TV had this film', 
   const src = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
   const a = src.indexOf('function receiverClosed('), b = src.indexOf('\n}\n', a);
   assert.ok(a >= 0 && b > a);
-  assert.match(src, /ev\.type === 'closed'\) receiverClosed\(ev\.receiverId, ev\.lost\)/);
+  assert.match(src, /ev\.type === 'closed'\) receiverClosed\(ev\.receiverId, ev\.lost, ev\.mediaId\)/);
   const run = (active) => { let released = 0; const ctx = { activeReceiver: active, releaseFromReceiver: () => released++, toast() {} };
     vm.createContext(ctx); vm.runInContext(src.slice(a, b + 2) + "receiverClosed('lg-1')", ctx); return released; };
   assert.equal(run({ id: 'lg-1', confirmed: true }), 1);

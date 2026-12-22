@@ -535,7 +535,11 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       // playback. Seen on hardware: after a fatal decode error the dead video element still fires
       // a trailing DOM `pause`, and the television reported "paused" with no media — which logged
       // a transition for a film that no longer exists. Nothing is learned from it; ignore it.
-      if (!msg.mediaId && !s.mediaId) return;
+      // One exception: the TV has said it is loading this film (`heldOn`) and now holds nothing. That is Stop, or Back,
+      // before the picture; ignoring it left the Mac on "Playing on TV" (LG 2026-12-22).
+      const want = desired.get(s.receiverId);
+      const stoppedLoading = !!want && want.heldOn === sessionId && msg.state === 'idle' && has(msg, 'mediaId');
+      if (!msg.mediaId && !s.mediaId && !stoppedLoading) return;
       // Log TRANSITIONS, not every frame. A support log has to answer "did it actually play, and
       // where did it stop" without being a wall of position reports — and without the `stalled`
       // flag, which fires at every segment boundary on healthy playback and would drown the signal.
@@ -545,10 +549,9 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
           (Number.isFinite(s.currentTime) ? ' at ' + s.currentTime.toFixed(1) + 's' : '') + who);
       }
       s.state = msg.state;
-      const want = desired.get(s.receiverId);
       if (want && msg.mediaId === want.mediaId &&
           (msg.epoch == null ? null : String(msg.epoch)) === want.epoch) {
-        want.loadingOn = null;
+        want.loadingOn = null; want.heldOn = sessionId;
         if (msg.state === 'playing' || msg.state === 'paused') want.autoplay = msg.state === 'playing';
       }
       // This is an observation from the current authenticated receiver, not an inference from the
@@ -564,7 +567,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         if (want && want.loadingOn === sessionId) log(R.short(s.receiverId) + ' let go of the film before; the new one is on its way');
         else {
           desired.delete(s.receiverId);
-          ev.emit('playback-stopped', { receiverId: s.receiverId });
+          ev.emit('playback-stopped', { receiverId: s.receiverId, ...(want ? { mediaId: want.mediaId } : {}) });
         }
       }
       s.at = clock();
@@ -627,6 +630,8 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       // sitting paused is still a film the receiver is holding.
       if (msg.fatal && s.receiverId) {
         clearPlayback(s); s.state = 'idle'; s.at = clock();
+        const want = desired.get(s.receiverId);
+        if (want) want.heldOn = null; // the idle that follows is the failure, not Stop
         emitTargets();
       }
       ev.emit('playback-error', Object.assign({ receiverId: s.receiverId, code: msg.code, message: msg.message, fatal: msg.fatal, ...(Number.isFinite(msg.requestedTime) && msg.requestedTime >= 0 ? { requestedTime: msg.requestedTime } : {}) }, reportedOwner));
@@ -641,8 +646,9 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       // not the outage the hub keeps playback alive through. Forget the film, as Stop on the remote does, so the
       // app opened again later is not sent it, and tell the Mac. A dropped socket still waits for a reconnect.
       if (s && s.receiverId && why === 'closed by receiver' && desired.has(s.receiverId)) {
+        const { mediaId } = desired.get(s.receiverId);
         clearPlayback(s); desired.delete(s.receiverId);
-        ev.emit('playback-stopped', { receiverId: s.receiverId, closed: true });
+        ev.emit('playback-stopped', { receiverId: s.receiverId, mediaId, closed: true });
       } else if (s && s.receiverId && desired.has(s.receiverId) && !sessionFor(s.receiverId)) {
         const id = s.receiverId;
         cancelLost(id);
@@ -650,8 +656,9 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
           lostTimers.delete(id);
           if (sessionFor(id) || !desired.has(id)) return; // it came back, or the film was stopped meanwhile
           log(R.short(id) + ' did not come back within ' + Math.round(lostAfterMs / 1000) + ' s — lost contact; the Mac takes the film back');
+          const { mediaId } = desired.get(id);
           desired.delete(id);
-          ev.emit('playback-stopped', { receiverId: id, closed: true, lost: true });
+          ev.emit('playback-stopped', { receiverId: id, mediaId, closed: true, lost: true });
         }, lostAfterMs);
         if (t && t.unref) t.unref();
         lostTimers.set(id, t);

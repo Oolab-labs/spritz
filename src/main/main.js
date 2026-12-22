@@ -2181,12 +2181,12 @@ if (!gotLock) {
     });
     // The renderer is told about targets and pending pairings; it is never told a credential.
     receivers.on('targets', (list) => send('receiver-event', { type: 'targets', targets: presentTargets(list, receiverTimelineTransport().vodLogical, receiverTimelineTransport().vodSourceDuration) }));
-    receivers.on('playback-stopped', ({ receiverId, closed, lost }) => {
+    receivers.on('playback-stopped', ({ receiverId, mediaId, closed, lost }) => {
       retireReceiverRequest(receiverId);
       // The app quit on the TV, or the TV has been gone too long (lost): no idle report will come.
-      if (closed) send('receiver-event', { type: 'closed', receiverId, ...(lost ? { lost: true } : {}) });
+      if (closed) send('receiver-event', { type: 'closed', receiverId, mediaId, ...(lost ? { lost: true } : {}) });
       // Stop or Back on its remote: a next episode still opening for that TV must not start there.
-      else send('receiver-event', { type: 'stopped', receiverId });
+      else send('receiver-event', { type: 'stopped', receiverId, mediaId });
       // The renderer saves the place it stopped as it takes the film back; offer it once that has landed.
       setTimeout(() => { try { receivers.announceLast(receiverId); } catch (e) {} }, 1500);
     });
