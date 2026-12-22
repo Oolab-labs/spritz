@@ -367,11 +367,11 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 #thumb-img { width: 160px; min-height: 90px; height: auto; display: block; border-radius: var(--r-6); background: var(--surface-black); }
 #thumb-time { font: var(--fs-11) var(--font-mono); color: var(--text-strong); }
 
-#stats-panel { position: fixed; top: 12px; right: 12px; z-index: 22; min-width: 230px; padding: 10px 13px;
+#stats-panel { position: fixed; top: var(--safe-top); right: 12px; z-index: 22; min-width: 230px; padding: 10px 13px;
   background: var(--black-74); border: 1px solid var(--white-12); border-radius: var(--r-10);
   font: var(--fs-11) var(--font-mono); color: var(--text-stats); white-space: pre; pointer-events: none; line-height: 1.55; }
 
-.debug { position: fixed; top: 10px; left: 10px; z-index: 20; padding: 8px 12px;
+.debug { position: fixed; top: var(--safe-top); left: 10px; z-index: 20; padding: 8px 12px;
   background: var(--black-60); border: 1px solid var(--white-10); border-radius: var(--r-10);
   font: var(--fs-11) var(--font-mono); color: var(--text-debug); white-space: pre; pointer-events: none; }
 

@@ -106,6 +106,9 @@ const MESSAGES = `(() => {
   $('#casting-overlay .cast-text').textContent = 'Casting to Living Room TV (2)';
   where('casting', LONG);
   hide('#casting-overlay'); document.body.classList.remove('casting');
+  $('#stats-panel').innerHTML = '<div>Codec</div>'; show('#stats-panel');
+  if (innerWidth >= 640 && inter(rect(el), rect($('#stats-panel'))) > 0) problems.push('stats: a message covers them');
+  hide('#stats-panel');
   // The hand-back note, with its longest line.
   $('#handback-text').textContent = 'Lost contact with the TV. Paused here at 1:10:10.'; show('#handback');
   const note = rect($('#handback')), text = $('#handback-text');

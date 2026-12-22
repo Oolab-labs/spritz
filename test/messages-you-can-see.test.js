@@ -9,6 +9,7 @@ const { macApp } = require('./helpers/mac-app');
 
 const said = (m) => (m.el('toast') || { textContent: '' }).textContent;
 const isIn = (el, id) => { for (let e = el; e; e = e.parentNode) if (e.id === id) return true; return false; };
+const up = (m, id) => !m.el(id).classList.contains('hidden');
 const pill = (m) => m.el('torrent-status');
 const say = (m, text, ms, kind) => m.run('toast(' + [text, ms, kind].map((a) => JSON.stringify(a)).join(',') + ')');
 const PROGRESS = { peers: 4, speed: 400000, progress: 0.3, downloaded: 3e8, length: 1e9, buffered: [] };
@@ -64,7 +65,7 @@ test('a long message is up long enough to read, but not for ever', async () => {
 
 test('a link that will not open says why, on the home screen too', async () => {
   const m = macWindow(); await m.settle();
-  m.run('routeSource("https://example.com/film.mp4")'); await m.settle();
+  m.run('routeSource("https://example.com/watch/film")'); await m.settle();
   m.run("controls.classList.add('idle'); torrentStatus.classList.add('controls-hidden')"); // the bar had faded
   await m.emit('player.onNotice', { message: 'Could not load stream: no media' });
   assert.equal(said(m), 'Could not load stream: no media');
@@ -74,8 +75,9 @@ test('a link that will not open says why, on the home screen too', async () => {
 });
 
 test('opening Spritz says nothing', async (t) => {
-  const m = await macApp(); t.after(m.end); await m.pass(3000);
-  assert.deepEqual([said(m), pill(m).textContent], ['', '']);
+  const m = await macApp(); t.after(m.end); const heard = new Set();
+  for (let i = 0; i < 30; i++) { heard.add(said(m)); heard.add(pill(m).textContent); await m.pass(100); } // a message is up for 2 s or more
+  assert.deepEqual([...heard], ['']);
 });
 
 test('upscaling says what it did when it was picked from the menu or the keyboard, not when Settings shows it', async (t) => {
@@ -87,3 +89,37 @@ test('upscaling says what it did when it was picked from the menu or the keyboar
   await m.open(10); await m.key(48, '0', { ctrlKey: true }); await m.settle();
   assert.equal(said(m), 'Upscaling off');
 });
+
+test('the next film opens: the reason the last link failed is not left over it', async () => {
+  const m = macWindow(); await m.settle();
+  m.run('routeSource("https://example.com/watch/film")'); await m.settle();
+  await m.emit('player.onNotice', { message: 'Could not load stream: no media' }); await m.tick(1000);
+  m.run('routeSource("/Other.mkv")'); await m.settle();
+  assert.equal(said(m), '');
+});
+
+test('a message that is about no link stays up when the next film opens', async () => {
+  const m = macWindow(); await m.settle();
+  m.run('routeSource("https://example.com/watch/film")'); await m.settle();
+  await m.emit('player.onNotice', { message: 'Could not load stream: no media' });
+  m.run("toast('Subtitles added: Film.srt', 3000, 'success'); routeSource('/Other.mkv')"); await m.settle();
+  assert.equal(said(m), 'Subtitles added: Film.srt');
+});
+
+test('Stop Casting: the hint about the TV\'s own menu goes with the cast', async (t) => {
+  const m = await macApp(); t.after(m.end); await m.open(60); await m.device('Dlna TV'); await m.dlnaAnswers(); await m.pass(500);
+  assert.match(said(m), /^DLNA: playing original quality/);
+  await m.click(m.el('cast-stop')); await m.settle();
+  assert.equal(said(m), '');
+});
+
+for (const [what, late] of [
+  ['its audio change was called off by the Stop', { type: 'track-error', receiverId: 'den', why: 'Audio selection superseded' }],
+  ['its player failed on the stream that Stop closed', { type: 'error', error: { receiverId: 'den', message: 'Format error', fatal: true } }]
+]) {
+  test('after Stop a TV has nothing more to say about the film: ' + what, async (t) => {
+    const m = await macApp(); t.after(m.end); await m.open(60); await m.spritz('Den'); await m.ready(); await m.plays('den', 90);
+    m.run('stop()'); await m.settle(); await m.emit('receiver.onEvent', late); await m.settle();
+    assert.deepEqual([up(m, 'home'), said(m)], [true, '']);
+  });
+}

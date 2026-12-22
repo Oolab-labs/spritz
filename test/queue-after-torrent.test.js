@@ -34,7 +34,7 @@ function fixture() {
     engine: 'mpv', advancing: false, sourceIntent: 0, folderIntent: 0, torrentActive: false, settings: {}, st: {},
     playQueue: [], qIndex: -1, detachedQueueSource: null, currentLocalPath: null,
     torrentQueue: [], torrentIdx: -1, pendingTorrentFile: null, torrentBase: null,
-    flushProgress() {}, clearTorrentNotice() {}, clearErrorStop() {}, leaveReceiver() {}, paintBuffered() {}, updateQuality() {},
+    flushProgress() {}, clearTorrentNotice() {}, toastOver() {}, clearErrorStop() {}, leaveReceiver() {}, paintBuffered() {}, updateQuality() {},
     applyRouteHints() {}, isPlaylistFile: () => false, titleFromSrc: (s) => s, hideResume() {}, syncNavButtons() {},
     youtubeId: () => null, skipSponsors: false, showIcon() {}, showSpinner() { calls.spinner++; }, closeMenus() {}, toast() {}, showTorrentNotice() {},
     scheduleErrorStop() {}, isDirectMedia: () => true, prettyBytes: (n) => String(n), console: { warn() {}, error() {} },

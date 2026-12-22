@@ -1445,22 +1445,27 @@ function youtubeId(u) {
 }
 const SPONSOR_LABEL = { sponsor: 'sponsor', selfpromo: 'self-promo', interaction: 'reminder', intro: 'intro', outro: 'outro', music_offtopic: 'non-music' };
 // A message, top centre over every screen. It never stops playback. The next message replaces it.
-// It stays for `ms`, or longer when it takes longer to read. Whatever is opened or stopped meanwhile, it runs its time.
+// It stays for `ms`, or longer when it takes longer to read. Whatever is opened or stopped meanwhile, it runs its time,
+// unless it is `about` something that is over: toastOver('link') takes down the reason a link failed, and no other message.
 // kind ('error' | 'warning' | 'info' | 'success') leads the text with a severity icon; plain toasts have none.
 const toastEl = $('#toast'), TOAST_MS_PER_LETTER = 60, TOAST_MAX_MS = 10000;
-let toastTimer = null;
-function toast(msg, ms, kind) {
+let toastTimer = null, toastAbout = null;
+function toast(msg, ms, kind, about) {
+  toastAbout = about || null;
   const text = document.createElement('span'); text.className = 'toast-text'; text.textContent = msg;
   toastEl.replaceChildren(...(kind ? [toastIcon(kind)] : []), text);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.replaceChildren(), Math.min(TOAST_MAX_MS, Math.max(ms || 2200, String(msg).length * TOAST_MS_PER_LETTER)));
 }
+function toastOver(about) { if (toastAbout === about) toastEl.replaceChildren(); }
 function toastIcon(kind) {
   const i = document.createElement('span');
   i.className = 'ci-slot toast-ic ' + kind;
   i.innerHTML = SpritzCastIcons.svg('toast-' + kind); // a constant from cast-icons.js, never message text
   return i;
 }
+// After Stop the home screen is up, and what a TV still says of the film (its stream closed, a change called off) is no news.
+const filmIsOpen = () => home.classList.contains('hidden');
 function showSponsorToast(cat) { toast('⏭ Skipped ' + (SPONSOR_LABEL[cat] || cat), 1600); }
 
 // ---- Settings (persisted in localStorage; the single source of truth for video toggles) ----
@@ -1582,7 +1587,7 @@ function startTorrent(s) {
 }
 function routeSource(src, fromQueue, opts) {
   flushProgress(); // the file being left keeps its exact place
-  clearTorrentNotice();
+  clearTorrentNotice(); toastOver('link'); // both say why the last one did not open
   if (engine === 'receiver') leaveReceiver(false);
   clearErrorStop();
   const intent = ++sourceIntent;
@@ -1651,7 +1656,7 @@ function routeSource(src, fromQueue, opts) {
 }
 soda.player.onNotice(({ message }) => {
   console.warn('[notice]', message);
-  toast(message, 6000, 'error'); // still there on the home screen, where scheduleErrorStop goes
+  toast(message, 6000, 'error', 'link'); // still there on the home screen, where scheduleErrorStop goes
   if (filmOpening) tvRequest.end('open');
   scheduleErrorStop(2400);
 });
@@ -2654,7 +2659,7 @@ async function initReceivers() {
     else if (ev.type === 'track-load' && activeReceiver && activeReceiver.id === ev.receiverId && activeReceiver.mediaId === ev.previousMediaId) {
       activeReceiver.mediaId = ev.mediaId; activeReceiver.trackSignature = null; tellTvNext();
     } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500, 'info');
-    else if (ev.type === 'track-error' && !leftBehind(ev.receiverId)) toast(ev.why || 'Track selection failed', 3500, 'error');
+    else if (ev.type === 'track-error' && !leftBehind(ev.receiverId) && filmIsOpen()) toast(ev.why || 'Track selection failed', 3500, 'error');
     else if (ev.type === 'moving') castLoadFailed('moving');
     else if (ev.type === 'closed') receiverClosed(ev.receiverId, ev.lost, ev.mediaId);
     else if (ev.type === 'stopped') receiverStopped(ev.receiverId, ev.mediaId);
@@ -2680,7 +2685,7 @@ async function initReceivers() {
       if (playback && playback.mediaId != null && ev.error.mediaId != null && playback.mediaId !== ev.error.mediaId) return;
       if (playback && playback.epoch != null && ev.error.epoch != null && playback.epoch !== ev.error.epoch) return;
       // This film's cast ends on the Mac with a card that says so; anything else gets the toast as before.
-      if (!(typeof receiverPlaybackFailed === 'function' && receiverPlaybackFailed(ev.error))) toast('Receiver playback error: ' + (ev.error.message || ev.error.code || 'unknown'), 4000, 'error');
+      if (!(typeof receiverPlaybackFailed === 'function' && receiverPlaybackFailed(ev.error)) && filmIsOpen()) toast('Receiver playback error: ' + (ev.error.message || ev.error.code || 'unknown'), 4000, 'error');
     }
   });
   wirePairForm('receiver-pair-go', 'receiver-code', 'receiver-pair-error');
@@ -2915,7 +2920,7 @@ function paintEndClock() {
 }
 function exitChromecast() {
   if (engine !== 'chromecast' && engine !== 'dlna') return;
-  applyRouteHints();
+  applyRouteHints(); toastOver('cast');
   setPlaybackEngine('mpv'); document.body.classList.remove('casting'); castOverlay.classList.add('hidden');
   castOverlay.querySelector('.cast-text').textContent = 'Playing on AirPlay'; // restore default label
   refreshAir();
@@ -2999,7 +3004,7 @@ soda.dlna.onEvent((ev) => {
       // user there instead of the in-app track menu, which only drives the local/AirPlay/Cast engines.
       toast(ev.withSub
         ? 'DLNA: original quality + your subtitle sent — enable it in the TV’s subtitle menu'
-        : 'DLNA: playing original quality — switch audio/subtitles from your TV’s own menu', 4600, 'info');
+        : 'DLNA: playing original quality — switch audio/subtitles from your TV’s own menu', 4600, 'info', 'cast');
       break;
     case 'stopped': if (engine === 'dlna') handBack(false); exitChromecast(); break;
     case 'ended': // the TV finished the film (main tells this from a Stop by the last position): same as Cast
