@@ -274,16 +274,6 @@
         </select>
       </div>
       <div class="setting-row">
-        <div class="setting-text"><div class="setting-name">TV addresses (manual)</div>
-          <div class="setting-desc">Comma-separated IPs to probe directly, for when a TV never shows up on its own. Discovery still runs normally.</div></div>
-        <input type="text" id="set-cast-hosts" aria-label="Manual TV addresses" class="setting-input" placeholder="192.168.1.8, 192.168.1.20" spellcheck="false" />
-      </div>
-      <div class="setting-row">
-        <div class="setting-text"><div class="setting-name">Skip sponsors (YouTube)</div>
-          <div class="setting-desc">Auto-skip sponsor / intro / outro segments via SponsorBlock.</div></div>
-        <label class="switch"><input type="checkbox" id="set-sponsors" aria-label="Skip sponsors" /><span class="switch-track"></span></label>
-      </div>
-      <div class="setting-row">
         <div class="setting-text"><div class="setting-name">Subtitle size</div>
           <div class="setting-desc">On-screen subtitle text size.</div></div>
         <select id="set-subsize" aria-label="Subtitle size">
@@ -297,9 +287,9 @@
         <label class="switch"><input type="checkbox" id="set-subbg" aria-label="Subtitle background" /><span class="switch-track"></span></label>
       </div>
       <div class="setting-row">
-        <div class="setting-text"><div class="setting-name">Ask “Still watching?”</div>
-          <div class="setting-desc">After 3 episodes in a row with no key pressed on this Mac for 90 minutes, wait before playing the next one.</div></div>
-        <label class="switch"><input type="checkbox" id="set-stillwatching" aria-label="Ask Still watching" /><span class="switch-track"></span></label>
+        <div class="setting-text"><div class="setting-name">Skip sponsors (YouTube)</div>
+          <div class="setting-desc">Auto-skip sponsor / intro / outro segments via SponsorBlock.</div></div>
+        <label class="switch"><input type="checkbox" id="set-sponsors" aria-label="Skip sponsors" /><span class="switch-track"></span></label>
       </div>
       <div class="setting-row">
         <div class="setting-text"><div class="setting-name">Only torrent over VPN</div>
@@ -307,14 +297,24 @@
         <label class="switch"><input type="checkbox" id="set-requirevpn" aria-label="Only torrent over VPN" /><span class="switch-track"></span></label>
       </div>
       <div class="setting-row">
-        <div class="setting-text"><div class="setting-name">Get ready for Resume on the TV</div>
-          <div class="setting-desc">When the TV offers to resume a torrent episode, start fetching it right away so Resume starts sooner. This joins the torrent before you press anything and uses up to two pieces per offer. Off by default.</div></div>
-        <label class="switch"><input type="checkbox" id="set-prefetch" aria-label="Get ready for Resume on the TV" /><span class="switch-track"></span></label>
+        <div class="setting-text"><div class="setting-name">Ask “Still watching?”</div>
+          <div class="setting-desc">After 3 episodes in a row with no key pressed on this Mac for 90 minutes, wait before playing the next one.</div></div>
+        <label class="switch"><input type="checkbox" id="set-stillwatching" aria-label="Ask Still watching" /><span class="switch-track"></span></label>
       </div>
       <div class="setting-row">
         <div class="setting-text"><div class="setting-name">Get the next episode ready</div>
           <div class="setting-desc">When an episode of a season pack is fully downloaded, fetch the first minute of the next one, so it starts sooner. Off by default.</div></div>
         <label class="switch"><input type="checkbox" id="set-nextahead" aria-label="Get the next episode ready" /><span class="switch-track"></span></label>
+      </div>
+      <div class="setting-row">
+        <div class="setting-text"><div class="setting-name">TV addresses (manual)</div>
+          <div class="setting-desc">Comma-separated IPs to probe directly, for when a TV never shows up on its own. Discovery still runs normally.</div></div>
+        <input type="text" id="set-cast-hosts" aria-label="Manual TV addresses" class="setting-input" placeholder="192.168.1.8, 192.168.1.20" spellcheck="false" />
+      </div>
+      <div class="setting-row">
+        <div class="setting-text"><div class="setting-name">Get ready for Resume on the TV</div>
+          <div class="setting-desc">When the TV offers to resume a torrent episode, start fetching it right away so Resume starts sooner. This joins the torrent before you press anything and uses up to two pieces per offer. Off by default.</div></div>
+        <label class="switch"><input type="checkbox" id="set-prefetch" aria-label="Get ready for Resume on the TV" /><span class="switch-track"></span></label>
       </div>
       <div class="modal-actions"><button class="btn primary" id="settings-close">Done</button></div>
     </div>

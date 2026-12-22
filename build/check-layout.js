@@ -20,9 +20,10 @@ const MESSAGE_SIZES = [...SIZES, [480, 270], [400, 225]]; // the mini player too
 
 // Strip scripts and the CSP (a file page's 'self' does not cover its own CSS here) and point relative
 // URLs at the renderer directory.
-function pageHtml() {
+function pageHtml(scripts) {
   let h = fs.readFileSync(path.join(RENDERER, 'index.html'), 'utf8');
-  h = h.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, '');
+  if (!scripts) h = h.replace(/<script[\s\S]*?<\/script>/g, '');
+  h = h.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, '');
   return h.replace('<head>', '<head><base href="file://' + RENDERER + '/">');
 }
 
@@ -118,18 +119,65 @@ const MESSAGES = `(() => {
   return { problems };
 })()`;
 
+// The dialogs, opened by the window's own scripts (layout-preload.js).
+const DIALOGS = `(async () => {
+  const $ = (s) => document.querySelector(s), problems = [];
+  const rect = (el) => el.getBoundingClientRect(), frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const scrolls = (el) => /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1;
+  const NAME = (i) => 'A.Show.With.A.Very.Long.Name.Indeed.S01E' + String(i).padStart(2, '0') + '.The.Name.Of.The.Episode.1080p.WEB.H264-GROUP.mkv';
+  const OPEN = {
+    '#settings-modal': () => openSettings(), '#url-modal': () => showUrlModal(),
+    '#torrent-modal': () => { torrentActive = true; emit('torrent.onMetadata', { files: Array.from({ length: 30 }, (_, i) => ({ index: i, name: NAME(i + 1), length: 1.5e9, playable: true })) }); }
+  };
+  for (const [id, open] of Object.entries(OPEN)) {
+    const say = (what) => problems.push(id + ': ' + what), modal = $(id);
+    open(); await frame();
+    if (modal.classList.contains('hidden')) { say('did not open'); continue; }
+    const box = modal.querySelector('.modal-box'), b = rect(box), inner = [box, ...box.querySelectorAll('*')];
+    for (const dot of document.querySelectorAll('#winctl .wc')) {
+      const d = rect(dot), hit = document.elementFromPoint(d.left + d.width / 2, d.top + d.height / 2);
+      if (!dot.contains(hit)) say('a click on ' + dot.title + ' does not reach it');
+    }
+    if (b.top < 28) say('its top is level with the window buttons and a message (' + Math.round(b.top) + 'px)');
+    if (b.bottom > innerHeight - 8 || b.left < 8 || b.right > innerWidth - 8) say('it touches the edge of the window');
+    if (b.height < innerHeight - 80 && Math.abs(b.top - (innerHeight - b.bottom)) > 2) say('not centred, with room to spare: ' + Math.round(b.top) + ' above, ' + Math.round(innerHeight - b.bottom) + ' below');
+    if (inner.filter(scrolls).length > 1) say('one scroller inside another');
+    if (inner.some((el) => /auto|scroll/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1)) say('scrolls sideways');
+    for (const act of box.querySelectorAll('.modal-actions button')) if (rect(act).bottom > innerHeight || rect(act).bottom > b.bottom) say(act.textContent + ' is out of sight');
+    if (id === '#settings-modal') {
+      if (innerWidth >= 950 && scrolls(box)) say('the settings do not all fit: ' + box.scrollHeight + 'px in ' + box.clientHeight + 'px');
+      const f = $('#set-cast-hosts'), g = document.createElement('canvas').getContext('2d'), c = getComputedStyle(f); g.font = c.font;
+      const room = f.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), need = g.measureText(f.placeholder).width;
+      if (need > room) say('the example address is cut off (' + Math.round(need) + 'px in ' + Math.round(room) + 'px)');
+      const rows = [...box.querySelectorAll('.setting-row')], actions = rect(box.querySelector('.modal-actions'));
+      if (rows.filter((r) => rect(r).top > actions.top - 4).length && innerWidth >= 950) say('a setting is behind Done');
+    }
+    if (id === '#torrent-modal') {
+      const files = [...box.querySelectorAll('#torrent-file-list > li')], b1 = files[0].querySelector('button');
+      if (!b1) say('a file cannot be reached with Tab');
+      if (/disc|decimal/.test(getComputedStyle($('#torrent-file-list')).listStyleType)) say('files have bullets');
+      if (b1) { const size = rect(b1.lastElementChild), name = rect(b1.firstElementChild); if (size.left < name.right) say('a name runs into its size'); }
+    }
+    modal.classList.add('hidden');
+  }
+  return { problems };
+})()`;
+
 app.whenReady().then(async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-layout-'));
   const file = path.join(tmp, 'index.html');
   fs.writeFileSync(file, pageHtml());
+  const live = path.join(tmp, 'live.html'); fs.writeFileSync(live, pageHtml(true));
   const problems = [];
   const win = new BrowserWindow({ show: false, width: 950, height: 560, useContentSize: true, frame: false });
+  const liveWin = new BrowserWindow({ show: false, width: 950, height: 560, useContentSize: true, frame: false,
+    webPreferences: { preload: path.join(__dirname, 'layout-preload.js'), contextIsolation: false, sandbox: false, backgroundThrottling: false } });
   try {
-    for (const [sizes, measure] of [[SIZES, MEASURE], [MESSAGE_SIZES, MESSAGES]]) for (const [w, h] of sizes) {
-      win.setContentSize(w, h);
-      await win.loadFile(file);
+    for (const [page, src, sizes, measure] of [[win, file, SIZES, MEASURE], [win, file, MESSAGE_SIZES, MESSAGES], [liveWin, live, MESSAGE_SIZES, DIALOGS]]) for (const [w, h] of sizes) {
+      page.setContentSize(w, h);
+      await page.loadFile(src);
       await new Promise((r) => setTimeout(r, 250));
-      const r = await win.webContents.executeJavaScript(measure);
+      const r = await page.webContents.executeJavaScript(measure);
       for (const p of r.problems) problems.push(w + '×' + h + ' — ' + p);
     }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
