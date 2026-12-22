@@ -27,7 +27,7 @@ function harness() {
     mpvAddon: { command: (...a) => { if (a[0] === 'loadfile') loads.push(a); } },
     cast: { stop() {} },
     dlna: { load: (loc, media, cb) => dlnaLoads.push(cb), stop() {} },
-    startDlnaPoll: () => { polls++; }, stopDlnaPoll() {},
+    startDlnaPoll: () => { polls++; }, stopDlnaPoll() {}, filmOpened() {},
     lan: { serveSubtitleForDlna: (p, cb) => cb(null) }
   };
   vm.createContext(ctx);
