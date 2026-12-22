@@ -23,6 +23,7 @@ function fixture() {
     lan: { cancelActive: () => cleanup.push('lan') },
     torrent: { cancel: () => cleanup.push('torrent') }
   };
+  context.outgoing = require('../src/main/receiver-outgoing').createOutgoing();
   vm.createContext(context);
   const declarations = source.slice(source.indexOf('  let loadGen ='), source.indexOf('  // Default receiver profile'));
   const load = source.slice(source.indexOf("  ipcMain.on('player:load'"), source.indexOf('  // Defense-in-depth:'));

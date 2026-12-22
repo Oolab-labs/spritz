@@ -10,6 +10,7 @@ function fixture() {
   const timers = new Map(); let timerId = 0;
   const ctx = { setTimeout: cb => { timers.set(++timerId, cb); return timerId; }, clearTimeout: id => timers.delete(id), pendingThumbnail: null, fs: { statSync: () => ({ isFile: () => true, dev: 1, ino: 2, size: 100, mtimeMs: 1, ctimeMs: 1 }) }, Buffer, FFMPEG: 'controlled', localMediaPath: s => s, spawn: () => child,
     ipcMain: { handle: (_, cb) => { handler = cb; } } };
+  ctx.outgoing = require('../src/main/receiver-outgoing').createOutgoing();
   vm.createContext(ctx);
   vm.runInContext(source.slice(source.indexOf('  const thumbCache ='), source.indexOf('  // ---- watch history / resume')) + '\nthis.cache = thumbCache; this.cacheFrame = cacheThumbnail;', ctx);
   return { ctx, child, timers, run: (time = 5, consumer = 'preview') => handler(null, { consumer, src: '/film', time }) };

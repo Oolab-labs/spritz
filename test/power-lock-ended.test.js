@@ -22,6 +22,7 @@ test('a film that ends with nothing next lets the display sleep', () => {
   const ctx = { advancing: false, tvAdvance: null, releaseTvUpNext() {}, st: { ended: false, fs: false },
     showIcon() {}, hideSpinner() {}, controls: { classList: { remove() {} } }, document: { body: { style: {} } },
     soda: { power: p.power, fullscreen: { toggle() {} } } };
+  ctx.handOffTo = () => undefined; // no TV waiting
   vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(slice('function showEnded() {', '\n// ---- Up Next'), ctx);
   vm.runInContext('showEnded()', ctx);
@@ -37,6 +38,7 @@ function playButton(engine, shown) {
     icPlay: icon(shown !== 'play'), icReplay: icon(shown !== 'replay'), showIcon() {}, receiverControl() {}, remoteSeek() {},
     playpause: { addEventListener: (_t, fn) => { click = fn; } },
     soda: { power: p.power, airplay: remote, cast: remote, dlna: remote, player: remote } };
+  ctx.handOffTo = () => undefined; // no TV waiting
   vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(slice("playpause.addEventListener('click', () => {", 'stopBtn.addEventListener'), ctx);
   return { log: p.log, press: () => click() };
@@ -57,6 +59,7 @@ test('the TV playing a finished film again (AirPlay) takes the lock again', () =
   const p = powerLog();
   const text = { textContent: '' };
   const ctx = { engine: 'airplay', st: { ended: true }, castOverlay: { querySelector: () => text }, updateRemoteTime() {}, soda: { power: p.power } };
+  ctx.handOffTo = () => undefined; // no TV waiting
   vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext('function onTime(ev) { switch (ev.type) {' + slice("    case 'time':", "    case 'status':") + '} }', ctx);
   vm.runInContext('onTime({ type: "time", cur: 1, dur: 100 })', ctx);
@@ -67,6 +70,7 @@ test('the TV playing a finished film again (AirPlay) takes the lock again', () =
 test('a new cast takes the lock again', () => {
   const p = powerLog();
   const ctx = { st: { ended: true }, soda: { power: p.power } };
+  ctx.handOffTo = () => undefined; // no TV waiting
   vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(slice('function castStarted() {', '\n'), ctx);
   vm.runInContext('castStarted()', ctx);
@@ -77,6 +81,7 @@ test('another episode of the torrent takes the lock again', () => {
   const p = powerLog();
   const ctx = { engine: 'mpv', advancing: false, st: { ended: true }, flushProgress() {}, torrentQueue: [{ index: 3, name: 'b.mkv' }], torrentIdx: 0, torrentBase: null, clearTorrentNotice() {}, syncNavButtons() {},
     soda: { power: p.power, torrent: { selectFile() {} } } };
+  ctx.handOffTo = () => undefined; // no TV waiting
   vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(slice('function selectTorrentFile(index) {', '\nconst seekBuffered'), ctx);
   vm.runInContext('selectTorrentFile(3)', ctx);
@@ -87,5 +92,5 @@ test('opening a file, a torrent or a stream site still takes the lock', () => {
   for (const fn of ['function open(src, opts) {', 'function startTorrent(s) {']) {
     assert.match(slice(fn, '\n}'), /soda\.power\.block\(\)/, fn);
   }
-  assert.match(slice('stream-site page', 'soda.player.openSite(s)'), /soda\.power\.block\(\)/);
+  assert.match(slice('stream-site page', 'soda.player.openSite(s,'), /soda\.power\.block\(\)/);
 });

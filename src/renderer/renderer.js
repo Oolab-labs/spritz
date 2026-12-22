@@ -517,12 +517,14 @@ resumeBtn.addEventListener('click', () => {
 });
 
 // ---- open / load / stop ----
+// The TV waiting for the file about to open (an episode change there). Main keeps the old episode playing on it meanwhile.
+function handOffTo() { return receiverAdvanceId && receiverAdvanceId !== STOPPED_ON_TV ? receiverAdvanceId : undefined; }
 function open(src, opts) {
   st.ended = false; showIcon('pause');
   home.classList.add('hidden'); player.classList.remove('hidden');
   showSpinner();
   replacingLive = mpvLive;
-  soda.player.load(src, { referer: opts && opts.referer }); // optional Referer for hotlink-protected web links
+  soda.player.load(src, { referer: opts && opts.referer, forReceiver: handOffTo() }); // optional Referer for hotlink-protected web links
   soda.power.block();
 }
 async function openFileDialog() {
@@ -1545,7 +1547,7 @@ function routeSource(src, fromQueue, opts) {
     home.classList.add('hidden'); player.classList.remove('hidden');
     showSpinner(); soda.power.block();
     replacingLive = mpvLive;
-    soda.player.openSite(s);
+    soda.player.openSite(s, { forReceiver: handOffTo() });
   } else {
     open(s, opts); // local file or direct media URL (opts.referer for protected web links)
   }
@@ -1640,7 +1642,7 @@ soda.torrent.onProgress((p) => {
 });
 // A pack's episode switch reaches mpv here, not through routeSource(): reset the language guards now, when
 // the next track list is this episode's, not at selectTorrentFile() while the last one still plays.
-soda.torrent.onReady(({ url }) => { if (torrentActive) { replacingLive = mpvLive; resetLangPrefForNewFile(); soda.player.load(url); } }); // an episode switch replaces a live file
+soda.torrent.onReady(({ url }) => { if (torrentActive) { replacingLive = mpvLive; resetLangPrefForNewFile(); soda.player.load(url, { forReceiver: handOffTo() }); } }); // an episode switch replaces a live file
 soda.torrent.onWarning(({ message }) => { if (torrentActive) showTorrentNotice(message); });
 function torrentFailed({ message }) {
   if (!torrentActive) return;
@@ -2282,7 +2284,7 @@ async function continueOnReceiver(startAt) {
   if (!id) return;
   if (id === STOPPED_ON_TV) { soda.player.pause(); toast('Stopped on the TV, so the next episode is paused here', 4000, 'info'); return; }
   const r = receiverTargets.find((t) => t.id === id);
-  if (!r || r.status !== 'online') { tvRequest.done(); toast('The TV is no longer connected, so the next episode is playing here', 4000, 'info'); return; }
+  if (!r || r.status !== 'online') { tvRequest.done(); soda.receiver.command(id, 'let-go').catch(() => {}); toast('The TV is no longer connected, so the next episode is playing here', 4000, 'info'); return; }
   soda.player.pause(); // it plays on the TV, not here
   await playOnReceiver(r, typeof startAt === 'number' && startAt >= 0 ? { startSec: startAt } : undefined);
 }

@@ -11,6 +11,7 @@ function fixture(logical, duration) {
   const ctx = { presentTargets, receiverPlan: null, receivers: { on: (_, cb) => { position = cb; } },
     lan: { vodLogical: logical, vodSourceDuration: duration }, send: (_, event) => sent.push(event) };
   ctx.receiverTimelineTransport = () => ctx.lan;
+  ctx.outgoing = require('../src/main/receiver-outgoing').createOutgoing();
   vm.createContext(ctx);
   vm.runInContext(source.slice(source.indexOf("    receivers.on('position'"), source.indexOf("    receivers.on('playback-error'")), ctx);
   return { ctx, position: p => position(p), sent };

@@ -22,6 +22,7 @@ function fixture() {
     ipcMain: { handle: (type, cb) => { ipc[type] = cb; } }, startReceivers: () => ({ targets: () => raw }),
     send: (_, event) => deliver(event) };
   ctx.receiverTimelineTransport = () => ctx.lan;
+  ctx.outgoing = require('../src/main/receiver-outgoing').createOutgoing();
   vm.createContext(ctx);
   const targetStart = main.indexOf("    receivers.on('targets'");
   vm.runInContext(main.slice(targetStart, main.indexOf("    receivers.on('pairing'", targetStart)) +
