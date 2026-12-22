@@ -176,6 +176,8 @@ app.whenReady().then(async () => {
     for (const [page, src, sizes, measure] of [[win, file, SIZES, MEASURE], [win, file, MESSAGE_SIZES, MESSAGES], [liveWin, live, MESSAGE_SIZES, DIALOGS]]) for (const [w, h] of sizes) {
       page.setContentSize(w, h);
       await page.loadFile(src);
+      // Measure where things end up. Under Reduce Motion every change takes 0.01 ms, longer than it takes to measure it.
+      await page.webContents.insertCSS('*, *::before, *::after { transition: none !important; animation: none !important; }');
       await new Promise((r) => setTimeout(r, 250));
       const r = await page.webContents.executeJavaScript(measure);
       for (const p of r.problems) problems.push(w + '×' + h + ' — ' + p);
