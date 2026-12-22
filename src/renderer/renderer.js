@@ -1466,7 +1466,7 @@ function showSponsorToast(cat) { toast('⏭ Skipped ' + (SPONSOR_LABEL[cat] || c
 // ---- Settings (persisted in localStorage; the single source of truth for video toggles) ----
 const settingsModal = $('#settings-modal');
 const settings = (() => {
-  const def = { interpolation: false, anime4k: '', skipSponsors: true, subSize: 46, subBg: false, requireVpn: false, resumePrefetch: false, nextEpisodeAhead: false, repeat: 'off', shuffle: false, stillWatching: true };
+  const def = { interpolation: false, anime4k: '', skipSponsors: true, subSize: 46, subBg: false, requireVpn: false, resumePrefetch: false, nextEpisodeAhead: false, continueOnTv: true, repeat: 'off', shuffle: false, stillWatching: true };
   try { return Object.assign(def, JSON.parse(localStorage.getItem('spritz-settings') || '{}')); } catch (e) { return def; }
 })();
 function saveSettings() { try { localStorage.setItem('spritz-settings', JSON.stringify(settings)); } catch (e) {} }
@@ -1496,6 +1496,9 @@ function setRequireVpn(on) { settings.requireVpn = !!on; $('#set-requirevpn').ch
 // "You stopped here" prefetch lives in main (torrent.js); it needs the VPN rule too, since it starts a torrent unasked.
 function pushPrefetchSetting() { try { soda.torrent.prefetchSetting(!!settings.resumePrefetch, !!settings.requireVpn, !!settings.nextEpisodeAhead); } catch (e) {} }
 function setResumePrefetch(on) { settings.resumePrefetch = !!on; $('#set-prefetch').checked = !!on; saveSettings(); pushPrefetchSetting(); }
+// "Continue watching" on the TV: main offers it, so main is told.
+function pushContinueSetting() { try { soda.receiver.continueSetting(!!settings.continueOnTv); } catch (e) {} }
+function setContinueOnTv(on) { settings.continueOnTv = !!on; $('#set-continuetv').checked = !!on; saveSettings(); pushContinueSetting(); }
 function setNextEpisodeAhead(on) { settings.nextEpisodeAhead = !!on; $('#set-nextahead').checked = !!on; saveSettings(); pushPrefetchSetting(); }
 async function refreshVpnState() {
   let v = { active: false }; try { v = await soda.vpnStatus(); } catch (e) {}
@@ -1519,6 +1522,7 @@ function openSettings() {
   $('#set-interp').checked = settings.interpolation; $('#set-anime4k').value = settings.anime4k; $('#set-sponsors').checked = settings.skipSponsors;
   $('#set-subsize').value = String(settings.subSize); $('#set-subbg').checked = settings.subBg; $('#set-requirevpn').checked = settings.requireVpn; $('#set-prefetch').checked = !!settings.resumePrefetch;
   $('#set-nextahead').checked = !!settings.nextEpisodeAhead;
+  $('#set-continuetv').checked = !!settings.continueOnTv;
   $('#set-stillwatching').checked = settings.stillWatching !== false;
   $('#set-cast-hosts').value = settings.castHosts || '';
   refreshVpnState();
@@ -1541,7 +1545,8 @@ $('#set-stillwatching').addEventListener('change', (e) => setStillWatching(e.tar
 $('#set-requirevpn').addEventListener('change', (e) => setRequireVpn(e.target.checked));
 $('#set-prefetch').addEventListener('change', (e) => setResumePrefetch(e.target.checked));
 $('#set-nextahead').addEventListener('change', (e) => setNextEpisodeAhead(e.target.checked));
-pushPrefetchSetting(); // main starts with it off; tell it the saved choice
+$('#set-continuetv').addEventListener('change', (e) => setContinueOnTv(e.target.checked));
+pushPrefetchSetting(); pushContinueSetting(); // main starts with them off; tell it the saved choices
 $('#settings-close').addEventListener('click', closeSettings);
 settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeSettings(); });
 

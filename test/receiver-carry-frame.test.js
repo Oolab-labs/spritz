@@ -54,11 +54,8 @@ test('the offer may carry a frame: a JPEG data URL, and small', () => {
   assert.equal('frame' in proto.lastwatched('sid', { title: 'F', positionSec: 1, durationSec: 2, at: 5 }), false);
 });
 
-test('main attaches a frame for a local file that is present and answered in time', () => {
-  const main = read('src/main/main.js');
-  // Which offers get a frame (local, present, answered in time) is receiver-last.choose(): receiver-carry-next.test.js.
-  assert.match(main, /frame: \(p, sec\) => carryFrames\.frame\(p, sec, \{ spawn, ffmpeg: FFMPEG \}\)/);
-});
+// Which offers get a frame (local, present, answered in time) is receiver-last.choose(): receiver-carry-next.test.js. That main
+// grabs it with its own ffmpeg: continue-watching-mac.test.js.
 
 test('the TV shows the frame beside the card, and only a JPEG data URL', () => {
   const html = read('webos-receiver/index.html');
