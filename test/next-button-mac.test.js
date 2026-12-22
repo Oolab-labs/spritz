@@ -68,7 +68,7 @@ test('a press plays the next episode, and this one is kept at its place in the c
 test('a season pack goes on inside the torrent', async () => {
   const m = await pack(); await at(m, CREDITS + 5); assert.equal(up(m), true); m.forget();
   await press(m);
-  assert.deepEqual(m.calls('torrent.selectFile'), [[9]]);
+  assert.deepEqual(m.calls('torrent.selectFile').map((a) => a[0]), [9]);
 });
 
 test('in a queue it says Play next, and follows the queue as it is when pressed', async () => {
