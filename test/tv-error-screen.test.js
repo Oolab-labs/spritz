@@ -1,7 +1,7 @@
 'use strict';
 // "Can't play" with a long file name (mockups next-ui `long-error`, `ptr-error`). The title was the plain h1, so a long
 // name ran off the screen; the only way out was a hint, "Press Back for home", with nothing to point at. Now a long
-// name drops to 60 px over three lines on a 1500 px column, a playback error says what to do, and Back is a button
+// name takes up to three lines (60 px then, the title size since 2026-12-22) on a 1500 px column, a playback error says what to do, and Back is a button
 // (focused), which OK, Back and the pointer all reach.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,7 +11,7 @@ const html = fs.readFileSync(path.join(__dirname, '../webos-receiver/index.html'
 test('markup: lede, Back button, no hint', () => {
   assert.match(html, /<h1 id="fail-title"><\/h1><p class="lede" id="fail-lede" hidden><\/p><div class="errcode" id="fail-code"><\/div><div class="btnrow"><button id="fail-back" type="button">Back<\/button><\/div><\/div>/);
   assert.doesNotMatch(html, /Press Back for home/);
-  assert.match(html, /#fail-title\.fname \{[^}]*font-size: 60px;[^}]*-webkit-line-clamp: 3;[^}]*\}/);
+  assert.match(html, /#fail-title\.fname \{[^}]*-webkit-line-clamp: 3;[^}]*overflow: hidden;[^}]*\}/);
   assert.match(html, /#fail\.wide h1, #fail\.wide \.lede \{ max-width: 1500px; \}/);
 });
 
@@ -26,7 +26,7 @@ test('showFailure: long names, the lede only for a playback error, Back focused'
 });
 
 test('the remote and the pointer reach Back', () => {
-  const k = html.slice(html.indexOf("document.addEventListener('keydown'"));
+  const k = html.slice(html.indexOf('function onKey(e) {'));
   const at = k.indexOf("if (typeof failUp !== 'undefined' && failUp && !el('fail').hidden) {"), idle = k.indexOf('if (!media.id) {');
   assert.ok(at > 0 && at < idle, 'the error screen takes keys before the idle screen');
   assert.match(html, /b\.addEventListener\('click', function \(\) \{ stop\(\); \}\)/);

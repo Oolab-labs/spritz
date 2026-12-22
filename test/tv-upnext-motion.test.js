@@ -135,7 +135,7 @@ test('the motion is CSS on transform and opacity, plays once, and load uses the 
   assert.doesNotMatch(css, /upnext(In|Out)[^;]*infinite/);
   assert.match(css, /#upnext\.in \{ animation: upnextIn \.55s cubic-bezier\(\.2,\.8,\.2,1\) both; \}/);
   assert.match(css, /#upnext\.out \{ animation: upnextOut \.5s cubic-bezier\(\.2,\.8,\.2,1\) forwards; \}/);
-  assert.match(source, /<div id="nowtitle" aria-hidden="true"><small>Now playing<\/small><span id="nowtitle-name"><\/span><\/div>/);
+  assert.match(source, /<div id="nowtitle" aria-hidden="true"><div><span id="nowtitle-name"><\/span><small>Now playing<\/small><\/div><\/div>/);
   const s = source.indexOf('\nfunction load('), load = source.slice(s, source.indexOf('\n}\n', s));
   assert.match(load, /if \(!upNextLoadStarts\(media\.title\)\) showUi\(\);/);
   const st = source.indexOf('\nfunction stop('), stop = source.slice(st, source.indexOf('\n}\n', st));

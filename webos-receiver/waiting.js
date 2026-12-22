@@ -22,7 +22,7 @@
     if (s.zeroSince != null && Number(s.now) - Number(s.zeroSince) >= STUCK_MS) {
       /* It asks (Keep waiting / Stop) instead of naming a key. */
       return { kind: 'stuck', ask: true, t1: 'Nothing has arrived for a minute',
-        t2: 'No one is sharing this part of the film right now.' };
+        t2: 'No one is sharing this part right now' };
     }
     var t2 = arriving(d)
       ? 'Downloading at ' + mbps(d.rate) + ' from ' + d.sources + (d.sources === 1 ? ' source' : ' sources')
@@ -36,16 +36,7 @@
     return prev == null ? now : prev;
   }
 
-  /* The stuck card's buttons (mockup waitstuck): 0 Keep waiting, 1 Stop. Left/Right choose, OK answers. Anything
-   * else is not the card's: Back stays the two-press stop and the media keys keep working. */
-  function key(name, focus) {
-    if (name === 'Left') return { focus: 0 };
-    if (name === 'Right') return { focus: 1 };
-    if (name === 'Enter') return { choice: focus === 1 ? 'stop' : 'keep' };
-    return null;
-  }
-
-  var api = { view: view, zeroSince: zeroSince, key: key, FRESH_MS: FRESH_MS, STUCK_MS: STUCK_MS };
+  var api = { view: view, zeroSince: zeroSince, FRESH_MS: FRESH_MS, STUCK_MS: STUCK_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpritzWaiting = api;
 })(typeof window !== 'undefined' ? window : this);

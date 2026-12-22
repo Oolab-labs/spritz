@@ -30,7 +30,7 @@ test('Up Next draws the parts as lines, text only', () => {
 
 test('the stopped card is wider, with two lines and soft breaks', () => {
   assert.match(html, /#carry \{[^}]*width: 1180px;/);
-  assert.match(html, /#carry \.n \{[^}]*font-size: 38px;[^}]*-webkit-line-clamp: 2;[^}]*\}/);
+  assert.match(html, /#carry \.n \{[^}]*font: 600 var\(--t2\)\/44px[^}]*-webkit-line-clamp: 2;[^}]*\}/);
   assert.doesNotMatch(html.match(/#carry \.n \{[^}]*\}/)[0], /white-space: nowrap/);
   assert.match(html, /el\('carry-name'\)\.textContent = typeof SpritzNameBreaks === 'undefined' \? nameText : SpritzNameBreaks\.soft\(nameText\);/);
 });
