@@ -697,10 +697,10 @@ function paintCodeTiles(code) {
  * keeps the reason for when the film ends. */
 var rmOverUp = false, rmFocus = 0;
 function showRemovedOver(reason) {
-  var v = SpritzRefusal.overFilm(reason, macNameText());
+  var v = SpritzRefusal.overFilm(reason, macHereName());
   el('rm-h1').textContent = v.h1;
   el('rm-lede').textContent = v.lede;
-  refusalView = SpritzRefusal.view(reason, macNameText());
+  refusalView = SpritzRefusal.view(reason, macHereName());
   refusal = refusalView.h1;
   refusalOffersRepair = true;
   setConn(false, refusal);
@@ -777,9 +777,23 @@ function send(type, fields) {
  * keep their own timers. The numbers start anywhere: an answer meant for this app's last run must not match. */
 var macAnswers = false, reqSeq = Math.floor(Math.random() * 1e6);
 function sendAsk(type, fields) {
+  while (cancelledAsks().indexOf(reqSeq + 1) >= 0) reqSeq++; /* cancelled before the app was last closed: its film is turned away */
   var req = macAnswers ? ++reqSeq : null;
   if (req !== null) fields.req = req;
   return send(type, fields) ? { req: req } : null;
+}
+/* Requests cancelled here, by number. A Cancel pressed while out of touch never reached the Mac, which sent the film all
+ * the same once the TV was back (2026-12-22). So the TV turns that film away, and says Cancel again whenever the Mac
+ * shows it is still at it. The last 20: a viewer asks and cancels again before anyone knows the connection is dead.
+ * Stored, so closing the app does not lose them. */
+var CANCELLED_KEY = 'spritz.cancelled';
+function cancelledAsks() { try { var a = JSON.parse(localStorage.getItem(CANCELLED_KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function rememberCancel(req) { try { localStorage.setItem(CANCELLED_KEY, JSON.stringify(cancelledAsks().concat(req).slice(-20))); } catch (e) {} }
+/* Whether the Mac is talking about one of them. */
+function wasCancelled(req) {
+  if (cancelledAsks().indexOf(req) < 0) return false;
+  send('cancel', { req: req });
+  return true;
 }
 function requestAnswer(m) {
   if (m.request === 'track') { switchingAudio = null; showToast(SpritzAnswers.trackFailed(lastTrackKind)); return; }
@@ -808,6 +822,8 @@ if (typeof document !== 'undefined' && document.addEventListener) {
 /* end The TV left Spritz */
 
 function report(state, extra) {
+  /* The film is over, and changing its subtitle timing with it: kept, and said first, while the Mac still takes it. */
+  if (state === 'ended' && timingOpen) closeTiming(true);
   lastState = state;
   var f = [];
   for (var k in flags) if (flags[k]) f.push(k);
@@ -1002,7 +1018,7 @@ function sweep(selfIp, done, stopped) {
   var base = m[1] + '.';
   var mine = Number(m[2]);
   var candidates = [];
-  for (var i = 1; i <= 254; i++) if (i !== mine) candidates.push(base + i);
+  for (var i = 1; i <= 254; i++) if (i !== mine && !strangers[base + i]) candidates.push(base + i);
   say('Looking for Spritz on ' + base + '0/24…');
 
   var next = 0, active = 0, found = false;
@@ -1170,10 +1186,11 @@ function searchAgain() {
  * asks for a code the normal way. Playback is not touched. */
 function pairAgain() {
   clearToken();
+  rememberHost(macHost); /* the Mac on the screen */
   authed = false;
   refreshIdleActions();
   showPairing('Requesting a pairing code\u2026');
-  try { if (ws) ws.close(); } catch (e) {}
+  try { if (ws) { connectAttempt++; ws.close(); } } catch (e) {} /* a search still running could find another Mac first */
 }
 function changeMac() {
   try { localStorage.removeItem(HOST_KEY); localStorage.removeItem(MAC_NAME_KEY); } catch (e) {}
@@ -1285,7 +1302,7 @@ function carryAgain() { var a = carryAsk; if (a && carryNote) carryRequest(a.fro
 /* Cancel, or Back while waiting. false when there is nothing to cancel (an older Mac cannot). */
 function carryCancel() {
   if (!carryAsk || !carryWaiting) return false;
-  send('cancel', { req: carryAsk.req });
+  rememberCancel(carryAsk.req); send('cancel', { req: carryAsk.req });
   carryClear(); paintCarry();
   try { el('carry-resume').focus(); } catch (e) {}
   return true;
@@ -1412,6 +1429,8 @@ function idleNav(e) {
   if (!list.length) return false;
   var at = list.indexOf(document.activeElement);
   if (k === KEY.BACK) return false;
+  /* The Play keys do what Resume (Play, for a next episode) on the card does, whichever button has the focus. */
+  if ((k === KEY.PLAY || k === KEY.PLAYPAUSE) && list.indexOf(el('carry-resume')) !== -1) { carryOn('resume'); e.preventDefault(); return true; }
   if (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN) {
     /* Inside the address field, Left/Right belong to the text caret. */
     if (document.activeElement === el('addr') && (k === KEY.LEFT || k === KEY.RIGHT)) return false;
@@ -1449,7 +1468,12 @@ function lastStop() {
     return s && typeof s.id === 'string' && isFinite(s.at) ? { mediaId: s.id, agoMs: Math.max(0, Date.now() - s.at) } : null;
   } catch (e) { return null; }
 }
-function rememberHost(h) { try { localStorage.setItem(HOST_KEY, h); } catch (e) {} }
+/* The name kept is that Mac's: it goes when another takes its place. */
+function rememberHost(h) { try { if (h !== rememberedHost()) localStorage.removeItem(MAC_NAME_KEY); localStorage.setItem(HOST_KEY, h); } catch (e) {} }
+/* Two Macs in the house: the one that answers may not be this TV's own, which is only asleep. So a paired TV remembers
+ * the Mac on the line (`macHost`) once it has proved itself. One that refuses is a stranger: the search goes on past it
+ * while its line is open. */
+var macHost = null, strangers = {};
 
 /* Only the NEWEST attempt may proceed. A search can take a minute, and a person can type an address
  * (or the retry timer can fire) while one is running; without this both finished and both opened a
@@ -1481,6 +1505,8 @@ function connect() {
     if (attempt !== connectAttempt) return;
     if (controlPort) PORT = controlPort;
     if (!h) {
+      /* Nobody but the Mac on the line, which refused: its words and buttons stay up while the TV waits for its own. */
+      if (strangers[macHost]) { retryTimer = setTimeout(connect, RECONNECT_MAX); return watchRemembered(); }
       /* Nothing answered. Say so plainly rather than sitting on "connecting" forever — a television
        * that cannot find Spritz should tell the person in the room what is wrong. */
       if (rememberedHost() && !refusal) {
@@ -1495,7 +1521,7 @@ function connect() {
       retry();
       return watchRemembered();
     }
-    rememberHost(h);
+    if (!readToken()) rememberHost(h); /* paired: not before it proves itself (auth.ok) */
     if (macSearch) macSearch = 'looking'; /* it answered: connecting to it now */
     if (beaconNewer(h)) return showTvUpdate(h);
     if (beaconFull(h)) return showMacFull(h);
@@ -1512,6 +1538,7 @@ function connect() {
       authed = false;          // a new socket starts untrusted, whatever the last one achieved
       pairRequested = false;
       CHALLENGE = null;
+      macHost = h;
       hideFind();
       /* Not "Connected" yet: only a Mac that proves itself (auth.ok, pair.accepted) is. Saying it here
          flashed green, "Connected" and "Ready to play" before every refusal (ui-ux-review #11). */
@@ -1554,6 +1581,7 @@ function watchRemembered() {
 
 function retry() {
   ws = null;
+  strangers = {};
   clearTimeout(retryTimer);
   retryTimer = setTimeout(connect, backoff);
   backoff = Math.min(Math.round(backoff * 1.7), RECONNECT_MAX);
@@ -1573,8 +1601,10 @@ function rememberMacName(n) {
   if (typeof n !== 'string' || !n) return;
   try { localStorage.setItem(MAC_NAME_KEY, n.slice(0, 64)); } catch (e) {}
 }
+/* The Mac on the line, by the name it gave this TV, else by the one in its discovery reply. */
+function macHereName() { return (macHost === rememberedHost() && macNameText()) || (beacons[macHost] || {}).name; }
 /* end mac name */
-function say(msg) { try { el('conn').textContent = macSearch && !refusal ? searchLine() : msg; } catch (e) {} }
+function say(msg) { if (strangers[macHost]) return; /* its refusal stays up */ try { el('conn').textContent = macSearch && !refusal ? searchLine() : msg; } catch (e) {} }
 
 /* Waiting for a Mac this TV knows (mockup up-to-par `wake`): 'looking' until a whole search has found nothing, then
  * 'quiet'. Null while connected, and on a TV that knows no Mac, which gets the search screen (showFind) instead. */
@@ -1597,9 +1627,7 @@ function setConn(on, text) {
   /* Whatever this call says replaces a "Connected" moment still in flight, so a drop mid-way is not overwritten. */
   if (connMoment) { connMoment.cancel(); connMoment = null; }
   el('dot').className = 'dot' + (on ? ' on' : (refusal ? '' : ' wait'));
-  /* Only while a film is held: after an error released it, the reconnect loop kept redrawing "playback continues"
-   * over the error screen (rc.19 audit #9). */
-  el('badge').textContent = on || !media.id ? '' : 'Spritz disconnected — playback continues';
+  paintBadge();
   el('home').className = on || refusal ? '' : 'waiting';
   function words() {
     el('conn').textContent = on ? (macNameText() ? 'Connected to ' + macNameText() : 'Connected') : (refusal || text || 'Disconnected');
@@ -1630,6 +1658,14 @@ function setConn(on, text) {
   /* Only the change to connected earns the moment; a repaint while connected just writes the words. */
   if (on && !was) connMoment = connectedMoment(words);
   else words();
+}
+
+/* The line over a film while the Mac is away. Only while a film is held: after an error released it, the reconnect loop
+ * kept redrawing "playback continues" over the error screen (rc.19 audit #9). A film that stands still does not
+ * continue: see the loading watcher. */
+var filmStill = false;
+function paintBadge() {
+  el('badge').textContent = macLinked || !media.id ? '' : filmStill ? 'Waiting for Spritz' : 'Spritz disconnected — playback continues';
 }
 
 /* The "Connected" moment (connected-anim.js). Not while the launch animation still hides home (the first connection
@@ -1708,6 +1744,7 @@ function onMessage(m) {
     }
     authed = true; macAnswers = m.answers === true;
     if (typeof hideRemovedOver === 'function') hideRemovedOver();
+    rememberHost(macHost);
     rememberMacName(m.macName);
     refusal = null;
     backoff = RECONNECT_MIN;   // only a PROVEN Mac earns a fast reconnect; see sock.onopen
@@ -1725,10 +1762,11 @@ function onMessage(m) {
      * The video is NOT touched: losing the right to be commanded is not a reason to blank the screen. */
     authed = false;
     pairRequested = false;
+    if (macHost !== rememberedHost()) { strangers[macHost] = true; connect(); } /* not this TV's own Mac: look on */
     /* No film up: the home screen says which Mac and why, with Pair again (focused; the credential is already
      * refused) and Change Mac. Over a film: a card says the same, and the film carries on (decision 2026-12-15). */
     if (!media.id && readToken()) {
-      refusalView = SpritzRefusal.view(m.reason, macNameText());
+      refusalView = SpritzRefusal.view(m.reason, macHereName());
       refusal = refusalView.h1;
       refusalOffersRepair = true;
       hidePairing();
@@ -1755,7 +1793,8 @@ function onMessage(m) {
     /* Reached only if this TV asked to pair on this socket (receiver-trust.js accepts). */
     pairRequested = false;
     writeToken(m.token);
-    authed = true;
+    authed = true; macAnswers = m.answers === true; /* as in auth.ok, which comes only after a reconnect */
+    rememberMacName(m.macName);
     refusal = null;
     backoff = RECONNECT_MIN;
     hidePairing();
@@ -1769,6 +1808,7 @@ function onMessage(m) {
     return;
   }
 
+  if (wasCancelled(m.req)) return; /* word about a request given up here, or its film */
   if (m.type === 'select-track') {
     if (m.mediaId !== media.id || (m.epoch || null) !== (media.epoch || null)) return;
     selectMediaTrack(m.kind, m.trackId, false); return;
@@ -2118,8 +2158,8 @@ function applySubtitleDelay() {
 var timingOpen = false, timingStart = 0;
 function paintTiming() { el('nudge-num').textContent = SpritzSubtitleTiming.number(media.subDelay || 0); }
 function openTiming() { timingOpen = true; timingStart = media.subDelay || 0; hideUi(); paintTiming(); el('nudge').hidden = false; }
-/* A film ending or being replaced takes its own panel and notices with it. An open timing change was never confirmed, so
- * it is dropped, not sent: by now media may be the next film (review 2026-12-15). */
+/* A film stopped or replaced takes its own panel and notices with it. An open timing change was never confirmed, so it is
+ * dropped, not sent: by now media may be the next film (review 2026-12-15). A film that plays to its end keeps it: report(). */
 function dropFilmPanels() {
   if (typeof timingOpen !== 'undefined' && timingOpen) { timingOpen = false; el('nudge').hidden = true; }
   if (typeof clearToast === 'function') clearToast();
@@ -2786,7 +2826,7 @@ function episodeProgress(m) {
  * playing: the Ready screen offers it at the spot it was left. */
 function episodeCancel() {
   if (!episodeState() || epState.phase !== 'starting' || epState.req === null) return;
-  send('cancel', { req: epState.req });
+  rememberCancel(epState.req); send('cancel', { req: epState.req });
   episodeLoaded(); stop();
 }
 /* An episode that did not start often takes the film with it: say which on the Ready card too, not only on the film. */
@@ -2794,7 +2834,7 @@ function episodeMissed() {
   epGap = false;
   if (epMissed && Date.now() - epMissed.at < 300000) carryMissed = epMissed.text;
   epMissed = null;
-  if (epState && epState.phase === 'starting') SpritzEpisodeKeys.loaded(epState); /* stopping ends the wait for it too */
+  if (epState && epState.phase === 'starting') { rememberCancel(epState.req); SpritzEpisodeKeys.loaded(epState); } /* stopping ends the wait for it too */
 }
 el('ep-cancel').addEventListener('click', function () { episodeCancel(); });
 /* end CH+ / CH− */
@@ -3255,9 +3295,18 @@ function noteRemoteActivity() {
 /* Subtitle timing, the track sheet or the Episodes list is up over the film. The one place that names them: a new
  * panel goes here, so nothing takes the remote from it. */
 function filmPanelOpen() { return !!((typeof timingOpen !== 'undefined' && timingOpen) || trackMenu || (typeof epMenu !== 'undefined' && epMenu) || (typeof setMenu !== 'undefined' && setMenu) || (typeof styleMenu !== 'undefined' && styleMenu)); }
+/* A press that answered a card is done, however long the key is held: the LG repeats a held key 10 to 20 times a second,
+ * and once the card has gone the rest would reach the film. */
+var KEY_HELD_MS = 1000, doneKey = 0, doneAt = 0;
+function keyDone(k) { doneKey = k; doneAt = Date.now(); }
+/* After Play on Up next the next film is on its way: the finished one does not start again meanwhile. */
+function nextOnItsWay() { return upNextHandoff && Date.now() - upNextLiftAt < UPNEXT_HANDOFF_MS; }
 document.addEventListener('keydown', function (e) {
   noteRemoteActivity();
-  var k = e.keyCode;
+  var k = e.keyCode, playKey = k === KEY.PLAY || k === KEY.PLAYPAUSE;
+  var held = k === doneKey && Date.now() - doneAt < KEY_HELD_MS;
+  if (held || (playKey && !media.id)) keyDone(k);
+  if (held) { e.preventDefault(); return; }
   if ((k === 48 || k === 96) && !typingInField()) debugTap();
   if (typeof launch !== 'undefined' && launch && launch.running()) launch.skip(); /* a key ends the launch animation and still acts (OK at 0.4 s resumes) */
   /* Mid-film pairing overlay: it owns the remote while it is up. OK asks for a code, Back dismisses it
@@ -3269,12 +3318,13 @@ document.addEventListener('keydown', function (e) {
     else el('new-code').focus();
     e.preventDefault(); return;
   }
-  /* Up Next owns the remote while it is up: Left/Right choose, OK answers, Back cancels. */
+  /* Up Next owns the remote while it is up: Left/Right choose, OK answers, Play plays, Back cancels. */
   if (upNextUp) {
     var names = {}; names[KEY.LEFT] = 'Left'; names[KEY.RIGHT] = 'Right'; names[KEY.OK] = 'Enter'; names[KEY.BACK] = 'Back'; names[27] = 'Back';
+    names[KEY.PLAY] = names[KEY.PLAYPAUSE] = 'Play';
     var act = SpritzUpNext.key(names[k], upNextFocus);
     if (typeof act.focus === 'number') { upNextFocus = act.focus; el(act.focus ? 'upnext-cancel' : 'upnext-go').focus(); }
-    else if (act.choice) answerUpNext(act.choice);
+    else if (act.choice) { if (act.choice === 'play') keyDone(k); answerUpNext(act.choice); }
     e.preventDefault(); e.stopPropagation(); return;
   }
   if (typeof failUp !== 'undefined' && failUp && !el('fail').hidden) {
@@ -3308,6 +3358,7 @@ document.addEventListener('keydown', function (e) {
   if (pointerMode && (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN)) { pointerMode = false; paintUiClass(); }
   // Dedicated media keys always work, including inside a track drawer.
   if (k === KEY.PLAY || k === KEY.PAUSE || k === KEY.PLAYPAUSE || k === KEY.STOP || k === KEY.FF || k === KEY.RW) {
+    if (playKey && nextOnItsWay()) { keyDone(k); e.preventDefault(); return; }
     if (k === KEY.PLAYPAUSE) togglePlayback();
     else if (k === KEY.PLAY || k === KEY.PAUSE) requestPlayback(k === KEY.PLAY);
     else if (k === KEY.STOP) stop();
@@ -3384,7 +3435,7 @@ document.addEventListener('keydown', function (e) {
     showUi(); e.preventDefault(); e.stopPropagation(); return;
   }
   if (typeof nextButtonKey === 'function' && nextButtonKey(k)) { e.preventDefault(); return; }
-  if (k === KEY.OK) { togglePlayback(); e.preventDefault(); return; }
+  if (k === KEY.OK) { if (nextOnItsWay()) keyDone(k); else togglePlayback(); e.preventDefault(); return; }
   if (k === KEY.LEFT || k === KEY.RIGHT) { seekBy(k === KEY.RIGHT ? 30 : -30); e.preventDefault(); return; }
   if (k === KEY.UP) { showUi(); el('tracks-choice').focus(); paintUiClass(); e.preventDefault(); return; }
   if (k === KEY.DOWN) { showUi(); e.preventDefault(); return; }
@@ -3440,6 +3491,7 @@ el('track').addEventListener('click', function (e) {
 el('wait-keep').addEventListener('click', function () { keepWaiting(); });
 el('wait-stop').addEventListener('click', function () { stop(); });
 var loadingSince = 0;
+var STILL_MS = 2000, stillSince = 0;
 /* Torrent progress from the Mac for this film (waiting.js). A new load starts without any. */
 var downloadNews = null, downloadZeroSince = null, downloadFor = null;
 function noteDownload(m) {
@@ -3464,6 +3516,11 @@ setInterval(function () {
   el('loading').hidden = v === 'none' || !!wait;
   el('loading-line').hidden = v !== 'ring+line';
   if (v === 'ring+line') el('loading-line').textContent = SpritzNotices.loadingLine({ started: startSawPlaying, title: typeof SpritzNameBreaks === 'undefined' ? (media.title || '') : SpritzNameBreaks.soft(media.title || ''), audio: switchingAudio });
+  /* For the line over the film (paintBadge): it stands still by itself, out of film or at its end. That counts once it
+   * has lasted, and so does moving again, so a hiccup changes no words. Nor does a pause. */
+  var still = SpritzLoading.loading(s) || s.ended || (filmStill && !s.wantPlay);
+  if (still === filmStill) stillSince = now;
+  else if (now - stillSince >= STILL_MS) { filmStill = still; paintBadge(); }
 }, 250);
 
 /* The version comes from appinfo.json (one source of truth). Best effort: if it cannot be read the

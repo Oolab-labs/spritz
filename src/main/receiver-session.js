@@ -18,11 +18,10 @@
 // already showing, which the next command corrects.
 
 // A receiver in one of these states is still holding its film, and must not be interrupted.
-// `ended` is deliberately absent: there is nothing left to resume, and treating it as "holding"
-// would strand a viewer on a finished film with a controller that believes all is well.
 const HOLDING = ['playing', 'paused', 'buffering', 'loading'];
 
-function shouldLoad({ hello, desired } = {}) {
+// `asked`: someone has just chosen this film; otherwise the receiver has only come back.
+function shouldLoad({ hello, desired, asked } = {}) {
   const h = hello || {};
   if (h.role !== 'receiver') return { load: false, why: 'not a receiver hello' };
   if (!desired || !desired.mediaId) return { load: false, why: 'nothing to play' };
@@ -32,7 +31,11 @@ function shouldLoad({ hello, desired } = {}) {
   if (String(cur.mediaId) !== String(desired.mediaId)) {
     return { load: true, why: 'receiver holds a different media (' + cur.mediaId + ')' };
   }
-  if (!HOLDING.includes(String(cur.state))) {
+  // `ended` counts as well. A TV back from a dropped connection on the very film it had finished was sent it again, over
+  // its Up next card. Adopted as `ended` instead, the Mac goes on to what follows or sends the TV home, so nobody is
+  // left on a finished film. One chosen anew does play again.
+  const holding = HOLDING.includes(String(cur.state)) || (cur.state === 'ended' && !asked);
+  if (!holding) {
     return { load: true, why: 'receiver holds the film but is ' + cur.state };
   }
   // The same film can have more than one TRANSPORT: a far seek replaces the HLS representation

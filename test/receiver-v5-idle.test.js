@@ -33,7 +33,7 @@ function idlePage({ media = { id: null } } = {}) {
   cut(ctx, 'function showFind(message)', '/* Typed address');
   cut(ctx, 'function idleControls()', 'function rememberHost(');
   cut(ctx, 'function setConn(on, text)', 'function onMessage(m)');
-  const k = source.indexOf("document.addEventListener('keydown', function (e) {");
+  const k = source.indexOf('var KEY_HELD_MS'); // with the few lines the handler counts on
   vm.runInContext(source.slice(k, source.indexOf('\n});', k) + 4), ctx);
   const press = (code, target) => { const e = { keyCode: code, target: target || doc.activeElement, prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() {} }; doc.listeners.keydown(e); return e; };
   return { ctx, els, el, doc, calls, press };

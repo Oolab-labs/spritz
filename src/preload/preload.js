@@ -51,8 +51,8 @@ contextBridge.exposeInMainWorld('soda', {
 
   torrent: {
     add: (src) => ipcRenderer.send('torrent:add', { src }),
-    prefetchSetting: (enabled, requireVpn) => ipcRenderer.send('torrent:prefetchSetting', { enabled: !!enabled, requireVpn: !!requireVpn }), // "You stopped here" prefetch, opt-in
-    selectFile: (i) => ipcRenderer.send('torrent:selectFile', { index: i }),
+    prefetchSetting: (enabled, requireVpn, next) => ipcRenderer.send('torrent:prefetchSetting', { enabled: !!enabled, requireVpn: !!requireVpn, next: !!next }), // "You stopped here" prefetch, opt-in
+    selectFile: (i, next) => ipcRenderer.send('torrent:selectFile', { index: i, next }), // next: the episode after it, or null
     cancel: () => ipcRenderer.send('torrent:cancel', {}),
     onMetadata: (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on('torrent:metadata', h); return () => ipcRenderer.removeListener('torrent:metadata', h); },
     onProgress: (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on('torrent:progress', h); return () => ipcRenderer.removeListener('torrent:progress', h); },
@@ -160,7 +160,7 @@ contextBridge.exposeInMainWorld('soda', {
     // nothing — it only proves the person can see both screens. See receiver-registry.
     pair: (code) => ipcRenderer.invoke('receiver:pair', { code }),
     forget: (receiverId) => ipcRenderer.invoke('receiver:forget', { receiverId }),
-    play: (receiverId, opts) => ipcRenderer.invoke('receiver:play', { receiverId, startSec: opts && opts.startSec, subLang: opts && opts.subLang }),
+    play: (receiverId, opts) => ipcRenderer.invoke('receiver:play', { receiverId, startSec: opts && opts.startSec, subLang: opts && opts.subLang, req: opts && opts.req }),
     command: (receiverId, command, arg) => ipcRenderer.invoke('receiver:command', { receiverId, command, arg }),
     // "You stopped here": the film now playing on this TV, by its history key (main/receiver-last.js).
     noteLast: (receiverId, key, title, next, pack) => ipcRenderer.send('receiver:note-last', { receiverId, key, title, next, pack }),

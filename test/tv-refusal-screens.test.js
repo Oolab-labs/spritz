@@ -29,7 +29,7 @@ test('the TV loads it and shows it on the home screen, not over a film', () => {
   assert.match(html, /<h1 id="hint">Waiting for Spritz<\/h1>\n\s*<p class="lede" id="lede" hidden><\/p>/);
   const h = html.slice(html.indexOf("if (m.type === 'auth.failed') {"), html.indexOf("if (m.type === 'pair.challenge') {"));
   assert.match(h, /if \(!media\.id && readToken\(\)\) \{/);
-  assert.match(h, /refusalView = SpritzRefusal\.view\(m\.reason, macNameText\(\)\);/);
+  assert.match(h, /refusalView = SpritzRefusal\.view\(m\.reason, macHereName\(\)\);/);
   assert.match(h, /refusalOffersRepair = true;/);
   assert.match(h, /el\('pair-again'\)\.focus\(\)/);
   assert.match(h, /if \(media\.id && readToken\(\)\) \{ showRemovedOver\(m\.reason\); return; \}/, 'a film gets its own card (tv-removed-over-film.test.js)');

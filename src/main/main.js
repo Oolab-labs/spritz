@@ -12,7 +12,7 @@
 try { require('module').enableCompileCache?.(); } catch (e) {}
 
 const { app, BrowserWindow, ipcMain, dialog, powerSaveBlocker, Menu, shell, screen, clipboard } = require('electron');
-const { nextInSeries } = require('./series-next');
+const { nextInSeries, previousInFolder } = require('./series-next');
 // fs:siblings episode order (natural, case/accent-insensitive). Built once: see the handler.
 const siblingOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const { readClipboardText } = require('./clipboard-text');
@@ -635,7 +635,8 @@ if (!gotLock) {
     } catch (e) {}
     send(channel, payload);
   };
-  const torrent = require('./torrent')(torrentSend);
+  // Fetching the opening of a pack's next episode: only with its switch on, and only over the VPN when that is required.
+  const torrent = require('./torrent')(torrentSend, { mayFetchAhead: () => resumePrefetch.next && (!resumePrefetch.requireVpn || vpnStatus().active) });
   const createReceiverService = require('./receiver-service');
   const { computerName } = require('./computer-name');
   let receivers = null;   // the Spritz Receiver service; created once lanserver exists
@@ -899,8 +900,9 @@ if (!gotLock) {
   // The code is typed by a human who is reading it off the television. It is not a secret and it
   // authenticates nothing — see receiver-registry — but it is single-use, short-lived and
   // rate-limited, so a wrong one is answered plainly rather than retried silently.
+  // `spent`: wrong tries used the code up. `newCode`: the TV already shows a new one.
   ipcMain.handle('receiver:pair', (_e, { code } = {}) => {
-    try { const r = startReceivers().confirmPairing(String(code || '')); return { ok: !!r.ok, why: r.why || null }; }
+    try { const r = startReceivers().confirmPairing(String(code || '')); return { ok: !!r.ok, why: r.why || null, spent: !!r.spent, newCode: !!r.newCode }; }
     catch (e) { return { ok: false, why: e.message }; }
   });
   ipcMain.handle('receiver:forget', (_e, { receiverId } = {}) => {
@@ -912,10 +914,10 @@ if (!gotLock) {
     }
     catch (e) { return { ok: false, why: e.message }; }
   });
-  ipcMain.handle('receiver:play', (_e, { receiverId, startSec, subLang } = {}) => {
+  ipcMain.handle('receiver:play', (_e, { receiverId, startSec, subLang, req } = {}) => {
     // subLang: the show's saved subtitle language, which the film starts with on the TV (2026-12-17).
     const lang = typeof subLang === 'string' && subLang.length <= 16 ? subLang : undefined;
-    try { return playToReceiver(String(receiverId || ''), { startSec: Number(startSec), subLang: lang }); } catch (e) { return { ok: false, why: e.message }; }
+    try { return playToReceiver(String(receiverId || ''), { startSec: Number(startSec), subLang: lang, req }); } catch (e) { return { ok: false, why: e.message }; }
   });
   ipcMain.handle('receiver:command', (_e, { receiverId, command, arg } = {}) => {
     try {
@@ -923,7 +925,6 @@ if (!gotLock) {
       if (String(command) === 'seek') return seekReceiver(String(receiverId || ''), arg);
       // An episode change ended without the TV getting the next one: nothing is coming to replace the old stream.
       if ((command === 'let-go' || command === 'answer' && arg && arg.state === 'failed') && outgoing.keptFor(String(receiverId || ''))) outgoing.release('the next episode did not start');
-      if (command === 'let-go') return { ok: true };
       if (String(command) === 'stop') {
         retireReceiverRequest(String(receiverId || ''));
         applyStreamCache(mpvLastUrl);
@@ -2022,7 +2023,7 @@ if (!gotLock) {
             if (!current()) return finish({ ok: false, why: 'receiver playback superseded' });
             if (!validReceiverTransport(epochId, url2, localStart)) return finish({ ok: false, why: 'invalid receiver transport plan' });
             receiverPlan = { receiverId, mediaId, title, epoch: epochId, url: url2, src, transport: mediaLan, autoplay: cancel.autoplay };
-            finish(svc.play(receiverId, { mediaId, epoch: epochId, url: url2, title, startSec: localStart, autoplay: cancel.autoplay, subDelay: subDelayFor(src) }));
+            finish(svc.play(receiverId, { mediaId, epoch: epochId, url: url2, title, startSec: localStart, autoplay: cancel.autoplay, subDelay: subDelayFor(src), req: opts && opts.req }));
           };
           if (startSec > 0) {
             disposeEpoch = mediaLan.vodSeek(startSec, protect((r) => {
@@ -2045,7 +2046,7 @@ if (!gotLock) {
         let playStart = startSec;
         try { playStart = require('./airplay-start-snap').safeStartOnTimeline(startSec, mediaLan.airplayMediaPlaylist(), metadata && metadata.timelineOrigin); } catch (e) {}
         if (playStart !== startSec) console.log('[spritz] receiver start ' + startSec.toFixed(1) + 's is late in its segment; starting at ' + playStart.toFixed(1) + 's');
-        const played = svc.play(receiverId, { mediaId, url, title, startSec: playStart, subtitles, subtitleTrackId, subDelay: subDelayFor(src), picture: metadata && metadata.picture, timelineOrigin: metadata && metadata.timelineOrigin, sourceDuration: metadata && metadata.sourceDuration, audioCatalog: metadata && metadata.audio, autoplay: cancel.autoplay });
+        const played = svc.play(receiverId, { mediaId, url, title, startSec: playStart, subtitles, subtitleTrackId, subDelay: subDelayFor(src), picture: metadata && metadata.picture, timelineOrigin: metadata && metadata.timelineOrigin, sourceDuration: metadata && metadata.sourceDuration, audioCatalog: metadata && metadata.audio, autoplay: cancel.autoplay, req: opts && opts.req });
         if (played.ok && metadata && metadata.lateSubtitles && typeof mediaLan.prepareLateReceiverSubtitles === 'function') {
           // A torrent MP4: its track list arrives with the TV's own read of the index at the end of the
           // file. Ask for it in the background; the cast has already started without waiting.
@@ -2375,7 +2376,8 @@ if (!gotLock) {
       const list = (await fs.promises.readdir(dir)).filter((f) => VID.test(f)).sort(siblingOrder.compare);
       const i = list.indexOf(base);
       const next = i >= 0 ? nextInSeries(list, base) : null; // only the same series continues (see series-next.js)
-      return { dir, files: list, index: i, next: next ? path.join(dir, next) : null };
+      const prev = i >= 0 ? previousInFolder(list, base) : null;
+      return { dir, files: list, index: i, next: next ? path.join(dir, next) : null, prev: prev ? path.join(dir, prev) : null };
     } catch (e) { return null; }
   }
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) { createMainWindow(); startReceivers(); } });
@@ -2880,9 +2882,10 @@ if (!gotLock) {
   // sends them here). When a TV is offered a torrent film and the Mac is idle, start fetching that film's first
   // piece and the piece at the resume point, so Resume does not wait the ~10 s a cold start takes. It joins the
   // swarm before anyone presses anything, which is why it is opt-in, and it obeys the VPN requirement.
-  let resumePrefetch = { enabled: false, requireVpn: false };
-  ipcMain.on('torrent:prefetchSetting', (_e, { enabled, requireVpn } = {}) => {
-    resumePrefetch = { enabled: !!enabled, requireVpn: !!requireVpn };
+  // `next` is a switch of its own: the opening of the next episode in a pack that is already playing.
+  let resumePrefetch = { enabled: false, requireVpn: false, next: false };
+  ipcMain.on('torrent:prefetchSetting', (_e, { enabled, requireVpn, next } = {}) => {
+    resumePrefetch = { enabled: !!enabled, requireVpn: !!requireVpn, next: !!next };
     if (!resumePrefetch.enabled) { try { torrent.dropPrefetch(); } catch (e) {} }
   });
   function maybePrefetchOffer(choice) {
@@ -2899,7 +2902,7 @@ if (!gotLock) {
     } catch (e) {}
   }
   ipcMain.on('torrent:add', (_e, { src } = {}) => { if (src) { torrentCancelDeferred = false; torrent.add(src); } });
-  ipcMain.on('torrent:selectFile', (_e, { index } = {}) => torrent.selectFile(index));
+  ipcMain.on('torrent:selectFile', (_e, { index, next } = {}) => torrent.selectFile(index, next));
   ipcMain.on('torrent:cancel', () => {
     // NOT while a cast is live. This fires when the renderer returns to the home screen, and handing
     // off to AirPlay stops mpv — which the renderer reads as "playback ended" and goes home. So the
