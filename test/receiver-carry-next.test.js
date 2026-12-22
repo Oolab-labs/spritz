@@ -89,7 +89,7 @@ test('the card reads "Up next" and what was finished', () => {
   assert.match(html, /el\('carry-k'\)\.textContent = ask && ask\.title \? 'Episode' : next \? 'Up next' : 'You stopped here';/);
   assert.match(html, /el\('carry-resume'\)\.textContent = v\.starting \? 'Starting\\u2026' : next \? 'Play' : 'Resume';/);
   assert.match(html, /el\('carry-start'\)\.hidden = next \|\| !!v\.starting \|\| !!v\.gone;/);
-  assert.match(html, /#carry \{[^}]*background: rgba\(255,255,255,\.05\)/, 'both cards sit on the raised panel');
+  assert.doesNotMatch(html.match(/#carry \{[^}]*\}/)[0], /background|border|shadow/, 'no box around either: home is one page (design 2026-12-22)');
 });
 
 test('the window notes the next episode of a torrent pack as it sends one to the TV', () => {

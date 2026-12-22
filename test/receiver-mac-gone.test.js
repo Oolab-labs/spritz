@@ -17,13 +17,13 @@ function body(name) {
 }
 
 function page({ media = { id: 'film', title: 'Show.S01E01.mkv' } } = {}) {
-  const els = {};
+  const els = {}, notes = {}; // notes: what each part of the page has to say (messages.js)
   const el = (id) => (els[id] = els[id] || { id, textContent: '', hidden: id === 'fail', className: '' });
-  const ctx = { el, media, refusal: null, macSearch: null, hideUi() {}, window: {}, connMoment: null, macNameText: () => null, filmStill: false };
+  const ctx = { el, media, refusal: null, macSearch: null, hideUi() {}, window: {}, connMoment: null, macNameText: () => null, filmStill: false, note(kind, v) { notes[kind] = v; } };
   vm.createContext(ctx);
   const linked = source.match(/\nvar macLinked\b[^\n]*/);
   vm.runInContext((linked ? linked[0] : '') + body('setConn') + body('paintBadge') + body('connectedMoment') + body('showFailure') + body('showPlaybackError'), ctx);
-  return { ctx, el };
+  return { ctx, el, notes };
 }
 
 test('when the Mac has gone, a media error says so instead of blaming the file', () => {
@@ -45,13 +45,13 @@ test('with the Mac still connected, a media error is still the file\'s problem',
   assert.match(p.el('fail-eyebrow').textContent, /Can.t play/);
 });
 
-test('no "playback continues" badge once nothing is playing', () => {
+test('no "playback continues" once nothing is playing', () => {
   const p = page();
   p.ctx.setConn(false, 'Reconnecting…');
-  assert.match(p.el('badge').textContent, /playback continues/, 'mid-film the badge is right');
+  assert.equal(p.notes.away.h, 'Playback continues', 'mid-film the message is right');
   p.ctx.media = { id: null, url: null, title: null };            // the error path releases the film
   p.ctx.setConn(false, 'Connecting to 192.168.1.6…');            // the reconnect loop runs again
-  assert.equal(p.el('badge').textContent, '', 'the badge came back over the error screen');
+  assert.equal(p.notes.away, null, 'the message came back over the error screen');
 });
 
 test('the error screen tells the remote how to leave it', () => {

@@ -5,6 +5,7 @@
 // a title and one line under it.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { said } = require('./helpers/tv-page');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../webos-receiver/index.html'), 'utf8');
 const markup = source.slice(source.indexOf('</style>'), source.indexOf('<script', source.indexOf('</style>')));
@@ -22,7 +23,7 @@ function sheet(inventory) {
   doc.createElement = () => make('');
   doc.body = el('body');
   const selected = [];
-  const ctx = { document: doc, el, window: {}, upNextUp: false, SpritzTrackMenu: require('../webos-receiver/track-menu'),
+  const ctx = { document: doc, el, window: {}, upNextUp: false, SpritzTrackMenu: require('../webos-receiver/track-menu'), SpritzMessages: require('../webos-receiver/messages'),
     media: { id: 'film', title: 'Show.S01E02.mp4' }, video: { currentTime: 10, paused: false, ended: false, readyState: 4 },
     pendingMetadataLoad: null, uiTimer: null, filmDuration: () => 100, filmTime: (t) => t, bufferedUntil: () => 50,
     selectMediaTrack: (kind, id) => selected.push(kind + ':' + id), stop() {}, hidePairing() {}, idleNav: () => false,
@@ -61,12 +62,11 @@ test('opening paints that kind only and focuses its selected row', () => {
   assert.equal(s.el('track-panel').hidden, true);
 });
 
-test('a row carries a check when selected, and its state under the name', () => {
+test('a row carries a check when selected, and its state on its right', () => {
   const s = sheet();
   s.ctx.openTrackMenu('subtitle');
   const rows = s.el('track-subtitle-options').children;
   assert.equal(s.text(rows[1]), '\u2713EnglishPreparing\u2026');
-  assert.match(rows[1].className, /\btwo\b/, 'a taller row for the second line');
   assert.doesNotMatch(s.text(rows[2]), /\u2713/, 'unselected row has no check');
   s.press(KEY.BACK); s.ctx.openTrackMenu('audio');
   assert.match(s.text(s.el('track-audio-options').children[1]), /Commentary/);
@@ -79,18 +79,15 @@ test('the pointer can pick any row directly', () => {
   assert.deepEqual(s.selected, ['subtitle:s2']);
 });
 
-test('subtitle progress and failure are notice cards: a title and one line under it', () => {
+test('subtitle progress and failure are messages: a title and one line under it', () => {
   const s = sheet();
   s.ctx.subtitleNotice('loading', 'English');
-  assert.match(s.text(s.el('err')), /^Preparing subtitles…English$/);
+  assert.deepEqual(said(s), ['Preparing subtitles…', 'English']);
   s.ctx.subtitleNotice('unavailable');
-  assert.equal(s.text(s.el('err')), 'Subtitles unavailableSelect the track again to retry.');
+  assert.deepEqual(said(s), ['Subtitles unavailable', 'Select the track again to retry']);
   s.ctx.subtitleNotice('');
-  assert.equal(s.el('err').children.length, 0);
-  assert.equal(s.el('err').textContent, '');
-  // Every subtitle message in the page goes through the card, not raw text.
-  assert.doesNotMatch(source, /el\('err'\)\.textContent = '(Preparing|Loading|Subtitles|No subtitle)/);
-  assert.doesNotMatch(source, /el\('err'\)\.textContent = state ===/);
+  assert.equal(said(s), null);
+  assert.doesNotMatch(source, /el\('err'\)/, 'every subtitle message goes through the one box');
 });
 
 test('closing the sheet returns focus to its icon only after the controls are visible again', () => {

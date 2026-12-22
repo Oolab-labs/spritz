@@ -53,7 +53,7 @@ const html = fs.readFileSync(path.join(__dirname, '../webos-receiver/index.html'
 test('the TV wires it: a script, a never-focusable panel, 0 not counted in the address field', () => {
   assert.match(html, /<script src="debug-overlay\.js"><\/script>/);
   assert.match(html, /<div id="dbg" hidden aria-hidden="true"><\/div>/);
-  const keys = html.slice(html.indexOf("document.addEventListener('keydown'"), html.indexOf("document.addEventListener('keydown'") + 600);
+  const keys = html.slice(html.indexOf('function onKey(e) {'), html.indexOf('function onKey(e) {') + 600);
   assert.match(keys, /if \(\(k === 48 \|\| k === 96\) && !typingInField\(\)\) debugTap\(\);/);
   assert.doesNotMatch(html, /id="dbg"[^>]*tabindex/);
 });

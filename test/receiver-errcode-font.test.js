@@ -15,9 +15,9 @@ test('no font shorthand uses a CSS-wide keyword as its family (that drops the wh
   }
 });
 
-test('the plain "Spritz stopped" line leaves the monospace font and sets its own size and weight', () => {
-  const rule = (css.match(/\.errcode\.plain\s*\{([^}]*)\}/) || [])[1] || '';
-  assert.match(rule, /font-family:\s*inherit/);
-  assert.match(rule, /font-size:\s*28px/);
-  assert.match(rule, /font-weight:\s*500/);
+test('neither line is monospace, and the plain one is the larger of the two', () => {
+  const rule = (sel) => (css.match(new RegExp('\\n\\s*' + sel.replace(/\./g, '\\.') + '\\s*\\{([^}]*)\\}')) || [])[1] || '';
+  assert.match(rule('.errcode'), /font-size:\s*var\(--t4\)/);
+  assert.match(rule('.errcode.plain'), /font-size:\s*var\(--t3\)/);
+  for (const sel of ['.errcode', '.errcode.plain']) assert.doesNotMatch(rule(sel), /monospace|font-family/, sel);
 });

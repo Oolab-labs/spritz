@@ -5,6 +5,7 @@
 // controls hide while a film plays even with a control focused.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { said } = require('./helpers/tv-page');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../webos-receiver/index.html'), 'utf8');
 const markup = source.slice(source.indexOf('</style>'), source.indexOf('<script', source.indexOf('</style>')));
@@ -21,7 +22,7 @@ function player({ paused = false } = {}) {
   doc.body = el('body');
   let now = 0; const timers = [];
   const calls = [];
-  const ctx = { document: doc, el, window: {}, upNextUp: false, KEY_OVERRIDE: null, SpritzTrackMenu: require('../webos-receiver/track-menu'),
+  const ctx = { document: doc, el, window: {}, upNextUp: false, KEY_OVERRIDE: null, SpritzTrackMenu: require('../webos-receiver/track-menu'), SpritzMessages: require('../webos-receiver/messages'),
     media: { id: 'film', title: 'Show.S01E02.mp4', autoplay: !paused }, video: { currentTime: 962, paused, ended: false, readyState: 4 },
     pendingMetadataLoad: null, uiTimer: null, trackInventory: { audio: [{ id: 'a', selected: true }], subtitles: [] },
     filmDuration: () => 2532, filmTime: (t) => t, bufferedUntil: () => 1500, relativeSeekBase: () => 962,
@@ -54,10 +55,9 @@ test('Back asks before stopping: the first press says how, the second within a f
   const p = player();
   p.press(KEY.BACK);
   assert.deepEqual(p.calls, [], 'one Back stopped the film');
-  assert.match(p.el('notice-back').textContent, /Press Back again to stop/);
-  assert.equal(p.el('notice-back').hidden, false);
+  assert.equal(said(p)[0], 'Press Back again to stop');
   p.advance(5000);
-  assert.equal(p.el('notice-back').hidden, true);
+  assert.equal(said(p), null);
   p.press(KEY.BACK); assert.deepEqual(p.calls, [], 'an old first press still counted');
   p.press(KEY.BACK); assert.deepEqual(p.calls, ['stop']);
 });

@@ -3,6 +3,7 @@
  * Subtitles, Audio, Episodes and Settings, instead of the side panels. White is where you are, a tick is what is on. */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { said } = require('./helpers/tv-page');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../webos-receiver/index.html'), 'utf8');
 const css = source.slice(source.indexOf('<style'), source.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
@@ -19,11 +20,11 @@ function player({ audio = AUDIO, subtitles = SUBS, episodes = true, timing = tru
     click() { if (this.onclick) this.onclick(); }, appendChild(c) { this.children.push(c); }, setAttribute() {}, addEventListener(t, fn) { if (t === 'click') this.onclick = fn; },
     set innerHTML(_) { this.children = []; }, get innerHTML() { return ''; } });
   const el = (id) => els[id] || (els[id] = node(id));
-  for (const id of ['track-panel', 'ep-panel', 'set-panel']) el(id).hidden = true;
+  for (const id of ['track-panel', 'ep-panel', 'set-panel', 'note']) el(id).hidden = true;
   doc.addEventListener = (t, fn) => { doc.listeners[t] = fn; };
   doc.createElement = () => node('');
   doc.body = el('body');
-  const ctx = { document: doc, el, window: {}, upNextUp: false, SpritzTrackMenu: require('../webos-receiver/track-menu'), SpritzEpisodeList: require('../webos-receiver/episode-list'),
+  const ctx = { document: doc, el, window: {}, upNextUp: false, SpritzMessages: require('../webos-receiver/messages'), SpritzTrackMenu: require('../webos-receiver/track-menu'), SpritzEpisodeList: require('../webos-receiver/episode-list'),
     SpritzCardScroll: Scroll, SpritzSettingsCard: Settings, media: { id: 'film', title: 'Show.S01E02.mp4', autoplay: true }, video: { currentTime: 10, paused: false, ended: false, readyState: 4 },
     pendingMetadataLoad: null, uiTimer: null, filmDuration: () => 100, filmTime: (t) => t, bufferedUntil: () => 50, relativeSeekBase: () => 10,
     togglePlayback() { calls.push('toggle'); }, requestPlayback() {}, seekTo(t) { calls.push('seek:' + t); }, stop() { calls.push('stop'); }, hidePairing() {}, idleNav: () => false,
@@ -89,16 +90,16 @@ test('picking inside a card opened from Settings closes everything', () => {
   assert.deepEqual(p.calls, ['subtitle:s1']); assert.deepEqual(p.open(), []); assert.equal(p.on(), 'settings-choice');
 });
 
-test('Subtitle timing stays in view under the list, not at the end of it', () => {
+test('Timing stays in view under the list, not at the end of it', () => {
   const p = player();
   p.press(KEY.UP, KEY.OK);
   assert.equal(p.el('track-subtitle-options').children.length, 3, 'Off and two languages');
-  assert.deepEqual(p.el('track-foot').children.map(p.text), ['Subtitle timing0.0 s']);
-  p.press(KEY.UP, KEY.UP); assert.match(p.here(), /^Subtitle timing/);
+  assert.deepEqual(p.el('track-foot').children.map(p.text), ['Timing0.0 s']);
+  p.press(KEY.UP, KEY.UP); assert.match(p.here(), /^Timing/);
   p.press(KEY.OK); assert.deepEqual(p.calls, ['timing']); assert.deepEqual(p.open(), []);
 });
 
-test('Subtitle timing opens over the film alone: the controls go away and stay away', () => {
+test('Timing opens over the film alone: the controls go away and stay away', () => {
   // Seen on the LG 2026-12-22: the key that opened it showed the controls again straight after.
   const p = player();
   const line = (name) => source.slice(source.indexOf('function ' + name + '('), source.indexOf('\n', source.indexOf('function ' + name + '(')));
@@ -125,15 +126,14 @@ test('one card at a time: opening another with the pointer closes the first', ()
   p.el('audio-choice').click(); assert.deepEqual(p.open(), ['track-panel']);
 });
 
-test('the controls stay up behind a card; subtitles and notices move out from under it', () => {
+test('the controls stay up behind a card; subtitles move out from under it, and a message waits for it', () => {
   const p = player();
-  p.press(KEY.UP, KEY.OK);
-  assert.ok(p.stage().includes('controls') && p.stage().includes('has-card'));
+  p.press(KEY.UP, KEY.OK); p.ctx.subtitleNotice('unavailable');
+  assert.ok(p.stage().includes('controls') && p.stage().includes('has-card')); assert.equal(said(p), null, 'both have the same place');
   assert.match(p.el('tracks-choice').className, /\bopen\b/, 'its icon is marked');
   p.doc.listeners.mousemove({}); assert.ok(!p.stage().includes('pointer'), 'the pointer buttons would run into the card');
-  p.press(KEY.BACK); assert.ok(!p.stage().includes('has-card')); assert.doesNotMatch(p.el('tracks-choice').className, /\bopen\b/);
+  p.press(KEY.BACK); assert.equal(said(p)[0], 'Subtitles unavailable'); assert.ok(!p.stage().includes('has-card')); assert.doesNotMatch(p.el('tracks-choice').className, /\bopen\b/);
   assert.match(css, /#stage\.has-card video::-webkit-media-text-track-container\s*\{[^}]*translate\(-350px, -162px\)/);
-  assert.match(css, /#stage\.has-card #notices\s*\{[^}]*right: 812px/);
   assert.doesNotMatch(css, /#ui\.sheet[^{]*\{ visibility: hidden/);
   // The stage once carried the class `card` itself, and the card's own rules squeezed the whole player to 660 px.
   assert.ok(!/c\.push\('card'\)/.test(source));

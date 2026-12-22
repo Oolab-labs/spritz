@@ -1,9 +1,9 @@
 (function (root) {
   'use strict';
   /* The minimal picker (mockup tracks-minimal, 2026-12-21). opts.timing: the current subtitle offset; when given,
-   * Subtitles ends with "Subtitle timing"; opts.look: "Subtitles Settings" comes before it. opts.prefer: "your languages". Subtitles open as Off, the tracks in
-   * your languages (file order), a gap, every other track A-Z by the name the row shows, then Subtitle timing.
-   * Rows show a name only: menu.name(menu, i). */
+   * Subtitles ends with "Timing"; opts.look: the subtitles' size, and "Size and colours" comes before it. opts.prefer:
+   * "your languages". Subtitles open as Off, the tracks in your languages (file order), a gap, every other track A-Z by
+   * the name the row shows, then those two. A row is a name, menu.name(menu, i), and on its right detail(item). */
   /* Releases label tracks with ISO 639-2 codes (B or T form: "ger"/"deu"); the TV's own language is "en-GB". Both
    * reduce to the 2-letter code so "your languages" match (measured on the E03 pack, 2026-12-21). */
   var ISO2 = { eng: 'en', ara: 'ar', chi: 'zh', zho: 'zh', cze: 'cs', ces: 'cs', dan: 'da', dut: 'nl', nld: 'nl', fin: 'fi',
@@ -20,7 +20,8 @@
   }
   var COMMENTARY = /\bcommentary\b/i;
   /* What each row says. Subtitles: the language, what the title adds ("Chinese (Simplified)", "Japanese (Signs &
-   * Songs)"; never a bare code), then [CC] or (Forced); rows that still read the same get their place ("Spanish (2)").
+   * Songs)"; never a bare code), then (Forced); rows that still read the same get their place ("Spanish (2)"). One for
+   * the hard of hearing says so on its right, so it does not read the same.
    * Audio: the language, "Commentary" when the release says so, and the rest of a title only to tell rows apart
    * ("Japanese 5.1" reads "Japanese"). */
   function rowNames(kind, items) {
@@ -28,13 +29,12 @@
       if (t.id === 'off' || t.timing) return label(t);
       var n = label(t, kind === 'subtitle' ? i : i + 1), tg = tags(t), more = kind === 'subtitle' ? extra(t) : '';
       if (more && more.toLowerCase() !== n.toLowerCase()) n += ' (' + more + ')';
-      if (tg.indexOf('SDH') !== -1) n += ' [CC]';
       if (tg.indexOf('FORCED') !== -1) n += ' (Forced)';
       if (kind === 'audio' && COMMENTARY.test(t.title || '') && !/commentary/i.test(n)) n += ' \u00b7 Commentary';
       return n;
     });
     var groups = {};
-    out.forEach(function (n, i) { (groups[n] = groups[n] || []).push(i); });
+    out.forEach(function (n, i) { var k = n + (tags(items[i]).indexOf('SDH') !== -1 ? ' *' : ''); (groups[k] = groups[k] || []).push(i); });
     Object.keys(groups).forEach(function (n) {
       var g = groups[n];
       if (g.length < 2) return;
@@ -60,7 +60,7 @@
       items = [{ id: 'off', title: 'Off', selected: !tracks.some(function (t) { return t.selected; }) }].concat(own, rest);
       if (own.length && rest.length) gapAt = 1 + own.length;
       var names = ['Off'].concat(own.map(nameOf), rest.map(nameOf));
-      if (opts.look && tracks.length) { items.push({ id: 'look', look: true }); names.push('Subtitles Settings'); }
+      if (opts.look && tracks.length) { items.push({ id: 'look', look: true, value: opts.look }); names.push(label(items[items.length - 1])); }
       if (opts.timing) { items.push({ id: 'timing', timing: true, value: opts.timing }); names.push(label(items[items.length - 1])); }
     } else {
       items = tracks.slice();
@@ -76,7 +76,7 @@
     if (b) out.unshift(b);
     return out.slice(0, 2);
   }
-  /* One press past an end wraps: Up from Off is Subtitle timing, two presses from your language. Longer jumps stop at the end. */
+  /* One press past an end wraps: Up from Off is Timing, two presses from your language. Longer jumps stop at the end. */
   function move(menu, delta) {
     var n = menu.items.length;
     if (!n) return null;
@@ -99,8 +99,8 @@
   /* `number`: the track's place in its list, so an unnamed one reads "Track 4", not a second "Track" (mockup
    * next-ui tracks-next). */
   function label(item, number) {
-    if (item.look) return 'Subtitles Settings';
-    if (item.timing) return 'Subtitle timing';
+    if (item.look) return 'Size and colours';
+    if (item.timing) return 'Timing';
     if (item.id === 'off') return 'Off';
     var language = item.lang && item.lang !== 'und' ? item.lang : '';
     try {
@@ -134,11 +134,13 @@
     });
     return words.join(' ');
   }
-  /* Only what the viewer must know: Subtitle timing's value and a selected track's state. Names carry the rest. */
+  /* The right of a row, only what the viewer must know: what a setting is at, how a selected track is doing, or what sort
+   * of track it is. */
   function detail(item) {
-    if (item.timing) return item.value || '';
-    if (item.selected) return item.readyState === 1 ? 'Preparing\u2026' : item.readyState === 3 ? 'Unavailable \u00b7 select to retry' : '';
-    return '';
+    if (item.timing || item.look) return item.value || '';
+    if (item.selected && item.readyState === 1) return 'Preparing\u2026';
+    if (item.selected && item.readyState === 3) return 'Unavailable';
+    return tags(item).indexOf('SDH') !== -1 ? 'For hard of hearing' : layout(item);
   }
   /* "5.1 · E-AC-3" for an audio track, from what the Mac probed (mockup tracks-next). Nothing when it sent neither. */
   var CODECS = { aac: 'AAC', ac3: 'AC-3', eac3: 'E-AC-3', dts: 'DTS', truehd: 'TrueHD', flac: 'FLAC', opus: 'Opus', mp3: 'MP3', mp2: 'MP2', pcm_s16le: 'PCM', pcm_s24le: 'PCM' };
