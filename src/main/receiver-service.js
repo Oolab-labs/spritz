@@ -338,6 +338,16 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         emitTargets();
       }
       const want = desired.get(s.receiverId) || null;
+      // Stopped on the TV while it was out of touch: no idle report came, so this greeting is the first the Mac hears
+      // of it. Only a Stop later than the cast counts, or casting the same film again would be undone by an old one.
+      const stop = msg.stopped;
+      if (want && stop && !(msg.playing && msg.playing.mediaId) && stop.mediaId === want.mediaId && clock() - stop.agoMs >= want.askedAt) {
+        log(R.short(s.receiverId) + ' was stopped on the TV while it was out of touch');
+        clearPlayback(s); s.state = 'idle'; s.at = clock(); desired.delete(s.receiverId);
+        ev.emit('playback-stopped', { receiverId: s.receiverId });
+        emitTargets();
+        return;
+      }
       // shouldLoad decides. This function's contribution is facts: what the receiver says it is
       // holding (inside msg.playing) and what the application wants (mediaId). No policy here.
       const d = shouldLoad({ hello: msg, desired: want });
@@ -670,6 +680,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     };
     if (!want.mediaId || !want.url) return { ok: false, why: 'a plan needs a mediaId and a url' };
     if (!proto.parse(proto.serialize(proto.load(found.sessionId, want))).ok) return { ok: false, why: 'invalid receiver playback plan' };
+    want.askedAt = clock(); // see `stopped` in the greeting
     desired.set(receiverId, want);
 
     // Ask the same authority the reconnect path asks, from the receiver's CURRENT state — so

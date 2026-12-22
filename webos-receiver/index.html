@@ -1400,6 +1400,17 @@ function backFromAddress() {
   return true;
 }
 
+/* The film last stopped here, kept until another one arrives. A Stop pressed while out of touch never reaches the Mac,
+ * which sent the film again on reconnect (LG, 2026-12-22); the greeting tells it. How long ago, not when: the two
+ * clocks need not agree. Stored, so closing the app does not lose it. */
+var STOPPED_KEY = 'spritz.stopped';
+function rememberStop(id) { try { if (id) localStorage.setItem(STOPPED_KEY, JSON.stringify({ id: id, at: Date.now() })); else localStorage.removeItem(STOPPED_KEY); } catch (e) {} }
+function lastStop() {
+  try {
+    var s = JSON.parse(localStorage.getItem(STOPPED_KEY) || 'null');
+    return s && typeof s.id === 'string' && isFinite(s.at) ? { mediaId: s.id, agoMs: Math.max(0, Date.now() - s.at) } : null;
+  } catch (e) { return null; }
+}
 function rememberHost(h) { try { localStorage.setItem(HOST_KEY, h); } catch (e) {} }
 
 /* Only the NEWEST attempt may proceed. A search can take a minute, and a person can type an address
@@ -1622,6 +1633,7 @@ function onMessage(m) {
      * drop the controller sent LOAD on the greeting before our LOADED/STATE could arrive, and the
      * film restarted from 5905.4s to 7.8s. A follow-up message cannot win that race; a field can. */
     send('hello', { role: 'receiver', receiverId: RECEIVER_ID, name: NAME, platform: 'webos', version: RECEIVER_VERSION,
+      stopped: !media.id && typeof lastStop === 'function' ? lastStop() : null,
       playing: media.id ? {
         mediaId: media.id,
         epoch: media.epoch,
@@ -2315,6 +2327,7 @@ function load(m) {
    * transport (adopt) from a receiver still holding an older one after a far seek (reload). */
   media = { id: m.mediaId || null, epoch: m.epoch || null, url: m.url || '', title: m.title || '' };
   carryFilmArrived();
+  if (typeof rememberStop === 'function') rememberStop(null); // what was stopped before no longer matters
   if (typeof paintEpisodesButton === 'function') paintEpisodesButton(); // the list may have arrived before the film
   if (typeof m.timelineOrigin === 'number' && isFinite(m.timelineOrigin) && m.timelineOrigin >= 0 && typeof m.sourceDuration === 'number' && isFinite(m.sourceDuration) && m.sourceDuration > m.timelineOrigin && !m.epoch) { media.timelineOrigin = m.timelineOrigin; media.sourceDuration = m.sourceDuration; }
   media.subtitleTrackId = m.subtitleTrackId || 'off';
@@ -2477,6 +2490,7 @@ function stop() {
   if (typeof dropFilmPanels === 'function') dropFilmPanels();
   try { video.pause(); } catch (e) {}
   try { video.removeAttribute('src'); video.load(); } catch (e) {}
+  if (media.id && typeof rememberStop === 'function') rememberStop(media.id);
   media = { id: null, url: null, title: null };
   el('stage').style.display = 'none';
   el('fail').hidden = true;
