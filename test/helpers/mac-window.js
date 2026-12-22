@@ -70,7 +70,7 @@ class El {
   click(detail = 0) { if (!this.disabled) this.dispatchEvent({ type: 'click', detail }); }
   focus() { this.doc.activeElement = this; } blur() { if (this.doc.activeElement === this) this.doc.activeElement = this.doc.body; }
   getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; } getClientRects() { return [1]; }
-  scrollIntoView() {} setPointerCapture() {} releasePointerCapture() {}
+  scrollIntoView() {} select() {} setPointerCapture() {} releasePointerCapture() {}
 }
 
 function page() {
@@ -116,7 +116,7 @@ function macWindow(answers = {}) {
   for (const s of document.querySelectorAll('script')) vm.runInContext(fs.readFileSync(path.join(DIR, s.getAttribute('src')), 'utf8'), w, { filename: s.getAttribute('src') });
   const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r)); };
   return {
-    w, answers, settle, el: (id) => document.getElementById(id), run: (code) => vm.runInContext(code, w),
+    w, answers, settle, log, el: (id) => document.getElementById(id), run: (code) => vm.runInContext(code, w),
     calls: (name) => log.filter((c) => c[0] === name).map((c) => c.slice(1)), forget: () => { log.length = 0; },
     emit: async (name, ev) => { on[name](ev); await settle(); },
     // A key as the viewer presses it: on what has the focus.
