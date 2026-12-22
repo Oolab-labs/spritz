@@ -13,7 +13,7 @@
   var FAILED_MS = 8000;
   var OFFER_MS = 4000, NONE_MS = 3000, START_MS = 15000;
   var KEYS = { next: 'CH+', prev: 'CH\u2212' };
-  var KICKER = { next: 'Next episode', prev: 'Previous episode', pick: 'Episode' };
+  var ASKING = { next: 'Next episode', prev: 'Previous episode' }, OFFER = { next: 'Next: ', prev: 'Previous: ' };
   var NONE = { next: 'This is the last episode', prev: 'This is the first episode' };
 
   function create() { return { phase: 'idle', dir: null, title: '', until: 0, req: null, asked: 0, quiet: false, why: null }; }
@@ -66,17 +66,16 @@
   function view(s, now) {
     if (s.phase === 'starting' && s.req !== null && now >= s.until) fail(s, 'quiet', now);
     if (!live(s, now)) { s.phase = 'idle'; return null; }
-    var k = KICKER[s.dir];
-    if (s.phase === 'asking') return { kind: 'asking', k: k, t: '\u2026', h: '' };
-    if (s.phase === 'offered') return { kind: 'offer', k: k, t: s.title, h: 'Press ' + KEYS[s.dir] + ' again to play' };
-    if (s.phase === 'failed') return { kind: 'failed', k: k, t: (s.title || 'The episode') + ' didn\u2019t start', h: s.why.t1 };
+    if (s.phase === 'asking') return { kind: 'asking', t: ASKING[s.dir] + '\u2026', h: '' };
+    if (s.phase === 'offered') return { kind: 'offer', t: OFFER[s.dir] + s.title, h: 'Press ' + KEYS[s.dir] + ' again to play' };
+    if (s.phase === 'failed') return { kind: 'failed', t: (s.title || 'The episode') + ' didn\u2019t start', h: s.why.t1 };
     if (s.phase === 'starting' && s.req !== null) {
       var slow = now - s.asked >= A.SLOW_MS;
       if (s.quiet && !slow) return null;
-      return { kind: 'starting', k: k, t: s.title, h: slow ? 'Still opening. Slow downloads can take a minute or more' : 'Opening on your Mac\u2026', cancel: slow };
+      return { kind: 'starting', t: s.title, h: slow ? 'Still opening. Slow downloads can take a minute or more' : 'Opening on your Mac\u2026', cancel: slow };
     }
-    if (s.phase === 'starting') return { kind: 'starting', k: k, t: 'Starting ' + s.title + '\u2026', h: '' };
-    if (s.phase === 'none') return { kind: 'none', k: '', t: NONE[s.dir], h: '' };
+    if (s.phase === 'starting') return { kind: 'starting', t: 'Starting ' + s.title + '\u2026', h: '' };
+    if (s.phase === 'none') return { kind: 'none', t: NONE[s.dir], h: '' };
     return null;
   }
 

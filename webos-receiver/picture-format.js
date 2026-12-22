@@ -9,15 +9,10 @@
   /* A scope 4K film is 3840x1606: judge by either side. */
   function is4k(w, h) { return Number(w) >= 3000 || Number(h) >= 2000; }
 
-  /* parts: [text, bold] pairs, so the page builds them with textContent only. */
+  /* What it is, and a line about it. */
   function view(picture, height, width) {
-    if (picture === 'hdr10') {
-      return { badge: 'HDR10', sdr: false,
-        parts: is4k(width, height) || Number(height) >= 1500 ? [['4K', true], [' · as recorded', false]] : [['as recorded', false]] };
-    }
-    if (picture === 'sdr-converted') {
-      return { badge: 'SDR', sdr: true, parts: [['This film is ', false], ['HDR10', true], ['; it’s being shown in SDR', false]] };
-    }
+    if (picture === 'hdr10') return { t: 'HDR10', h: is4k(width, height) || Number(height) >= 1500 ? '4K · as recorded' : 'As recorded' };
+    if (picture === 'sdr-converted') return { t: 'Shown in SDR', h: 'This film is HDR10' };
     return null;
   }
 

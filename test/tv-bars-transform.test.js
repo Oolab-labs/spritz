@@ -9,7 +9,7 @@ const rule = (sel) => { const i = html.indexOf(sel + ' {'); assert.ok(i >= 0, se
 
 for (const [sel, fill] of [['#codebar i', 'barfill'], ['#upnext-bar i', 'upnext-fill']]) {
   test(sel + ' fills with scaleX from the left; nothing transitions width', () => {
-    const r = rule(sel);
+    const r = rule('.bar i') + rule(sel); // what every bar is, and what a moving one adds
     assert.doesNotMatch(r, /transition:[^;]*width/);
     assert.match(r, /transition: transform [\d.]+s linear/);
     assert.match(r, /transform-origin: 0 50%/);

@@ -27,10 +27,10 @@ test('the list opens on the next episode, wraps at the ends, and marks the playi
   assert.equal(L.row(plain, 1).num, '2', 'rows without episode numbers count from 1');
 });
 
-test('a pick shows the Starting card with the episode name', () => {
+test('a pick shows Starting with the episode name', () => {
   const s = K.create();
   K.start(s, 'Episode 7', 1000);
-  assert.deepEqual(K.view(s, 1000), { kind: 'starting', k: 'Episode', t: 'Starting Episode 7\u2026', h: '' });
+  assert.deepEqual(K.view(s, 1000), { kind: 'starting', t: 'Starting Episode 7\u2026', h: '' });
   K.loaded(s); assert.equal(K.view(s, 1001), null);
 });
 

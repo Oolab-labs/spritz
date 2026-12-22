@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const proto = require('../src/main/receiver-protocol');
 const W = require('../webos-receiver/waiting');
+const { tv, film, said } = require('./helpers/tv-page');
 
 test('the Mac can send download progress; it parses, and a bad one does not', () => {
   const m = proto.download('sid', { rate: 312000, sources: 4 });
@@ -58,7 +59,7 @@ test('after a minute with nothing arriving it says so', () => {
   const v = W.view({ loading: true, playedOnce: true, download: d, zeroSince: 40000, now: 100000 });
   assert.equal(v.kind, 'stuck');
   assert.equal(v.t1, 'Nothing has arrived for a minute');
-  assert.equal(v.t2, 'No one is sharing this part of the film right now.'); // it now asks: tv-wait-buttons.test.js
+  assert.equal(v.t2, 'No one is sharing this part right now'); // it now asks: tv-wait-buttons.test.js
 });
 
 test('zeroSince starts at the first empty report and clears when data flows', () => {
@@ -88,11 +89,13 @@ test('a trickle from no one is nothing arriving: the minute runs out and the car
 const html = fs.readFileSync(path.join(__dirname, '../webos-receiver/index.html'), 'utf8');
 test('the TV loads the helper, keeps the news per film, and shows the card in place of the spinner', () => {
   assert.match(html, /<script src="waiting\.js"><\/script>/);
-  assert.match(html, /id="waitcard"/);
   assert.match(html, /if \(m\.type === 'download'\) return void noteDownload\(m\);/);
-  const loop = html.slice(html.indexOf('var loadingSince = 0;'), html.indexOf('var loadingSince = 0;') + 1800);
-  assert.match(loop, /SpritzWaiting\.view\(/);
-  assert.match(loop, /el\('loading'\)\.hidden = v === 'none' \|\| !!wait;/, 'the card replaces the spinner');
+  const t = tv(); film(t); t.v.readyState = 2; t.tick(3000);
+  assert.deepEqual([said(t), t.el('loading').hidden], [null, false], 'no news yet: the spinner');
+  t.msg({ type: 'download', mediaId: 'm1', rate: 312000, sources: 4 }); t.tick(300);
+  assert.deepEqual([said(t), t.el('loading').hidden], [['Waiting for more of the film', 'Downloading at 0.3 MB/s from 4 sources'], true], 'the message replaces the spinner');
+  film(t, 'm2'); t.v.readyState = 2; t.tick(3000);
+  assert.deepEqual([said(t), t.el('loading').hidden], [null, false], 'the last film’s news is not this one’s');
 });
 
 const renderer = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');

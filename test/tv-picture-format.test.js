@@ -1,12 +1,13 @@
 'use strict';
-// Picture-format notice (mockup next/tv-next.html `hdr`, `sdr`). For 3 s when a film starts, the TV says what
-// picture it is getting: "HDR10 · as recorded" when the Mac kept HDR, or "SDR · This film is HDR10; it's being
-// shown in SDR" when the Mac converted it. A plain SDR film gets no notice. The Mac knows which it sent and says so
+// Picture-format notice (mockup next/tv-next.html `hdr`, `sdr`; one box since 2026-12-22). For 3 s when a film starts,
+// the TV says what picture it is getting: "HDR10, as recorded" when the Mac kept HDR, or "Shown in SDR, this film is
+// HDR10" when the Mac converted it. A plain SDR film gets no notice. The Mac knows which it sent and says so
 // in the load (`picture`); the TV has no reliable way to find out on its own.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path');
 const proto = require('../src/main/receiver-protocol');
+const { tv, film, said } = require('./helpers/tv-page');
 const P = require('../webos-receiver/picture-format');
 
 test('load carries the picture the Mac sent; an unknown value is refused, none is fine', () => {
@@ -21,11 +22,10 @@ test('load carries the picture the Mac sent; an unknown value is refused, none i
 
 test('what the notice says', () => {
   assert.equal(P.view(undefined, 1080), null, 'plain SDR, or an older Mac: no notice');
-  assert.deepEqual(P.view('hdr10', 1080), { badge: 'HDR10', sdr: false, parts: [['as recorded', false]] });
-  assert.deepEqual(P.view('hdr10', 2160), { badge: 'HDR10', sdr: false, parts: [['4K', true], [' · as recorded', false]] });
-  assert.deepEqual(P.view('hdr10', 1606), { badge: 'HDR10', sdr: false, parts: [['4K', true], [' · as recorded', false]] }, 'a scope 4K film is 3840x1606');
-  assert.deepEqual(P.view('sdr-converted', 1080), { badge: 'SDR', sdr: true,
-    parts: [['This film is ', false], ['HDR10', true], ['; it’s being shown in SDR', false]] });
+  assert.deepEqual(P.view('hdr10', 1080), { t: 'HDR10', h: 'As recorded' });
+  assert.deepEqual(P.view('hdr10', 2160), { t: 'HDR10', h: '4K · as recorded' });
+  assert.deepEqual(P.view('hdr10', 1606), { t: 'HDR10', h: '4K · as recorded' }, 'a scope 4K film is 3840x1606');
+  assert.deepEqual(P.view('sdr-converted', 1080), { t: 'Shown in SDR', h: 'This film is HDR10' });
   assert.equal(P.SHOW_MS, 3000);
 });
 
@@ -37,9 +37,13 @@ test('the TV is 4K when the picture is wide, not only tall', () => {
 const html = fs.readFileSync(path.join(__dirname, '../webos-receiver/index.html'), 'utf8');
 test('the TV keeps the picture per film and shows the notice on the film’s first start only', () => {
   assert.match(html, /<script src="picture-format\.js"><\/script>/);
-  assert.match(html, /<div id="fmt" hidden>/);
   assert.match(html, /media\.picture = m\.picture \|\| null;/);
-  assert.match(html, /if \(name === 'playing'\) \{ if \(!startSawPlaying\) showPictureFormat\(\); startSawPlaying = true;/);
+  const t = tv(), plays = () => t.v.L.playing.forEach((f) => f({}));
+  t.msg({ type: 'load', mediaId: 'm1', url: 'http://x/a.m3u8', title: 'Film', startSec: 0, picture: 'hdr10' }); t.v.L.loadedmetadata.slice().forEach((f) => f({}));
+  assert.equal(said(t), null); plays(); assert.deepEqual(said(t), ['HDR10', 'As recorded']);
+  t.tick(2900); assert.ok(said(t)); t.tick(200); assert.equal(said(t), null);
+  plays(); assert.equal(said(t), null, 'not again after a pause or a seek');
+  film(t, 'm2'); assert.equal(said(t), null, 'the next film is plain SDR');
 });
 
 test('the Mac says which picture it sent the TV', () => {

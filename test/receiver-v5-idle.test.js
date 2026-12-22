@@ -25,7 +25,7 @@ const cut = (ctx, from, to) => { const a = source.indexOf(from); assert.ok(a >= 
 function idlePage({ media = { id: null } } = {}) {
   const { doc, els, el } = dom([]);
   const calls = [];
-  const ctx = { document: doc, el, media, authed: false, refusal: null, refusalView: null, macLinked: false, macSearch: null, KEY, SpritzHomeFlow: require('../webos-receiver/home-flow'),
+  const ctx = { note() {}, macNameText: () => null, pairingOver: () => el('pairbox').className === 'over' && el('pairbox').style.display !== 'none', document: doc, el, media, authed: false, refusal: null, refusalView: null, macLinked: false, macSearch: null, KEY, SpritzHomeFlow: require('../webos-receiver/home-flow'),
     stopPairCountdown() {}, togglePlayback() { calls.push('toggle'); }, stop() { calls.push('stop'); }, seekTo() { calls.push('seek'); },
     requestPlayback() { calls.push('play'); }, showUi() {}, noteRemoteActivity() {}, relativeSeekBase: () => 0, trackMenu: null, controlIds: [], window: {} };
   vm.createContext(ctx);
