@@ -1297,14 +1297,14 @@ function carryAgain() { var a = carryAsk; if (a && carryNote) carryRequest(a.fro
 function carryCancel() {
   if (!carryAsk || !carryWaiting) return false;
   rememberCancel(carryAsk.req); send('cancel', { req: carryAsk.req });
-  carryPressed(); carryClear(); paintCarry();
+  carryClear(); paintCarry();
   focusOn(el('carry-resume'));
   return true;
 }
 /* What the Mac said has been read: OK, or Back. A film that is no longer in the list makes way for the first one. */
 function carryRead() {
   if (!carryNote) return false;
-  carryPressed(); carryClear();
+  carryClear();
   if (carryList.length && carryList.indexOf(lastOffer) < 0) lastOffer = carryList[0];
   paintCarry(); focusOn(el('carry-resume'));
   return true;
@@ -1439,9 +1439,9 @@ function carryFilmArrived() { carryClear(); carryFailed = false; carryGone = fal
   if (readyEps) closeReadyEpisodes(); else paintCarry(); }
 el('carry-resume').addEventListener('click', function () { carryOn('resume'); });
 el('carry-start').addEventListener('click', function () { carryOn('start'); });
-el('carry-cancel').addEventListener('click', function () { carryCancel(); });
+el('carry-cancel').addEventListener('click', function () { if (carryCancel()) carryPressed(); }); /* not when Back did it: OK is a new press then */
 el('carry-again').addEventListener('click', function () { carryAgain(); });
-el('carry-ok').addEventListener('click', function () { carryRead(); });
+el('carry-ok').addEventListener('click', function () { if (carryRead()) carryPressed(); });
 el('carry-remove').addEventListener('click', function () { carryRemove(); });
 el('carry-eps').addEventListener('click', function () { openReadyEpisodes(); });
 el('addr').addEventListener('keydown', function (e) { if (e.keyCode === 13) { e.preventDefault(); connectToTyped(); } });

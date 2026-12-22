@@ -168,3 +168,9 @@ test('the Play keys resume the film in hand, also from the row, and do nothing b
   const t = home(); t.press('DOWN'); t.press('RIGHT'); t.press('PLAY'); assert.deepEqual(t.asked(), [['carryon', { from: 'resume', id: 'b' }]]);
   const e = home(); e.el('carry-eps').click(); e.press('PLAY'); assert.deepEqual([e.asked(), e.el('eplist').hidden], [[], false]);
 });
+test('OK right after Back is a new press: Back from a note, or from the wait, does not use it up', () => {
+  for (const end of [(t) => t.run("carryEnd('playing')"), () => {}]) {
+    const t = home(); t.ok(); t.tick(2000); assert.equal(t.asked().length, 1); end(t);
+    t.press('BACK'); assert.equal(t.at(), 'carry-resume'); t.tick(200); t.ok(); assert.equal(t.asked().filter((x) => x[0] === 'carryon').length, 2);
+  }
+});
