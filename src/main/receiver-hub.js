@@ -188,7 +188,7 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
       }
       const receiverId = conn.state === STATE.AUTHENTICATED ? conn.receiverId : (msg.receiverId || null);
       conn.receiver = { receiverId, name: msg.name || null,
-        platform: msg.platform || null, version: msg.version || null, playing: msg.playing || null };
+        platform: msg.platform || null, version: msg.version || null, playing: msg.playing || null, stopped: msg.stopped || null };
       conn.receiverId = receiverId;
       log('receiver: ' + (conn.receiver.name || 'unnamed') + ' (' + (conn.receiver.platform || '?') +
         ') id=' + R.short(conn.receiverId) + ' state=' + conn.state);
