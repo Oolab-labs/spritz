@@ -174,7 +174,7 @@ Spritz Receiver is a small web app that runs on an LG webOS TV and plays what yo
 
 **Receiver 0.6.1 (with Spritz 2.0.0-rc.19)** is a redesign of the TV app's screens plus fixes; the connection between Mac and TV is unchanged, so rc.19 and 0.6.1 each work with the other's previous version and the update order does not matter. **Devices** does not flag a 0.6.0 TV.
 
-**Receiver 0.6.2 (with Spritz 2.0.0-rc.21)** adds *You stopped here* and *Up next* on the TV, a waiting card for a stalled torrent, subtitle timing from the remote, clearer connection screens and fixes. The connection between Mac and TV still works with the other's previous version, but most of the new TV features need rc.21 on the Mac too, so **update both**. **Devices** does not flag a TV still on 0.6.1 (only a newer major or minor version counts).
+**Receiver 0.7.0 (with Spritz 2.0.0-rc.21)** is a new TV app in most of what you see: a home screen with the films played on that TV, a new player with a panel each for subtitles, audio, episodes and settings, subtitle size, colours and timing from the remote, and a clear answer to everything you ask of the Mac. The connection between Mac and TV still works with the other's previous version, but most of the new TV features need rc.21 on the Mac too, so **update both**. **Devices** flags a TV that is still on 0.6.x.
 
 **Updating the receiver over an installed copy keeps its pairing** (checked going from 0.5.0 to 0.6.0). **Removing and reinstalling it, or a lapsed Developer Mode session, can change the TV's identity**, so you may have to pair again, and the Mac then lists the old entry as an offline duplicate (it shows when it was last seen). **Forget** the stale one. Developer Mode apps are removed when a session lapses, so expect this.
 
@@ -225,13 +225,13 @@ live. That responsibility is not transferred by this notice — see
 - **A *Next episode* button comes up when the credits start** (*Play next* when the next film is in your queue). In the Spritz TV app it is on the TV: press OK. Everywhere else it is on the Mac, beside *Stop* while you cast. Nothing starts by itself before Up Next at the very end. When the credits can't be found, the button comes up for about the last minute.
 
 **Casting**
-- **On Google Cast, AirPlay and DLNA, Up Next and *Still watching?* show on the Mac only.** On the Spritz TV app they show on both. Keys pressed on the TV remote during a film don't count as activity for *Still watching?*.
+- **On Google Cast, AirPlay and DLNA, Up Next and *Still watching?* show on the Mac only.** On the Spritz TV app they show on both. Keys pressed on the TV remote count as activity for *Still watching?* in the Spritz TV app only.
 - **When casting starts or AirPlay hands over**, the TV can start a few seconds before where you were.
 - **AirPlay, resuming a torrent partway through:** the TV waits while Spritz prepares the film from the beginning up to your place (about a minute at 5 MB/s), and it can then start about 25 seconds early. Local files are not affected.
 - **Spritz TV app, resuming a torrent without Get ready for Resume:** Resume takes about half a minute on a cold torrent, and positions and subtitles can be a few seconds early for that film if its start couldn't be found in time.
 - **Google Cast:** the LG sometimes closes Spritz's Cast connection mid-film. Spritz reconnects, which can restart the picture once or twice at the same spot.
 - **Holding an arrow key on the TV remote** jumps once when you let go, but on a busy TV it can jump once or twice more on the way.
-- **A torrent that stops downloading during a Google Cast cast** leaves the TV waiting with no message; Spritz does not say it is waiting for data. (The Spritz TV app shows a waiting card since receiver 0.6.2.)
+- **A torrent that stops downloading during a Google Cast cast** leaves the TV waiting with no message; Spritz does not say it is waiting for data. (The Spritz TV app shows a waiting card since receiver 0.7.0.)
 - **DLNA, torrents: pressing Home on the TV** leaves the Mac on *casting*. Press Stop on the Mac. (For local files the film comes back to the Mac.)
 - **A subtitle file added while a film is on AirPlay** is not offered on the TV; subtitles inside the film are. Add the file before you start AirPlay.
 - **A Mac on Wi-Fi and Ethernet at once** can hand a TV an address it cannot reach. Use one connection.
