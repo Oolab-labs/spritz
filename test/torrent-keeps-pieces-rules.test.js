@@ -19,7 +19,7 @@ function fixture(t, { free = 500 * GB, slowClose = false } = {}) {
         get: (...pieces) => pieces.forEach((i) => { bits[i >> 3] |= 128 >> (i % 8); }), critical() {}, select() {}, deselect() {}, ready: () => ready(tor),
         destroy: (o, cb) => { tor.destroyed = true; tor.storeGone = !!o.destroyStore; tor.closed = cb; if (!slowClose) cb(); } });
       Object.defineProperty(tor, 'downloaded', { get: () => tor.pieces.filter((_, i) => tor.bitfield.get(i)).length * 4194304 });
-      tor.files = ['E1.mkv', 'E2.mkv'].map((name, i) => ({ name, path: name, length: 5 * 4194304, offset: i * 5 * 4194304, _startPiece: i * 5, _endPiece: i * 5 + 4, progress: 0, select() {} }));
+      tor.files = ['E1.mkv', 'E2.mkv'].map((name, i) => ({ name, path: name, streamURL: '/' + name, length: 5 * 4194304, offset: i * 5 * 4194304, _startPiece: i * 5, _endPiece: i * 5 + 4, progress: 0, select() {} }));
       fs.writeFileSync(path.join(opts.path, 'E1.mkv'), 'x'); added.push(tor); return tor;
     }
     createServer() { const server = Object.assign(new EventEmitter(), { listening: true, listen() {}, address: () => ({ port: 1 }) }); return { server, opts: {}, wrapRequest() {}, close() {} }; }
@@ -31,8 +31,8 @@ function fixture(t, { free = 500 * GB, slowClose = false } = {}) {
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), context, { filename });
   const torrent = context.module.exports((type, payload) => events.push({ type, ...payload }), { loadWebTorrent: async () => ({ default: Client }), diskFreeBytes: () => disk.free });
   t.after(() => { torrent.teardown(); fs.rmSync(temp, { recursive: true, force: true }); });
-  const f = { temp, torrent, added, events, disk, last: () => added[added.length - 1], errors: () => events.filter((e) => e.type === 'torrent:error').map((e) => e.message),
-    fire: (ms) => { for (const [id, x] of [...timers]) if (x.ms === ms) { timers.delete(id); x.fn(); } }, armed: (ms) => [...timers.values()].some((x) => x.ms === ms),
+  const f = { temp, torrent, added, events, disk, last: () => added[added.length - 1], url: () => events.filter((e) => e.type === 'torrent:ready').map((e) => e.url).pop(), errors: () => events.filter((e) => e.type === 'torrent:error').map((e) => e.message),
+    fire: (ms) => { for (const [id, x] of [...timers]) if (x.ms === ms) { timers.delete(id); x.fn(); } }, armed: (ms) => [...timers.values()].some((x) => x.ms === ms), timer: (ms) => [...timers].filter(([, x]) => x.ms === ms).map(([id]) => id).join(),
     every: (ms) => [...repeats.values()].filter((x) => x.ms === ms).map((x) => x.fn()).length,
     here: (tor) => fs.existsSync(tor.opts.path),
     // Opens it, fetches some pieces, returns it.
@@ -112,12 +112,10 @@ test('quitting leaves nothing, whether the last torrent had finished closing or 
   }
 });
 
-test('nobody sharing: an episode whose start is here plays; one with nothing here still says so', async (t) => {
+test('nobody sharing: an episode that opens from what is here plays on; one that does not open says so', async (t) => {
   const f = fixture(t), a = await f.open(magnet('a')); f.torrent.selectFile(0); a.get(0, 1, 2); f.torrent.cancel();
-  await f.open(magnet('a')); f.torrent.selectFile(0);
-  assert.equal(f.armed(STALL), false); assert.equal(f.events.filter((e) => e.type === 'torrent:ready').length, 1);
-  f.torrent.selectFile(1); assert.equal(f.armed(STALL), true); f.fire(STALL);
-  assert.match(f.errors()[0], /no seeders/);
+  await f.open(magnet('a')); f.torrent.selectFile(0); f.torrent.opened(f.url()); f.fire(STALL); assert.deepEqual(f.errors(), []);
+  f.torrent.selectFile(1); f.fire(STALL); assert.match(f.errors()[0], /no seeders/);
 });
 
 test('one new piece after opening again is enough to call the swarm alive', async (t) => {
@@ -146,21 +144,24 @@ test('a film fetched ahead and then opened is kept like any other, and the one b
   f.torrent.cancel(); assert.equal(f.here(b), true);
 });
 
-test('going back to an episode that is here ends the wait of the one that was not', async (t) => {
+test('each episode picked has its own wait, and only its own opening ends it', async (t) => {
   const f = fixture(t), a = await f.open(magnet('a')); f.torrent.selectFile(0); a.get(0, 1, 2, 3, 4); f.torrent.cancel();
-  await f.open(magnet('a')); f.torrent.selectFile(1); assert.equal(f.armed(STALL), true);
-  f.torrent.selectFile(0); assert.equal(f.armed(STALL), false, 'it would stop the episode being watched');
-  f.torrent.selectFile(1); f.fire(STALL); assert.match(f.errors()[0], /no seeders/, 'the other one is still reported');
+  await f.open(magnet('a')); f.torrent.selectFile(1); const before = f.timer(STALL);
+  f.torrent.selectFile(0); assert.notEqual(f.timer(STALL), before, 'forty seconds of its own, not what is left'); const first = f.url(); f.torrent.opened(first);
+  assert.equal(f.armed(STALL), false, 'the wait of the one that is not here would close the one being watched');
+  f.torrent.selectFile(1); f.torrent.opened(first); assert.equal(f.armed(STALL), true, 'the player reports the old episode until it has the new one');
+  f.torrent.opened(undefined); f.torrent.opened(null); assert.equal(f.armed(STALL), true);
+  f.fire(STALL); assert.match(f.errors()[0], /no seeders/);
 });
 
-test('opened again with only its start here and nobody sharing: said once the player runs out, not before', async (t) => {
+test('opened again and nobody sharing: until the film has opened it is said, and after that nothing closes it', async (t) => {
   const f = fixture(t), a = await f.open(magnet('a')); f.torrent.selectFile(0); a.get(0, 1, 2); f.torrent.cancel();
-  await f.open(magnet('a')); f.torrent.selectFile(0);
-  f.torrent.setPlayhead(0.1, 100); f.every(1000); assert.equal(f.armed(STALL), false, 'two pieces still to play');
-  f.torrent.setPlayhead(0.55, 100); f.last().files[0].progress = 1; f.every(1000); assert.equal(f.armed(STALL), false, 'a complete file just ends');
-  f.last().files[0].progress = 0.6; f.every(1000); assert.equal(f.armed(STALL), true);
-  f.torrent.setPlayhead(0.1, 100); f.every(1000); assert.equal(f.armed(STALL), false, 'gone back to a part that is here');
-  f.torrent.setPlayhead(0.55, 100); f.every(1000); f.every(1000); f.fire(STALL); assert.match(f.errors()[0], /no seeders/); assert.equal(f.errors().length, 1);
+  // Its start is here, so the player has the file at once. But it wants the index at the end, and waits.
+  await f.open(magnet('a')); f.torrent.selectFile(0); assert.ok(f.url());
+  f.torrent.setPlayhead(0.1, 100); f.every(1000); f.fire(STALL); assert.match(f.errors()[0], /no seeders/);
+  // Opened: it may run dry, end, be paused, or be on a TV that reports no position. None of that closes it.
+  f.torrent.selectFile(0); f.torrent.opened(f.url());
+  for (const at of [0.55, 0.99, 0]) { f.torrent.setPlayhead(at, 100); f.every(1000); assert.equal(f.armed(STALL), false, 'at ' + at); }
 });
 
 test('kept pieces are given back as soon as something else needs the disk', async (t) => {
@@ -176,8 +177,11 @@ test('another link to the same torrent brings its own trackers and web seeds', a
 });
 
 test('a torrent the library files under another hash than its link is not kept: nobody would recognise it', async (t) => {
-  const f = fixture(t), a = await f.open(magnet('a'), 0); a.infoHash = 'b'.repeat(40); f.torrent.cancel();
-  assert.equal(f.here(a), false);
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-odd-')), 'x.torrent'); fs.writeFileSync(file, 'odd'); t.after(() => fs.rmSync(path.dirname(file), { recursive: true, force: true }));
+  for (const src of [magnet('a'), 'magnet:?xt=urn:btih:' + 'A'.repeat(32), file]) for (const odd of [true, false]) {
+    const f = fixture(t), a = await f.open(src, 0); if (odd) a.infoHash = 'b'.repeat(40); f.torrent.cancel();
+    assert.equal(f.here(a), !odd, String(src));
+  }
 });
 
 test('a large film is removed beside the running app, not while it waits', async (t) => {

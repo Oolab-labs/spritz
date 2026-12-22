@@ -1719,6 +1719,7 @@ if (!gotLock) {
         if (process.env.SPRITZ_DEBUG && ev && (ev.type === 'file-loaded' || ev.type === 'end-file') && isTorrentSource(mpvLastUrl)) {
           try { fs.appendFileSync('/tmp/spritz-torrent.log', '[' + new Date().toISOString().slice(11, 23) + '] mpv ' + ev.type + (ev.type === 'end-file' ? ' reason=' + ev.reason : '') + '\n'); } catch (e) {}
         }
+        if (ev && ev.type === 'file-loaded') { try { torrent.opened(mpvLastUrl); } catch (e) {} } // from here on, no "no seeders"
         // Feed the play position to the torrent engine so it can keep its CRITICAL piece window
         // travelling with the play head instead of leaving everything after the prebuffer to plain
         // sequential download. Cheap: a couple of numbers, no allocation, and torrent.js only acts
