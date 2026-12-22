@@ -817,9 +817,10 @@ function report(state, extra) {
 /* Optional zero-based replacement transport; the wire remains in film time.
  * Existing epoch transports omit these fields and keep their prior clock contract. */
 function timelineOrigin() { return Number(media.timelineOrigin) || 0; }
-function filmTime(nativeTime) { return typeof nativeTime === 'number' && isFinite(nativeTime) && nativeTime >= 0 ? nativeTime + timelineOrigin() : null; }
+/* A film the player has let go of (letGoOfFilm) stays at its end. */
+function filmTime(nativeTime) { return media.letGo ? media.letGo.at : typeof nativeTime === 'number' && isFinite(nativeTime) && nativeTime >= 0 ? nativeTime + timelineOrigin() : null; }
 function nativeTime(film) { return film - timelineOrigin(); }
-function filmDuration() { return media.timelineOrigin !== undefined ? media.sourceDuration : (isFinite(video.duration) ? video.duration : null); }
+function filmDuration() { return media.letGo ? media.letGo.duration : media.timelineOrigin !== undefined ? media.sourceDuration : (isFinite(video.duration) ? video.duration : null); }
 /* The end of an HLS film. Measured on the LG 2026-12-08: at the end of an EVENT playlist (duration Infinity) the
  * player sets currentTime to Infinity and never fires `ended`, even once the playlist has #EXT-X-ENDLIST. Without
  * this the Mac never heard the film was over: no Up Next, no next episode, a blank "playing" film. filmEnded()
@@ -828,6 +829,18 @@ function checkRanOut() {
   if (!media.id || media.ranOut || !startSawPlaying || video.paused || video.seeking || video.currentTime !== Infinity) return;
   media.ranOut = true;
   report('ended'); sendPosition(); paint();
+}
+/* Measured on the LG 2026-12-22: the player takes about 8 s to let go of a film that has reached its end, and no other film
+ * opens before that. Mid-film it takes under a second. So that wait starts when Up Next comes up, not when the next film
+ * is wanted. The film stays what this TV holds: finished, at its end. Playing it again opens it again. */
+function letGoOfFilm() {
+  if (!filmEnded()) return;
+  media.letGo = { at: filmTime(video.currentTime), duration: filmDuration() };
+  media.ranOut = true; // an emptied player no longer says it ended
+  try { video.removeAttribute('src'); video.load(); } catch (e) {}
+}
+function loadAgain(sec) {
+  load(Object.assign({}, media.loadMsg, { startSec: sec, autoplay: true, subtitleTrackId: media.subtitleTrackId, subDelay: media.subDelay }));
 }
 function shiftSubtitleCues(node, origin) {
   if (!origin || !node || !node.track || node.spritzTimelineShifted) return;
@@ -1871,7 +1884,7 @@ var subtitleLoader = window.SpritzSubtitleLoader ? SpritzSubtitleLoader.create({
 video.addEventListener('timeupdate', function () { if (subtitleLoader && media.id) subtitleLoader.tick(Math.max(0, filmTime(video.currentTime) || 0), false); });
 var lastTrackSnapshot = null;
 function reportMediaTracks() {
-  if (!media.id || !window.SpritzMediaTracks) return;
+  if (!media.id || media.letGo || !window.SpritzMediaTracks) return;
   var wantedSubtitle = media.subtitleTrackId || 'off';
   var bindings = media.subtitleBindings || [];
   if (bindings.length) SpritzMediaTracks.selectBoundSubtitle(video, bindings, wantedSubtitle);
@@ -2351,6 +2364,7 @@ function checkPendingStart() {
 }
 
 function requestPlayback(autoplay) {
+  if (autoplay && media.letGo) { loadAgain(timelineOrigin()); return; }
   if (autoplay && startResumeCheck !== null) {
     var resumeStart = startResumeCheck; startResumeCheck = null; beginPendingStart(resumeStart);
   }
@@ -2511,6 +2525,7 @@ function showUpNext(m) {
     if (!reducedMotion()) card.classList.add('in'); // once, as the card appears; not on each second's update
   }
   upNextUp = true;
+  if (fresh && typeof letGoOfFilm === 'function') letGoOfFilm();
   card.hidden = false; el('stage').classList.add('upnext');
   if (fresh && typeof paintNextButton === 'function') { if (nextAsked()) episodeLoaded(); paintUiClass(); } // the film was over before the Mac took the press: it asks here instead
   el(upNextFocus ? 'upnext-cancel' : 'upnext-go').focus();
@@ -2625,6 +2640,7 @@ function seekTo(t) {
     send('error', { mediaId: media.id, epoch: media.epoch, code: 'seek-outside-transport', requestedTime: Math.max(0, t), message: 'This position needs a new stream', fatal: false });
     return;
   }
+  if (media.letGo) { loadAgain(t); return; }
   cancelPendingStart('explicit seek');
   var to = Math.max(0, d ? Math.min(t, d - 1) : t);
   media.startSec = to;
@@ -2640,6 +2656,7 @@ function seekTo(t) {
  ['waiting', null], ['stalled', null], ['error', null]].forEach(function (pair) {
   var name = pair[0], st = pair[1];
   video.addEventListener(name, function () {
+    if (media.letGo) return; // whatever an emptied player says is not about the film
     /* Nothing loaded, nothing to report. After a fatal error (or a stop) the media is cleared but
      * the dead element still fires a trailing `pause`, which was reported as "paused" with no
      * media. The error itself is still reported, and clears the media below. */
