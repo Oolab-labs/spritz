@@ -378,6 +378,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
           Object.assign(s, { mediaId: want.mediaId, epoch: want.epoch, state: 'loading', currentTime: null, at: clock() });
         }
         if (want.episodes) h.send(sessionId, proto.episodes(sessionId, want.episodes.list)); // its page may have restarted
+        if (want.next) h.send(sessionId, proto.nextbutton(sessionId, want.next));
         emitTargets();
         return;
       }
@@ -396,6 +397,8 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         if (want && want.lateSubtitles && want.mediaId === d.adopt.mediaId && (want.epoch || null) === (d.adopt.epoch || null)) {
           h.send(sessionId, proto.subtitles(sessionId, { mediaId: want.mediaId, epoch: want.epoch, subtitles: reachableSubs(sessionId, want.subtitles) }));
         }
+        // The same goes for when its Next episode button comes up: that may have been said while it was away.
+        if (want && want.next && want.mediaId === d.adopt.mediaId) h.send(sessionId, proto.nextbutton(sessionId, want.next));
         return;
       }
       emitTargets(); // greeted, holding nothing, nothing wanted: idle, and now known to be
@@ -464,8 +467,9 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     h.on('upnext', ({ sessionId, msg }) => {
       const s = sessions.get(sessionId);
       if (!s || (msg.choice !== 'play' && msg.choice !== 'cancel')) return;
-      log(R.short(s.receiverId) + ' up next: ' + msg.choice);
-      ev.emit('upnext-choice', { receiverId: s.receiverId, choice: msg.choice, ...reqOf(msg) });
+      const film = typeof msg.mediaId === 'string' ? { mediaId: msg.mediaId } : {}; // named: its Next episode button, not the card
+      log(R.short(s.receiverId) + ' up next: ' + msg.choice + (film.mediaId ? ' (next button)' : ''));
+      ev.emit('upnext-choice', { receiverId: s.receiverId, choice: msg.choice, ...film, ...reqOf(msg) });
     });
 
     // CH+ / CH−: the viewer asked for the next or previous episode (go: false names it, go: true plays it). Only the
@@ -706,7 +710,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     if (!proto.parse(proto.serialize(proto.load(found.sessionId, want))).ok) return { ok: false, why: 'invalid receiver playback plan' };
     want.askedAt = clock(); // see `stopped` in the greeting
     const before = desired.get(receiverId);
-    if (before && before.mediaId === want.mediaId && before.episodes) want.episodes = before.episodes; // same film from another point
+    if (before && before.mediaId === want.mediaId) for (const k of ['episodes', 'next']) if (before[k]) want[k] = before[k]; // same film from another point
     desired.set(receiverId, want);
 
     // Ask the same authority the reconnect path asks, from the receiver's CURRENT state — so
@@ -745,9 +749,21 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     return { ok: hub.send(found.sessionId, { ...msg, subtitles: reachableSubs(found.sessionId, msg.subtitles) }) };
   }
 
+  // When the film on a TV offers the next one, or that nothing follows. News only: it records no wish and touches no
+  // media. Kept with the film, so a TV that was away when it was said hears it on its return.
+  function tellNext(receiverId, arg) {
+    const a = arg || {}, next = a.none ? { mediaId: a.mediaId, none: true } : { mediaId: a.mediaId, sec: a.sec, title: displayTitle(a.title), queue: a.queue === true };
+    if (!proto.parse(proto.serialize(proto.nextbutton('', next))).ok) return { ok: false, why: 'invalid next button' };
+    log(R.short(receiverId) + ' next button: ' + (next.none ? 'nothing follows' : 'from ' + Math.round(next.sec) + ' s'));
+    const want = desired.get(receiverId), found = sessionFor(receiverId);
+    if (want && want.mediaId === next.mediaId) want.next = next;
+    return found ? { ok: hub.send(found.sessionId, proto.nextbutton(found.sessionId, next)) } : { ok: false, why: 'receiver is not connected' };
+  }
+
   function command(receiverId, what, arg) {
     if (what === 'seek' && (!Number.isFinite(arg) || arg < 0)) return { ok: false, why: 'invalid seek position' };
     if (!hub) return { ok: false, why: 'receiver service not started' };
+    if (what === 'nextbutton') return tellNext(receiverId, arg);
     const found = sessionFor(receiverId);
     if (!found) {
       // A Stop while the TV is away (switched off, off the Wi-Fi) still stops: the TV is not told, but it must

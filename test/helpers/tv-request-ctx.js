@@ -3,7 +3,8 @@
 // tv-request.js, with nothing listening: these tests are about something else. A test's own values win.
 const SpritzTvRequest = require('../../src/renderer/tv-request');
 module.exports = (ctx) => {
-  const defaults = { SpritzTvRequest, tvRequest: SpritzTvRequest.create(() => {}), filmOpening: false };
+  const defaults = { SpritzTvRequest, tvRequest: SpritzTvRequest.create(() => {}), filmOpening: false,
+    paintNext() {}, refreshNext() {}, tellTvNext() {} }; // the Next episode button (next-button-mac.test.js)
   for (const k of Object.keys(defaults)) if (!(k in ctx)) ctx[k] = defaults[k];
   return ctx;
 };

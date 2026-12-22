@@ -112,6 +112,10 @@ contextBridge.exposeInMainWorld('soda', {
     remove: (src, finished) => ipcRenderer.send('history:remove', { src, finished: !!finished }), // finished: it ran to its end
     recents: (n) => ipcRenderer.invoke('history:recents', { n })
   },
+  credits: { // where a film's credits start (seconds, or null), and word that some were just found
+    at: (src, dur, title) => ipcRenderer.invoke('credits:at', { src, dur, title }),
+    onFound: (cb) => { const h = () => cb(); ipcRenderer.on('credits:found', h); return () => ipcRenderer.removeListener('credits:found', h); }
+  },
   prefs: { // per-show audio/subtitle language memory (keyed by the show folder)
     get: (key) => ipcRenderer.invoke('pref:get', { key }),
     save: (key, pref) => ipcRenderer.send('pref:save', { key, pref })

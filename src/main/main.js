@@ -686,7 +686,8 @@ if (!gotLock) {
   const finishedOf = (h) => finishedBy(h, h ? creditPoints.at(h.src, h.dur, h.title) : null);
   const creditsLog = (m) => { try { console.log('[spritz] ' + new Date().toISOString() + ' credits: ' + m); } catch (e) {} };
   const creditsWatch = credits.createWatcher({
-    known: creditPoints.has, found: (key, r, title) => creditPoints.set(key, r.at, r.dur, title), log: creditsLog,
+    known: creditPoints.has, log: creditsLog,
+    found: (key, r, title) => { creditPoints.set(key, r.at, r.dur, title); send('credits:found', {}); },
     find: (file) => credits.find(file, { ffmpeg: FFMPEG, ffprobe: binPath('ffprobe') }),
     fileOf: async (key) => {
       const k = require('../renderer/episode-key').split(key), download = torrent.completeFile(k.src, k.fileIndex);
@@ -1261,6 +1262,8 @@ if (!gotLock) {
     const at = left ? creditPoints.at(src, dur, title) : null;
     if (at && pos > dur / 2) creditsLog('left ' + Math.round(dur - pos) + ' s before the end; they start ' + Math.round(dur - at) + ' s before the end');
   });
+  // Where this film's credits start, in seconds, or null: when the Next episode button comes up.
+  ipcMain.handle('credits:at', (_e, { src, dur, title } = {}) => { try { return creditPoints.at(src, dur, title); } catch (e) { return null; } });
   ipcMain.on('history:remove', (_e, { src, finished } = {}) => { try { history.remove(src); if (finished) lastStore.ended(src); } catch (e) {} });
   ipcMain.handle('history:recents', async (_e, { n } = {}) => { try { return await markMissing(history.recents(n, unfinished(finishedOf))); } catch (e) { return []; } });
   ipcMain.handle('pref:get', (_e, { key } = {}) => { try { return history.getPref(key); } catch (e) { return null; } });
@@ -2224,7 +2227,7 @@ if (!gotLock) {
       // The renderer saves the place it stopped as it takes the film back; offer it once that has landed.
       setTimeout(() => { try { receivers.announceLast(receiverId); } catch (e) {} }, 1500);
     });
-    receivers.on('upnext-choice', (e) => send('receiver-event', { type: 'upnext', receiverId: e.receiverId, choice: e.choice, req: e.req }));
+    receivers.on('upnext-choice', (e) => send('receiver-event', { type: 'upnext', receiverId: e.receiverId, choice: e.choice, mediaId: e.mediaId, req: e.req }));
     // CH+ / CH− on the TV: the window knows the list (season pack, folder, queue) and does the switch.
     receivers.on('episodes-play', (e) => send('receiver-event', { type: 'episodes', receiverId: e.receiverId, play: e.play, req: e.req }));
     receivers.on('away', (e) => send('receiver-event', { type: 'away', receiverId: e.receiverId, hidden: e.hidden }));
