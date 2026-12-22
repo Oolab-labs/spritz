@@ -777,9 +777,23 @@ function send(type, fields) {
  * keep their own timers. The numbers start anywhere: an answer meant for this app's last run must not match. */
 var macAnswers = false, reqSeq = Math.floor(Math.random() * 1e6);
 function sendAsk(type, fields) {
+  while (cancelledAsks().indexOf(reqSeq + 1) >= 0) reqSeq++; /* cancelled before the app was last closed: its film is turned away */
   var req = macAnswers ? ++reqSeq : null;
   if (req !== null) fields.req = req;
   return send(type, fields) ? { req: req } : null;
+}
+/* Requests cancelled here, by number. A Cancel pressed while out of touch never reached the Mac, which sent the film all
+ * the same once the TV was back (2026-12-22). So the TV turns that film away, and says Cancel again whenever the Mac
+ * shows it is still at it. The last 20: a viewer asks and cancels again before anyone knows the connection is dead.
+ * Stored, so closing the app does not lose them. */
+var CANCELLED_KEY = 'spritz.cancelled';
+function cancelledAsks() { try { var a = JSON.parse(localStorage.getItem(CANCELLED_KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function rememberCancel(req) { try { localStorage.setItem(CANCELLED_KEY, JSON.stringify(cancelledAsks().concat(req).slice(-20))); } catch (e) {} }
+/* Whether the Mac is talking about one of them. */
+function wasCancelled(req) {
+  if (cancelledAsks().indexOf(req) < 0) return false;
+  send('cancel', { req: req });
+  return true;
 }
 function requestAnswer(m) {
   if (m.request === 'track') { switchingAudio = null; showToast(SpritzAnswers.trackFailed(lastTrackKind)); return; }
@@ -1288,7 +1302,7 @@ function carryAgain() { var a = carryAsk; if (a && carryNote) carryRequest(a.fro
 /* Cancel, or Back while waiting. false when there is nothing to cancel (an older Mac cannot). */
 function carryCancel() {
   if (!carryAsk || !carryWaiting) return false;
-  send('cancel', { req: carryAsk.req });
+  rememberCancel(carryAsk.req); send('cancel', { req: carryAsk.req });
   carryClear(); paintCarry();
   try { el('carry-resume').focus(); } catch (e) {}
   return true;
@@ -1794,6 +1808,7 @@ function onMessage(m) {
     return;
   }
 
+  if (wasCancelled(m.req)) return; /* word about a request given up here, or its film */
   if (m.type === 'select-track') {
     if (m.mediaId !== media.id || (m.epoch || null) !== (media.epoch || null)) return;
     selectMediaTrack(m.kind, m.trackId, false); return;
@@ -2811,7 +2826,7 @@ function episodeProgress(m) {
  * playing: the Ready screen offers it at the spot it was left. */
 function episodeCancel() {
   if (!episodeState() || epState.phase !== 'starting' || epState.req === null) return;
-  send('cancel', { req: epState.req });
+  rememberCancel(epState.req); send('cancel', { req: epState.req });
   episodeLoaded(); stop();
 }
 /* An episode that did not start often takes the film with it: say which on the Ready card too, not only on the film. */
@@ -2819,7 +2834,7 @@ function episodeMissed() {
   epGap = false;
   if (epMissed && Date.now() - epMissed.at < 300000) carryMissed = epMissed.text;
   epMissed = null;
-  if (epState && epState.phase === 'starting') SpritzEpisodeKeys.loaded(epState); /* stopping ends the wait for it too */
+  if (epState && epState.phase === 'starting') { rememberCancel(epState.req); SpritzEpisodeKeys.loaded(epState); } /* stopping ends the wait for it too */
 }
 el('ep-cancel').addEventListener('click', function () { episodeCancel(); });
 /* end CH+ / CH− */

@@ -891,10 +891,10 @@ if (!gotLock) {
     }
     catch (e) { return { ok: false, why: e.message }; }
   });
-  ipcMain.handle('receiver:play', (_e, { receiverId, startSec, subLang } = {}) => {
+  ipcMain.handle('receiver:play', (_e, { receiverId, startSec, subLang, req } = {}) => {
     // subLang: the show's saved subtitle language, which the film starts with on the TV (2026-12-17).
     const lang = typeof subLang === 'string' && subLang.length <= 16 ? subLang : undefined;
-    try { return playToReceiver(String(receiverId || ''), { startSec: Number(startSec), subLang: lang }); } catch (e) { return { ok: false, why: e.message }; }
+    try { return playToReceiver(String(receiverId || ''), { startSec: Number(startSec), subLang: lang, req }); } catch (e) { return { ok: false, why: e.message }; }
   });
   ipcMain.handle('receiver:command', (_e, { receiverId, command, arg } = {}) => {
     try {
@@ -1998,7 +1998,7 @@ if (!gotLock) {
             if (!current()) return finish({ ok: false, why: 'receiver playback superseded' });
             if (!validReceiverTransport(epochId, url2, localStart)) return finish({ ok: false, why: 'invalid receiver transport plan' });
             receiverPlan = { receiverId, mediaId, title, epoch: epochId, url: url2, src, transport: mediaLan, autoplay: cancel.autoplay };
-            finish(svc.play(receiverId, { mediaId, epoch: epochId, url: url2, title, startSec: localStart, autoplay: cancel.autoplay, subDelay: subDelayFor(src) }));
+            finish(svc.play(receiverId, { mediaId, epoch: epochId, url: url2, title, startSec: localStart, autoplay: cancel.autoplay, subDelay: subDelayFor(src), req: opts && opts.req }));
           };
           if (startSec > 0) {
             disposeEpoch = mediaLan.vodSeek(startSec, protect((r) => {
@@ -2021,7 +2021,7 @@ if (!gotLock) {
         let playStart = startSec;
         try { playStart = require('./airplay-start-snap').safeStartOnTimeline(startSec, mediaLan.airplayMediaPlaylist(), metadata && metadata.timelineOrigin); } catch (e) {}
         if (playStart !== startSec) console.log('[spritz] receiver start ' + startSec.toFixed(1) + 's is late in its segment; starting at ' + playStart.toFixed(1) + 's');
-        const played = svc.play(receiverId, { mediaId, url, title, startSec: playStart, subtitles, subtitleTrackId, subDelay: subDelayFor(src), picture: metadata && metadata.picture, timelineOrigin: metadata && metadata.timelineOrigin, sourceDuration: metadata && metadata.sourceDuration, audioCatalog: metadata && metadata.audio, autoplay: cancel.autoplay });
+        const played = svc.play(receiverId, { mediaId, url, title, startSec: playStart, subtitles, subtitleTrackId, subDelay: subDelayFor(src), picture: metadata && metadata.picture, timelineOrigin: metadata && metadata.timelineOrigin, sourceDuration: metadata && metadata.sourceDuration, audioCatalog: metadata && metadata.audio, autoplay: cancel.autoplay, req: opts && opts.req });
         if (played.ok && metadata && metadata.lateSubtitles && typeof mediaLan.prepareLateReceiverSubtitles === 'function') {
           // A torrent MP4: its track list arrives with the TV's own read of the index at the end of the
           // file. Ask for it in the background; the cast has already started without waiting.

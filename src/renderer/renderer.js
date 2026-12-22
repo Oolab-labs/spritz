@@ -2400,7 +2400,8 @@ async function playOnReceiver(r, opts) {
   }
   receiverPicked = r.id;
   const owner = subtitleOwner(), request = ++receiverSelection;
-  tvRequest.preparing(r.id);
+  const req = tvRequest.preparing(r.id);
+  if (req !== undefined) opts = Object.assign({}, opts, { req }); // the TV's number, when it asked for this film
   const subLang = await receiverSubLang();
   if (!ownsSubtitle(owner) || request !== receiverSelection) return;
   const res = await soda.receiver.play(r.id, subLang ? Object.assign({}, opts, { subLang }) : opts);
