@@ -58,7 +58,7 @@ test('renderer rejects positions naming retired media or epoch after target repl
 });
 
 test('retired receiver error cannot toast over a replacement while cleared fatal state remains reportable', async () => {
-  const f = fixture(), messages = []; f.ctx.toast = message => messages.push(message);
+  const f = fixture(), messages = []; f.ctx.filmIsOpen = () => true; f.ctx.toast = message => messages.push(message);
   const initialized = f.ctx.init();
   f.event({ type: 'targets', targets: [{ id: 'lg', playback: { mediaId: 'B', epoch: 'e2' } }] });
   f.event({ type: 'error', error: { receiverId: 'lg', mediaId: 'A', epoch: 'e1', fatal: true } });
