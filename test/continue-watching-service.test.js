@@ -36,6 +36,27 @@ test('no pictures while the TV has a film; its end brings them', async () => {
   }, { lastWatched: async () => LIST, lastPictures: async () => { asked++; } });
 });
 
+test('pictures stop when a film begins, and nothing is looked up for a TV that is not there', async () => {
+  let send = null, offers = 0;
+  await withMac(async ({ svc, connect }) => {
+    await svc.announceLast('lg-1'); assert.equal(offers, 0, 'the TV is off');
+    const c = await connect(null); await until('the first', () => send); assert.equal(send(ID('b'), JPEG), true);
+    svc.play('lg-1', { ...FILM, url: 'http://mac/a.m3u8' }); await until('the load', () => of(c, 'load').length); assert.equal(send(ID('c'), JPEG), false);
+    await settle(); assert.equal(of(c, 'lastframe').length, 1);
+  }, { lastWatched: async () => { offers++; return LIST; }, lastPictures: async (id, f) => { send = f; } });
+});
+
+test('an older TV app is told that its film is gone before it is offered another one', async (t) => {
+  let offers = 0; const later = [], real = setTimeout; t.after(() => { global.setTimeout = real; });
+  await withMac(async ({ svc, connect }) => {
+    const c = await connect(null); await until('the list', () => of(c, 'lastwatched').length === 1); offers = 0;
+    global.setTimeout = (f, ms, ...a) => (ms > 5000 && ms < 8000 ? (later.push(f), { unref() {} }) : real(f, ms, ...a));
+    await svc.announceLast('lg-1', { gone: 'Film' }); await settle(); global.setTimeout = real;
+    const [, m] = of(c, 'lastwatched'); assert.deepEqual([m.gone, m.title, offers, later.length], ['Film', undefined, 0, 1], 'alone, so the TV shows it for its 6 s');
+    later[0](); await until('the list again', () => of(c, 'lastwatched').length === 3); assert.equal(of(c, 'lastwatched')[2].title, 'A');
+  }, { lastWatched: async () => { offers++; return LIST; } });
+});
+
 test('one title has no other pictures, and an offer that a newer one replaces is not sent', async () => {
   let offer = one(ID('a'), 'A'), asked = 0;
   await withMac(async ({ svc, connect }) => {

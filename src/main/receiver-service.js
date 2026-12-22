@@ -176,13 +176,20 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
   // not during a film: nobody sees them, and the Mac may be busy with it. Its end brings a new offer.
   function announceLast(receiverId, opts) {
     if (typeof lastWatched !== 'function') return Promise.resolve(false);
-    const gone = opts && typeof opts.gone === 'string' ? opts.gone : null;
+    if (!hub || !sessionFor(receiverId)) return Promise.resolve(false); // nothing is looked up, or fetched ahead, for a TV that is not there
+    // The film it asked for has left the Mac (a TV app that knows no ids; the others are refused). Said alone, or the other
+    // film would take the card without a word; the offer follows once the TV has shown it, 6 s.
+    if (opts && typeof opts.gone === 'string') {
+      const { sessionId } = sessionFor(receiverId), t = setTimeout(() => announceLast(receiverId), 6500);
+      if (t.unref) t.unref();
+      return Promise.resolve(hub.send(sessionId, proto.lastwatched(sessionId, { gone: opts.gone })));
+    }
     return Promise.resolve().then(() => lastWatched(receiverId)).catch(() => null).then((offer) => {
       const found = hub && sessionFor(receiverId);
       if (!found || offer === undefined) return false;
-      const sent = hub.send(found.sessionId, proto.lastwatched(found.sessionId, offer || (gone ? { gone } : {})));
+      const sent = hub.send(found.sessionId, proto.lastwatched(found.sessionId, offer || {}));
       if (sent && offer && offer.more && typeof lastPictures === 'function' && !holdsFilm(found.s)) {
-        Promise.resolve(lastPictures(receiverId, (id, frame) => hub !== null && hub.send(found.sessionId, proto.lastframe(found.sessionId, { id, frame })))).catch(() => {});
+        Promise.resolve(lastPictures(receiverId, (id, frame) => hub !== null && !holdsFilm(found.s) && hub.send(found.sessionId, proto.lastframe(found.sessionId, { id, frame })))).catch(() => {});
       }
       return sent;
     });

@@ -161,9 +161,17 @@ test('a film that has left the Mac: the TV is told so and gets a list without it
   fs.unlinkSync(path.join(m.films, 'Older.mkv')); await m.ask({ from: 'resume', id: o.more[0].id });
   assert.deepEqual([m.did.events, m.did.answers, m.did.announced], [[], [['refused', 'gone', 7]], [TV]]);
   assert.deepEqual(names(await m.offer()), ['Newer']);
-  // As the only one it is the card, and the message that takes the card away names the film, as before.
-  fs.unlinkSync(path.join(m.films, 'Newer.mkv')); await m.ask({ from: 'resume', id: o.id });
-  assert.deepEqual([m.did.answers.length, m.did.announced], [1, [TV, 'Newer']]);
+  // Also as the only one. A TV app that knows no ids cannot be refused: the message that takes its card away names the film.
+  fs.unlinkSync(path.join(m.films, 'Newer.mkv')); await m.ask({ from: 'resume', id: o.id }); await m.ask({ from: 'resume' });
+  assert.deepEqual([m.did.answers.length, m.did.announced], [2, [TV, TV, 'Newer']]);
+});
+
+test('ids outlive Spritz: one from before it was started, or before the offer is ready, still means its film', async (t) => {
+  const m = mac(t), a = m.played(m.file('Older.mkv')); m.played(m.file('Newer.mkv')); const o = await m.offer();
+  const again = create({ store: m.lastStore, choose: async (e) => ({ key: e.key, offer: { title: e.title } }), episodes: async () => null, picture: async () => null, over: () => false, gone: async () => null });
+  assert.deepEqual((await again.request(TV, { id: o.more[0].id, from: 'resume' })).key, a);
+  assert.deepEqual(await again.request('den', { id: o.more[0].id, from: 'resume' }), { refused: 'changed' }, 'on that TV only');
+  await again.request(TV, { id: o.more[0].id, from: 'remove' }); assert.deepEqual(names(await m.offer()), ['Newer']);
 });
 
 test('a title that can\'t be opened any more, or an id from before Spritz was started: a refusal and a new list', async (t) => {
@@ -202,9 +210,9 @@ test('an episode that ends is over in every TV\'s list, also when it was not the
 
 // ---- disks that do not answer, and long lists ----------------------------------------------------------------------
 
-function slowly({ hangs = [], late = [], lists = {}, frames = false } = {}) {
+function slowly({ hangs = [], late = [], lists = {}, frames = false, awake, again } = {}) {
   const asked = [], entries = [], store = { list: () => entries, get: () => entries[0], remove() {} };
-  const c = create({ store, waitMs: 60, slowMs: 30, picture: () => new Promise((r) => setTimeout(r, 15, 'jpeg')), over: () => false, gone: async () => null,
+  const c = create({ store, awake, again, waitMs: 60, slowMs: 30, picture: () => new Promise((r) => setTimeout(r, 15, 'jpeg')), over: () => false, gone: async () => null,
     choose: async (e, slow) => { asked.push(e.key + (slow ? ' (not checked)' : '')); if (hangs.includes(e.key) && !slow) await new Promise(() => {}); if (late.includes(e.key) && !slow) await new Promise((r) => setTimeout(r, 40));
       return { offer: { title: e.key, positionSec: 1, durationSec: 2, at: 1 }, key: e.key, next: false, slow, still: frames ? { file: e.key, sec: 1 } : null }; },
     episodes: async (key) => (lists[key] ? { key, list: { show: '', season: '', items: Array.from({ length: 200 }, () => ({ label: 'x'.repeat(lists[key]), n: 1 })), now: 0 }, rows: [] } : null) });
@@ -216,6 +224,21 @@ test('a drive that hangs holds up one title once: the rest of the list is there,
   const began = Date.now(), o = await s.c.offer(TV, true);
   assert.deepEqual(names(o), ['/films/c.mkv', '/Volumes/NAS/b.mkv', '/Volumes/USB/d.mkv']); assert.ok(Date.now() - began < 1000);
   assert.deepEqual(s.asked, ['/Volumes/NAS/a.mkv', '/films/c.mkv', '/Volumes/NAS/b.mkv (not checked)', '/Volumes/USB/d.mkv']);
+});
+
+test('a drive that was asleep: one more offer once it answers, and only one', async () => {
+  const wake = {}, hangs = ['/Volumes/USB/a.mkv'], told = [], waits = [], clear = (list) => list.splice(0);
+  const s = slowly({ hangs, awake: (e) => { waits.push(e.key); return new Promise((r) => { wake[e.key] = r; }); }, again: (id) => { told.push(id); return s.c.offer(id, true); } });
+  s.add('/Volumes/USB/a.mkv', '/Volumes/USB/b.mkv', '/films/c.mkv');
+  assert.deepEqual(names(await s.c.offer(TV, true)), ['/Volumes/USB/b.mkv', '/films/c.mkv']); assert.deepEqual([told, waits], [[], ['/Volumes/USB/a.mkv']], 'not until it answers');
+  await s.c.offer('den', true); assert.equal(waits.length, 1, 'one check waits for a drive, however many TVs do');
+  clear(s.asked); wake['/Volumes/USB/a.mkv'](); await new Promise((r) => setTimeout(r, 200)); assert.deepEqual([...told].sort(), [TV, 'den'].sort());
+  assert.ok(s.asked.includes('/Volumes/USB/a.mkv'), 'asked again'); assert.equal(waits.length, 1, 'still slow the second time: it is left at that');
+  // A newer offer has seen to it, or the TV was removed.
+  await s.c.offer(TV, true); assert.equal(waits.length, 2); clear(hangs); await s.c.offer(TV, true); s.c.forget('den'); clear(told); wake['/Volumes/USB/a.mkv'](); await new Promise((r) => setTimeout(r, 60)); assert.deepEqual(told, []);
+  const bad = slowly({ hangs: ['/Volumes/USB/a.mkv'], awake: () => { throw new Error('no'); } }); bad.add('/Volumes/USB/a.mkv', '/films/c.mkv'); assert.deepEqual(names(await bad.c.offer(TV, true)), ['/films/c.mkv'], 'the offer itself never depends on it');
+  // main waits for the file itself, there or not.
+  const { answers } = require('../src/main/recent-files'); assert.deepEqual([await answers(__filename), await answers('/no/such/file')], [true, false]);
 });
 
 test('a drive that answers late is not asked about its other titles either', async () => {

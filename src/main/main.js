@@ -738,6 +738,8 @@ if (!gotLock) {
     episodes: (key, pack) => readyEpisodes.offerFor(key, siblingsOf, pack, { timeoutMs: READY_LIST_MS }),
     picture: ({ file, sec }) => carryFrames.frame(file, sec, { spawn, ffmpeg: FFMPEG }),
     over: (key) => finishedOf(history.get(key)) === 'known',
+    awake: (e) => require('./recent-files').answers(require('../renderer/episode-key').split(e.key).src),
+    again: (id) => { if (receivers) receivers.announceLast(id); },
     // Left the Mac: moved, deleted, its drive unplugged.
     gone: async (e) => {
       const src = require('../renderer/episode-key').split(e.key).src, c = (await markMissing([{ src }]))[0];

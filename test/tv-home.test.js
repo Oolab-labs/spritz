@@ -23,6 +23,10 @@ function home(m = list(A, B, D), answers = true) {
     // OK as the TV's engine does it: the page's own keys first, then the click of the button that has the focus.
     ok() { let used = false; const e = { keyCode: t.run('KEY.OK'), target: t.w.document.activeElement, preventDefault() { used = true; }, stopPropagation() {} };
       t.w.document.listeners.keydown.forEach((f) => f(e)); const b = t.w.document.activeElement; if (!used && b && b.click) b.click(); },
+    // The pointer: pressing a button gives it the focus, pressing anything else takes it away; #home hears the click first.
+    ptr(b) { t.w.document.activeElement = b || t.w.document.body; let used = false; const e = { target: b, stopPropagation() { used = true; }, preventDefault() {} };
+      (t.el('home').L.click || []).forEach((f) => f(e)); if (!used && b) b.click(); },
+    answer: (reason, state = 'refused') => t.msg({ type: 'answer', request: 'carryon', state, reason, req: t.sent.filter((x) => x[0] === 'carryon').at(-1)[1].req }),
     asked: () => t.sent.filter(([type]) => type === 'carryon' || type === 'cancel').map(([type, f]) => { const c = JSON.parse(JSON.stringify(f)); if (type === 'carryon') delete c.req; return [type, c]; })
   });
 }
@@ -173,4 +177,77 @@ test('OK right after Back is a new press: Back from a note, or from the wait, do
     const t = home(); t.ok(); t.tick(2000); assert.equal(t.asked().length, 1); end(t);
     t.press('BACK'); assert.equal(t.at(), 'carry-resume'); t.tick(200); t.ok(); assert.equal(t.asked().filter((x) => x[0] === 'carryon').length, 2);
   }
+});
+
+// ---- found by the review of 2026-12-22 (each happened in the real page before it was fixed) ----
+test('a film that has left the list can only be read about: OK, and on to the first one', () => {
+  for (const pick of [false, true]) { // Resume, or an episode of it
+    const t = home(); if (pick) { t.el('carry-eps').click(); t.press('DOWN'); t.press('OK'); } else t.ok();
+    t.answer('changed'); t.msg(list(B, D)); assert.deepEqual([t.says()[0], t.says()[2], t.buttons(), t.at()], ['Your list has changed', 'Choose it again', ['ok'], 'carry-ok']);
+    t.tick(1500); t.ok(); assert.deepEqual([t.says()[1], t.at(), t.asked().length], ['Big Buck Bunny', 'carry-resume', 1]);
+  }
+  const c = home(); c.ok(); c.msg(list(B, D)); c.press('BACK'); assert.deepEqual([c.says()[1], c.at()], ['Big Buck Bunny', 'carry-resume'], 'cancelled');
+  const r = home(); r.ok(); r.answer('playing'); r.msg(list(B, D)); assert.deepEqual([r.says()[0], r.buttons()], ['Your Mac is playing something else', ['ok']], 'no Try again for it');
+});
+test('every film was on the drive that is gone: the reason stays until it is read', () => {
+  const t = home(); t.ok(); t.answer('gone'); t.msg({ type: 'lastwatched' });
+  assert.deepEqual([t.says().slice(0, 2), t.buttons(), t.at()], [['It’s no longer on your Mac', 'Example Show · S01E05'], ['ok'], 'carry-ok']);
+  t.tick(1500); t.ok(); assert.deepEqual([t.says(), t.el('statusbox').style.visibility, t.el('hint').textContent], [null, '', 'Ready to play']);
+  const c = home(); c.ok(); c.answer('changed'); c.msg({ type: 'lastwatched' }); assert.deepEqual([c.says()[0], c.says()[2]], ['Your list has changed', ''], 'nothing to choose again');
+});
+test('a list that came during a film is not the one after it', () => {
+  const t = home(); film(t); t.msg(list(B, A)); t.run('stop()'); assert.deepEqual([t.says(), t.el('statusbox').style.visibility], [null, 'hidden']);
+  t.tick(1500); t.msg(list(D, B, A)); assert.equal(t.says()[1], 'Second Example · S02E07', 'and the first of the new one is in hand');
+  film(t); t.msg(list(B, A)); t.run('setConn(false, null); stop()'); t.run('setConn(true, null)'); assert.equal(t.says(), null, 'also when the Mac was away as it ended');
+});
+test('another Mac: nothing of the first one stays, and its films show', () => {
+  for (const go of ['changeMac()', 'pairAgain()']) for (const end of [(t) => t.answer('playing'), () => {}]) {
+    const t = home(); t.ok(); end(t); t.run(go); t.run('authed = true; macLinked = true; hidePairing(); hideFind(); setConn(true, null)'); t.tick(3100); assert.equal(t.says(), null, go);
+    t.sent.length = 0; t.msg(list(B, D)); assert.deepEqual([t.says()[1], t.buttons()], ['Big Buck Bunny', ['resume', 'start', 'remove']], go);
+  }
+});
+test('a double click acts once, and a click a moment later is a new one', () => {
+  const twice = (id, make = home, gap = 250) => { const t = make(); t.sent.length = 0; t.ptr(t.el(id)); t.tick(gap); const under = { 'carry-resume': 'carry-cancel', 'carry-again': 'carry-cancel', 'carry-cancel': 'carry-resume', 'carry-ok': 'carry-resume' }[id] || id; t.ptr(t.el(under)); return t.asked().map(([type, f]) => f.from || type); };
+  const waiting = () => { const t = home(); t.ok(); t.tick(2000); return t; }, after = (why) => () => { const t = waiting(); t.answer(why); t.tick(2000); return t; };
+  assert.deepEqual(twice('carry-resume'), ['resume']); assert.deepEqual(twice('carry-remove'), ['remove']); assert.deepEqual(twice('carry-cancel', waiting), ['cancel']);
+  assert.deepEqual(twice('carry-again', after('playing')), ['resume']); assert.deepEqual(twice('carry-ok', after('gone')), []);
+  assert.deepEqual(twice('carry-resume', home, 700), ['resume', 'cancel']);
+  // The third press of OK after two quick ones is a new press: the key's own rule, not the pointer's.
+  const k = home(); k.ok(); k.tick(300); k.ok(); k.tick(450); { let used = false; const e = { target: k.el('carry-cancel'), stopPropagation() { used = true; } }; k.el('home').L.click.forEach((f) => f(e)); assert.equal(used, false); }
+});
+test('while Episodes is open the buttons beside it are out of the pointer’s reach', () => {
+  const t = home(); assert.equal(t.el('carry-btns').style.pointerEvents || '', ''); t.el('carry-eps').click(); assert.equal(t.el('carry-btns').style.pointerEvents, 'none');
+  t.w.document.activeElement = null; t.el('home').L.click.forEach((f) => f({ target: t.el('carry'), stopPropagation() {} }));
+  assert.equal(t.w.document.activeElement, t.el('eplist-options').children[4], 'a click beside the list leaves the remote on its row');
+  t.press('BACK'); assert.equal(t.el('carry-btns').style.pointerEvents, '');
+});
+test('the pointer’s second click plays a film at the edge of the screen: the row waits for the arrows', () => {
+  const t = home(list(...'abcdefgh'.split('').map((x) => one(x, 'Film ' + x)))), shift = () => (t.el('rail').style.transform || '').replace('translateX(0px)', '');
+  t.ptr(t.tiles()[6]); assert.deepEqual([t.says()[1], shift()], ['Film g', '']); t.tick(700); t.ptr(t.tiles()[6]); assert.deepEqual(t.asked(), [['carryon', { from: 'resume', id: 'g' }]]);
+  t.press('BACK'); t.press('DOWN'); assert.equal(shift(), 'translateX(-280px)', 'the remote brings it into view');
+});
+test('OK on Back of “Spritz stopped”, pressed twice, does not start the film', () => {
+  const t = home(null); film(t); t.v.error = { code: 4 }; t.v.L.error.forEach((f) => f({})); assert.equal(t.el('fail').hidden, false); t.el('fail-back').focus();
+  t.msg(list(A, B)); t.ok(); assert.equal(t.at(), 'carry-resume'); t.tick(300); t.ok(); assert.deepEqual(t.asked(), []); t.tick(1500); t.ok(); assert.equal(t.asked().length, 1);
+});
+test('the row moving under a pointer that lies still does not take the focus; a pointer that moves does', () => {
+  const t = home(), doc = t.w.document.listeners, over = (b, x) => doc.mouseover.forEach((f) => f({ target: b, clientX: x, clientY: 850 })); t.press('DOWN');
+  doc.mousemove.forEach((f) => f({ clientX: 900, clientY: 850 })); over(t.tiles()[2], 900); assert.equal(t.at(), 'tile 0'); over(t.tiles()[2], 912); assert.equal(t.at(), 'tile 2');
+});
+test('a click on nothing leaves the remote on a button', () => {
+  const t = home(); t.ptr(null); assert.equal(t.at(), 'carry-resume'); t.w.document.activeElement = t.w.document.body; t.press('UP'); assert.equal(t.at(), 'carry-resume');
+  t.run("showFind('')"); t.w.document.activeElement = null; t.ptr(null); assert.notEqual(t.at(), 'carry-resume', 'not behind another screen');
+});
+test('“Up next” for a file without an episode code: the day comes first, so only the name can be cut', () => {
+  const at = NOW, v = (finished) => C.view({ kind: 'next', title: 'T', finished, at }, at).left;
+  assert.deepEqual([v('S02E06'), v(''), v('The.Long.Night.1x04')], ['You finished S02E06 today', 'You finished the last episode today', 'Finished today: The.Long.Night.1x04']);
+});
+test('a long name of an episode that did not start is cut, not the words after it', () => {
+  const name = 'The.Small.Town.Orchestra.S01E06.The.Long.Night.1080p.WEB-DL.H264-GRP', t = home(); film(t);
+  assert.equal(t.run(`missedText(${JSON.stringify(name)})`), 'The.Small.Town.Orchestra.S01E06.The.Long.Ni… didn’t start'); assert.equal(t.run("missedText('E2')"), 'E2 didn’t start');
+});
+test('just connected: nothing is said until the list, or 3 s; the moving line goes with its words', () => {
+  const t = tv(); t.run("macLinked = false; localStorage.setItem('spritz.macName', 'Living Room Mac'); macSearch = 'looking'; setConn(false, null)"); t.tick(1000); assert.equal(t.el('home').className, 'waiting');
+  t.run('setConn(true, null)'); assert.equal(t.el('statusbox').style.visibility, 'hidden'); t.msg(list(A)); assert.equal(t.el('carry').hidden, false);
+  const e = tv(); e.run('macLinked = false; setConn(false, null); setConn(true, null)'); e.msg({ type: 'lastwatched' }); assert.equal(e.el('statusbox').style.visibility, '', 'no films: said at once');
 });

@@ -2,8 +2,8 @@
 // "Continue watching" on a TV's home screen (mockup tv-redesign/up-to-par `continue`; 2026-12-22): up to 8 titles played
 // on that TV, the last one first, each by the rule of the "You stopped here" card (receiver-last.js choose()). With one
 // title the TV shows that card, as before.
-// The TV never names a film. Each title has an id that says nothing about it, kept while the app runs so the TV knows it
-// again in the next offer. The TV sends one back, and request() says what that means.
+// The TV never names a film. Each title has an id that says nothing about it, always the same one on that TV, so what a TV
+// still shows from before Spritz was restarted works too. The TV sends one back, and request() says what that means.
 const crypto = require('crypto');
 const { titleOf } = require('./receiver-last');
 const { pickOffered } = require('./receiver-ready-episodes');
@@ -22,17 +22,14 @@ const diskOf = (key) => (/^\/Volumes\/[^/]+/.exec(split(key).src) || ['/'])[0];
 // episodes(key, pack) -> receiver-ready-episodes' offer or null. picture({ file, sec }) -> a JPEG data URL or null.
 // over(key): that film is known to be finished. gone(entry) -> its name when it has left this Mac, else null.
 // newest(choice): told the first title of every offer.
-function create({ store, choose, episodes, picture, over, gone, newest = () => {}, waitMs = WAIT_MS, slowMs = SLOW_MS }) {
-  const ids = new Map(); // receiverId -> Map(title -> id)
+// awake(entry): resolves once that film's disk answers. again(receiverId): make it a new offer.
+function create({ store, choose, episodes, picture, over, gone, newest = () => {}, awake = () => new Promise(() => {}), again = () => {}, waitMs = WAIT_MS, slowMs = SLOW_MS }) {
   const offers = new Map(); // receiverId -> what it was offered last: [{ id, entry, choice, episodes }]
   const asked = new Map(); // receiverId -> how often an offer was asked for
+  const waking = new Map(); // disk -> until it answers: one check at a time, for the reason above
+  const second = new Set(); // TVs whose next offer is the one made because a disk woke up
 
-  function idOf(receiverId, entry) {
-    if (!ids.has(receiverId)) ids.set(receiverId, new Map());
-    const mine = ids.get(receiverId), title = titleOf(entry);
-    if (!mine.has(title)) mine.set(title, crypto.randomBytes(8).toString('hex'));
-    return mine.get(title);
-  }
+  const idOf = (receiverId, entry) => crypto.createHash('sha256').update(receiverId + '\n' + titleOf(entry)).digest('hex').slice(0, 16);
 
   // One title, or null: it can't be offered now, or said nothing for too long.
   async function look(entry, slow) {
@@ -47,17 +44,26 @@ function create({ store, choose, episodes, picture, over, gone, newest = () => {
 
   // One after the other, so a disk that hangs is met once.
   async function titlesFor(receiverId, entries) {
-    const titles = [], stuck = new Set();
+    const titles = [], stuck = new Map();
     let room = LISTS_MAX;
     for (const entry of entries) {
       if (titles.length === MAX_SHOWN) break;
       const disk = diskOf(entry.key), began = Date.now(), t = await look(entry, stuck.has(disk));
-      if (Date.now() - began > slowMs) stuck.add(disk);
+      if (Date.now() - began > slowMs) stuck.set(disk, entry);
       if (!t) continue;
       if (t.episodes && (room -= JSON.stringify(t.episodes.list).length) < 0) t.episodes = null;
       titles.push(Object.assign(t, { id: idOf(receiverId, entry) }));
     }
-    return titles;
+    return { titles, stuck };
+  }
+
+  // An offer cut short by a disk that was asleep is made once more when it answers, unless a newer one was asked for.
+  function whenAwake(receiverId, turn, stuck) {
+    for (const [disk, entry] of stuck) if (!waking.has(disk)) waking.set(disk, Promise.resolve().then(() => awake(entry)).catch(() => {}).then(() => { waking.delete(disk); }));
+    Promise.all([...stuck.keys()].map((d) => waking.get(d))).then(() => {
+      if (asked.get(receiverId) !== turn) return;
+      second.add(receiverId); again(receiverId);
+    }).catch(() => {});
   }
 
   const pictureOf = async (t) => { try { return t.choice.still ? await picture(t.choice.still) : null; } catch (e) { return null; } };
@@ -65,13 +71,14 @@ function create({ store, choose, episodes, picture, over, gone, newest = () => {
   // What to send this TV (protocol `lastwatched`): the first title with its picture, the others after it; null for none.
   // all: false for the last title only. undefined: a newer offer was asked for meanwhile, and that one is sent.
   async function offer(receiverId, all) {
-    const turn = (asked.get(receiverId) || 0) + 1;
+    const turn = (asked.get(receiverId) || 0) + 1, last = second.delete(receiverId);
     asked.set(receiverId, turn);
-    const played = store.list(receiverId), titles = await titlesFor(receiverId, all ? played : played.slice(0, 1));
+    const played = store.list(receiverId), { titles, stuck } = await titlesFor(receiverId, all ? played : played.slice(0, 1));
     if (titles.length) newest(titles[0].choice);
     const frame = titles.length ? await pictureOf(titles[0]) : null;
     if (asked.get(receiverId) !== turn) return undefined;
     offers.set(receiverId, titles);
+    if (stuck.size && !last) whenAwake(receiverId, turn, stuck);
     const line = (t) => Object.assign({ id: t.id }, t.choice.offer, t.episodes ? { episodes: t.episodes.list } : {});
     return titles.length ? Object.assign(line(titles[0]), frame ? { frame } : {}, titles.length > 1 ? { more: titles.slice(1).map(line) } : {}) : null;
   }
@@ -88,15 +95,15 @@ function create({ store, choose, episodes, picture, over, gone, newest = () => {
   // What the TV asked for, checked again now: { key, title, resume } to open, { refused: reason }, or neither when a new
   // offer is the whole answer ({ gone }: with the name of the film that has left this Mac).
   async function request(receiverId, { id, from, play } = {}) {
-    const titles = offers.get(receiverId) || [], row = id !== undefined && titles.length > 1;
+    const titles = offers.get(receiverId) || [];
     const t = id === undefined ? titles[0] : titles.find((x) => x.id === id);
-    const entry = t ? store.list(receiverId).find((e) => titleOf(e) === titleOf(t.entry)) : id === undefined ? store.get(receiverId) : null;
+    const entry = t || id !== undefined ? store.list(receiverId).find((e) => idOf(receiverId, e) === (t ? t.id : id)) : store.get(receiverId);
     if (!entry) return id === undefined ? {} : { refused: 'changed' };
     if (from === 'remove') { store.remove(receiverId, entry); return {}; }
     const c = await choose(entry, false).catch(() => null);
     if (!c) {
       const name = await gone(entry).catch(() => null);
-      return row ? { refused: name ? 'gone' : 'changed' } : { gone: name };
+      return id === undefined ? { gone: name } : { refused: name ? 'gone' : 'changed' };
     }
     if (from !== 'episode') return { key: c.key, title: c.offer.title, resume: c.next || from === 'resume' };
     // A row of the list it was offered: that file, at its saved spot if it has one and isn't over.
@@ -105,7 +112,7 @@ function create({ store, choose, episodes, picture, over, gone, newest = () => {
   }
 
   function forget(receiverId) {
-    ids.delete(receiverId); offers.delete(receiverId);
+    offers.delete(receiverId);
     asked.set(receiverId, (asked.get(receiverId) || 0) + 1); // an offer still being put together is dropped too
   }
 

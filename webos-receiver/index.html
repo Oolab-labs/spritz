@@ -60,9 +60,10 @@
   #pairbox, #statusbox, #findbox { animation: rise .35s ease-out both; }
   #statusbox, #findbox { top: auto; bottom: 352px; }
   /* Home: the film you stopped in, and in the row below it the others played on this TV. */
-  #carry { position: absolute; left: var(--safe); bottom: 352px; width: 1180px; }
+  #carry { position: absolute; left: var(--safe); bottom: 352px; width: 980px; } /* clear of the panel */
   #carry .k { display: flex; align-items: center; gap: 14px; height: 42px; margin-bottom: 10px; color: var(--soft); }
-  #carry .n { font: 600 var(--t1)/72px var(--f); letter-spacing: -1px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  #carry .n { font: 600 var(--t1)/72px var(--f); letter-spacing: -1px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  #carry .w, #carry-k { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #carry .w { height: 42px; margin-top: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
   #carry .bar { width: 420px; margin-top: 20px; }
   #carry .btnrow { height: 76px; }  /* also while there is no button in it: nothing moves */
@@ -71,6 +72,7 @@
   #carry-resume.busy::before { display: none; }
   #carry-eps.open { background: rgba(255,255,255,.24); }
   #rail { position: absolute; left: var(--safe); top: 796px; display: flex; gap: 24px; transition: transform .2s ease-out; }
+  #rail.dim { pointer-events: none; }
   @media (prefers-reduced-motion: reduce) { #rail { transition: none; } }
   #rail button { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 256px; height: 144px; padding: 0; border-radius: var(--r2);
     background: var(--fill) center/cover; color: var(--ink); font: 600 var(--t2)/44px var(--f); }
@@ -1131,6 +1133,7 @@ function searchAgain() {
  * authenticated, so drop the stored credential and reconnect; the new socket arrives without one and
  * asks for a code the normal way. Playback is not touched. */
 function pairAgain() {
+  if (typeof carryForget === 'function') carryForget();
   clearToken();
   rememberHost(macHost); /* the Mac on the screen */
   authed = false;
@@ -1141,7 +1144,7 @@ function pairAgain() {
 function changeMac() {
   try { localStorage.removeItem(HOST_KEY); localStorage.removeItem(MAC_NAME_KEY); } catch (e) {}
   authed = false;
-  lastOffer = null; carryList = []; paintCarry(); // another Mac's films are not this one's to offer
+  carryForget(); // another Mac's films are not this one's to offer
   refreshIdleActions();
   showFind();
   try { if (ws) ws.close(); } catch (e) {}
@@ -1163,7 +1166,7 @@ el('type-addr').addEventListener('click', openAddress);
  * An older Mac offers one film without an id, and says nothing about a request: the button then reads "Starting…", and
  * after a minute the screen says the Mac did not start it (2026-12-17: 10 s was too short for a torrent). */
 var lastOffer = null, carryRetry = null, carryWaiting = null, carryFailed = false, carryGone = false; /* lastOffer: the one in hand */
-var carryList = [], carryTiles = [], railKey = '', railFirst = 0, carrySoon = null;
+var carryList = [], carryTiles = [], railKey = '', railFirst = 0, railStill = false, carrySoon = null; /* railStill: the pointer chose a film; the row waits for the arrows */
 var readyEps = null, carryPickTitle = null; /* the Episodes panel, and a row picked there */
 /* With a Mac that answers: the request being waited for ({ req, from, play, title, at }, kept for Try again), and what
  * became of it ({ t1, t2, again, gone }). The note stays until something is pressed or a film starts. */
@@ -1179,6 +1182,7 @@ function paintCarry() {
   if (readyEps && !allowed) { closeReadyEpisodes(); return; }
   el('statusbox').style.visibility = allowed || (home && carrySoon) ? 'hidden' : '';
   el('carry').hidden = !allowed;
+  el('carry-btns').style.pointerEvents = readyEps ? 'none' : ''; /* they are not what the panel is about */
   paintRail(allowed && !readyEps);
   if (!allowed) return;
   var ask = carryAsk && (carryWaiting || carryNote) ? carryAsk : null, note = ask && carryNote, busy = !!v.starting, next = v.kind === 'next';
@@ -1195,8 +1199,9 @@ function paintCarry() {
   if (!next) el('carry-bar').style.width = Math.round(v.progress * 1000) / 10 + '%';
   el('carry-resume').textContent = busy ? 'Starting\u2026' : next ? 'Play' : 'Resume'; el('carry-resume').className = busy ? 'busy' : '';
   set('carry-resume', plain || (busy && !ask)); set('carry-start', plain && !next); set('carry-remove', plain && lastOffer.id);
-  set('carry-eps', lastOffer.episodes && (plain || (note && !note.gone))); el('carry-eps').className = readyEps ? 'open' : '';
-  set('carry-cancel', ask && busy); set('carry-again', note && note.again); set('carry-ok', note && !note.again && el('carry-eps').hidden);
+  var listed = !lastOffer.id || carryList.indexOf(lastOffer) >= 0; /* else there is nothing more to ask about it */
+  set('carry-eps', lastOffer.episodes && (plain || (note && !note.gone && listed))); el('carry-eps').className = readyEps ? 'open' : '';
+  set('carry-cancel', ask && busy); set('carry-again', note && note.again && listed); set('carry-ok', note && !(note.again && listed) && el('carry-eps').hidden);
   carryFocus();
 }
 /* The remote is always on something: when what had it has gone, on the first button. */
@@ -1209,7 +1214,7 @@ function carryTileAt(n) { for (var i = 0; !el('rail').hidden && i < carryTiles.l
 function focusOn(b) { try { b.focus({ preventScroll: true }); } catch (e) {} }
 function carryFocus() {
   var a = document.activeElement, on = carryButtons();
-  if (readyEps || !on.length || el('home').style.display === 'none' || on.indexOf(a) >= 0 || (!carryWaiting && carryTileAt(a) >= 0)) return;
+  if (readyEps || !on.length || el('carry').hidden || el('home').style.display === 'none' || on.indexOf(a) >= 0 || (!carryWaiting && carryTileAt(a) >= 0)) return;
   focusOn(on[0]);
 }
 /* The row: every film the Mac offered, the one in hand ringed. One film needs no row, but its picture is still shown. */
@@ -1229,7 +1234,7 @@ function paintRail(show) {
     t.bar.hidden = v.progress === null; t.fill.style.width = Math.round((v.progress || 0) * 1000) / 10 + '%';
     t.b.setAttribute('aria-label', o.title);
   });
-  if (here >= 0) railFirst = Math.max(Math.min(railFirst, here), here - RAIL_FIT + 1);
+  if (here >= 0 && !railStill) railFirst = Math.max(Math.min(railFirst, here), here - RAIL_FIT + 1);
   railFirst = Math.max(0, Math.min(railFirst, list.length - RAIL_FIT));
   box.style.transform = 'translateX(' + -railFirst * RAIL_STEP + 'px)';
   if (had && here >= 0) focusOn(carryTiles[here].b);
@@ -1238,7 +1243,7 @@ function carryTile(at) {
   var b = document.createElement('button'), name = document.createElement('span'), bar = document.createElement('div'), fill = document.createElement('i');
   b.type = 'button'; bar.className = 'bar'; bar.appendChild(fill); b.appendChild(name); b.appendChild(bar);
   /* With the remote the film is in hand before OK. The pointer's first click shows it, the second plays it. */
-  b.onclick = function () { if (carryWaiting) return; if (carryList[at] === lastOffer) carryOn('resume'); else { carryShow(at); focusOn(b); } };
+  b.onclick = function () { if (carryWaiting) return; if (carryList[at] === lastOffer) carryOn('resume'); else { railStill = true; carryShow(at); focusOn(b); } };
   return { b: b, name: name, bar: bar, fill: fill };
 }
 function carryShow(at) {
@@ -1249,9 +1254,10 @@ function carryShow(at) {
 /* The arrows on home: along the buttons or along the row, and between the two. true when they were used. */
 function carryNav(k) {
   if (el('carry').hidden) return false;
+  if (railStill) { railStill = false; paintRail(!readyEps); }
   var a = document.activeElement, tile = carryTileAt(a), on = carryButtons(), here = carryList.indexOf(lastOffer), step = k === KEY.RIGHT ? 1 : -1;
   if (k === KEY.DOWN) { if (tile < 0 && !el('rail').hidden && !carryWaiting) { carryShow(here < 0 ? 0 : here); focusOn(carryTiles[here < 0 ? 0 : here].b); } return true; }
-  if (k === KEY.UP) { if (tile >= 0 && on.length) focusOn(on[0]); return true; }
+  if (k === KEY.UP) { if (on.length && on.indexOf(a) < 0) focusOn(on[0]); return true; }
   if (k !== KEY.LEFT && k !== KEY.RIGHT) return false;
   if (tile >= 0) { var to = Math.max(0, Math.min(carryList.length - 1, tile + step)); focusOn(carryTiles[to].b); carryShow(to); return true; }
   if (on.length) focusOn(on[Math.max(0, Math.min(on.length - 1, on.indexOf(a) + step))]);
@@ -1285,7 +1291,7 @@ function carryWait(ms) {
 function carryEnd(reason) {
   clearTimeout(carryRetry); carryRetry = null; carryWaiting = null;
   var w = SpritzAnswers.words(reason === 'changed' && carryAsk.play === null ? 'list' : reason);
-  carryNote = { t1: w.t1, t2: w.t2, again: reason !== 'changed' && reason !== 'gone', gone: reason === 'gone' };
+  carryNote = { t1: w.t1, t2: w.t2, changed: reason === 'changed', again: reason !== 'changed' && reason !== 'gone', gone: reason === 'gone' || (reason === 'changed' && carryAsk.play === null) }; /* gone: only to be read */
   paintCarry();
 }
 function carryAnswer(m) {
@@ -1297,16 +1303,16 @@ function carryAgain() { var a = carryAsk; if (a && carryNote) carryRequest(a.fro
 function carryCancel() {
   if (!carryAsk || !carryWaiting) return false;
   rememberCancel(carryAsk.req); send('cancel', { req: carryAsk.req });
-  carryClear(); paintCarry();
+  carryRest(); paintCarry();
   focusOn(el('carry-resume'));
   return true;
 }
-/* What the Mac said has been read: OK, or Back. A film that is no longer in the list makes way for the first one. */
+/* The request is over. A film that is no longer in the list makes way for the first one. */
+function carryRest() { carryClear(); if (lastOffer && lastOffer.id && carryList.indexOf(lastOffer) < 0) lastOffer = carryList[0] || null; }
+/* What the Mac said has been read: OK, or Back. */
 function carryRead() {
   if (!carryNote) return false;
-  carryClear();
-  if (carryList.length && carryList.indexOf(lastOffer) < 0) lastOffer = carryList[0];
-  paintCarry(); focusOn(el('carry-resume'));
+  carryRest(); paintCarry(); focusOn(el('carry-resume'));
   return true;
 }
 /* Off the list of this TV: at once here, and the Mac sends the new list. The film and its place stay on the Mac. */
@@ -1318,6 +1324,8 @@ function carryRemove() {
   lastOffer = carryList[Math.min(at, carryList.length - 1)] || null;
   paintCarry(); if (lastOffer) focusOn(el('carry-resume'));
 }
+/* Another Mac, or this one anew: nothing of what was offered is left. */
+function carryForget() { carryClear(); lastOffer = null; carryList = []; paintCarry(); }
 function carryClear() { clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryAsk = null; carryNote = null; carryMissed = ''; }
 /* Only a JPEG carried in the message: the TV never loads a link it was sent. */
 function carryPicture(f) { return typeof f === 'string' && f.length <= 70000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(f) ? f : null; }
@@ -1339,7 +1347,7 @@ function noteLastWatched(m) {
   /* Resume was pressed and the film has left the Mac (2026-12-21): the screen says so for a moment, rather than just
    * going. It keeps the offer it showed (the name the viewer pressed), without buttons. */
   var gone = !!(carryWaiting && typeof m.title !== 'string' && typeof m.gone === 'string' && m.gone);
-  var asked = !!(carryAsk && typeof m.title === 'string' && (carryWaiting || carryNote)); /* this Mac answers requests: an offer is only an offer */
+  var asked = !!(carryAsk && lastOffer && (carryNote || (carryWaiting && typeof m.title === 'string'))); /* this Mac answers requests: an offer is only an offer */
   if (!asked) { clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryAsk = null; carryNote = null; }
   carryFailed = false; carryGone = false; // an older Mac's word ends any wait
   clearTimeout(carrySoon); carrySoon = null;
@@ -1356,6 +1364,7 @@ function noteLastWatched(m) {
   lastOffer = (lastOffer && carryFind(carryList, lastOffer.id)) || (asked && lastOffer.id ? lastOffer : carryList[0]) || null;
   carryPickTitle = null;
   if (asked && carryWaiting) carryWaiting = lastOffer;
+  if (asked && carryNote && carryNote.changed && carryList.indexOf(lastOffer) < 0) carryNote = { t1: SpritzAnswers.words('list').t1, t2: carryList.length ? SpritzAnswers.words('list').t2 : '', gone: true, changed: true };
   /* Try again names a row: not of a list that has changed. */
   if (asked && carryNote && carryAsk.play !== null && JSON.stringify(lastOffer.episodes) !== JSON.stringify(shown)) carryNote.again = false;
   /* The Mac maps a pick to the rows it offered last: a list showing other rows closes (review 2026-12-21 #3). */
@@ -1434,7 +1443,7 @@ function readyEpisodesKey(k) {
   return true;
 }
 /* A film reached the TV: the wait is over, and the offers are spent (the Mac sends new ones when the film stops). */
-function carryFilmArrived() { carryClear(); carryFailed = false; carryGone = false; carryPickTitle = null; lastOffer = null; carryList = []; railFirst = 0;
+function carryFilmArrived() { carryClear(); carryFailed = false; carryGone = false; carryPickTitle = null; lastOffer = null; carryList = []; railFirst = 0; railStill = false;
   clearTimeout(carrySoon); carrySoon = null;
   if (readyEps) closeReadyEpisodes(); else paintCarry(); }
 el('carry-resume').addEventListener('click', function () { carryOn('resume'); });
@@ -1444,6 +1453,13 @@ el('carry-again').addEventListener('click', function () { carryAgain(); });
 el('carry-ok').addEventListener('click', function () { if (carryRead()) carryPressed(); });
 el('carry-remove').addEventListener('click', function () { carryRemove(); });
 el('carry-eps').addEventListener('click', function () { openReadyEpisodes(); });
+/* A double click is one press, like a double OK: the second one would land on the button that took its place. And a click on
+ * nothing leaves the remote where it can go on. */
+el('home').addEventListener('click', function (e) {
+  if (doneKey === KEY.OK && Date.now() - doneAt < Math.min(doneFor, 600)) e.stopPropagation();
+  if (!readyEps) carryFocus();
+  else if (!document.activeElement || document.activeElement === document.body) focusReadyEpisode();
+}, true);
 el('addr').addEventListener('keydown', function (e) { if (e.keyCode === 13) { e.preventDefault(); connectToTyped(); } });
 
 /* Remote navigation on these screens: arrows move between the visible controls, OK activates (a
@@ -1663,8 +1679,9 @@ function setConn(on, text) {
   if (connMoment) { connMoment.cancel(); connMoment = null; }
   el('dot').className = 'dot' + (on ? ' on' : (refusal ? '' : ' wait'));
   paintBadge();
-  el('home').className = on || refusal ? '' : 'waiting';
+  if (on && !was && !media.id && typeof carryHold === 'function') carryHold(); /* its list comes a moment later */
   function words() {
+    el('home').className = on || refusal ? '' : 'waiting'; /* with the words: the moving line under them holds their place */
     el('conn').textContent = on ? macNameText() || 'Connected' : (refusal || text || 'Disconnected');
     var ms = !on && !refusal ? macSearch : null;
     var rv = !on && refusal && refusalView && refusalView.h1 === refusal ? refusalView : null;
@@ -2647,7 +2664,8 @@ function stop() {
   try { video.pause(); } catch (e) {}
   try { video.removeAttribute('src'); video.load(); } catch (e) {}
   if (media.id && typeof rememberStop === 'function') rememberStop(media.id);
-  if (media.id && macLinked && authed && typeof carryHold === 'function') carryHold();
+  /* What was offered before or during the film is not what comes after it. */
+  if (media.id && typeof carryHold === 'function') { lastOffer = null; carryList = []; if (macLinked && authed) carryHold(); }
   media = { id: null, url: null, title: null };
   el('stage').style.display = 'none';
   el('fail').hidden = true;
@@ -2782,13 +2800,15 @@ function episodeState() {
   if (!epState && typeof SpritzEpisodeKeys !== 'undefined') epState = SpritzEpisodeKeys.create();
   return epState;
 }
+/* Said on home, above another name: one line, and only the name is cut. */
+function missedText(name) { name = name || 'The episode'; return (name.length > 44 ? name.slice(0, 43) + '\u2026' : name) + ' didn\u2019t start'; }
 function paintEpisodeCard() {
   if (!episodeState()) return;
   var now = Date.now(), v = SpritzEpisodeKeys.view(epState, now);
   if (epTimer) { clearTimeout(epTimer); epTimer = null; }
   var wake = SpritzEpisodeKeys.wake(epState, now);
   if (wake) epTimer = setTimeout(paintEpisodeCard, Math.max(50, wake + 50));
-  if (v && v.kind === 'failed') epMissed = { text: v.t, at: now };
+  if (v && v.kind === 'failed') epMissed = { text: missedText(epState.title), at: now };
   if (v && v.kind === 'failed' && epGap) return episodeDidNotStart(); /* nothing left behind the card */
   /* A failure is said once, for its whole time: it waits while a panel is open, and the box takes it down. */
   if (v ? v.kind === 'failed' && epSaid === epState.why : epSaid && epState.phase !== 'starting') return; // a new try takes it away
@@ -3303,7 +3323,9 @@ var pointerIds = ['seek-back', 'play-pause', 'seek-forward'];
    overlay, so the slow TV's main thread was busy for as long as the pointer moved and keys lagged.
    Already up in pointer mode, a move only needs to keep it up: at most one showUi() per 250 ms. */
 var pointerShownAt = 0;
-document.addEventListener('mousemove', function () {
+var pointerAt = ''; /* where it is: a page that moves under a still pointer is not hover */
+document.addEventListener('mousemove', function (e) {
+  if (e) pointerAt = e.clientX + ',' + e.clientY;
   noteRemoteActivity();
   if (!media.id) return;
   if (uiShown && pointerMode && Date.now() - pointerShownAt < 250) return;
@@ -3388,7 +3410,7 @@ function onKey(e) {
   }
   if (typeof failUp !== 'undefined' && failUp && !el('fail').hidden) {
     /* "Can't play": Back, OK on the Back button, or the pointer all go home. */
-    if (k === KEY.BACK || k === 27 || (k === KEY.OK && document.activeElement === el('fail-back'))) { stop(); e.preventDefault(); return; }
+    if (k === KEY.BACK || k === 27 || (k === KEY.OK && document.activeElement === el('fail-back'))) { keyDone(k); stop(); e.preventDefault(); return; }
     el('fail-back').focus();
     if (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN) { e.preventDefault(); return; }
   }
@@ -3523,7 +3545,7 @@ NOTE_BUTTONS.forEach(function (id) { el(id).addEventListener('click', NOTE_DOES[
 /* Hover is focus: a pointer over a button focuses it, so the white focus fill shows where the pointer is. */
 document.addEventListener('mouseover', function (e) {
   var t = e && e.target;
-  if (t && t.tagName === 'BUTTON' && !t.disabled && document.activeElement !== t) t.focus();
+  if (t && t.tagName === 'BUTTON' && !t.disabled && document.activeElement !== t && e.clientX + ',' + e.clientY !== pointerAt) t.focus();
 });
 function pointerOnTrack(e) {
   var tr = el('track'), r = tr.getBoundingClientRect();

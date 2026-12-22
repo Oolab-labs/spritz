@@ -22,7 +22,7 @@ function mac(t, { finishedOf = (h) => require('../../src/main/finished').finishe
     return ff;
   };
   const files = require('../../src/main/recent-files'), load = (n) => require(n.startsWith('.') ? path.join(SRC, n) : n);
-  const ctx = { require: (n) => (exists && n === './recent-files' ? { markMissing: (list) => files.markMissing(list, exists, 1100) } : load(n)), path, fs, console, Date, setTimeout, clearTimeout, spawn, FFMPEG: 'ffmpeg',
+  const ctx = { require: (n) => (exists && n === './recent-files' ? { ...files, markMissing: (list) => files.markMissing(list, exists, 1100) } : load(n)), path, fs, console, Date, setTimeout, clearTimeout, spawn, FFMPEG: 'ffmpeg',
     app: { getPath: () => dir }, ipcMain: { on: (n, f) => { ipc[n] = f; } }, history: { get: (k) => places.get(k) || null },
     finishedOf, maybePrefetchOffer: (c) => did.ready.push(c.key),
     receivers: { on: (n, f) => { on[n] = f; }, targets: () => [{ id: TV }], announceLast: (id, opts) => { did.announced.push((opts && opts.gone) || id); }, command: (_id, _type, a) => did.answers.push([a.state, a.reason, a.req]) },

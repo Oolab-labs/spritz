@@ -21,6 +21,8 @@
    * the card comes back saying the Mac did not start it. 'gone' (2026-12-21): the film has left the Mac; the card says
    * so, without buttons, for GONE_MS, then goes. phase: undefined, 'starting', 'failed' or 'gone'. */
   var WAIT_MS = 60000, GONE_MS = 6000;
+  /* The day last after a short code; before a name, which may be cut. */
+  function finished(name, day) { return !name || /^S\d+E\d+$/.test(name) ? 'You finished ' + (name || 'the last episode') + ' ' + day : 'Finished ' + day + ': ' + name; }
   function view(offer, now, phase) {
     var v = card(offer, now);
     if (!v) return null;
@@ -34,7 +36,7 @@
     if (!offer || typeof offer.title !== 'string' || !finite(offer.at)) return null;
     /* "Up next" (mockup carrynext): the next episode after one watched to its end. Nothing of it watched: no bar. */
     if (offer.kind === 'next') {
-      return offer.title ? { kind: 'next', title: offer.title, kicker: 'Up next', left: 'You finished ' + (offer.finished || 'the last episode') + ' ' + when(offer.at, now), progress: null } : null;
+      return offer.title ? { kind: 'next', title: offer.title, kicker: 'Up next', left: finished(offer.finished, when(offer.at, now)), progress: null } : null;
     }
     if (!finite(offer.positionSec) || !finite(offer.durationSec) || offer.durationSec <= 0) return null;
     return {
