@@ -34,7 +34,7 @@ function mainProcess({ lan, storePath, now, offer, toWindow, seekable }) {
   };
   vm.createContext(ctx);
   vm.runInContext(slice('  // The episode a TV is leaving, kept playable', '  // Default receiver profile for the PRE-RESOLVED') +
-    slice('  function setEngine(next, reason) {', '\n  }\n') + '\n  }\n' + slice("  ipcMain.handle('receiver:list'", "  ipcMain.on('dlna:discover'") + slice('  function receiverTransportFor() {', '  function macAudioOrdinal(') +
+    slice('  function setEngine(next, reason) {', '\n  }\n') + '\n  }\n' + slice("  ipcMain.handle('receiver:list'", "  ipcMain.on('dlna:discover'") + slice('  // Where the film is: on the Spritz TV', '  function setCastable(') + slice('  function receiverTransportFor() {', '  function macAudioOrdinal(') +
     slice('  function playToReceiver(', '  function switchReceiverAudio(') + slice('  function startReceivers() {', '  app.whenReady()') +
     slice('  function endCastsForNewSource(', '\n  // ---- player control input') + slice("  ipcMain.on('player:load'", "  ipcMain.on('player:setProperty'") +
     slice("  ipcMain.on('player:command'", "  ipcMain.handle('player:stat'") + '\nstartReceivers();', ctx);
