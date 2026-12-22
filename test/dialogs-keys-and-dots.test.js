@@ -23,7 +23,8 @@ test('a file in a torrent is a button: Tab reaches it, and Return picks it', asy
 });
 
 test('Esc on the list of files does what Cancel does', async () => {
-  const [a, b] = [await withFiles(), await withFiles()]; a.forget(); b.forget();
+  const [a, b] = [await withFiles(), await withFiles()];
+  await a.emit('fullscreen.onChange', true); a.forget(); b.forget(); // Esc would leave full screen, were there no dialog
   await a.key(27, 'Escape'); await b.click(b.el('torrent-cancel'));
   assert.deepEqual([up(a, 'torrent-modal'), up(a, 'home')], [false, true]);
   assert.equal(a.calls('torrent.cancel').length, b.calls('torrent.cancel').length); assert.ok(a.calls('torrent.cancel').length);
@@ -34,4 +35,12 @@ test('a click on a window button leaves the cursor in the address field', async 
   const m = await win(); await m.emit('menu.onAction', 'open-url');
   const press = { type: 'mousedown', button: 0 }; m.el('wc-min').dispatchEvent(press);
   assert.equal(press.defaultPrevented, true, 'the browser would move the focus to the page, and the next letter typed is a shortcut');
+});
+
+test('a TV address being typed is kept when the window closes or Spritz quits', async () => {
+  const m = await win(); await m.emit('menu.onAction', 'settings'); assert.ok(up(m, 'settings-modal')); m.forget();
+  const field = m.el('set-cast-hosts'); field.focus(); field.value = '192.168.1.20'; // typed: "change" comes only when the field is left
+  for (const h of m.w.handlers.filter((x) => x.type === 'beforeunload')) h.fn({ type: 'beforeunload' });
+  assert.deepEqual(m.calls('cast.setManualHosts'), [['192.168.1.20']]);
+  assert.equal(JSON.parse(m.w.localStorage.getItem('spritz-settings')).castHosts, '192.168.1.20', 'and it is there the next time');
 });

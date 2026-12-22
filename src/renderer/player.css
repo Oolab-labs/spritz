@@ -7,6 +7,8 @@
   --safe-top: 48px;
   --winctl-w: 76px;
   --dialog-top: 36px;
+  --dialog-w: 460px;
+  --dialog-bar: 62px; /* the bar with Done / Cancel */
   /* Text */
   --text: #e7e7ea;
   --text-3: #cfcfd6;
@@ -267,12 +269,14 @@ button.button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 #menu-playback, #menu-playlist { min-width: 184px; }
 
 /* Dialogs. Centred while there is room. In a short window the box ends below the window buttons (--dialog-top) and 12px
-   above the bottom, and it is the one thing that scrolls. */
+   above the bottom, and it is the one thing that scrolls. Tab keeps clear of the
+   bar with Done / Cancel (--dialog-bar). The box is cut to its round corners, scroll bar included, so its shadow is drawn behind it. */
 .modal { position: fixed; inset: 0; z-index: 30; display: grid; justify-items: center; padding: 0 12px; background: var(--black-50);
   grid-template: minmax(var(--dialog-top), 1fr) auto minmax(12px, 1fr) / minmax(0, 1fr); }
-.modal-box { grid-row: 2; width: min(460px, 100%); padding: 18px; border-radius: var(--r-10); box-sizing: border-box;
-  overflow-y: auto; overscroll-behavior: contain;
-  background: var(--surface); border: 1px solid var(--white-10); box-shadow: 0 20px 60px var(--black-60); }
+.modal::before { content: ''; grid-area: 2 / 1; width: min(var(--dialog-w), 100%); border-radius: var(--r-10); box-shadow: 0 20px 60px var(--black-60); }
+.modal-box { grid-area: 2 / 1; width: min(var(--dialog-w), 100%); padding: 18px; border-radius: var(--r-10); box-sizing: border-box;
+  overflow-y: auto; overscroll-behavior: contain; scroll-padding: 8px 0 var(--dialog-bar); clip-path: inset(0 round var(--r-10));
+  background: var(--surface); border: 1px solid var(--white-10); }
 .modal-title { font-size: var(--fs-15); font-weight: 650; margin-bottom: 12px; }
 #url-input, .url-extra { width: 100%; padding: 10px 12px; border-radius: var(--r-6); border: 1px solid var(--white-14);
   background: var(--white-04); color: var(--text); font: inherit; outline: none; }
@@ -283,7 +287,7 @@ button.button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
   position: sticky; bottom: -18px; background: var(--surface); border-radius: 0 0 var(--r-10) var(--r-10); }
 
 /* Settings panel */
-#settings-modal .modal-box { width: min(480px, 100%); }
+#settings-modal { --dialog-w: 480px; }
 .setting-row { display: flex; align-items: center; gap: 16px; padding: 12px 2px; border-bottom: 1px solid var(--white-07); }
 .setting-row:has(+ .modal-actions) { border-bottom: 0; }
 .setting-text { flex: 1; min-width: 0; }
@@ -294,7 +298,7 @@ button.button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
   border-radius: var(--r-6); padding: 6px 8px; font: inherit; outline: none; }
 #settings-modal select:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .switch { position: relative; display: inline-block; width: 42px; height: 24px; flex: 0 0 auto; }
-.switch input { opacity: 0; width: 0; height: 0; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; } /* the switch's own size, so Tab scrolls all of it into view */
 .switch-track { position: absolute; inset: 0; cursor: pointer; border-radius: var(--r-pill); background: var(--white-18); transition: background .15s; }
 .switch-track::before { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%;
   background: var(--text-strong); transition: transform .15s; }
@@ -364,7 +368,7 @@ body.casting .controls > * { pointer-events: auto; }
 
 body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 /* A torrent's files: the name as long as it needs to be, its size in a column of its own. */
-#torrent-modal .modal-box { width: min(720px, 100%); }
+#torrent-modal { --dialog-w: 720px; }
 #torrent-file-list { list-style: none; margin: 0 -8px; padding: 0; }
 .tf { display: flex; align-items: baseline; gap: 16px; width: 100%; padding: 8px; border: 0; border-radius: var(--r-6); background: transparent;
   color: var(--text); font: inherit; font-size: var(--fs-13); text-align: left; cursor: pointer; }
@@ -375,9 +379,10 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 
 /* Settings side by side where the window is wide enough: all of them fit the default window without scrolling. */
 @media (min-width: 880px) {
-  #settings-modal .modal-box { width: 820px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
+  #settings-modal { --dialog-w: 820px; }
+  #settings-modal .modal-box { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
   #settings-modal :is(.modal-title, .modal-actions) { grid-column: 1 / -1; }
-  #settings-modal .setting-row { padding: 8px 2px; }
+  #settings-modal .setting-row { padding: 8px 2px; align-items: flex-start; align-content: flex-start; } /* names in a row are level */
   #settings-modal .setting-row:nth-last-child(-n+3) { border-bottom: 0; }
 }
 /* Too narrow for the text beside the address field: the field goes under it. */
@@ -387,6 +392,7 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
   .setting-input { width: 100%; }
 }
 @media (max-height: 459px) {
+  .modal { --dialog-bar: 46px; }
   .modal-box { padding: 12px 16px; }
   .modal-title { margin-bottom: 6px; }
   .modal-actions { margin: 8px -16px -12px; padding: 7px 16px 8px; bottom: -12px; }

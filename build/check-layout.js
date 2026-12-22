@@ -8,12 +8,14 @@
 // Why it exists: rc.3 added a taller Devices block to the home screen and nothing noticed that, at the
 // default window size, it was drawn on top of "Continue Watching" and that Settings' Done button fell
 // off the bottom. Unit tests cannot see layout; this can.
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, systemPreferences } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
+// Scroll bars that always show, as with a mouse plugged in: they take room and have corners. For this process only.
+if (process.platform === 'darwin') systemPreferences.registerDefaults({ AppleShowScrollBars: 'Always' });
 const RENDERER = path.join(__dirname, '..', 'src', 'renderer');
 const SIZES = [[950, 560], [640, 480], [520, 400], [1440, 900]];
 const MESSAGE_SIZES = [...SIZES, [480, 270], [400, 225]]; // the mini player too: a message is drawn over whatever is up
@@ -134,10 +136,22 @@ const DIALOGS = `(async () => {
     open(); await frame();
     if (modal.classList.contains('hidden')) { say('did not open'); continue; }
     const box = modal.querySelector('.modal-box'), b = rect(box), inner = [box, ...box.querySelectorAll('*')];
+    $('.controls').classList.add('idle'); // the player's controls have faded, and the window buttons with them
     for (const dot of document.querySelectorAll('#winctl .wc')) {
       const d = rect(dot), hit = document.elementFromPoint(d.left + d.width / 2, d.top + d.height / 2);
       if (!dot.contains(hit)) say('a click on ' + dot.title + ' does not reach it');
+      if (getComputedStyle($('#winctl')).opacity !== '1') say(dot.title + ' cannot be seen');
     }
+    $('.controls').classList.remove('idle');
+    // Tab, from the first control to the last and back: the one with the focus is in full view, clear of the bar with Done / Cancel.
+    const bar = box.querySelector('.modal-actions'), stops = modalFocusables(modal), hidden = new Set();
+    for (const el of [...stops, ...stops.slice().reverse()]) {
+      el.focus(); await frame();
+      const r = rect(el.closest('.switch') || el), low = bar.contains(el) ? innerHeight : rect(bar).top;
+      if (r.bottom > low + 0.5 || r.top < rect(box).top) hidden.add(stops.indexOf(el) + 1);
+    }
+    if (hidden.size) say(hidden.size + ' of ' + stops.length + ' controls are not in full view when Tab reaches them (' + [...hidden].slice(0, 6) + ')');
+    box.scrollTop = 0; await frame();
     if (b.top < 28) say('its top is level with the window buttons and a message (' + Math.round(b.top) + 'px)');
     if (b.bottom > innerHeight - 8 || b.left < 8 || b.right > innerWidth - 8) say('it touches the edge of the window');
     if (b.height < innerHeight - 80 && Math.abs(b.top - (innerHeight - b.bottom)) > 2) say('not centred, with room to spare: ' + Math.round(b.top) + ' above, ' + Math.round(innerHeight - b.bottom) + ' below');
@@ -149,12 +163,14 @@ const DIALOGS = `(async () => {
       const f = $('#set-cast-hosts'), g = document.createElement('canvas').getContext('2d'), c = getComputedStyle(f); g.font = c.font;
       const room = f.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), need = g.measureText(f.placeholder).width;
       if (need > room) say('the example address is cut off (' + Math.round(need) + 'px in ' + Math.round(room) + 'px)');
+      const names = [...box.querySelectorAll('.setting-row')].map((r) => [rect(r).top, rect(r.querySelector('.setting-name')).top, r.querySelector('.setting-name').textContent]);
+      for (const [top, name, text] of names) for (const [top2, name2, text2] of names) if (Math.abs(top - top2) < 1 && name - name2 > 0.5) say(text + ' is ' + (name - name2).toFixed(1) + 'px lower than ' + text2 + ' beside it');
       const rows = [...box.querySelectorAll('.setting-row')], actions = rect(box.querySelector('.modal-actions'));
       if (rows.filter((r) => rect(r).top > actions.top - 4).length && innerWidth >= 950) say('a setting is behind Done');
     }
     if (id === '#torrent-modal') {
       const files = [...box.querySelectorAll('#torrent-file-list > li')], b1 = files[0].querySelector('button');
-      if (!b1) say('a file cannot be reached with Tab');
+      if (!b1 || files.some((li) => li.querySelector('button').tabIndex < 0)) say('a file cannot be reached with Tab');
       if (/disc|decimal/.test(getComputedStyle($('#torrent-file-list')).listStyleType)) say('files have bullets');
       if (b1) { const size = rect(b1.lastElementChild), name = rect(b1.firstElementChild); if (size.left < name.right) say('a name runs into its size'); }
     }
@@ -162,6 +178,17 @@ const DIALOGS = `(async () => {
   }
   return { problems };
 })()`;
+
+// The top corners of a dialog that scrolls are round on both sides: the scroll bar stays inside them.
+async function corners(page) {
+  const box = await page.webContents.executeJavaScript(`(async () => { torrentActive = true;
+    emit('torrent.onMetadata', { files: Array.from({ length: 60 }, (_, i) => ({ index: i, name: 'Episode ' + i + '.mkv', length: 1.5e9, playable: true })) });
+    await new Promise((r) => setTimeout(r, 200)); const r = document.querySelector('#torrent-modal .modal-box').getBoundingClientRect(); return [r.left, r.top, r.right, innerWidth].map(Math.round); })()`);
+  const shot = await page.webContents.capturePage(), { width } = shot.getSize(), px = shot.toBitmap(), dots = width / box[3]; // 2 on a Retina screen
+  const at = (x, y) => [0, 1, 2].map((c) => px[(y * dots * width + x * dots) * 4 + c]);
+  const l = at(box[0] + 1, box[1] + 1), r = at(box[2] - 2, box[1] + 1);
+  return l.some((v, i) => Math.abs(v - r[i]) > 12) ? ['#torrent-modal: its scroll bar sticks out of the round corner (' + l + ' on the left, ' + r + ' on the right)'] : [];
+}
 
 app.whenReady().then(async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-layout-'));
@@ -180,6 +207,7 @@ app.whenReady().then(async () => {
       await page.webContents.insertCSS('*, *::before, *::after { transition: none !important; animation: none !important; }');
       await new Promise((r) => setTimeout(r, 250));
       const r = await page.webContents.executeJavaScript(measure);
+      if (measure === DIALOGS && w === 950) r.problems.push(...await corners(page));
       for (const p of r.problems) problems.push(w + '×' + h + ' — ' + p);
     }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }

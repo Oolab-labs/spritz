@@ -1539,6 +1539,7 @@ function closeSettings() {
   if (back && back.isConnected && back.focus) back.focus();
 }
 $('#set-cast-hosts').addEventListener('change', applyCastHosts);
+window.addEventListener('beforeunload', () => { if (!settingsModal.classList.contains('hidden')) applyCastHosts(); }); // closed while still typing: no "change" comes
 $('#set-interp').addEventListener('change', (e) => setInterpolation(e.target.checked));
 $('#set-anime4k').addEventListener('change', (e) => setAnime4k(e.target.value));
 $('#set-sponsors').addEventListener('change', (e) => setSkipSponsors(e.target.checked));
