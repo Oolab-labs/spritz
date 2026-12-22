@@ -28,7 +28,10 @@ const COMMANDS = ['hello', 'load', 'play', 'pause', 'seek', 'stop',
   // send. The TV says why it is waiting instead of only spinning. An older TV ignores it.
   'download',
   // "You stopped here" (2026-12-15): the last film this TV played and where it stopped, or nothing to offer.
+  // "Continue watching" (2026-12-22): the same, followed by the other titles it played, each with an id.
   'lastwatched',
+  // The picture of one of those other titles, by its id. Sent after the list, one by one. An older TV ignores it.
+  'lastframe',
   // CH+ / CH− (2026-12-21): the episode the TV asked about, by name, or that there is none that way.
   'episode',
   // Episode picker (2026-12-21): the list of episodes beside the playing film, for the Episodes sheet.
@@ -50,6 +53,7 @@ const EVENTS = ['hello', 'ready', 'loaded', 'state', 'position', 'error', 'capab
   'activity',
   // "You stopped here" (2026-12-15): the viewer chose Resume or Start over on the card. Only that word: the Mac
   // opens what it offered to this TV, so a TV can never name a file. An older Mac ignores it.
+  // "Continue watching" (2026-12-22): also which title, by the id the Mac gave it, and Remove from list.
   'carryon',
   // Subtitle timing the viewer kept on the TV (2026-12-15), for the film it is playing. The Mac saves it where it
   // keeps its own subtitle delay. An older Mac ignores it.
@@ -79,7 +83,7 @@ const PRE_AUTH_ALLOWED = ['hello', 'pair.request', 'auth'];
 
 // Commands the hub must never send to a socket that has not authenticated. Media URLs are the ones
 // that matter: they are the private thing this channel hands out.
-const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext', 'download', 'lastwatched', 'episode', 'episodes', 'answer', 'nextbutton'];
+const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext', 'download', 'lastwatched', 'lastframe', 'episode', 'episodes', 'answer', 'nextbutton'];
 
 // The playback states a receiver may report. Kept small on purpose — a receiver that invents its
 // own vocabulary is a receiver the Mac cannot reason about generically.
@@ -184,8 +188,9 @@ const nextbutton = (sessionId, { mediaId, sec, title, queue, none, now } = {}) =
   none ? { mediaId, none: true } : { mediaId, sec, title: String(title || '').slice(0, 256), queue: !!queue }, now);
 const activity = (sessionId, { now } = {}) => envelope('activity', sessionId, {}, now);
 const away = (sessionId, { hidden, now } = {}) => envelope('away', sessionId, { hidden }, now);
-// from 'episode' (2026-12-21): a row of the offer's episode list, `play`.
-const carryon = (sessionId, { from, play, now } = {}) => envelope('carryon', sessionId, from === 'episode' ? { from, play } : { from }, now);
+// from 'episode' (2026-12-21): a row of the offer's episode list, `play`. 'remove': take the title off this TV's list.
+// `id`: which title of the offer. Without one it is the first, as from a TV app that knows only that one.
+const carryon = (sessionId, { from, play, id, now } = {}) => envelope('carryon', sessionId, Object.assign({ from }, from === 'episode' ? { play } : {}, id ? { id } : {}), now);
 const subdelay = (sessionId, { mediaId, sec, now } = {}) => envelope('subdelay', sessionId, { mediaId, sec }, now);
 // CH+ / CH−. To the TV: the episode's name, or { none: true }. From the TV: the direction and whether to play it.
 const episode = (sessionId, { dir, title, none, now } = {}) => envelope('episode', sessionId,
@@ -199,7 +204,7 @@ const episodesPlay = (sessionId, { mediaId, play, now } = {}) => envelope('episo
 const ANSWER = {
   request: ['carryon', 'episode', 'episodes', 'upnext', 'track'],
   working: ['opening', 'preparing'],
-  refused: ['playing', 'casting', 'changed'],
+  refused: ['playing', 'casting', 'changed', 'gone'], // gone: only for a title named by its id, so never to an older TV
   failed: ['open', 'download', 'prepare', 'stopped', 'replaced', 'vpn', 'track']
 };
 const answerOk = (m) => ANSWER.request.includes(m.request) && (m.state === 'working' ? ANSWER.working.includes(m.stage)
@@ -217,10 +222,38 @@ const episodeAsk = (sessionId, { dir, go, now } = {}) => envelope('episode', ses
 // say why its card went. An older TV ignores it.
 // `episodes` (2026-12-21), only with an offer: the folder's episode list ({ show, season, items, now }) for the card's
 // Episodes button. An older TV ignores it.
-const lastwatched = (sessionId, { kind, title, positionSec, durationSec, finished, at, frame, gone, episodes, now } = {}) => envelope('lastwatched', sessionId,
-  typeof title !== 'string' ? (typeof gone === 'string' && gone ? { gone: gone.slice(0, 256) } : {}) : Object.assign(kind === 'next' ? { kind, title, finished, at } : { title, positionSec, durationSec, at },
-    typeof frame === 'string' ? { frame } : {}, episodes && Array.isArray(episodes.items) ? { episodes: { show: episodes.show || '', season: episodes.season || '',
-      items: episodes.items.map((i) => ({ label: String(i.label || '').slice(0, 256), n: Number.isInteger(i.n) ? i.n : null })), now: episodes.now } } : {}), now);
+// `id` and `more` (2026-12-22): the other titles for "Continue watching", in the same shape, without their pictures
+// (lastframe). An older TV ignores them and shows the first one's card.
+const offered = ({ id, kind, title, positionSec, durationSec, finished, at, frame, episodes }) => Object.assign(id ? { id } : {},
+  kind === 'next' ? { kind, title, finished, at } : { title, positionSec, durationSec, at },
+  typeof frame === 'string' ? { frame } : {}, episodes && Array.isArray(episodes.items) ? { episodes: { show: episodes.show || '', season: episodes.season || '',
+    items: episodes.items.map((i) => ({ label: String(i.label || '').slice(0, 256), n: Number.isInteger(i.n) ? i.n : null })), now: episodes.now } } : {});
+const lastwatched = (sessionId, { gone, more, now, ...first } = {}) => envelope('lastwatched', sessionId,
+  typeof first.title !== 'string' ? (typeof gone === 'string' && gone ? { gone: gone.slice(0, 256) } : {})
+    : Object.assign(offered(first), Array.isArray(more) && more.length ? { more: more.map(offered) } : {}), now);
+const lastframe = (sessionId, { id, frame, now } = {}) => envelope('lastframe', sessionId, { id, frame }, now);
+const MAX_MORE = 32;
+const idOk = (v) => typeof v === 'string' && /^[0-9a-f]{8,64}$/.test(v);
+const episodesOk = (e) => !!e && typeof e === 'object' && Array.isArray(e.items) && e.items.length <= 300 && e.items.every((i) => i && typeof i.label === 'string' && i.label.length <= 256) &&
+  Number.isInteger(e.now) && e.now >= 0 && e.now < e.items.length && typeof e.show === 'string' && e.show.length <= 256 && typeof e.season === 'string' && e.season.length <= 64;
+// What is wrong with one offered title, or null.
+function offeredWrong(t) {
+  if (!t || typeof t !== 'object' || typeof t.title !== 'string' || t.title.length > 256 || !isFiniteNum(t.at)) return 'title';
+  if (has(t, 'kind') ? t.kind !== 'next' || typeof t.finished !== 'string' || t.finished.length > 64
+    : !isFiniteNum(t.positionSec) || !isFiniteNum(t.durationSec) || t.positionSec < 0 || t.durationSec <= 0 || t.positionSec >= t.durationSec) return 'place';
+  if (has(t, 'id') && !idOk(t.id)) return 'id';
+  if (has(t, 'episodes') && !episodesOk(t.episodes)) return 'episodes';
+  if (has(t, 'frame') && !require('./carry-frame').valid(t.frame)) return 'frame';
+  return null;
+}
+function lastwatchedWrong(m) {
+  if (!has(m, 'title')) return has(m, 'gone') && (typeof m.gone !== 'string' || m.gone.length > 256) ? 'gone' : ['kind', 'episodes', 'frame', 'more'].find((k) => has(m, k)) || null;
+  if (has(m, 'gone')) return 'gone';
+  const wrong = offeredWrong(m);
+  if (wrong || !has(m, 'more')) return wrong;
+  // The TV says which one by its id, so each needs one, the first too.
+  return !idOk(m.id) || !Array.isArray(m.more) || !m.more.length || m.more.length > MAX_MORE || m.more.some((t) => offeredWrong(t) || !has(t, 'id')) ? 'more' : null;
+}
 // mediaId: the film the news is about, so a report in flight when the film changes is not shown on the next one
 // (review 2026-12-15). Optional: an older Mac sends none.
 const download = (sessionId, { rate, sources, mediaId, now } = {}) => envelope('download', sessionId, { rate, sources, ...(typeof mediaId === 'string' ? { mediaId } : {}) }, now);
@@ -416,10 +449,10 @@ function parse(text) {
   if (m.type === 'nextbutton' && (typeof m.mediaId !== 'string' || !m.mediaId || (has(m, 'none') ? m.none !== true : !isFiniteNum(m.sec) || m.sec < 0) ||
     (has(m, 'title') && (typeof m.title !== 'string' || m.title.length > 256)) || (has(m, 'queue') && typeof m.queue !== 'boolean'))) return { ok: false, why: 'invalid nextbutton' };
   if (m.type === 'away' && typeof m.hidden !== 'boolean') return { ok: false, why: 'invalid away' };
-  if (m.type === 'carryon' && m.from !== 'resume' && m.from !== 'start' && !(m.from === 'episode' && Number.isInteger(m.play) && m.play >= 0 && m.play < 1000)) return { ok: false, why: 'invalid carryon' };
-  if (m.type === 'lastwatched' && has(m, 'episodes') && (!m.episodes || typeof m.episodes !== 'object' || !Array.isArray(m.episodes.items) || m.episodes.items.length > 300 ||
-    m.episodes.items.some((i) => !i || typeof i.label !== 'string' || i.label.length > 256) || !Number.isInteger(m.episodes.now) || m.episodes.now < 0 || m.episodes.now >= m.episodes.items.length ||
-    typeof m.episodes.show !== 'string' || m.episodes.show.length > 256 || typeof m.episodes.season !== 'string' || m.episodes.season.length > 64)) return { ok: false, why: 'invalid lastwatched episodes' };
+  if (m.type === 'carryon' && (has(m, 'id') && !idOk(m.id) || !['resume', 'start'].includes(m.from) && !(m.from === 'remove' && has(m, 'id')) &&
+    !(m.from === 'episode' && Number.isInteger(m.play) && m.play >= 0 && m.play < 1000))) return { ok: false, why: 'invalid carryon' };
+  if (m.type === 'lastwatched') { const wrong = lastwatchedWrong(m); if (wrong) return { ok: false, why: 'invalid lastwatched ' + wrong }; }
+  if (m.type === 'lastframe' && (!idOk(m.id) || !require('./carry-frame').valid(m.frame))) return { ok: false, why: 'invalid lastframe' };
   if (['carryon', 'episode', 'episodes', 'upnext', 'answer', 'cancel', 'load'].includes(m.type) && (has(m, 'req') ? !reqOk(m.req) : m.type === 'cancel')) return { ok: false, why: 'invalid req' };
   if (m.type === 'answer' && !answerOk(m)) return { ok: false, why: 'invalid answer' };
   if (m.type === 'episodes' && (has(m, 'play') ? (!Number.isInteger(m.play) || m.play < 0 || m.play > 9999) :
@@ -430,12 +463,6 @@ function parse(text) {
     (has(m, 'none') && typeof m.none !== 'boolean') || (has(m, 'title') && (typeof m.title !== 'string' || m.title.length > 256)))) return { ok: false, why: 'invalid episode' };
   if (m.type === 'subdelay' && (typeof m.mediaId !== 'string' || !m.mediaId || m.mediaId.length > 256 || !isFiniteNum(m.sec) || Math.abs(m.sec) > 30)) return { ok: false, why: 'invalid subdelay' };
   if (m.type === 'load' && has(m, 'subDelay') && (!isFiniteNum(m.subDelay) || Math.abs(m.subDelay) > 30)) return { ok: false, why: 'invalid load subDelay' };
-  if (m.type === 'lastwatched' && has(m, 'kind') && (m.kind !== 'next' || typeof m.title !== 'string' || m.title.length > 256 ||
-    typeof m.finished !== 'string' || m.finished.length > 64 || !isFiniteNum(m.at))) return { ok: false, why: 'invalid lastwatched' };
-  if (m.type === 'lastwatched' && has(m, 'title') && !has(m, 'kind') && (typeof m.title !== 'string' || m.title.length > 256 || !isFiniteNum(m.positionSec) || !isFiniteNum(m.durationSec) ||
-    m.positionSec < 0 || m.durationSec <= 0 || m.positionSec >= m.durationSec || !isFiniteNum(m.at))) return { ok: false, why: 'invalid lastwatched' };
-  if (m.type === 'lastwatched' && has(m, 'gone') && (has(m, 'title') || typeof m.gone !== 'string' || m.gone.length > 256)) return { ok: false, why: 'invalid lastwatched gone' };
-  if (m.type === 'lastwatched' && has(m, 'frame') && !require('./carry-frame').valid(m.frame)) return { ok: false, why: 'invalid lastwatched frame' };
   if (m.type === 'download' && (!isFiniteNum(m.rate) || m.rate < 0 || !Number.isInteger(m.sources) || m.sources < 0 || m.sources > 100000 || (has(m, 'mediaId') && (typeof m.mediaId !== 'string' || m.mediaId.length > 256)))) return { ok: false, why: 'invalid download' };
   if (m.type === 'position' && has(m, 'seeking') && typeof m.seeking !== 'boolean') return { ok: false, why: 'invalid seeking' };
   if (m.type === 'position' && has(m, 'paused') && typeof m.paused !== 'boolean') return { ok: false, why: 'invalid paused' };
@@ -448,6 +475,6 @@ module.exports = {
   PROTOCOL_VERSION, STATES, PRE_AUTH_ALLOWED, POST_AUTH_ONLY,
   pairChallenge, pairAccepted, pairDeclined, auth, authOk, authFailed,
   envelope, parse, serialize,
-  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, nextbutton, activity, away, download, lastwatched, carryon, subdelay, episode, episodeAsk, episodes, episodesPlay, answer, answerOk, ANSWER, cancel,
+  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, nextbutton, activity, away, download, lastwatched, lastframe, carryon, subdelay, episode, episodeAsk, episodes, episodesPlay, answer, answerOk, ANSWER, cancel,
   helloFrom, loaded, state, position, error, capabilities
 };

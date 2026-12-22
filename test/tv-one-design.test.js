@@ -58,14 +58,14 @@ test('one button: 76 high, 36 at the sides, 30 px words', () => {
   assert.deepEqual([b.get('height'), b.get('padding'), b.get('border-radius'), real(b.get('font')), b.get('background')], ['76px', '0 36px', '38px', '600 30px/40px "LG Smart UI", -apple-system, "Helvetica Neue", Arial, sans-serif', 'var(--fill)']);
   const f = rules.find((r) => r.sel === 'button:focus');
   assert.deepEqual([f.get('background'), f.get('color')], ['var(--ink)', 'var(--on-ink)']);
-  // A row, an icon and a sample are buttons too. A row and an icon are as high as any other.
-  assert.deepEqual(others.filter((r) => /button|#nextep$|\.pp$/.test(r.sel) && !/\.cells|#style-|:focus|\.g|svg/.test(r.sel) && r.get('height') && r.get('height') !== '76px').map((r) => r.sel + ' ' + r.get('height')), []);
+  // A row, an icon and a sample are buttons too. A row and an icon are as high as any other. A film in the row on home is a picture.
+  assert.deepEqual(others.filter((r) => /button|#nextep$|\.pp$/.test(r.sel) && !/\.cells|#style-|:focus|\.g|svg|^#rail button$/.test(r.sel) && r.get('height') && r.get('height') !== '76px').map((r) => r.sel + ' ' + r.get('height')), []);
 });
 
 test('one panel: every card, the timing and the messages have the same place, width and look', () => {
   const card = rules.find((r) => r.sel === '.card');
   assert.deepEqual(['right', 'top', 'width', 'padding', 'border-radius', 'background'].map((p) => real(card.get(p))), ['128px', '184px', '660px', '28px 32px', '24px', 'rgba(18,19,26,.95)']);
-  for (const id of ['track-panel', 'set-panel', 'ep-panel', 'style-panel', 'nudge', 'note']) {
+  for (const id of ['track-panel', 'set-panel', 'ep-panel', 'style-panel', 'nudge', 'note', 'eplist']) {
     assert.match(markup, new RegExp(`<div id="${id}" class="card[ "]`), id);
     assert.deepEqual(rules.filter((r) => r.sel === '#' + id && /(^|;)\s*(right|left|top|width|padding|border-radius|background):/.test(r.body)).map((r) => r.body), [], id + ' has a look of its own');
   }
