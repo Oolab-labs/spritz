@@ -128,6 +128,8 @@ app.whenReady().then(async () => {
     for (const [sizes, measure] of [[SIZES, MEASURE], [MESSAGE_SIZES, MESSAGES]]) for (const [w, h] of sizes) {
       win.setContentSize(w, h);
       await win.loadFile(file);
+      // Measure where things end up. Under Reduce Motion every change takes 0.01 ms, longer than it takes to measure it.
+      await win.webContents.insertCSS('*, *::before, *::after { transition: none !important; animation: none !important; }');
       await new Promise((r) => setTimeout(r, 250));
       const r = await win.webContents.executeJavaScript(measure);
       for (const p of r.problems) problems.push(w + '×' + h + ' — ' + p);
