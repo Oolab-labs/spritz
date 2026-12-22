@@ -2257,7 +2257,7 @@ async function episodeTarget(dir) {
   }
   if (!currentLocalPath) return null;
   const info = await soda.fsSiblings(currentLocalPath).catch(() => null);
-  const p = !info ? null : dir === 'next' ? info.next : (info.index > 0 ? info.dir + '/' + info.files[info.index - 1] : null);
+  const p = info && (dir === 'next' ? info.next : info.prev);
   // Opened as the folder's next episode is, so the hand-off to the TV survives the open.
   return p ? { title: titleFromSrc(p), go: () => routeSource(p, false, { autoNext: true }) } : null;
 }
