@@ -479,7 +479,7 @@ module.exports = function createTorrent(send, opts = {}) {
           files: torrent.files.map((f, i) => ({ index: i, name: f.name, length: f.length, playable: isPlayable(f) }))
         });
         progressTimer = setInterval(() => { if (gen === generation && active === torrent) emitProgress(); }, 1000);
-        if (playable.length === 1) { armStall(torrent); startServerAndPlay(playable[0]); }
+        if (playable.length === 1) { armStall(torrent, playable[0]); startServerAndPlay(playable[0]); }
         else if (playable.length === 0) send('torrent:error', { message: 'No playable video found in this torrent.' });
         // >1 → wait for selectFile from the renderer's file picker
       }
@@ -598,26 +598,26 @@ module.exports = function createTorrent(send, opts = {}) {
   // the play position: that is time against bytes, minutes out, and a TV need not report it.
   const fetchedAny = (torrent) => torrent.downloaded > (hadAlready.get(torrent) || 0);
   function endStall() { clearTimeout(stallTimer); stallTimer = null; }
-  function armStall(torrent) {
+  function armStall(torrent, file) {
     endStall(); // the wait of the episode picked before is not this one's
     if (fetchedAny(torrent)) return;
     const gen = generation;
     stallTimer = setTimeout(() => {
-      if (gen === generation && active === torrent && !fetchedAny(active)) {
+      if (gen === generation && active === torrent && !fetchedAny(active) && !(file.progress >= 1)) { // all here: nobody is needed
         console.error('[torrent] stalled — 0 bytes');
         send('torrent:error', { message: 'Connected but no data is downloading — no seeders available for this torrent.' });
       }
     }, STALL_TIMEOUT);
   }
 
-  // The Mac's player has `url` open, whatever screen it goes on to. It may still be reporting the episode before.
+  // The Mac's player, or a TV, has `url` open. The player may still be reporting the episode before.
   function opened(url) { if (url && url === readyUrl) endStall(); }
 
   // `next`: the episode after this one, when the window knows it (not in a shuffled queue).
   function selectFile(index, next) {
     if (!active || !active.files[index]) return;
     upcoming = Number.isInteger(next) ? active.files[next] || null : null;
-    armStall(active); startServerAndPlay(active.files[index]);
+    armStall(active, active.files[index]); startServerAndPlay(active.files[index]);
   }
 
   // Changing episode took 8 to 32 s (2026-12-22, on the TV), most of it waiting for the next file's first pieces and for
