@@ -23,7 +23,7 @@ test('episode keys round-trip and leave plain sources alone', () => {
 const classList = () => ({ add() {}, remove() {}, toggle() {}, contains: () => false });
 function torrentHarness({ pendingFile = null } = {}) {
   let onMeta; const calls = [], removed = [];
-  const ctx = { SpritzEpisodeKey: EK, torrentActive: true, torrentQueue: [], torrentIdx: -1, torrentBase: MAGNET, pendingTorrentFile: pendingFile,
+  const ctx = { SpritzEpisodeKey: EK, engine: 'mpv', torrentActive: true, torrentQueue: [], torrentIdx: -1, torrentBase: MAGNET, pendingTorrentFile: pendingFile,
     currentKey: MAGNET, currentTitle: 'Show.S01.1080p', lastSaveT: 9, resumeReady: true, advancing: false, st: { ended: false }, flushProgress() {},
     playerTitle: { textContent: '' }, hideResume() {}, clearTorrentNotice() {}, syncNavButtons() {}, showSpinner() {},
     torrentFileOrder: new Intl.Collator(undefined, { numeric: true }), // module scope, just above the sliced block

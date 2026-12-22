@@ -75,7 +75,7 @@ test('a new cast takes the lock again', () => {
 
 test('another episode of the torrent takes the lock again', () => {
   const p = powerLog();
-  const ctx = { advancing: false, st: { ended: true }, flushProgress() {}, torrentQueue: [{ index: 3, name: 'b.mkv' }], torrentIdx: 0, torrentBase: null, clearTorrentNotice() {}, syncNavButtons() {},
+  const ctx = { engine: 'mpv', advancing: false, st: { ended: true }, flushProgress() {}, torrentQueue: [{ index: 3, name: 'b.mkv' }], torrentIdx: 0, torrentBase: null, clearTorrentNotice() {}, syncNavButtons() {},
     soda: { power: p.power, torrent: { selectFile() {} } } };
   vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(slice('function selectTorrentFile(index) {', '\nconst seekBuffered'), ctx);
