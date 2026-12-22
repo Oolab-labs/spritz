@@ -2034,7 +2034,7 @@ async function leaveReceiver(resumeLocal, holdTv) {
   let result;
   try { result = await soda.receiver.command(owner.id, 'stop'); } catch (e) { result = { ok: false }; }
   if (activeReceiver !== owner || request !== receiverSelection) return;
-  if (resumeLocal && (!result || !result.ok)) { toast('Could not stop receiver; retry Return to Mac', 3500, 'error'); return; }
+  if (resumeLocal && !(result && (result.ok || result.away))) { toast('Could not stop receiver; retry Return to Mac', 3500, 'error'); return; }
   activeReceiver = null;
   setPlaybackEngine('mpv'); document.body.classList.remove('casting'); castOverlay.classList.add('hidden');
   volSlider.disabled = muteBtn.disabled = false;

@@ -757,6 +757,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         desired.delete(receiverId);
         if (lan && typeof lan.cancelActive === 'function') { try { lan.cancelActive(); } catch (e) {} }
         log(R.short(receiverId) + ' stopped while away; it will not be sent the film again');
+        return { ok: false, away: true, why: 'receiver is not connected' }; // away: nothing left to retry, the film is let go
       }
       return { ok: false, why: 'receiver is not connected' };
     }
