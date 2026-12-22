@@ -51,7 +51,7 @@ function page() {
 }
 const OFFER = { type: 'lastwatched', title: 'Haunted Hotel · S02E06', positionSec: 1116, durationSec: 1501, at: Date.UTC(2026, 11, 21, 11), episodes: EPS };
 
-test('the card gets Episodes only with a list; the list shows the show, the count and the rows', () => {
+test('home gets Episodes only with a list; the panel shows the show and the rows, beside the film', () => {
   const p = page();
   p.ctx.offer(Object.assign({}, OFFER, { episodes: undefined }));
   assert.equal(p.els['carry-eps'].hidden, true);
@@ -59,10 +59,9 @@ test('the card gets Episodes only with a list; the list shows the show, the coun
   assert.equal(p.els['carry-eps'].hidden, false);
   p.ctx.openList();
   assert.equal(p.els.eplist.hidden, false);
-  assert.equal(p.els['eplist-show'].textContent, 'Haunted Hotel');
-  assert.equal(p.els['eplist-meta'].textContent, 'Season 2 · 8 episodes');
-  assert.equal(p.els['eplist-rows'].children.length, 8);
-  assert.equal(p.els['carry'].hidden, true, 'the list replaces the card while it is up');
+  assert.equal(p.els['eplist-head'].textContent, 'Haunted Hotel · Season 2');
+  assert.equal(p.els['eplist-options'].children.length, 8);
+  assert.equal(p.els['carry'].hidden, false, 'the film stays beside it');
 });
 
 test('OK on the stopped episode resumes it; Back returns to the card', () => {
@@ -84,7 +83,7 @@ test('OK on another episode asks for that row and the card says it is starting t
   assert.deepEqual(p.sent, [{ type: 'carryon', body: { from: 'episode', play: 6 } }]);
   assert.equal(p.els['carry-name'].textContent, 'Episode 7');
   assert.equal(p.els['carry-resume'].textContent, 'Starting…');
-  assert.equal(p.els['carry-p'].hidden, true, 'no progress bar for another episode');
+  assert.equal(p.els['carry-p'].style.visibility, 'hidden', 'no progress bar for another episode, and its place is kept');
   assert.equal(p.els['carry-eps'].hidden, true);
   p.ctx.key('ok'); p.ctx.press('resume');
   assert.equal(p.sent.length, 1, 'nothing more is asked while starting');
@@ -92,20 +91,19 @@ test('OK on another episode asks for that row and the card says it is starting t
 
 test('markup: the button on the card and the list screen', () => {
   assert.match(html, /<button id="carry-start" type="button">Start over<\/button><button id="carry-eps" type="button" hidden>Episodes<\/button>/);
-  assert.match(html, /<div id="eplist" class="body" hidden>/);
+  assert.match(html, /<div id="eplist" class="card" hidden role="dialog"/, 'the panel every list opens in');
   assert.match(html, /<script src="episode-list\.js"><\/script>/);
 });
 
-// Seen on the LG (2026-12-21, Haunted Hotel S02): "Episode 3 · The Witch" wrapped to two lines on the focused row,
-// beside "You stopped here". A row is one line: the name ends in an ellipsis instead, and rows span the column.
-test('a row is one line: the name gets an ellipsis, the row the column width', () => {
+// Seen on the LG (2026-12-21): a long episode name wrapped to two lines on the focused row. A row is one line: the name
+// ends in an ellipsis instead. The rule is every panel's.
+test('a row is one line: the name gets an ellipsis', () => {
   const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
   const rule = (sel) => { const i = css.indexOf(sel + ' {'); assert.ok(i >= 0, sel); return css.slice(i, css.indexOf('}', i)); };
-  assert.match(rule('#eplist .eprows button'), /width: 100%/);
-  assert.match(rule('#eplist'), /right: var\(--safe\); width: auto;/, 'the list spans the screen, not the .body box (1200 px)');
-  const name = rule('#eplist .eprows button .ep-name');
-  for (const d of [/white-space: nowrap/, /overflow: hidden/, /text-overflow: ellipsis/, /min-width: 0/]) assert.match(name, d);
-  assert.match(html, /name\.className = 'ep-name'; name\.textContent = r\.label;/);
+  for (const d of [/overflow: hidden/, /text-overflow: ellipsis/, /min-width: 0/]) assert.match(rule('  .track-name'), d);
+  assert.match(rule('  button'), /white-space: nowrap/);
+  const p = page(); p.ctx.offer(OFFER); p.ctx.openList();
+  assert.deepEqual(p.els['eplist-options'].children[0].children.map((c) => c.className), ['check', 'track-name', 'track-detail']);
 });
 
 // Review 2026-12-21 #2: the list stayed up (status hidden, remote captured) after a disconnect or a refusal.

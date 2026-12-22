@@ -25,4 +25,5 @@ function markMissing(entries, exists = fileExists, timeoutMs = CHECK_TIMEOUT_MS)
     return present ? e : Object.assign({}, e, { missing: true });
   }));
 }
-module.exports = { markMissing };
+// Resolves once the disk has answered for this file, however long that takes: whether it is there.
+module.exports = { markMissing, answers: (p) => fileExists(p) };

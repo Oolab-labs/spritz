@@ -722,45 +722,41 @@ if (!gotLock) {
       return await credits.onThisMac(k.src) ? k.src : false;
     }
   });
-  // "You stopped here" on the TV (receiver-last.js): the last film each TV played, offered while it can still resume.
+  // "You stopped here" on the TV (receiver-last.js): what each TV played, offered while it can still resume.
   const receiverLast = require('./receiver-last');
-  const carryFrames = require('./carry-frame').createCache(8);
+  const carryFrames = require('./carry-frame').createCache(16);
   const lastStore = receiverLast.createStore(path.join(app.getPath('userData'), 'receiver-last.json'));
-  // What this TV is offered and what Resume / Play opens (receiver-last.js choose()): a place to resume, or "Up next".
-  function lastWatchedChoice(receiverId) {
-    return receiverLast.choose(lastStore.get(receiverId), {
+  const READY_LIST_MS = 1500; // an episode list waits this long for a folder at most
+  // What each TV is offered and what its answer opens: "Continue watching", or the card for one title.
+  const tvOffers = require('./receiver-continue').create({
+    store: lastStore,
+    // A place to resume, or "Up next" (receiver-last.js choose()).
+    choose: (e, slow) => receiverLast.choose(e, {
       historyGet: (k) => history.get(k),
       finished: finishedOf,
-      check: async (src) => ((await markMissing([{ src }]))[0]) || {},
-      nextLocal: async (p) => { const s = await siblingsOf(p); return s && s.next ? { key: s.next, title: path.basename(s.next) } : null; },
-      frame: (p, sec) => carryFrames.frame(p, sec, { spawn, ffmpeg: FFMPEG })
-    });
-  }
-  // The film this TV was offered, by name, if it has left the Mac (moved, deleted, drive unplugged); else null.
-  async function goneTitle(receiverId) {
-    const e = lastStore.get(receiverId);
-    if (!e) return null;
-    const src = require('../renderer/episode-key').split(e.key).src;
-    const c = await markMissing([{ src }]).then((r) => r[0] || {}).catch(() => ({}));
-    return c.missing ? receiverLast.displayTitle(e.title || path.basename(String(src))) : null;
-  }
-  // What each TV's card offered in its Episodes list: a pick maps to those rows, not to the folder as it is when
-  // OK is pressed (review 2026-12-21 #3).
-  const readyOffered = new Map();
-  const READY_LIST_MS = 1500; // the card's episode list waits this long for a folder at most
-  async function lastWatchedOffer(receiverId) {
-    const c = await lastWatchedChoice(receiverId);
-    if (c) maybePrefetchOffer(c); // opt-in: start fetching it before Resume is pressed
-    readyOffered.delete(receiverId);
-    if (!c) return null;
-    if (c.slow) return c.offer; // a share found slow: the card now, without an episode list (review 2026-12-21 #4)
-    // The folder's episodes, for the card's Episodes button (mockup episodes A/B). Never holds the offer back.
-    const noted = lastStore.get(receiverId);
-    const offered = await readyEpisodes.offerFor(c.key, siblingsOf, noted && noted.pack, { timeoutMs: READY_LIST_MS }).catch(() => null);
-    if (!offered) return c.offer;
-    readyOffered.set(receiverId, offered);
-    return Object.assign({}, c.offer, { episodes: offered.list });
-  }
+      check: async (src) => slow ? { slow: true } : ((await markMissing([{ src }]))[0]) || {},
+      nextLocal: async (p) => { const s = await siblingsOf(p); return s && s.next ? { key: s.next, title: path.basename(s.next) } : null; }
+    }),
+    // The folder's or the pack's episodes, for the Episodes button (mockup episodes A/B).
+    episodes: (key, pack) => readyEpisodes.offerFor(key, siblingsOf, pack, { timeoutMs: READY_LIST_MS }),
+    picture: ({ file, sec }) => carryFrames.frame(file, sec, { spawn, ffmpeg: FFMPEG }),
+    over: (key) => finishedOf(history.get(key)) === 'known',
+    awake: (e) => require('./recent-files').answers(require('../renderer/episode-key').split(e.key).src),
+    again: (id) => { if (receivers) receivers.announceLast(id); },
+    // Left the Mac: moved, deleted, its drive unplugged.
+    gone: async (e) => {
+      const src = require('../renderer/episode-key').split(e.key).src, c = (await markMissing([{ src }]))[0];
+      return c.missing ? receiverLast.displayTitle(e.title || path.basename(String(src))) : null;
+    },
+    newest: (choice) => maybePrefetchOffer(choice) // opt-in: start fetching it before Resume is pressed
+  });
+  // Settings, "Continue watching on the TV" (the window owns it). Until the window has said so, only the last title.
+  let continueOnTv = false;
+  ipcMain.on('receiver:continue-setting', (_e, { on } = {}) => {
+    if (continueOnTv === !!on) return;
+    continueOnTv = !!on;
+    try { for (const t of receivers ? receivers.targets() : []) receivers.announceLast(t.id); } catch (e) {} // a TV on its home screen follows
+  });
   ipcMain.on('receiver:note-last', (_e, { receiverId, key, title, next, pack } = {}) => {
     try { lastStore.note(String(receiverId || ''), String(key || ''), String(title || ''), Date.now(), next && typeof next === 'object' ? { key: String(next.key || ''), title: String(next.title || '') } : null, Array.isArray(pack) ? pack : null); } catch (e) {}
   });
@@ -912,7 +908,7 @@ if (!gotLock) {
     try {
       const id = String(receiverId || '');
       retireReceiverRequest(id);
-      lastStore.forget(id); // a TV that is removed keeps no record of what was watched on it
+      lastStore.forget(id); tvOffers.forget(id); // a TV that is removed keeps no record of what was watched on it
       const r = startReceivers().revoke(id); return { ok: !!r.ok, why: r.why || null };
     }
     catch (e) { return { ok: false, why: e.message }; }
@@ -2243,7 +2239,8 @@ if (!gotLock) {
       // A Stop there clears the shared server. Not while another kind of screen reads the film from it.
       lan: { ...lan, cancelActive: () => { if (castEngine === 'mpv') lan.cancelActive(); } },
       macName: () => macName,
-      lastWatched: (receiverId) => lastWatchedOffer(receiverId),
+      lastWatched: (receiverId) => tvOffers.offer(receiverId, continueOnTv),
+      lastPictures: (receiverId, send) => tvOffers.pictures(receiverId, send),
       onSelectTrack: (receiverId, arg) => switchReceiverAudio(receiverId, arg),
       onLog: (m) => { try { console.log('[spritz] ' + new Date().toISOString() + ' ' + m); } catch (e) {} }
     });
@@ -2265,8 +2262,8 @@ if (!gotLock) {
     receivers.on('episode', (e) => send('receiver-event', { type: 'episode', receiverId: e.receiverId, dir: e.dir, go: e.go, req: e.req }));
     receivers.on('cancel', (e) => send('receiver-event', { type: 'cancel', receiverId: e.receiverId, req: e.req }));
     receivers.on('activity', (e) => send('receiver-event', { type: 'activity', receiverId: e.receiverId }));
-    // "You stopped here": the TV chose Resume or Start over. The film is the one this Mac offered that TV, checked
-    // again now; if it can no longer be offered, the TV is told so (its card goes) instead of being sent anything.
+    // "You stopped here" and "Continue watching": the TV chose Resume, Start over, an episode or Remove from list. The
+    // film is one this Mac offered that TV, checked again now; if it can no longer be opened, the TV is told so.
     // Subtitle timing kept on the TV: saved where the Mac keeps its own, so the Mac and the next episode use it.
     // A subtitle the viewer chose on the TV (or sent from the Mac) is the show's language from now on (2026-12-17).
     // The renderer saves it, under the same show key as a choice in the Mac's own menu.
@@ -2279,15 +2276,10 @@ if (!gotLock) {
       if (save) try { history.setPref(save.key, save.pref); } catch (err) {}
     });
     receivers.on('carryon', async (e) => {
-      const chosen = await lastWatchedChoice(e.receiverId).catch(() => null);
-      if (!chosen) { receivers.announceLast(e.receiverId, { gone: await goneTitle(e.receiverId) }); return; }
-      if (e.from === 'episode') { // a row of the offer's episode list: that file, at its saved spot if it has one and isn't over
-        const pick = readyEpisodes.pickOffered(readyOffered.get(e.receiverId), chosen.key, e.play);
-        if (!pick) { receivers.command(e.receiverId, 'answer', { request: 'carryon', state: 'refused', reason: 'changed', req: e.req }); receivers.announceLast(e.receiverId); return; }
-        send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: pick.key, title: pick.title, resume: finishedOf(history.get(pick.key)) !== 'known', req: e.req });
-        return;
-      }
-      send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: chosen.key, title: chosen.offer.title, resume: chosen.next ? true : e.from === 'resume', req: e.req });
+      const r = await tvOffers.request(e.receiverId, e);
+      if (r.key) { send('receiver-event', { type: 'carryon', receiverId: e.receiverId, key: r.key, title: r.title, resume: r.resume, req: e.req }); return; }
+      if (r.refused) receivers.command(e.receiverId, 'answer', { request: 'carryon', state: 'refused', reason: r.refused, req: e.req });
+      receivers.announceLast(e.receiverId, { gone: r.gone });
     });
     receivers.on('track-request-error', (e) => send('receiver-event', { type: 'track-error', ...e }));
     receivers.on('pairing', (pending) => send('receiver-event', { type: 'pairing', pending }));

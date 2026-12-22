@@ -164,6 +164,8 @@ contextBridge.exposeInMainWorld('soda', {
     command: (receiverId, command, arg) => ipcRenderer.invoke('receiver:command', { receiverId, command, arg }),
     // "You stopped here": the film now playing on this TV, by its history key (main/receiver-last.js).
     noteLast: (receiverId, key, title, next, pack) => ipcRenderer.send('receiver:note-last', { receiverId, key, title, next, pack }),
+    // Settings, "Continue watching on the TV": on, each TV lists what it played; off, only the last film.
+    continueSetting: (on) => ipcRenderer.send('receiver:continue-setting', { on: !!on }),
     // targets | pairing | position | error
     onEvent: (cb) => {
       const h = (_e, ev) => cb(ev);

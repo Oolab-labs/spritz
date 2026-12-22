@@ -1,14 +1,19 @@
 'use strict';
-// "You stopped here" (2026-12-15, mockup next/tv-next.html `carryon`). The Mac remembers the last film played on
-// each Spritz TV: its history key (the same key Continue Watching uses, so a season-pack episode stays itself), its
-// title and when. Where to resume comes from history, not from here, so there is one place a position lives.
-// One small JSON file; a file that cannot be read is kept aside, never overwritten.
+// "You stopped here" (2026-12-15, mockup next/tv-next.html `carryon`) and "Continue watching" (2026-12-22, mockup
+// up-to-par `continue`) on the TV. The Mac remembers what was played on each Spritz TV, one entry per title: its history
+// key (the same key Continue Watching uses, so a season-pack episode stays itself), its title and when. Where to resume
+// comes from history, not from here, so there is one place a position lives.
+// One small JSON file; a file that cannot be read is kept aside, never overwritten. The last title keeps the shape it
+// had when it was the only one, with the others in `more`, so an older Spritz still reads the file.
 const fs = require('fs');
+const path = require('path');
 const crypto = require('crypto');
 const { finishedBy } = require('./finished');
+const { parse } = require('./series-next');
 const { split } = require('../renderer/episode-key');
 
 const MAX_TVS = 32;
+const MAX_TITLES = 20; // per TV. It shows 8 (receiver-continue.js); the others fill in for what can't be offered now
 const str = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
 
 const MAX_PACK = 500;
@@ -26,12 +31,26 @@ function entry(v) {
   return e;
 }
 
+// What is one title: a torrent with all its files, one show's episodes in a folder, anything else by itself.
+function titleOf(e) {
+  const { src } = split(e.key);
+  const hash = /^magnet:.*?\bxt=urn:btih:([a-z0-9]+)/i.exec(src); // the same torrent, however its link was written
+  if (hash) return hash[1].toLowerCase();
+  if (!src.startsWith('/') || /\.torrent$/i.test(src)) return src;
+  const p = parse(path.basename(src));
+  return p && /^(se|ep)\|/.test(p.key) ? path.dirname(src) + '/' + p.key : src;
+}
+
 function createStore(file) {
-  let data = {}, writable = true;
+  const data = new Map(); // receiverId -> its titles, the last one played first
+  let writable = true;
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new SyntaxError('not an object');
-    for (const [id, v] of Object.entries(parsed)) { const e = entry(v); if (str(id, 128) && e) data[id] = e; }
+    for (const [id, v] of Object.entries(parsed)) {
+      const e = entry(v);
+      if (str(id, 128) && e) data.set(id, [e, ...(Array.isArray(v.more) ? v.more : []).map(entry).filter(Boolean)].slice(0, MAX_TITLES));
+    }
   } catch (e) {
     if (e.code !== 'ENOENT') {
       try { fs.copyFileSync(file, file + '.invalid-' + crypto.randomBytes(6).toString('hex'), fs.constants.COPYFILE_EXCL); }
@@ -41,31 +60,42 @@ function createStore(file) {
   function flush() {
     if (!writable) return false;
     const tmp = file + '.tmp-' + crypto.randomBytes(6).toString('hex');
-    try { fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, file); return true; }
+    const all = Object.fromEntries([...data].map(([id, [e, ...more]]) => [id, more.length ? { ...e, more } : e]));
+    try { fs.writeFileSync(tmp, JSON.stringify(all)); fs.renameSync(tmp, file); return true; }
     catch (e) { try { fs.unlinkSync(tmp); } catch (err) {} return false; }
   }
   function note(receiverId, key, title, at, next, pack) {
     const e = entry({ key, title: typeof title === 'string' ? title.slice(0, 256) : '', at, next, pack });
     if (!str(receiverId, 128) || !e) return false;
-    data[receiverId] = e;
-    const ids = Object.keys(data);
+    const others = (data.get(receiverId) || []).filter((o) => titleOf(o) !== titleOf(e));
+    data.set(receiverId, [e, ...others].slice(0, MAX_TITLES));
+    const ids = [...data.keys()];
     if (ids.length > MAX_TVS) {
-      ids.sort((a, b) => data[a].at - data[b].at);
-      for (const id of ids.slice(0, ids.length - MAX_TVS)) delete data[id];
+      ids.sort((a, b) => data.get(a)[0].at - data.get(b)[0].at);
+      for (const id of ids.slice(0, ids.length - MAX_TVS)) data.delete(id);
     }
     return flush();
   }
   // This film ran to its end. Its place leaves history then, so this is all that is left to say the next one may be offered.
   function ended(key) {
-    const tvs = Object.values(data).filter((e) => e.key === key && !e.ended);
-    for (const e of tvs) e.ended = true;
-    return tvs.length > 0 && flush();
+    const over = [...data.values()].flat().filter((e) => e.key === key && !e.ended);
+    for (const e of over) e.ended = true;
+    return over.length > 0 && flush();
+  }
+  // "Remove from list" on the TV: this title, on this TV only. Its place in history stays.
+  function remove(receiverId, e) {
+    const list = data.get(receiverId) || [], left = list.filter((o) => titleOf(o) !== titleOf(e));
+    if (left.length === list.length) return false;
+    if (left.length) data.set(receiverId, left); else data.delete(receiverId);
+    return flush();
   }
   return {
     note,
     ended,
-    get: (receiverId) => (Object.prototype.hasOwnProperty.call(data, receiverId) ? Object.assign({}, data[receiverId]) : null),
-    forget: (receiverId) => { delete data[receiverId]; return flush(); },
+    remove,
+    get: (receiverId) => (data.has(receiverId) ? Object.assign({}, data.get(receiverId)[0]) : null),
+    list: (receiverId) => (data.get(receiverId) || []).map((e) => Object.assign({}, e)),
+    forget: (receiverId) => { data.delete(receiverId); return flush(); },
     flush
   };
 }
@@ -96,8 +126,9 @@ const NEXT_FRAME_SEC = 90; // a frame from early in an episode nobody has watche
 //   pack's from what the window noted.
 // - Otherwise a place worth resuming: "You stopped here" (offer() below), with a frame for a local file. Also when it is
 //   only a guess that the film is over and nothing follows it; not when it is known to be.
+// `still`: where a picture of it would come from ({ file, sec }), or null: only a file on this Mac has one.
 // deps: historyGet(key), finished(place) -> 'known' | 'guess' | null, check(src) -> { missing, slow },
-// nextLocal(path) -> { key, title } | null, frame(path, sec).
+// nextLocal(path) -> { key, title } | null, frame(path, sec), which may be left out: then nothing is grabbed here.
 async function choose(e, deps) {
   if (!e) return null;
   const hist = deps.historyGet(e.key);
@@ -109,9 +140,10 @@ async function choose(e, deps) {
   if (next || over === 'known') return next;
   const resume = offer(e, hist, !!c.missing);
   if (!resume) return null;
-  const frame = local(src) && !c.slow ? await deps.frame(src, resume.positionSec) : null;
+  const still = local(src) && !c.slow ? { file: src, sec: resume.positionSec } : null;
+  const frame = still && deps.frame ? await deps.frame(still.file, still.sec) : null;
   if (frame) resume.frame = frame;
-  return { offer: resume, key: e.key, next: false, slow: !!c.slow };
+  return { offer: resume, key: e.key, next: false, slow: !!c.slow, still };
 }
 
 // "Up next" after a finished film, or null when nothing follows it.
@@ -125,9 +157,10 @@ async function nextOf(e, hist, src, c, deps, local) {
   if (nc.missing) return null;
   const lastTitle = displayTitle(e.title || (hist && hist.title) || '');
   const out = { kind: 'next', title: displayTitle(next.title).slice(0, 256), finished: (episodeCode(lastTitle) || lastTitle).slice(0, 64), at: e.at };
-  const frame = local(nsrc) && !nc.slow ? await deps.frame(nsrc, NEXT_FRAME_SEC) : null;
+  const still = local(nsrc) && !nc.slow ? { file: nsrc, sec: NEXT_FRAME_SEC } : null;
+  const frame = still && deps.frame ? await deps.frame(still.file, still.sec) : null;
   if (frame) out.frame = frame;
-  return { offer: out, key: next.key, next: true, slow: !!nc.slow };
+  return { offer: out, key: next.key, next: true, slow: !!nc.slow, still };
 }
 
 // What the TV is offered, or null. The same rule Continue Watching follows: a place worth resuming (not in the
@@ -140,4 +173,4 @@ function offer(e, hist, missing) {
   return { title: displayTitle(title).slice(0, 256), positionSec: pos, durationSec: dur, at: e.at };
 }
 
-module.exports = { createStore, offer, choose, displayTitle, episodeCode, MAX_TVS };
+module.exports = { createStore, titleOf, offer, choose, displayTitle, episodeCode, MAX_TVS, MAX_TITLES };

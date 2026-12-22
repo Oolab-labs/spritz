@@ -71,6 +71,6 @@ test('the Mac wires it: the renderer notes the film it sends to a TV, main answe
   assert.match(pre, /noteLast: \(receiverId, key, title, next, pack\) => ipcRenderer\.send\('receiver:note-last', \{ receiverId, key, title, next, pack \}\)/);
   const main = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
   assert.match(main, /ipcMain\.on\('receiver:note-last'/);
-  assert.match(main, /lastWatched: \(receiverId\) => lastWatchedOffer\(receiverId\)/);
+  assert.match(main, /lastWatched: \(receiverId\) => tvOffers\.offer\(receiverId, continueOnTv\)/);
   assert.match(main, /receivers\.announceLast\(receiverId\)/);
 });

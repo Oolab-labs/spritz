@@ -78,7 +78,7 @@ test('after a minute with no film the card comes back, says the Mac did not star
   assert.equal(p.els.carry.hidden, false);
   assert.equal(p.els['carry-resume'].textContent, 'Resume');
   assert.equal(p.els['carry-start'].hidden, false);
-  assert.match(p.els['carry-when'].textContent, /didn.t start/);
+  assert.match(p.els['carry-k'].textContent, /didn.t start/);
   p.ctx.press('start');
   assert.deepEqual(p.sent[1], { type: 'carryon', body: { from: 'start' } });
 });
@@ -89,7 +89,7 @@ test('a new offer from the Mac while starting is the Mac\'s answer: the card sho
   p.ctx.press('resume');
   p.ctx.offer(Object.assign(OFFER(p), { positionSec: 1200 }));
   assert.equal(p.els['carry-resume'].textContent, 'Resume');
-  assert.doesNotMatch(p.els['carry-when'].textContent, /didn.t start/);
+  assert.doesNotMatch(p.els['carry-k'].textContent, /didn.t start/);
   p.ctx.press('resume');
   assert.equal(p.sent.length, 2);
 });

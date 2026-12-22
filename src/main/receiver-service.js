@@ -65,7 +65,7 @@ const BEACON_RETRY_MS = 5000;
 // before it is lost contact and the Mac takes the film back. The outage is waited out on purpose — a TV that
 // returns resumes — but it was waited out forever: "casting" with a frozen clock until the viewer pressed Stop.
 const LOST_AFTER_MS = 2 * 60 * 1000;
-function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelectTrack, macName, lastWatched, lostAfterMs = LOST_AFTER_MS, beaconRetryMs = BEACON_RETRY_MS } = {}) {
+function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelectTrack, macName, lastWatched, lastPictures, lostAfterMs = LOST_AFTER_MS, beaconRetryMs = BEACON_RETRY_MS } = {}) {
   const clock = now || (() => Date.now());
   const lostTimers = new Map(); // receiverId -> timer, while a TV holding the film is away
   const cancelLost = (id) => { const t = lostTimers.get(id); if (t) { clearTimeout(t); lostTimers.delete(id); } };
@@ -172,15 +172,30 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
   // "You stopped here": tell a TV the last film it played (receiver-last.js), or that there is none. Asked of the
   // caller, which owns history; a failure offers nothing rather than something wrong.
   // opts.gone: the film the TV asked for has left the Mac; named only when there is nothing else to offer.
+  // undefined: a newer offer is on its way, so this one says nothing. The other titles' pictures follow one by one, but
+  // not during a film: nobody sees them, and the Mac may be busy with it. Its end brings a new offer.
   function announceLast(receiverId, opts) {
     if (typeof lastWatched !== 'function') return Promise.resolve(false);
-    const gone = opts && typeof opts.gone === 'string' ? opts.gone : null;
+    if (!hub || !sessionFor(receiverId)) return Promise.resolve(false); // nothing is looked up, or fetched ahead, for a TV that is not there
+    // The film it asked for has left the Mac (a TV app that knows no ids; the others are refused). Said alone, or the other
+    // film would take the card without a word; the offer follows once the TV has shown it, 6 s.
+    if (opts && typeof opts.gone === 'string') {
+      const { sessionId } = sessionFor(receiverId), t = setTimeout(() => announceLast(receiverId), 6500);
+      if (t.unref) t.unref();
+      return Promise.resolve(hub.send(sessionId, proto.lastwatched(sessionId, { gone: opts.gone })));
+    }
     return Promise.resolve().then(() => lastWatched(receiverId)).catch(() => null).then((offer) => {
       const found = hub && sessionFor(receiverId);
-      if (!found) return false;
-      return hub.send(found.sessionId, proto.lastwatched(found.sessionId, offer || (gone ? { gone } : {})));
+      if (!found || offer === undefined) return false;
+      const sent = hub.send(found.sessionId, proto.lastwatched(found.sessionId, offer || {}));
+      if (sent && offer && offer.more && typeof lastPictures === 'function' && !holdsFilm(found.s)) {
+        Promise.resolve(lastPictures(receiverId, (id, frame) => hub !== null && !holdsFilm(found.s) && hub.send(found.sessionId, proto.lastframe(found.sessionId, { id, frame })))).catch(() => {});
+      }
+      return sent;
     });
   }
+
+  const holdsFilm = (s) => !!s.mediaId || desired.has(s.receiverId);
 
   function sessionFor(receiverId) {
     for (const [sessionId, s] of sessions) {
@@ -517,14 +532,14 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       ev.emit('episodes-play', { receiverId: s.receiverId, play: sent.first + msg.play, ...reqOf(msg) });
     });
 
-    // "You stopped here": the viewer chose Resume or Start over. Only the receiverId and that word leave here; main
-    // looks up what it offered this TV.
+    // "You stopped here" and "Continue watching": the viewer chose Resume, Start over, an episode or Remove from list.
+    // Only the receiverId, that word and the id the Mac gave the title leave here; main looks up what it offered this TV.
     h.on('carryon', ({ sessionId, msg }) => {
       const s = sessions.get(sessionId);
       const row = msg.from === 'episode' && Number.isInteger(msg.play) ? msg.play : null;
-      if (!s || !s.receiverId || (msg.from !== 'resume' && msg.from !== 'start' && row === null)) return;
+      if (!s || !s.receiverId || (!['resume', 'start', 'remove'].includes(msg.from) && row === null)) return;
       log(R.short(s.receiverId) + ' carry on: ' + msg.from + (row !== null ? ' row ' + row : ''));
-      ev.emit('carryon', { receiverId: s.receiverId, from: msg.from, ...(row !== null ? { play: row } : {}), ...reqOf(msg) });
+      ev.emit('carryon', { receiverId: s.receiverId, from: msg.from, ...(row !== null ? { play: row } : {}), ...(msg.id === undefined ? {} : { id: msg.id }), ...reqOf(msg) });
     });
 
     // Cancel: the viewer gave up waiting for that request.

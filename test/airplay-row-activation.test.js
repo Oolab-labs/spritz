@@ -10,7 +10,7 @@ function rowHarness() {
   const row = { addEventListener: (name, fn) => { handlers[name] = fn; } };
   const source = fs.readFileSync(path.join(root, 'src/renderer/renderer.js'), 'utf8');
   vm.runInNewContext(source.slice(source.indexOf('const airRow ='), source.indexOf('function airRect()')), {
-    $: () => row, soda: { airplay: { openPicker: () => requests.push('open') } }
+    $: () => row, revealAirRow() {}, soda: { airplay: { openPicker: () => requests.push('open') } }
   });
   return { handlers, requests };
 }

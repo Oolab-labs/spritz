@@ -10,6 +10,8 @@
     playing: ['Your Mac is playing something else', 'Stop it there, then try again'],
     casting: ['Your Mac is playing on another screen', 'Stop it there, then try again'],
     changed: ['The episode list has changed', 'Open Episodes and pick again'],
+    list: ['Your list has changed', 'Choose it again'],
+    gone: ['It\u2019s no longer on your Mac', ''],
     open: ['Your Mac couldn\u2019t open it', 'Check that it plays on the Mac'],
     download: ['It couldn\u2019t be downloaded', 'Spritz on your Mac shows why'],
     prepare: ['Your Mac couldn\u2019t send it to this TV', 'Try again'],
