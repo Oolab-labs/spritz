@@ -120,5 +120,5 @@ test('a second media error after the film is released keeps its name, and an emp
   assert.equal(p.el('fail-title').textContent, 'Show.S01E02.mp4');
   p.ctx.showPlaybackError('Show.S01E02.mp4', { code: 4, message: 'MEDIA_ERR_SRC_NOT_SUPPORTED' });
   assert.equal(p.el('fail-code').textContent, 'Playback error 4 — MEDIA_ERR_SRC_NOT_SUPPORTED');
-  assert.match(source, /if \(name === 'error'\) \{\s*var e = video\.error \|\| \{\};\s*showPlaybackError\(media\.title, e\);/);
+  assert.match(source, /if \(name === 'error'\) \{\s*var e = video\.error \|\| \{\};\s*if \(!\(typeof episodeGap === 'function' && episodeGap\(\)\)\) showPlaybackError\(media\.title, e\);/);
 });

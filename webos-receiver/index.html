@@ -2645,7 +2645,7 @@ function seekTo(t) {
     }
     if (name === 'error') {
       var e = video.error || {};
-      showPlaybackError(media.title, e);
+      if (!(typeof episodeGap === 'function' && episodeGap())) showPlaybackError(media.title, e);
       send('error', { mediaId: media.id, epoch: media.epoch, code: String(e.code || ''), message: String(e.message || ''), fatal: true });
       /* STOP CLAIMING TO HOLD IT.
        *
@@ -2711,6 +2711,7 @@ function paintEpisodeCard() {
   el('ep-acts').hidden = !ask;
   if (!ask && had && document.activeElement === el('ep-cancel')) { try { document.activeElement.blur(); } catch (e) {} }
   if (v && v.kind === 'failed') epMissed = { text: v.t, at: now };
+  if (v && v.kind === 'failed' && epGap) return episodeDidNotStart(); /* nothing left behind the card */
   if (!v) { card.hidden = true; return; }
   var warn = v.kind === 'none' || v.kind === 'failed';
   el('ep-ic').className = warn ? 'warn' : v.kind === 'starting' ? 'spin' : '';
@@ -2728,9 +2729,36 @@ function episodeKey(dir) {
   } else if (ask) send('episode', ask);
   paintEpisodeCard();
 }
+/* The old film's stream can die while the Mac is still opening the episode picked here (its file is no longer
+ * downloading, or the Mac is an older one). That is not "Can't play": the request is going fine. The card stays, on
+ * black, until the film or an answer comes (scope 2026-12-22, X5). False when nothing would ever replace the black. */
+var epGap = false;
+function episodeGap() {
+  if (!macLinked || !epState || epState.phase !== 'starting' || epState.req === null) return false;
+  epGap = true;
+  if (typeof dropFilmPanels === 'function') dropFilmPanels();
+  el('badge').textContent = ''; el('loading').hidden = true;
+  hideUi();
+  if (!upNextHandoff) epState.quiet = false; /* its own screen has gone with the film */
+  paintEpisodeCard();
+  return true;
+}
+/* The episode will not come. The Mac has left the old one for it, so that stops too, and the screen says which episode
+ * and why (decided 2026-12-22). */
+function episodeDidNotStart() {
+  var title = epState.title || 'The episode', w = epState.why;
+  episodeLoaded(); stop();
+  el('home').style.display = 'none'; el('stage').style.display = 'block';
+  showFailure(title, w.t1 + '.' + (w.t2 ? ' ' + w.t2 + '.' : ''), { eyebrow: 'Didn\u2019t start' });
+}
 function episodeAnswer(m) { if (!episodeState()) return; SpritzEpisodeKeys.answer(epState, m, Date.now()); paintEpisodeCard(); }
-function episodeLoaded() { if (!episodeState()) return; SpritzEpisodeKeys.loaded(epState); paintEpisodeCard(); }
-function episodeProgress(m) { if (!episodeState()) return; SpritzEpisodeKeys.progress(epState, m, Date.now()); paintEpisodeCard(); }
+function episodeLoaded() { epGap = false; if (!episodeState()) return; SpritzEpisodeKeys.loaded(epState); paintEpisodeCard(); }
+function episodeProgress(m) {
+  if (!episodeState()) return;
+  var was = epState.phase;
+  SpritzEpisodeKeys.progress(epState, m, Date.now()); paintEpisodeCard();
+  if (was === 'starting' && epState.phase === 'failed' && m.state === 'failed') episodeDidNotStart(); /* refused: the film plays on */
+}
 /* Cancel on the card. The Mac has already left the old episode for the new one, so there is nothing to go back to
  * playing: the Ready screen offers it at the spot it was left. */
 function episodeCancel() {
@@ -2740,6 +2768,7 @@ function episodeCancel() {
 }
 /* An episode that did not start often takes the film with it: say which on the Ready card too, not only on the film. */
 function episodeMissed() {
+  epGap = false;
   if (epMissed && Date.now() - epMissed.at < 300000) carryMissed = epMissed.text;
   epMissed = null;
   if (epState && epState.phase === 'starting') SpritzEpisodeKeys.loaded(epState); /* stopping ends the wait for it too */
@@ -3176,6 +3205,10 @@ document.addEventListener('keydown', function (e) {
     if (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN) { e.preventDefault(); return; }
   }
   if (!media.id) {
+    if (typeof epGap !== 'undefined' && epGap) { /* black, waiting for the next episode: Back, or OK on Cancel, gives it up */
+      if (k === KEY.BACK || k === 27 || k === KEY.STOP || (k === KEY.OK && epCancelUp)) episodeCancel();
+      e.preventDefault(); return;
+    }
     if (typeof readyEps !== 'undefined' && readyEps) { /* the Episodes list owns the remote while it is up */
       var rk = k === KEY.UP ? 'up' : k === KEY.DOWN ? 'down' : k === KEY.OK ? 'ok' : (k === KEY.BACK || k === 27) ? 'back' : '';
       if (rk && readyEpisodesKey(rk)) { e.preventDefault(); e.stopPropagation(); return; }
