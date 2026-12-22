@@ -1588,6 +1588,7 @@ function selectTorrentFile(index) {
   // routeSource(), so picking the next episode kept only the last 5 s-throttled save of this one. Not after a
   // finish (Up Next, repeat-one, Replay showing): onEnded already removed that entry, and this would write it back.
   if (!advancing && !st.ended) flushProgress();
+  if (engine === 'receiver') leaveReceiver(false); // as routeSource() does: the TV's stream is about to go (LG 2026-12-22)
   clearTorrentNotice();
   soda.power.block(); // as open() does: an episode picked from Replay comes after showEnded let the lock go
   torrentIdx = torrentQueue.findIndex((t) => t.index === index);
@@ -2033,7 +2034,7 @@ async function leaveReceiver(resumeLocal, holdTv) {
   let result;
   try { result = await soda.receiver.command(owner.id, 'stop'); } catch (e) { result = { ok: false }; }
   if (activeReceiver !== owner || request !== receiverSelection) return;
-  if (resumeLocal && (!result || !result.ok)) { toast('Could not stop receiver; retry Return to Mac', 3500, 'error'); return; }
+  if (resumeLocal && !(result && (result.ok || result.away))) { toast('Could not stop receiver; retry Return to Mac', 3500, 'error'); return; }
   activeReceiver = null;
   setPlaybackEngine('mpv'); document.body.classList.remove('casting'); castOverlay.classList.add('hidden');
   volSlider.disabled = muteBtn.disabled = false;
@@ -2082,8 +2083,9 @@ function takeEarlyReceiverFailure(id, mediaId) {
   earlyReceiverFailure = null;
   return !!(e && e.receiverId === id && e.mediaId === mediaId && Date.now() - e.at < 60000);
 }
-function receiverClosed(id, lost) {
-  if (!(activeReceiver && activeReceiver.id === id && activeReceiver.confirmed)) return;
+function receiverClosed(id, lost, mediaId) {
+  // Confirmed, or named: the app can also be quit while the film is still loading.
+  if (!(activeReceiver && activeReceiver.id === id && (activeReceiver.confirmed || (mediaId && activeReceiver.mediaId === mediaId)))) return;
   // lost: switched off, or off the network, for two minutes (receiver-service.js LOST_AFTER_MS). The hand-back
   // note says so; a toast on top of it said "playing here instead" while the film came back paused (review rx-2).
   releaseFromReceiver(!!lost);
@@ -2260,7 +2262,13 @@ function carryOnFromTv(ev) {
 // the TV by then, so its idle report says nothing about this film. The mark replaces the pending hand-off, so
 // whatever clears or restarts a hand-off (opening something else, a later episode) clears the mark too.
 const STOPPED_ON_TV = 'stopped-on-tv';
-function receiverStopped(id) { if (receiverAdvanceId && receiverAdvanceId === id) { receiverAdvanceId = STOPPED_ON_TV; tvRequest.done(); } }
+function receiverStopped(id, mediaId) {
+  if (receiverAdvanceId && receiverAdvanceId === id) { receiverAdvanceId = STOPPED_ON_TV; tvRequest.done(); }
+  // Before the picture the TV has confirmed nothing, so syncReceiverPlayback does not believe its idle report. This
+  // names the film, so it needs no confirmation.
+  const a = activeReceiver;
+  if (a && a.id === id && !a.confirmed && mediaId && a.mediaId === mediaId && a.source === sourceIntent) releaseFromReceiver();
+}
 // Cancel on the TV: stop opening it here too. A stream being prepared for the TV, or just sent, is dropped first. While the
 // film is only opening here the TV holds nothing, and a stop could cross with its next request.
 function tvCancel(ev) {
@@ -2504,8 +2512,8 @@ async function initReceivers() {
       activeReceiver.mediaId = ev.mediaId; activeReceiver.trackSignature = null;
     } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500, 'info');
     else if (ev.type === 'track-error') toast(ev.why || 'Track selection failed', 3500, 'error');
-    else if (ev.type === 'closed') receiverClosed(ev.receiverId, ev.lost);
-    else if (ev.type === 'stopped') receiverStopped(ev.receiverId);
+    else if (ev.type === 'closed') receiverClosed(ev.receiverId, ev.lost, ev.mediaId);
+    else if (ev.type === 'stopped') receiverStopped(ev.receiverId, ev.mediaId);
     else if (ev.type === 'upnext') tvUpNextChoice(ev);
     else if (ev.type === 'episode') tvEpisode(ev);
     else if (ev.type === 'episodes') tvEpisodePick(ev);

@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
   /* The minimal picker (mockup tracks-minimal, 2026-12-21). opts.timing: the current subtitle offset; when given,
-   * Subtitles ends with "Subtitle timing". opts.prefer: "your languages". Subtitles open as Off, the tracks in
+   * Subtitles ends with "Subtitle timing"; opts.look: "Subtitles Settings" comes before it. opts.prefer: "your languages". Subtitles open as Off, the tracks in
    * your languages (file order), a gap, every other track A-Z by the name the row shows, then Subtitle timing.
    * Rows show a name only: menu.name(menu, i). */
   /* Releases label tracks with ISO 639-2 codes (B or T form: "ger"/"deu"); the TV's own language is "en-GB". Both
@@ -60,6 +60,7 @@
       items = [{ id: 'off', title: 'Off', selected: !tracks.some(function (t) { return t.selected; }) }].concat(own, rest);
       if (own.length && rest.length) gapAt = 1 + own.length;
       var names = ['Off'].concat(own.map(nameOf), rest.map(nameOf));
+      if (opts.look && tracks.length) { items.push({ id: 'look', look: true }); names.push('Subtitles Settings'); }
       if (opts.timing) { items.push({ id: 'timing', timing: true, value: opts.timing }); names.push(label(items[items.length - 1])); }
     } else {
       items = tracks.slice();
@@ -69,13 +70,6 @@
     return { kind: kind, items: items, names: names, gapAt: gapAt, index: Math.max(0, selected) };
   }
   function name(menu, index) { return menu.names && menu.names[index] != null ? menu.names[index] : label(menu.items[index], index + 1); }
-  /* Rows scroll under a fixed focus line, the fifth row (mockup frame 2). Worked out, not measured: no layout read
-   * per key press on the TV. */
-  var ROW = 74, GAP = 30, LINE = 4;
-  function scrollFor(menu, index) {
-    var top = index * ROW + (menu.gapAt > 0 && index >= menu.gapAt ? GAP : 0);
-    return Math.max(0, top - LINE * ROW);
-  }
   /* The last two subtitle languages picked on this TV, newest first, as base languages. */
   function remember(list, lang) {
     var b = base(lang), out = (list || []).filter(function (x) { return x !== b; });
@@ -105,6 +99,7 @@
   /* `number`: the track's place in its list, so an unnamed one reads "Track 4", not a second "Track" (mockup
    * next-ui tracks-next). */
   function label(item, number) {
+    if (item.look) return 'Subtitles Settings';
     if (item.timing) return 'Subtitle timing';
     if (item.id === 'off') return 'Off';
     var language = item.lang && item.lang !== 'und' ? item.lang : '';
@@ -120,7 +115,7 @@
    * in the title. They are then left out of the detail. */
   var FORCED = /\bforced\b/i, SDH = /\b(sdh|cc|hearing[ -]impaired)\b/i;
   function tags(item) {
-    if (!item || item.timing || item.id === 'off') return [];
+    if (!item || item.timing || item.look || item.id === 'off') return [];
     var title = item.title || '', out = [];
     if (item.forced === true || FORCED.test(title)) out.push('FORCED');
     if (item.sdh === true || SDH.test(title)) out.push('SDH');
@@ -148,15 +143,17 @@
   /* "5.1 · E-AC-3" for an audio track, from what the Mac probed (mockup tracks-next). Nothing when it sent neither. */
   var CODECS = { aac: 'AAC', ac3: 'AC-3', eac3: 'E-AC-3', dts: 'DTS', truehd: 'TrueHD', flac: 'FLAC', opus: 'Opus', mp3: 'MP3', mp2: 'MP2', pcm_s16le: 'PCM', pcm_s24le: 'PCM' };
   var LAYOUTS = { 1: 'Mono', 2: '2.0', 6: '5.1', 8: '7.1' }; // 3 could be 2.1 or 3.0: shown as a count
-  function audioFormat(item) {
-    var parts = [];
+  function layout(item) {
     var ch = item && item.channels;
-    if (typeof ch === 'number' && ch >= 1) parts.push(LAYOUTS[ch] || ch + ' ch');
+    return typeof ch === 'number' && ch >= 1 ? LAYOUTS[ch] || ch + ' ch' : '';
+  }
+  function audioFormat(item) {
+    var parts = layout(item) ? [layout(item)] : [];
     var c = item && typeof item.codec === 'string' ? item.codec : '';
     if (c) parts.push(CODECS[c] || c.toUpperCase());
     return parts.join(' \u00b7 ');
   }
-  var api = { open: open, name: name, scrollFor: scrollFor, ROW: ROW, GAP: GAP, remember: remember, move: move, choice: choice, refresh: refresh, label: label, detail: detail, tags: tags, audioFormat: audioFormat };
+  var api = { open: open, name: name, remember: remember, move: move, choice: choice, refresh: refresh, label: label, detail: detail, tags: tags, layout: layout, audioFormat: audioFormat };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpritzTrackMenu = api;
 })(typeof window !== 'undefined' ? window : this);

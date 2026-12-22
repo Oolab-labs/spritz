@@ -28,21 +28,19 @@ test('no decoration bubbles and no glows', () => {
   assert.equal(rules.filter((r) => /box-shadow:[^;]*0 0 1\dpx/.test(r.body)).map((r) => r.sel).length, 0, 'glow shadows');
 });
 
-test('blue is only progress, the code timer and the selected-track check', () => {
+test('blue is only the code timer, the Up Next countdown and the Ready card; the player bar is white (mockup up-to-par)', () => {
   const blue = rules.filter((r) => /var\(--blue\)|#0583ff|#2a96ff|#4da3ff/i.test(r.body) && !r.sel.startsWith(':root')).map((r) => r.sel);
-  assert.deepEqual(blue.filter((s) => !['#codebar i', '.play', '.sheet .check', '#upnext-bar i', '#carry .p i'].includes(s)), []);
-  assert.ok(blue.includes('.play'), 'playback progress is blue');
+  assert.deepEqual(blue.filter((s) => !['#codebar i', '.sheet .check', '#upnext-bar i', '#carry .p i'].includes(s)), []);
+  assert.match(rules.find((r) => r.sel === '.play').body, /background:\s*#fff/, 'white means where you are');
 });
 
 test('focus is a white fill, everywhere a remote can land', () => {
   const focus = rules.filter((r) => /:focus\b/.test(r.sel));
   assert.ok(focus.length > 0);
   for (const r of focus) {
+    if (r.sel === '.icons button:focus b') continue; // the icon's name under it; the icon itself is filled
     if (/#addr/.test(r.sel)) { assert.match(r.body, /border-color:\s*var\(--ink\)/, r.sel); continue; }
-    // The audio & subtitles panel: bold white text and a bar, not a fill (mockup tracks-minimal, 2026-12-21).
-    // The Episodes sheet (2026-12-21) uses the same look.
-    if (/#(track|ep)-panel \.list button:focus::before/.test(r.sel)) { assert.match(r.body, /background:\s*var\(--ink\)/, r.sel); continue; }
-    if (/#(track|ep)-panel \.list button:focus/.test(r.sel)) { assert.match(r.body, /font-weight:\s*700/, r.sel); continue; }
+    if (/^\.card button:focus \./.test(r.sel)) { assert.match(r.body, /^\s*color:\s*#444;?\s*$/, r.sel); continue; } // the grey text on the white row
     assert.match(r.body, /background(-color)?:\s*var\(--ink\)/, r.sel);
     assert.match(r.body, /color:\s*var\(--on-ink\)/, r.sel);
   }

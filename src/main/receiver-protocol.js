@@ -390,6 +390,10 @@ function parse(text) {
     if (has(playing, 'state') && !STATES.includes(playing.state)) return { ok: false, why: 'invalid playing.state' };
     if (has(playing, 'paused') && typeof playing.paused !== 'boolean') return { ok: false, why: 'invalid playing.paused' };
   }
+  if (m.type === 'hello' && has(m, 'stopped') && m.stopped !== null) { // the film last stopped on the TV, and how long ago
+    const s = m.stopped;
+    if (!s || typeof s !== 'object' || typeof s.mediaId !== 'string' || !isFiniteNum(s.agoMs) || s.agoMs < 0) return { ok: false, why: 'invalid stopped' };
+  }
   if (m.type === 'upnext') {
     if (has(m, 'choice') && m.choice !== 'play' && m.choice !== 'cancel') return { ok: false, why: 'invalid upnext choice' };
     if (['title', 'detail'].some(k => has(m, k) && (typeof m[k] !== 'string' || m[k].length > 256))) return { ok: false, why: 'invalid upnext text' };

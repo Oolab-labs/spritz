@@ -37,18 +37,14 @@ function player({ paused = false } = {}) {
   return { ctx, el, doc, calls, press, advance };
 }
 
-test('remote mode has no on-screen transport: "Audio & subtitles", and "Episodes" when the Mac sent a list', () => {
-  assert.match(markup, /<button id="tracks-choice"[^>]*>Audio &amp; subtitles<\/button>/);
+test('remote mode has no on-screen transport: the three buttons are for the pointer only', () => {
   for (const id of ['seek-back', 'play-pause', 'seek-forward']) assert.match(markup, new RegExp(`<button id="${id}"[^>]*class="[^"]*pointer-only`), id);
-  assert.doesNotMatch(markup, /id="audio-choice"|id="subtitle-choice"/);
-  const p = player();
-  assert.deepEqual([...p.ctx.controlIds], ['tracks-choice', 'episodes-choice']);
-  assert.match(markup, /<button id="episodes-choice" type="button" hidden>Episodes<\/button>/, 'hidden until there is a list');
+  assert.match(markup, /<button id="episodes-choice"[^>]* hidden>/, 'hidden until there is a list');
 });
 
-test('Down reaches Audio & subtitles; OK opens it; Back returns to the control', () => {
+test('Up reaches Subtitles; OK opens it; Back returns to the icon', () => {
   const p = player();
-  p.press(KEY.DOWN); assert.equal(p.doc.activeElement.id, 'tracks-choice');
+  p.press(KEY.UP); assert.equal(p.doc.activeElement.id, 'tracks-choice');
   p.press(KEY.OK); assert.equal(p.el('track-panel').hidden, false);
   p.press(KEY.BACK); assert.equal(p.el('track-panel').hidden, true); assert.equal(p.doc.activeElement.id, 'tracks-choice');
   assert.deepEqual(p.calls, []);
@@ -79,7 +75,7 @@ test('the Magic Remote pointer brings up back-30 / play-pause / forward-30; an a
 
 test('while a film plays the controls hide after 5 s even with a control focused; paused, they stay', () => {
   const p = player();
-  p.press(KEY.DOWN); p.advance(5100);
+  p.press(KEY.UP); p.advance(5100);
   assert.doesNotMatch(p.el('ui').className, /\bshow\b/);
   assert.equal(p.doc.activeElement, null, 'focus stayed on a hidden control');
   const q = player({ paused: true });

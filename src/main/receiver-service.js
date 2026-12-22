@@ -123,6 +123,13 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     return Array.isArray(list) ? list.map((t) => (t && typeof t.url === 'string' ? { ...t, url: reachable(sessionId, t.url) } : t)) : list;
   }
   // A LOAD for this session, with every URL in it naming the address the TV reached.
+  // Send the film, and remember which connection has yet to say it got it (`loadingOn`): until the TV names this film,
+  // anything it reports is still about the one before. See the idle report in `state`.
+  function sendLoad(h, sessionId, want) {
+    if (!h.send(sessionId, loadFor(sessionId, want))) return false;
+    want.loadingOn = sessionId;
+    return true;
+  }
   function loadFor(sessionId, want) {
     return proto.load(sessionId, { ...want,
       url: reachable(sessionId, require('./hls-start-position').loadUrl(want.url, want.startSec - (want.timelineOrigin || 0))),
@@ -290,7 +297,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     h.on('revoked', () => { emitTargets(); });
 
     h.on('connected', ({ sessionId }) => {
-      sessions.set(sessionId, { receiverId: null, state: 'idle', since: clock() });
+      sessions.set(sessionId, { receiverId: null, state: 'idle', since: clock(), unheard: true }); // until its greeting is read
     });
 
     h.on('authenticated', ({ sessionId, receiverId, receiver }) => {
@@ -323,6 +330,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       const s = sessions.get(sessionId);
       if (!s || !trusted(sessionId)) return;
       cancelLost(s.receiverId); // it came back
+      s.unheard = false;
       // Record what the receiver says it is holding BEFORE deciding anything. This is knowledge
       // about the television, worth having even when the application has no plans for it — without
       // it, re-picking the film already on screen looked like "holding nothing" and restarted it.
@@ -337,6 +345,18 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         emitTargets();
       }
       const want = desired.get(s.receiverId) || null;
+      // Stopped on the TV while it was out of touch: no idle report came, so this greeting is the first the Mac hears
+      // of it. Only a Stop later than the cast counts, or casting the same film again would be undone by an old one.
+      const stop = msg.stopped;
+      if (want && stop && !(msg.playing && msg.playing.mediaId) && stop.mediaId === want.mediaId && clock() - stop.agoMs >= want.askedAt) {
+        log(R.short(s.receiverId) + ' was stopped on the TV while it was out of touch');
+        clearPlayback(s); s.state = 'idle'; s.at = clock(); desired.delete(s.receiverId);
+        ev.emit('playback-stopped', { receiverId: s.receiverId });
+        emitTargets();
+        return;
+      }
+      // The list of episodes goes with the film, not with the connection it was sent on.
+      if (want && want.episodes) s.episodes = want.episodes;
       // shouldLoad decides. This function's contribution is facts: what the receiver says it is
       // holding (inside msg.playing) and what the application wants (mediaId). No policy here.
       const d = shouldLoad({ hello: msg, desired: want });
@@ -350,9 +370,15 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
           return;
         }
         log(R.short(s.receiverId) + ' load requested: ' + d.why + ', start=' + want.startSec.toFixed(1) + 's, autoplay=' + want.autoplay);
-        if (!h.send(sessionId, loadFor(sessionId, want))) {
+        if (!sendLoad(h, sessionId, want)) {
           log(R.short(s.receiverId) + ' reconnect load could not be sent; intent retained');
+        } else if (!s.mediaId) {
+          // The film is on its way to a TV that came back without it. Saying so keeps the Mac in control while it
+          // loads; a TV already reporting a film keeps its own reading until it reports the new one.
+          Object.assign(s, { mediaId: want.mediaId, epoch: want.epoch, state: 'loading', currentTime: null, at: clock() });
         }
+        if (want.episodes) h.send(sessionId, proto.episodes(sessionId, want.episodes.list)); // its page may have restarted
+        emitTargets();
         return;
       }
       if (d.adopt) {
@@ -370,7 +396,9 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         if (want && want.lateSubtitles && want.mediaId === d.adopt.mediaId && (want.epoch || null) === (d.adopt.epoch || null)) {
           h.send(sessionId, proto.subtitles(sessionId, { mediaId: want.mediaId, epoch: want.epoch, subtitles: reachableSubs(sessionId, want.subtitles) }));
         }
+        return;
       }
+      emitTargets(); // greeted, holding nothing, nothing wanted: idle, and now known to be
     });
 
     h.on('tracks', ({ sessionId, msg }) => {
@@ -507,7 +535,11 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       // playback. Seen on hardware: after a fatal decode error the dead video element still fires
       // a trailing DOM `pause`, and the television reported "paused" with no media — which logged
       // a transition for a film that no longer exists. Nothing is learned from it; ignore it.
-      if (!msg.mediaId && !s.mediaId) return;
+      // One exception: the TV has said it is loading this film (`heldOn`) and now holds nothing. That is Stop, or Back,
+      // before the picture; ignoring it left the Mac on "Playing on TV" (LG 2026-12-22).
+      const want = desired.get(s.receiverId);
+      const stoppedLoading = !!want && want.heldOn === sessionId && msg.state === 'idle' && has(msg, 'mediaId');
+      if (!msg.mediaId && !s.mediaId && !stoppedLoading) return;
       // Log TRANSITIONS, not every frame. A support log has to answer "did it actually play, and
       // where did it stop" without being a wall of position reports — and without the `stalled`
       // flag, which fires at every segment boundary on healthy playback and would drown the signal.
@@ -517,11 +549,10 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
           (Number.isFinite(s.currentTime) ? ' at ' + s.currentTime.toFixed(1) + 's' : '') + who);
       }
       s.state = msg.state;
-      const want = desired.get(s.receiverId);
       if (want && msg.mediaId === want.mediaId &&
-          (msg.epoch == null ? null : String(msg.epoch)) === want.epoch &&
-          (msg.state === 'playing' || msg.state === 'paused')) {
-        want.autoplay = msg.state === 'playing';
+          (msg.epoch == null ? null : String(msg.epoch)) === want.epoch) {
+        want.loadingOn = null; want.heldOn = sessionId;
+        if (msg.state === 'playing' || msg.state === 'paused') want.autoplay = msg.state === 'playing';
       }
       // This is an observation from the current authenticated receiver, not an inference from the
       // controller having sent Stop. The webOS receiver's Stop acknowledgement explicitly carries
@@ -529,8 +560,15 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       // presentation cache. An omitted mediaId remains different; partial state reports do not
       // assert that anything was unloaded.
       if (msg.state === 'idle' && has(msg, 'mediaId') && msg.mediaId === null) {
-        clearPlayback(s); desired.delete(s.receiverId);
-        ev.emit('playback-stopped', { receiverId: s.receiverId });
+        clearPlayback(s);
+        // Choosing another film ends the old stream, and the TV's player fails on it: its "idle" can arrive after the
+        // new film was sent. That is the old film letting go, not Stop. Taking it as Stop tore down the new stream and
+        // the TV showed "Can't play" (measured on the LG 2026-12-22, 6 to 45 ms before it reported loading).
+        if (want && want.loadingOn === sessionId) log(R.short(s.receiverId) + ' let go of the film before; the new one is on its way');
+        else {
+          desired.delete(s.receiverId);
+          ev.emit('playback-stopped', { receiverId: s.receiverId, ...(want ? { mediaId: want.mediaId } : {}) });
+        }
       }
       s.at = clock();
       emitTargets();
@@ -592,6 +630,8 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       // sitting paused is still a film the receiver is holding.
       if (msg.fatal && s.receiverId) {
         clearPlayback(s); s.state = 'idle'; s.at = clock();
+        const want = desired.get(s.receiverId);
+        if (want) want.heldOn = null; // the idle that follows is the failure, not Stop
         emitTargets();
       }
       ev.emit('playback-error', Object.assign({ receiverId: s.receiverId, code: msg.code, message: msg.message, fatal: msg.fatal, ...(Number.isFinite(msg.requestedTime) && msg.requestedTime >= 0 ? { requestedTime: msg.requestedTime } : {}) }, reportedOwner));
@@ -606,8 +646,9 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       // not the outage the hub keeps playback alive through. Forget the film, as Stop on the remote does, so the
       // app opened again later is not sent it, and tell the Mac. A dropped socket still waits for a reconnect.
       if (s && s.receiverId && why === 'closed by receiver' && desired.has(s.receiverId)) {
+        const { mediaId } = desired.get(s.receiverId);
         clearPlayback(s); desired.delete(s.receiverId);
-        ev.emit('playback-stopped', { receiverId: s.receiverId, closed: true });
+        ev.emit('playback-stopped', { receiverId: s.receiverId, mediaId, closed: true });
       } else if (s && s.receiverId && desired.has(s.receiverId) && !sessionFor(s.receiverId)) {
         const id = s.receiverId;
         cancelLost(id);
@@ -615,8 +656,9 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
           lostTimers.delete(id);
           if (sessionFor(id) || !desired.has(id)) return; // it came back, or the film was stopped meanwhile
           log(R.short(id) + ' did not come back within ' + Math.round(lostAfterMs / 1000) + ' s — lost contact; the Mac takes the film back');
+          const { mediaId } = desired.get(id);
           desired.delete(id);
-          ev.emit('playback-stopped', { receiverId: id, closed: true, lost: true });
+          ev.emit('playback-stopped', { receiverId: id, mediaId, closed: true, lost: true });
         }, lostAfterMs);
         if (t && t.unref) t.unref();
         lostTimers.set(id, t);
@@ -662,6 +704,9 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     };
     if (!want.mediaId || !want.url) return { ok: false, why: 'a plan needs a mediaId and a url' };
     if (!proto.parse(proto.serialize(proto.load(found.sessionId, want))).ok) return { ok: false, why: 'invalid receiver playback plan' };
+    want.askedAt = clock(); // see `stopped` in the greeting
+    const before = desired.get(receiverId);
+    if (before && before.mediaId === want.mediaId && before.episodes) want.episodes = before.episodes; // same film from another point
     desired.set(receiverId, want);
 
     // Ask the same authority the reconnect path asks, from the receiver's CURRENT state — so
@@ -674,7 +719,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       return { ok: true, loaded: false, why: d.why };
     }
     log(R.short(receiverId) + ' load requested: ' + d.why + ', start=' + want.startSec.toFixed(1) + 's, autoplay=' + want.autoplay);
-    if (!hub.send(found.sessionId, loadFor(found.sessionId, want))) {
+    if (!sendLoad(hub, found.sessionId, want)) {
       log(R.short(receiverId) + ' load could not be sent; awaiting reconnection');
       return { ok: false, loaded: false, why: 'receiver load could not be sent' };
     }
@@ -712,6 +757,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         desired.delete(receiverId);
         if (lan && typeof lan.cancelActive === 'function') { try { lan.cancelActive(); } catch (e) {} }
         log(R.short(receiverId) + ' stopped while away; it will not be sent the film again');
+        return { ok: false, away: true, why: 'receiver is not connected' }; // away: nothing left to retry, the film is let go
       }
       return { ok: false, why: 'receiver is not connected' };
     }
@@ -739,8 +785,11 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       const a = arg || {}, l = episodeList.listFor(a.names, a.now);
       if (!l) return { ok: false, why: 'no list' };
       const s = sessions.get(sid);
-      if (s) s.episodes = { mediaId: a.mediaId || null, first: l.first };
-      return { ok: hub.send(sid, proto.episodes(sid, { mediaId: a.mediaId, show: l.show, season: l.season, items: l.items, playing: l.now })) };
+      const sent = { mediaId: a.mediaId || null, first: l.first, list: { mediaId: a.mediaId, show: l.show, season: l.season, items: l.items, playing: l.now } };
+      if (s) s.episodes = sent;
+      const want = desired.get(receiverId);
+      if (want && want.mediaId === sent.mediaId) want.episodes = sent; // for after a reconnect
+      return { ok: hub.send(sid, proto.episodes(sid, sent.list)) };
     }
     // CH+ / CH−: the episode's name for the TV's card, as the TV names films elsewhere ("Show · S02E08").
     if (what === 'episode') {
