@@ -41,7 +41,7 @@ function harness({ macPos, rate = 9, ended = false }) {
     clearTimeout(id) { timers.delete(id); },
     require: (m) => require(path.join(SRC, m)),
     setEngine(e) { c.castEngine = e; if (e !== 'airplay') c.apStartWait = null; },
-    mpvPos: () => macPos, captureTracks() {}, mpvAddon: { command() {} },
+    filmPos: () => macPos, letGoOfReceiver() {}, captureTracks() {}, mpvAddon: { command() {} },
     apAddon: tv, send(ch, ev) { sent.push(ev); },
     lan: { airplayMediaPlaylist: playlist, noteAirplayPosition() {} },
   });
