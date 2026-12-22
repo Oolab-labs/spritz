@@ -2426,6 +2426,7 @@ async function playOnReceiver(r, opts) {
 }
 function restoreReceiverPosition(position, byUser, lost = false) {
   soda.player.pause(); soda.player.seek(position); st.paused = true; showIcon('play');
+  seek.disabled = false; // off while that TV was off the network, and mpv says "seekable" only when that changes
   noteRemoteTime(position); handBack(byUser, false, lost); // the film never left mpv, so no reload follows
 }
 let receiverTargets = [];
