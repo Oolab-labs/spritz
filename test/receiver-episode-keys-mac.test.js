@@ -65,8 +65,8 @@ test('previous, and nothing before the first or after the last', async () => {
   assert.deepEqual(single.calls[0][3], { dir: 'next', none: true });
 });
 
-test('a folder: next and previous file, opened so the hand-off to the TV survives', async () => {
-  const siblings = { dir: '/m', files: ['Show.S01E01.mkv', 'Show.S01E02.mkv', 'Show.S01E03.mkv'], index: 1, next: '/m/Show.S01E03.mkv' };
+test('a folder: the next and previous the main process names, opened so the hand-off to the TV survives', async () => {
+  const siblings = { dir: '/m', files: ['Show.S01E01.mkv', 'Show.S01E02.mkv', 'Show.S01E03.mkv'], index: 1, next: '/m/Show.S01E03.mkv', prev: '/m/Show.S01E01.mkv' };
   const m = mac({ currentLocalPath: '/m/Show.S01E02.mkv', siblings });
   await m.ctx.tvEpisode({ receiverId: 'lg', dir: 'prev', go: false });
   assert.deepEqual(m.calls[0][3], { dir: 'prev', title: 'Show.S01E01' });

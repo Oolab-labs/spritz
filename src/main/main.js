@@ -12,7 +12,7 @@
 try { require('module').enableCompileCache?.(); } catch (e) {}
 
 const { app, BrowserWindow, ipcMain, dialog, powerSaveBlocker, Menu, shell, screen, clipboard } = require('electron');
-const { nextInSeries } = require('./series-next');
+const { nextInSeries, previousInFolder } = require('./series-next');
 // fs:siblings episode order (natural, case/accent-insensitive). Built once: see the handler.
 const siblingOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const { readClipboardText } = require('./clipboard-text');
@@ -2348,7 +2348,8 @@ if (!gotLock) {
       const list = (await fs.promises.readdir(dir)).filter((f) => VID.test(f)).sort(siblingOrder.compare);
       const i = list.indexOf(base);
       const next = i >= 0 ? nextInSeries(list, base) : null; // only the same series continues (see series-next.js)
-      return { dir, files: list, index: i, next: next ? path.join(dir, next) : null };
+      const prev = i >= 0 ? previousInFolder(list, base) : null;
+      return { dir, files: list, index: i, next: next ? path.join(dir, next) : null, prev: prev ? path.join(dir, prev) : null };
     } catch (e) { return null; }
   }
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) { createMainWindow(); startReceivers(); } });
