@@ -82,3 +82,18 @@ test('during a film OK plays and pauses as before, one press after the other', (
   const t = page(); for (let i = 0; i < 3; i++) { t.press('OK'); t.tick(200); }
   assert.deepEqual(t.did, ['pause', 'play', 'pause']);
 });
+
+// Seen on the LG 2026-12-22: OK pressed as the countdown ran out landed on the next film, already opening, and paused it
+// before its first picture. The viewer had said "Play now".
+test('OK a moment after the countdown ran out does not pause the next film', () => {
+  for (const key of ['OK', 'PLAY', 'PLAYPAUSE']) for (const late of [0, 300, 900]) {
+    const t = upNext(true); t.msg(CLOSE); t.tick(300); film(t, 'm2'); t.did.length = 0;
+    t.tick(late); t.press(key); assert.deepEqual([t.did, t.v.paused], [[], false], `${key}, ${late} ms after the film came`);
+    held(t, 900, key); assert.deepEqual([t.did, t.v.paused], [[], false], key + ' held');
+    t.tick(2000); t.press('OK'); assert.deepEqual(t.did, ['pause'], 'later, OK pauses as ever');
+  }
+});
+
+test('a film that nobody was counting down to can be paused at once', () => {
+  const t = page(); film(t, 'm2'); t.did.length = 0; t.tick(300); t.press('OK'); assert.deepEqual(t.did, ['pause']);
+});
