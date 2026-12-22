@@ -2521,7 +2521,7 @@ var upNextUp = false, upNextFocus = 0, upNextStale = null;
 /* Motion (mockup tv-anim-ideas 3): upNextLift is the lift-away in progress, upNextHandoff that Play now was taken
  * and the next load is the film the card named. Both are CSS; JS only sets the class once per event. */
 var upNextLift = null, upNextLiftAt = 0, upNextHandoff = false, nowTitleTimer = null;
-var UPNEXT_LIFT_MS = 500, NOWTITLE_LAG_MS = 250, NOWTITLE_HOLD_MS = 2400, UPNEXT_HANDOFF_MS = 60000;
+var UPNEXT_LIFT_MS = 500, NOWTITLE_LAG_MS = 250, NOWTITLE_HOLD_MS = 2400, UPNEXT_HANDOFF_MS = 60000, UPNEXT_LATE_MS = 1500;
 function reducedMotion() {
   try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
 }
@@ -2547,7 +2547,7 @@ function showUpNext(m) {
   if (v.fill !== null) el('upnext-fill').style.transform = 'scaleX(' + Math.max(0, Math.min(1, parseFloat(v.fill) / 100)) + ')';
   if (fresh) {
     hideUi(); upNextFocus = 0;
-    endLift(); upNextHandoff = false;
+    endLift(); upNextHandoff = false; upNextLiftAt = 0;
     if (!reducedMotion()) card.classList.add('in'); // once, as the card appears; not on each second's update
   }
   upNextUp = true;
@@ -3301,6 +3301,8 @@ var KEY_HELD_MS = 1000, doneKey = 0, doneAt = 0;
 function keyDone(k) { doneKey = k; doneAt = Date.now(); }
 /* After Play on Up next the next film is on its way: the finished one does not start again meanwhile. */
 function nextOnItsWay() { return upNextHandoff && Date.now() - upNextLiftAt < UPNEXT_HANDOFF_MS; }
+/* A press just after the card has gone was still for its Play now, also when the next film is opening by then. */
+function meantPlayNow() { return nextOnItsWay() || (upNextLiftAt > 0 && Date.now() - upNextLiftAt < UPNEXT_LATE_MS); }
 document.addEventListener('keydown', function (e) {
   noteRemoteActivity();
   var k = e.keyCode, playKey = k === KEY.PLAY || k === KEY.PLAYPAUSE;
@@ -3358,7 +3360,7 @@ document.addEventListener('keydown', function (e) {
   if (pointerMode && (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN)) { pointerMode = false; paintUiClass(); }
   // Dedicated media keys always work, including inside a track drawer.
   if (k === KEY.PLAY || k === KEY.PAUSE || k === KEY.PLAYPAUSE || k === KEY.STOP || k === KEY.FF || k === KEY.RW) {
-    if (playKey && nextOnItsWay()) { keyDone(k); e.preventDefault(); return; }
+    if (playKey && meantPlayNow()) { keyDone(k); e.preventDefault(); return; }
     if (k === KEY.PLAYPAUSE) togglePlayback();
     else if (k === KEY.PLAY || k === KEY.PAUSE) requestPlayback(k === KEY.PLAY);
     else if (k === KEY.STOP) stop();
@@ -3435,7 +3437,7 @@ document.addEventListener('keydown', function (e) {
     showUi(); e.preventDefault(); e.stopPropagation(); return;
   }
   if (typeof nextButtonKey === 'function' && nextButtonKey(k)) { e.preventDefault(); return; }
-  if (k === KEY.OK) { if (nextOnItsWay()) keyDone(k); else togglePlayback(); e.preventDefault(); return; }
+  if (k === KEY.OK) { if (meantPlayNow()) keyDone(k); else togglePlayback(); e.preventDefault(); return; }
   if (k === KEY.LEFT || k === KEY.RIGHT) { seekBy(k === KEY.RIGHT ? 30 : -30); e.preventDefault(); return; }
   if (k === KEY.UP) { showUi(); el('tracks-choice').focus(); paintUiClass(); e.preventDefault(); return; }
   if (k === KEY.DOWN) { showUi(); e.preventDefault(); return; }
