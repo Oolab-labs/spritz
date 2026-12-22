@@ -278,6 +278,9 @@ if (!gotLock) {
       }, 2000);
     }
   }
+  // From here on, no "no seeders". Told by the Mac's player, and by a TV that took the film: going there stops the player,
+  // often before it had the film open (an MP4 can go at once).
+  function filmOpened() { try { torrent.opened(mpvLastUrl); } catch (e) {} }
   // Stop mpv and give the prepared AVPlayer the playhead. Extracted because there are TWO ways into
   // it, and only one of them used to exist.
   function handOffToAirplay(why) {
@@ -971,7 +974,7 @@ if (!gotLock) {
           if (attempt !== castAttempt) return; // stopped or re-picked during load — don't report, poll, or resume
           // reloaded: mpv was stopped above and resumeLocalFromDlna reloads it paused (see doCastLoad's failure).
           if (err) { resumeLocalFromDlna(); send('dlna-event', { type: 'error', message: err.message, reloaded: true }); }
-          else { dlnaLocation = location; send('dlna-event', { type: 'started', location, withSub: !!subUrl }); startDlnaPoll(startSec); }
+          else { filmOpened(); dlnaLocation = location; send('dlna-event', { type: 'started', location, withSub: !!subUrl }); startDlnaPoll(startSec); }
         });
       };
       const sub = externalSubs[0];
@@ -1715,6 +1718,7 @@ if (!gotLock) {
         if (process.env.SPRITZ_DEBUG && ev && (ev.type === 'file-loaded' || ev.type === 'end-file') && isTorrentSource(mpvLastUrl)) {
           try { fs.appendFileSync('/tmp/spritz-torrent.log', '[' + new Date().toISOString().slice(11, 23) + '] mpv ' + ev.type + (ev.type === 'end-file' ? ' reason=' + ev.reason : '') + '\n'); } catch (e) {}
         }
+        if (ev && ev.type === 'file-loaded') filmOpened();
         // Feed the play position to the torrent engine so it can keep its CRITICAL piece window
         // travelling with the play head instead of leaving everything after the prebuffer to plain
         // sequential download. Cheap: a couple of numbers, no allocation, and torrent.js only acts
@@ -1774,7 +1778,7 @@ if (!gotLock) {
             else if (castEngine === 'airplay' && apExternalActive) {
               const advanced = ev.cur > lastAvTime + 0.05;
               lastAvTime = ev.cur;
-              if (advanced) { avItemFailed = false; cancelDrop(); }
+              if (advanced) { avItemFailed = false; cancelDrop(); filmOpened(); }
             }
             // Tell the LAN server where the player is, so a subtitle extractor started from the remote
             // seeks to the play head instead of reading the file from the beginning.
@@ -2698,7 +2702,7 @@ if (!gotLock) {
         // and file-loaded leaves it showing Pause over a paused film, with no note.
         resumeLocalFromChromecast(); send('cast-event', { type: 'error', message: err.message, reloaded: true });
       }
-      else send('cast-event', { type: 'started', host, audioTracks: (info && info.audioTracks) || [], audioActive: (info && info.audioTrack) || 0, isMkv: !!castMkv, subTracks: (info && info.menuSubs) || [], burnActive: null });
+      else filmOpened(), send('cast-event', { type: 'started', host, audioTracks: (info && info.audioTracks) || [], audioActive: (info && info.audioTrack) || 0, isMkv: !!castMkv, subTracks: (info && info.menuSubs) || [], burnActive: null });
     });
   }
   // Re-cast the MKV transport at a new position and/or audio track — the old app's mechanism for a seek
