@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
   /* The minimal picker (mockup tracks-minimal, 2026-12-21). opts.timing: the current subtitle offset; when given,
-   * Subtitles ends with "Subtitle timing". opts.prefer: "your languages". Subtitles open as Off, the tracks in
+   * Subtitles ends with "Subtitle timing"; opts.look: "Subtitles Settings" comes before it. opts.prefer: "your languages". Subtitles open as Off, the tracks in
    * your languages (file order), a gap, every other track A-Z by the name the row shows, then Subtitle timing.
    * Rows show a name only: menu.name(menu, i). */
   /* Releases label tracks with ISO 639-2 codes (B or T form: "ger"/"deu"); the TV's own language is "en-GB". Both
@@ -60,6 +60,7 @@
       items = [{ id: 'off', title: 'Off', selected: !tracks.some(function (t) { return t.selected; }) }].concat(own, rest);
       if (own.length && rest.length) gapAt = 1 + own.length;
       var names = ['Off'].concat(own.map(nameOf), rest.map(nameOf));
+      if (opts.look && tracks.length) { items.push({ id: 'look', look: true }); names.push('Subtitles Settings'); }
       if (opts.timing) { items.push({ id: 'timing', timing: true, value: opts.timing }); names.push(label(items[items.length - 1])); }
     } else {
       items = tracks.slice();
@@ -98,6 +99,7 @@
   /* `number`: the track's place in its list, so an unnamed one reads "Track 4", not a second "Track" (mockup
    * next-ui tracks-next). */
   function label(item, number) {
+    if (item.look) return 'Subtitles Settings';
     if (item.timing) return 'Subtitle timing';
     if (item.id === 'off') return 'Off';
     var language = item.lang && item.lang !== 'und' ? item.lang : '';
@@ -113,7 +115,7 @@
    * in the title. They are then left out of the detail. */
   var FORCED = /\bforced\b/i, SDH = /\b(sdh|cc|hearing[ -]impaired)\b/i;
   function tags(item) {
-    if (!item || item.timing || item.id === 'off') return [];
+    if (!item || item.timing || item.look || item.id === 'off') return [];
     var title = item.title || '', out = [];
     if (item.forced === true || FORCED.test(title)) out.push('FORCED');
     if (item.sdh === true || SDH.test(title)) out.push('SDH');
