@@ -8,8 +8,8 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron'); // all ava
 contextBridge.exposeInMainWorld('soda', {
   player: {
     // url = absolute path or http(s) URL; opts.referer = optional Referer for hotlink-protected links
-    load: (url, opts) => ipcRenderer.send('player:load', { url, referer: opts && opts.referer }),
-    openSite: (url) => ipcRenderer.send('player:openSite', { url }), // yt-dlp resolve in main
+    load: (url, opts) => ipcRenderer.send('player:load', { url, referer: opts && opts.referer, forReceiver: opts && opts.forReceiver }), // forReceiver: the TV it goes on to
+    openSite: (url, opts) => ipcRenderer.send('player:openSite', { url, forReceiver: opts && opts.forReceiver }), // yt-dlp resolve in main
     onNotice: (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on('player:notice', h); return () => ipcRenderer.removeListener('player:notice', h); },
     setProperty: (name, value) => ipcRenderer.send('player:setProperty', { name, value }),
     command: (...args) => ipcRenderer.send('player:command', { args }),

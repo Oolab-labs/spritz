@@ -21,6 +21,7 @@ function fixture() {
     lan: { retireReceiverHls() {}, holdReadyAirplayPrep: () => () => {}, vodEpoch: () => ({ current: { id: 'e1' } }), vodSeek: (target, callback) => callbacks.push(callback) } };
   // Production hands each receiver preparation its own lanserver; the fixture's lan stands in unless a test swaps it.
   ctx.receiverTransportFor = () => ctx.lan;
+  ctx.outgoing = require('../src/main/receiver-outgoing').createOutgoing();
   vm.createContext(ctx);
   vm.runInContext(source.slice(source.indexOf('  let receiverIntent ='), source.indexOf('  let castResolveRetry =')) +
     source.slice(source.indexOf('  let castResolveRetry ='), source.indexOf('  // Default receiver profile')) +
