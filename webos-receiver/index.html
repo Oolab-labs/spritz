@@ -842,6 +842,7 @@ function letGoOfFilm() {
   try { video.removeAttribute('src'); video.load(); } catch (e) {}
 }
 function loadAgain(sec) {
+  if (nextOnItsWay()) return;
   load(Object.assign({}, media.loadMsg, { startSec: sec, autoplay: true, subtitleTrackId: media.subtitleTrackId, subDelay: media.subDelay }));
 }
 function shiftSubtitleCues(node, origin) {
@@ -3181,6 +3182,7 @@ function paintSeekGhost(at, t, d) {
   el('ghost-by').textContent = (by < 0 ? '\u2212' : '+') + minSec(Math.abs(by));
 }
 function seekBy(sec) {
+  if (media.letGo && nextOnItsWay()) return; /* nor the controls, over the wait */
   var burst = seekTimer !== null;
   var to = (burst ? seekPending : relativeSeekBase()) + sec;
   var d = filmDuration();

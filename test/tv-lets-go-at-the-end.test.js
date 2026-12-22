@@ -86,3 +86,22 @@ test('and playing it again still works: it is opened again where the viewer aske
     assert.equal(t.run('media.subtitleTrackId'), 's2', how); assert.equal(t.run('media.subDelay'), 0.5, how);
   }
 });
+
+// After Play now the finished film is behind the wait for the next one. OK and the Play keys leave it alone then
+// (tv-ok-after-play-now.test.js); so must everything else that can open it.
+const PRESSES = {
+  'Left': (t) => t.press('LEFT'), 'Right': (t) => t.press('RIGHT'), 'Rewind': (t) => t.press('RW'), 'Fast forward': (t) => t.press('FF'),
+  'the pointer on back 30': (t) => t.el('seek-back').click(), 'the pointer on play': (t) => t.el('play-pause').click(),
+  'the pointer on the bar': (t) => t.el('track').L.click.forEach((f) => f({ clientX: 500 })),
+  'a seek from the Mac': (t) => t.msg({ type: 'seek', toSec: 100 })
+};
+for (const [what, press] of Object.entries(PRESSES)) {
+  test('while the next film is on its way, ' + what + ' does not open the finished one again', () => {
+    const t = page(); t.end(); t.card(); t.press('OK'); t.tick(1000); t.v.src = ''; t.sent.length = 0;
+    press(t); t.tick(3000);
+    assert.equal(t.v.src, ''); assert.deepEqual(t.of('state'), []);
+    if (!/pointer/.test(what)) assert.doesNotMatch(String(t.el('ui').className), /show/, 'nor do its controls come up over the wait'); // moving the pointer has shown them already
+    t.tick(61000); press(t); t.tick(3000);
+    assert.equal(t.v.src, 'http://x/a.m3u8', 'nothing came for a minute: it plays again');
+  });
+}
