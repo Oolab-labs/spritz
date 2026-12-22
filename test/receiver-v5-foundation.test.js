@@ -25,7 +25,7 @@ test('the mark is drawn at size, not the 130px launcher PNG stretched', () => {
 
 test('no decoration bubbles and no glows', () => {
   assert.doesNotMatch(html, /class="deco"/);
-  assert.equal(rules.filter((r) => /box-shadow:[^;]*0 0 1\dpx/.test(r.body)).map((r) => r.sel).length, 0, 'glow shadows');
+  assert.equal(rules.filter((r) => /box-shadow:[^;]*(?<!0 )0 0 1\dpx/.test(r.body)).map((r) => r.sel).length, 0, 'glow shadows');
 });
 
 test('blue is only how far something has got: the bars, in the player too (design 2026-12-22)', () => {
@@ -40,7 +40,8 @@ test('focus is a white fill, everywhere a remote can land', () => {
   for (const r of focus) {
     if (r.sel === '.icons button:focus b') continue; // the icon's name under it; the icon itself is filled
     if (/#addr/.test(r.sel)) { assert.match(r.body, /box-shadow:\s*inset 0 0 0 4px var\(--ink\)/, r.sel); continue; } // a field you type in: a white ring
-    if (/^(\.card|#eplist \.eprows) button:focus \./.test(r.sel)) { assert.match(r.body, /^\s*color:\s*#444;?\s*$/, r.sel); continue; } // the grey text on the white row
+    if (r.sel === '#rail button:focus') { assert.match(r.body, /box-shadow:[^;]*0 0 0 11px var\(--ink\)/, r.sel); continue; } // a picture: a white ring round it
+    if (/^\.card button:focus \./.test(r.sel)) { assert.match(r.body, /^\s*color:\s*#444;?\s*$/, r.sel); continue; } // the grey text on the white row
     assert.match(r.body, /background(-color)?:\s*var\(--ink\)/, r.sel);
     assert.match(r.body, /color:\s*var\(--on-ink\)/, r.sel);
   }

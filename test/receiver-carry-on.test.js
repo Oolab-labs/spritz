@@ -35,9 +35,9 @@ test('the request: authenticated only, and only "resume" or "start"', () => {
 test('the card says what and where', () => {
   const at = new Date(2026, 11, 14, 21, 30).getTime(), now = new Date(2026, 11, 15, 9, 0).getTime();
   assert.deepEqual(C.view({ title: 'Show · S01E03', positionSec: 2530, durationSec: 3800, at }, now),
-    { title: 'Show · S01E03', line: '42:10 of 1:03:20 · yesterday', progress: 2530 / 3800 });
-  assert.equal(C.view({ title: 'F', positionSec: 65, durationSec: 600, at: now }, now).line, '1:05 of 10:00 · today');
-  assert.equal(C.view({ title: 'F', positionSec: 65, durationSec: 600, at: now - 4 * 864e5 }, now).line, '1:05 of 10:00 · 4 days ago');
+    { title: 'Show · S01E03', kicker: 'You stopped here yesterday', left: '21 min left', progress: 2530 / 3800 });
+  assert.equal(C.view({ title: 'F', positionSec: 65, durationSec: 600, at: now }, now).left, '9 min left');
+  assert.equal(C.view({ title: 'F', positionSec: 65, durationSec: 600, at: now - 4 * 864e5 }, now).kicker, 'You stopped here on Friday');
   assert.equal(C.view({ title: '', positionSec: 65, durationSec: 600, at: now }, now).title, 'Your last film');
   assert.equal(C.view({}, now), null, 'nothing to offer');
   assert.equal(C.view(null, now), null);
@@ -48,7 +48,6 @@ test('the TV shows the card on the ready screen and asks with OK', () => {
   assert.match(html, /<script src="carry-on\.js"><\/script>/);
   assert.match(html, /id="carry" hidden/);
   assert.match(html, /if \(m\.type === 'lastwatched'\) return void noteLastWatched\(m\);/);
-  assert.match(html, /send\('carryon', \{ from: from \}\)/);
   assert.match(html, /'carry-resume', 'carry-start'/, 'the remote reaches both buttons');
 });
 

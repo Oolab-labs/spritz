@@ -57,8 +57,7 @@ test('the offer may carry a frame: a JPEG data URL, and small', () => {
 // Which offers get a frame (local, present, answered in time) is receiver-last.choose(): receiver-carry-next.test.js. That main
 // grabs it with its own ffmpeg: continue-watching-mac.test.js.
 
-test('the TV shows the frame beside the card, and only a JPEG data URL', () => {
+test('the TV shows a frame only from a JPEG data URL (on its tile: tv-home.test.js)', () => {
   const html = read('webos-receiver/index.html');
-  assert.match(html, /<div class="pic" id="carry-pic" hidden><img id="carry-img" alt=""><\/div>/);
-  assert.match(html, /\/\^data:image\\\/jpeg;base64,\[A-Za-z0-9\+\/=\]\+\$\/\.test\(m\.frame\)/);
+  assert.match(html, /\/\^data:image\\\/jpeg;base64,\[A-Za-z0-9\+\/=\]\+\$\/\.test\(f\)/);
 });

@@ -33,7 +33,7 @@ test('Resume on a film that is gone: the card says so for a moment, without butt
   p.ctx.offer({ type: 'lastwatched', gone: 'Haunted Hotel · S02E06' });
   assert.equal(p.els.carry.hidden, false, 'the card stays to explain');
   assert.equal(p.els['carry-name'].textContent, 'Haunted Hotel · S02E06');
-  assert.equal(p.els['carry-when'].textContent, 'No longer on your Mac');
+  assert.equal(p.els['carry-k'].textContent, 'No longer on your Mac');
   assert.equal(p.els['carry-resume'].hidden, true);
   assert.equal(p.els['carry-start'].hidden, true);
   p.advance(5000);
@@ -42,7 +42,7 @@ test('Resume on a film that is gone: the card says so for a moment, without butt
   assert.equal(p.els.carry.hidden, true, 'then it goes');
   p.ctx.offer(OFFER(p)); // the film comes back later: a fresh offer is a normal card
   assert.equal(p.els['carry-resume'].hidden, false);
-  assert.equal(p.els['carry-when'].textContent.includes('No longer'), false);
+  assert.equal(p.els['carry-k'].textContent.includes('No longer'), false);
 });
 
 test('without a Resume press, a withdrawn offer just goes (the Mac re-checks on every connect)', () => {
