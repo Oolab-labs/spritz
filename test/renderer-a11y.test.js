@@ -39,8 +39,9 @@ test('dialogs are dialogs and the toast is announced', () => {
     const t = tagOf(id);
     assert.ok(/role="dialog"/.test(t.open) && /aria-modal="true"/.test(t.open) && /aria-label="[^"]+"/.test(t.open), id);
   }
-  const toast = tagOf('torrent-status');
+  const toast = tagOf('toast');
   assert.ok(/aria-live="polite"/.test(toast.open) && /role="status"/.test(toast.open), 'toast is not a live region');
+  assert.doesNotMatch(tagOf('torrent-status').open, /aria-live|role=/, 'the pill changes once a second: it would be read out each time');
 });
 
 test('Continue Watching cards are keyboard-operable buttons', () => {

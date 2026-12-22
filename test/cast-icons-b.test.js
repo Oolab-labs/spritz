@@ -208,11 +208,11 @@ test('hand-back notes differ: back by choice vs the TV stopped', () => {
 });
 
 test('toasts carry a severity icon, and cast failures say error / warning', () => {
-  const status = element('div');
-  const ctx = { torrentStatus: status, sponsorToastT: null, clearTimeout() {}, setTimeout() {}, subtitleOwner: () => ({}), ownsSubtitle: () => true,
+  const status = element('div'); status.replaceChildren = (...c) => { status.children = c; };
+  const ctx = { $: () => status, clearTimeout() {}, setTimeout() {},
     SpritzCastIcons: icons, document: { createElement: element } };
   vm.createContext(ctx);
-  vm.runInContext(slice('function toast(', 'function showSponsorToast') + slice('function toastIcon(', '\n}\n') + '\n}\n', ctx);
+  vm.runInContext(slice('const toastEl = ', 'function showSponsorToast') + slice('function toastIcon(', '\n}\n') + '\n}\n', ctx);
   vm.runInContext("toast('DLNA: failed', 2000, 'error')", ctx);
   assert.equal(status.children[0].innerHTML, icons.svg('toast-error'));
   assert.ok(status.children[0].classList.contains('error'));

@@ -94,7 +94,7 @@ let mpvLive = false, replacingLive = false;
 let torrentQueue = [], torrentIdx = -1; // multi-file torrent (episodes) — playlist switches via selectFile
 // torrentBase: the magnet being played. pendingTorrentFile: the episode a Continue Watching card asked for.
 let torrentBase = null, pendingTorrentFile = null;
-let sponsorSegments = [], skipSponsors = true, sponsorToastT = null; // SponsorBlock (YouTube)
+let sponsorSegments = [], skipSponsors = true; // SponsorBlock (YouTube)
 
 const showSpinner = () => spinner.classList.remove('hidden');
 // Cast/DLNA handoff watchdog. Picking a device shows the spinner and fires a one-way IPC; every
@@ -843,7 +843,7 @@ document.addEventListener('keydown', (e) => {
     case 34: if (!typing && st.loaded && engine === 'mpv') soda.player.command('add', 'chapter', -1); break;  // PgDn → previous chapter
     case 73: if (!typing) toggleStats(); break;                                                      // i → stats overlay
     case 48: case 49: case 50: case 51: // Ctrl+0/1/2/3 → Anime4K off / A / B / C (local engine only)
-      if (e.ctrlKey && st.loaded && engine === 'mpv') setAnime4k(['', 'A', 'B', 'C'][e.keyCode - 48]);
+      if (e.ctrlKey && st.loaded && engine === 'mpv') setAnime4k(['', 'A', 'B', 'C'][e.keyCode - 48], true);
       break;
     case 188: if (e.metaKey) { e.preventDefault(); openSettings(); } else if (!typing && st.loaded && engine === 'mpv') soda.player.command('frame-back-step'); break; // Cmd+, Settings / , step one frame back
   }
@@ -1225,10 +1225,10 @@ if (soda.menu && soda.menu.onAction) {
     else if (action === 'float') soda.window.toggleFloat();
     else if (action === 'mini') soda.window.toggleMini();
     else if (action === 'settings') openSettings();
-    else if (action === 'shader-off') setAnime4k('');
-    else if (action === 'shader-A') setAnime4k('A');
-    else if (action === 'shader-B') setAnime4k('B');
-    else if (action === 'shader-C') setAnime4k('C');
+    else if (action === 'shader-off') setAnime4k('', true);
+    else if (action === 'shader-A') setAnime4k('A', true);
+    else if (action === 'shader-B') setAnime4k('B', true);
+    else if (action === 'shader-C') setAnime4k('C', true);
   });
 }
 
@@ -1444,16 +1444,16 @@ function youtubeId(u) {
   return null;
 }
 const SPONSOR_LABEL = { sponsor: 'sponsor', selfpromo: 'self-promo', interaction: 'reminder', intro: 'intro', outro: 'outro', music_offtopic: 'non-music' };
-// Non-disruptive toast (reuses the torrent pill; does NOT stop playback like onNotice).
+// A message, top centre over every screen. It never stops playback. The next message replaces it.
+// It stays for `ms`, or longer when it takes longer to read. Whatever is opened or stopped meanwhile, it runs its time.
 // kind ('error' | 'warning' | 'info' | 'success') leads the text with a severity icon; plain toasts have none.
+const toastEl = $('#toast'), TOAST_MS_PER_LETTER = 60, TOAST_MAX_MS = 10000;
+let toastTimer = null;
 function toast(msg, ms, kind) {
-  torrentStatus.classList.remove('hidden', 'controls-hidden');
-  torrentStatus.textContent = msg;
-  if (kind) torrentStatus.prepend(toastIcon(kind));
-  const owner = subtitleOwner(), text = torrentStatus.textContent;
-  clearTimeout(sponsorToastT); sponsorToastT = setTimeout(() => {
-    if (ownsSubtitle(owner) && torrentStatus.textContent === text) torrentStatus.classList.add('hidden');
-  }, ms || 2200);
+  const text = document.createElement('span'); text.className = 'toast-text'; text.textContent = msg;
+  toastEl.replaceChildren(...(kind ? [toastIcon(kind)] : []), text);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.replaceChildren(), Math.min(TOAST_MAX_MS, Math.max(ms || 2200, String(msg).length * TOAST_MS_PER_LETTER)));
 }
 function toastIcon(kind) {
   const i = document.createElement('span');
@@ -1502,7 +1502,8 @@ async function refreshVpnState() {
   const el = $('#vpn-state'); if (el) el.textContent = v.active ? ('VPN: on (' + (v.name || '') + ')') : 'VPN: off';
 }
 function setInterpolation(on) { settings.interpolation = !!on; soda.player.setInterpolation(!!on); $('#set-interp').checked = !!on; saveSettings(); }
-function setAnime4k(mode) { settings.anime4k = mode || ''; soda.player.setShaders(mode || null); $('#set-anime4k').value = settings.anime4k; saveSettings(); }
+// say: main answers with what it did. Settings shows it itself, and at launch nobody asked.
+function setAnime4k(mode, say) { settings.anime4k = mode || ''; soda.player.setShaders(mode || null, !!say); $('#set-anime4k').value = settings.anime4k; saveSettings(); }
 function setSkipSponsors(on) {
   settings.skipSponsors = !!on; skipSponsors = !!on; $('#set-sponsors').checked = !!on; saveSettings();
   // Only if the same source is still playing when the reply lands (it can take 6 s): applied to whatever
@@ -1649,7 +1650,7 @@ function routeSource(src, fromQueue, opts) {
 }
 soda.player.onNotice(({ message }) => {
   console.warn('[notice]', message);
-  torrentStatus.classList.remove('hidden'); torrentStatus.textContent = message;
+  toast(message, 6000, 'error'); // still there on the home screen, where scheduleErrorStop goes
   if (filmOpening) tvRequest.end('open');
   scheduleErrorStop(2400);
 });
