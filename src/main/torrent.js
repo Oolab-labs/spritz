@@ -7,6 +7,7 @@
 
 const path = require('path');
 const fs = require('fs');
+const { createHash } = require('crypto');
 const { app } = require('electron');
 const { bufferHealth } = require('./buffer-plan');                 // runway, in seconds (the window itself is critical-aim's)
 const { findMoov, isMp4Name } = require('./mp4-index');             // where the MP4 index actually lives
@@ -32,6 +33,9 @@ const fileOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'ba
 
 const META_TIMEOUT = 45000;  // no torrent metadata in this long → dead magnet / no peers
 const STALL_TIMEOUT = 40000; // metadata OK but zero bytes downloaded this long → no data peers
+// A closed torrent's pieces stay only while the disk has this much left beside them: casting the next film may need room.
+const KEEP_FREE_BYTES = 10 * storage.RESERVE_BYTES;
+const TORRENT_FILE_MAX = 16 * 1024 * 1024; // a .torrent larger than this is not read just to recognise it
 // "You stopped here" prefetch (opt-in): an untaken prefetch is dropped after this long.
 const PREFETCH_TTL = 10 * 60 * 1000;
 
@@ -81,6 +85,7 @@ const SEEK_POLL_MS = 200;
 module.exports = function createTorrent(send, opts = {}) {
   let WT = null, client = null, active = null, server = null, progressTimer = null;
   let metaTimer = null, stallTimer = null, activeFile = null;
+  let readyUrl = null, openFile = null; // where the player was told to find activeFile; and activeFile, once it has it open
   let generation = 0, fileGeneration = 0, disposed = false, prebufferTimer = null, bindingListener = null;
   // A quiet prefetch for a film the TV has just been offered (prefetch() below), or null. While `quiet`, nothing
   // about it reaches the window: no picker, no progress, no error. add() for the same torrent adopts it.
@@ -88,6 +93,14 @@ module.exports = function createTorrent(send, opts = {}) {
   let upcoming = null; // the episode after the one playing, until its opening has been asked for (fetchAhead below)
   const loadWebTorrent = opts.loadWebTorrent || (() => import('webtorrent'));
   const sessionPaths = new WeakMap(), sources = new WeakMap(), retiring = new Set();
+  // The last torrent the viewer closed, with the pieces it had: { id, dir, torrentFile, bitfield, closed, dropped }, or null.
+  // Opening the same one again carries on from them. They used to be deleted at every close, and on 2026-12-22, with one or
+  // two people sharing it, one episode's first pieces were fetched five times in nine minutes. One torrent only, until
+  // another is opened or Spritz quits.
+  let kept = null, keptWatch = null;
+  const linkHash = new WeakMap(); // torrent → its info-hash as the link or the .torrent gave it
+  const openedAs = new WeakMap(); // torrent → what the viewer opened (identify), for the ones worth keeping
+  const hadAlready = new WeakMap(); // torrent → bytes it started with, which say nothing about whether anyone is sharing it
   const pendingReads = new Set();
   const pollTimers = new Set();
   let cleanupFailed = false, lastDiskCheck = 0, spaceWarningFile = null;
@@ -107,7 +120,8 @@ module.exports = function createTorrent(send, opts = {}) {
     if (!force && Date.now() - lastDiskCheck < 5000) return true;
     lastDiskCheck = Date.now();
     let free;
-    try { free = availableBytes(ensureInstance()); if (!Number.isFinite(free) || free < 0) throw Error('invalid disk statistics'); }
+    const measure = () => { free = availableBytes(ensureInstance()); if (!Number.isFinite(free) || free < 0) throw Error('invalid disk statistics'); };
+    try { measure(); if (free < storage.RESERVE_BYTES && kept) { dropKept(); measure(); } }
     catch (e) { cancel(); send('torrent:error', { message: 'Could not check torrent disk space. ' + msg(e) }); return false; }
     if (free < storage.RESERVE_BYTES) {
       cancel(); send('torrent:error', { message: 'Torrent stopped: low disk space. Free at least 1 GiB before retrying.' }); return false;
@@ -124,8 +138,52 @@ module.exports = function createTorrent(send, opts = {}) {
       try { fs.rmSync(instanceDir, { recursive: true, force: true }); } catch (e) { console.warn('[torrent] cleanup', msg(e)); }
     }
   }
+  const roomToKeep = () => { try { return availableBytes(ensureInstance()) > KEEP_FREE_BYTES; } catch (e) { return false; } };
+  // A 20 GB film took a quarter of a second to remove, with the whole app waiting. So it is moved aside and removed in the
+  // background, unless its space is needed now or Spritz is quitting.
+  function removeSession(dir) {
+    if (!disposed && roomToKeep()) {
+      const gone = path.join(path.dirname(dir), '.gone-' + path.basename(dir));
+      try { fs.renameSync(dir, gone); fs.promises.rm(gone, { recursive: true, force: true }).catch((e) => console.warn('[torrent] cleanup', msg(e))); return; } catch (e) {}
+    }
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { console.warn('[torrent] cleanup', msg(e)); }
+  }
+  // What a source is, so that the same one can be recognised later. A .torrent by its contents: another one may have been
+  // saved under its name since. Null for a link, which can serve a different torrent tomorrow; those are not kept.
+  function identify(src) {
+    const hash = hashOf(src);
+    if (hash) return 'btih:' + hash;
+    if (!path.isAbsolute(String(src))) return null;
+    try { return fs.statSync(src).size > TORRENT_FILE_MAX ? null : 'file:' + createHash('sha1').update(fs.readFileSync(src)).digest('hex'); }
+    catch (e) { return null; }
+  }
+  // Called before destroy() empties the torrent. WebTorrent marks a piece only once it has been checked and written, so the
+  // list is true even with writes still under way; and it checks a piece of each file against it when it opens them again.
+  function keepPieces(torrent) {
+    const id = openedAs.get(torrent), have = torrent.bitfield && torrent.bitfield.buffer;
+    if (disposed || torrent.destroyed || !id || !torrent.torrentFile || !have || !have.some(Boolean)) return null;
+    // WebTorrent rewrites an unusually ordered info dictionary, and then its .torrent carries a hash nobody else knows.
+    if (linkHash.get(torrent) !== torrent.infoHash) return null;
+    if (!roomToKeep()) { tlog('closed: too little disk space to keep its pieces'); return null; }
+    dropKept();
+    tlog('closed: keeping its pieces until another torrent is opened');
+    kept = { id, dir: sessionPaths.get(torrent), torrentFile: torrent.torrentFile, bitfield: have.slice(), closed: false, dropped: false };
+    // A cast of another film can write a copy of it at disk speed, so 10 GiB may be gone in half a minute.
+    keptWatch = setInterval(() => { if (!roomToKeep()) dropKept(); }, 5000);
+    if (keptWatch.unref) keptWatch.unref();
+    return kept;
+  }
+  // Hands them over: to a torrent being opened again, or to dropKept.
+  function takeKept() { const old = kept; kept = null; clearInterval(keptWatch); keptWatch = null; return old; }
+  function dropKept() {
+    const old = takeKept();
+    if (!old) return;
+    old.dropped = true;
+    if (old.closed) removeSession(old.dir); // still closing: retire() removes it when that is done
+  }
   function retire(torrent) {
     if (!torrent || retiring.has(torrent)) return;
+    const keeping = keepPieces(torrent);
     retiring.add(torrent);
     let finished = false;
     const done = (err) => {
@@ -133,7 +191,8 @@ module.exports = function createTorrent(send, opts = {}) {
       finished = true;
       retiring.delete(torrent);
       const dir = sessionPaths.get(torrent);
-      if (!err && dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { console.warn('[torrent] cleanup', msg(e)); } }
+      if (keeping) keeping.closed = !err; // opened again meanwhile: the folder is the new torrent's now
+      if (!err && dir && (!keeping || keeping.dropped)) removeSession(dir);
       if (err) { cleanupFailed = true; console.warn('[torrent] retirement', msg(err)); }
       // A failed close can leave live file handles; retain that instance's files.
       if (!err) cleanInstance();
@@ -143,7 +202,7 @@ module.exports = function createTorrent(send, opts = {}) {
     // dir leaked and cleanInstance() was blocked for the rest of the session. Its store is already
     // closed, so remove the session dir directly.
     if (torrent.destroyed) { done(null); return; }
-    try { torrent.destroy({ destroyStore: true }, done); }
+    try { torrent.destroy({ destroyStore: !keeping }, done); }
     catch (e) { try { torrent.destroy(done); } catch (other) { done(other); } }
   }
   function clearPrebuffer() {
@@ -228,11 +287,11 @@ module.exports = function createTorrent(send, opts = {}) {
   // underran mpv. Then it followed playFrac every tick. Now it follows whoever criticalAuthority
   // says — which for plain playback is still the viewer, exactly as before.
   const aim = createCriticalAim();
-  // The player goes on reporting the old film while the next one is fetched, so a length counts for a file only once the
-  // player has been given it. For the log; the buffer estimate takes the last length it heard.
-  let given = null, timed = null;
+  // For the log: the file whose length is known. The player goes on reporting the old film while the next one is fetched, so
+  // a length counts only once the player has the file open. The buffer estimate takes the last one it heard.
+  let timed = null;
   function setPlayhead(frac, durationSec) {
-    if (durationSec > 0 && given && given === activeFile) timed = given;
+    if (durationSec > 0 && openFile) timed = openFile;
     aim.setPlayhead(frac, durationSec);
   }
   function refreshCritical() { aim.refresh(active, activeFile); }
@@ -288,7 +347,15 @@ module.exports = function createTorrent(send, opts = {}) {
       health // {known, risk, secondsBuffered, sustainable, secondsToEmpty}
     });
     // Stall watch: once any bytes flow, the torrent is alive — cancel the stall timer.
-    if (stallTimer && active.downloaded > 0) { clearTimeout(stallTimer); stallTimer = null; }
+    if (fetchedAny(active)) endStall();
+  }
+
+  // The pieces that must be here before the player is given the file, and how many of them are not.
+  function headEndOf(torrent, file) { return Math.min(file._endPiece + 1, file._startPiece + Math.max(1, Math.ceil(PREBUFFER_BYTES / torrent.pieceLength))); }
+  function missingFromHead(torrent, file) {
+    let missing = 0;
+    for (let p = file._startPiece, end = headEndOf(torrent, file); p < end; p++) { let h = false; try { h = torrent.bitfield.get(p); } catch (e) {} if (!h) missing++; }
+    return missing;
   }
 
   function startServerAndPlay(file) {
@@ -298,7 +365,7 @@ module.exports = function createTorrent(send, opts = {}) {
     if (!checkSpace(file, true)) return;
     const torrent = active, selection = ++fileGeneration;
     if (!torrent || !torrent.files.includes(file)) return;
-    activeFile = null;
+    activeFile = openFile = readyUrl = null;
     const current = () => !disposed && active === torrent && selection === fileGeneration;
     // Only local readers reach WebTorrent. TVs use lanserver's token-scoped proxy.
     const fresh = !server;
@@ -330,8 +397,7 @@ module.exports = function createTorrent(send, opts = {}) {
       aim.reset();       // new file — the old play position and any producer demand mean nothing now
       // Mark the head CRITICAL so piece 0 is fetched with top urgency (deselect-all otherwise leaves it
       // competing) and mpv's header read is instant once we hand off.
-      const headPieces = Math.max(1, Math.ceil(PREBUFFER_BYTES / active.pieceLength));
-      const headEnd = Math.min(file._endPiece + 1, file._startPiece + headPieces);
+      const headEnd = headEndOf(active, file);
       try { active.critical(file._startPiece, headEnd - 1); } catch (e) {}
       const port = server.server.address().port;
       const rel = file.streamURL ||
@@ -346,11 +412,10 @@ module.exports = function createTorrent(send, opts = {}) {
       // priority, still walked head-first: the tail never came early, and the background download
       // rose to priority 1, splitting peer slots with mpv's own reads. When mpv needs MKV Cues or a
       // tail moov it reads them itself, which makes its own priority-1 stream selection.
-      const ready = (why) => { if (readied) return; readied = true; given = file; tlog('READY after ' + (Date.now() - t0) + 'ms (' + why + ') peers=' + active.numPeers + ' speed=' + Math.round(active.downloadSpeed / 1024) + 'KB/s -> ' + url); send('torrent:ready', { url }); };
+      const ready = (why) => { if (readied) return; readied = true; readyUrl = url; tlog('READY after ' + (Date.now() - t0) + 'ms (' + why + ') peers=' + active.numPeers + ' speed=' + Math.round(active.downloadSpeed / 1024) + 'KB/s -> ' + url); send('torrent:ready', { url }); };
       const check = () => {
         if (readied || !current() || activeFile !== file) return; // superseded (file switch / cancel)
-        let have = 0; const total = headEnd - file._startPiece;
-        for (let p = file._startPiece; p < headEnd; p++) { let h = false; try { h = active.bitfield.get(p); } catch (e) {} if (h) have++; }
+        const total = headEnd - file._startPiece, have = total - missingFromHead(active, file);
         send('torrent:progress', { peers: active.numPeers, senders: activeSenders(), speed: active.downloadSpeed,
           downloaded: active.downloaded, length: active.length, progress: active.progress, fileProgress: activeFile ? activeFile.progress : null, buffered: bufferedRanges(), buffering: total ? have / total : 1 });
         if (have >= total) return ready('head ready');
@@ -371,7 +436,10 @@ module.exports = function createTorrent(send, opts = {}) {
   }
 
   async function startAdd(src, spec) {
+    const id = identify(src);
     cancel();
+    const sameAgain = () => !!(kept && id && kept.id === id);
+    if (!spec && !sameAgain()) dropKept(); // a quiet prefetch is not the viewer opening something else
     if (spec) pre = { src, spec, quiet: true, t: null, metaArrived: false, expiry: null };
     const quiet = () => !!(pre && pre.quiet && (pre.t === null || pre.t === active));
     const gen = generation;
@@ -381,7 +449,9 @@ module.exports = function createTorrent(send, opts = {}) {
       if (!spec && !checkSpace(null, true)) return;
       const c = await getClient(gen);
       if (!c || disposed || gen !== generation) return;
-      sessionDir = fs.mkdtempSync(path.join(ensureInstance(), 'session-'));
+      const again = sameAgain() ? takeKept() : null;
+      if (again) tlog('opened again: carrying on from the pieces already here');
+      sessionDir = again ? again.dir : fs.mkdtempSync(path.join(ensureInstance(), 'session-'));
       // No metadata in META_TIMEOUT → dead magnet (no reachable peers/trackers). Without
       // this the renderer just sits on "connecting…" forever with no feedback.
       metaTimer = setTimeout(() => {
@@ -397,9 +467,14 @@ module.exports = function createTorrent(send, opts = {}) {
       // deselect: webtorrent otherwise selects the whole torrent on metadata, so a season pack sitting
       // in the file picker downloaded in piece order (episode 1, extras) before anything was chosen,
       // and a picker left open could fill the disk to the reserve. go() selects the chosen file.
-      const t = c.add(src, { path: sessionDir, storeCacheSlots: 0, deselect: true }, (torrent) => {
+      // Opened again: its own .torrent, so a magnet's file list is not asked of the swarm a second time either. What this
+      // link names itself is added, because another link to the same film may know people the first one did not. (A private
+      // torrent opened from a magnet uses the DHT until its file list says it is private; opened again, that is known.)
+      const named = (key) => [...String(src).matchAll(/[?&]([a-z.]+?)(?:\.\d+)?=([^&]+)/g)].filter((m) => m[1] === key).flatMap((m) => { try { return [decodeURIComponent(m[2])]; } catch (e) { return []; } });
+      const t = c.add(again ? again.torrentFile : src, { path: sessionDir, storeCacheSlots: 0, deselect: true, ...(again && { bitfield: again.bitfield, announce: named('tr'), urlList: named('ws') }) }, (torrent) => {
         if (gen !== generation || disposed || metadataReady) return;
         metadataReady = true;
+        if (again) hadAlready.set(torrent, torrent.downloaded);
         if (metaTimer) { clearTimeout(metaTimer); metaTimer = null; }
         if (pre && pre.quiet && (pre.t === null || pre.t === torrent)) { pre.metaArrived = true; prefetchPieces(torrent, pre.spec); return; }
         publishMetadata(torrent);
@@ -438,9 +513,12 @@ module.exports = function createTorrent(send, opts = {}) {
       active = t;
       sessionPaths.set(t, sessionDir); sources.set(t, src);
       if (swarmLog) swarmLog.follow(t);
+      if (id && (!spec || again)) openedAs.set(t, id);
+      if (t.infoHash) linkHash.set(t, t.infoHash); else t.once('infoHash', () => linkHash.set(t, t.infoHash));
+      if (again) t.once('infoHash', () => { for (const peer of named('x.pe')) t.addPeer(peer); });
       if (spec && pre && pre.src === src && pre.t === null) pre.t = t;
     } catch (e) {
-      if (sessionDir) { try { fs.rmSync(sessionDir, { recursive: true, force: true }); } catch (_) {} }
+      if (sessionDir) removeSession(sessionDir);
       if (disposed || gen !== generation) return;
       clearTimeout(metaTimer); metaTimer = null;
       console.error('[torrent] add err', msg(e));
@@ -501,6 +579,9 @@ module.exports = function createTorrent(send, opts = {}) {
     const p = pre;
     clearTimeout(p.expiry);
     pre = null;
+    const id = identify(p.src);
+    if (id) openedAs.set(p.t, id); // the viewer's now
+    dropKept();
     tlog('add: adopting the prefetched torrent' + (p.metaArrived ? '' : ' (metadata still on its way)'));
     // Metadata already in: publish it now, as a fresh add would have. Otherwise the metadata callback
     // finds no quiet prefetch and publishes it itself.
@@ -521,16 +602,25 @@ module.exports = function createTorrent(send, opts = {}) {
   // Metadata arrived but if no bytes ever download, there are no data peers — warn. Armed when a
   // file is selected, not at metadata: the torrent starts with nothing selected, so a pack waiting in
   // the picker downloads nothing and would read as dead after STALL_TIMEOUT.
+  // Opened again, what was already here proves nothing about the swarm: only new bytes do. But the error closes the film, so
+  // it is for a film that has not opened. One that has (opened) plays what is here and then waits, like any other. Not from
+  // the play position: that is time against bytes, minutes out, and a TV need not report it.
+  const fetchedAny = (torrent) => torrent.downloaded > (hadAlready.get(torrent) || 0);
+  function endStall() { clearTimeout(stallTimer); stallTimer = null; }
   function armStall(torrent) {
-    if (stallTimer || torrent.downloaded > 0) return;
+    endStall(); // the wait of the episode picked before is not this one's
+    if (fetchedAny(torrent)) return;
     const gen = generation;
     stallTimer = setTimeout(() => {
-      if (gen === generation && active === torrent && active.downloaded === 0) {
+      if (gen === generation && active === torrent && !fetchedAny(active)) {
         console.error('[torrent] stalled — 0 bytes');
         send('torrent:error', { message: 'Connected but no data is downloading — no seeders available for this torrent.' });
       }
     }, STALL_TIMEOUT);
   }
+
+  // The Mac's player has `url` open, whatever screen it goes on to. It may still be reporting the episode before.
+  function opened(url) { if (url && url === readyUrl) { openFile = activeFile; endStall(); } }
 
   // `next`: the episode after this one, when the window knows it (not in a shuffled queue).
   function selectFile(index, next) {
@@ -732,7 +822,7 @@ module.exports = function createTorrent(send, opts = {}) {
     cancelPolls();
     if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
     if (metaTimer) { clearTimeout(metaTimer); metaTimer = null; }
-    if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+    endStall();
     const old = active;
     active = null; // invalidate callbacks before destruction can emit events
     if (swarmLog && old) swarmLog.end(old); // while its connections are still there to count
@@ -745,6 +835,7 @@ module.exports = function createTorrent(send, opts = {}) {
   function teardown() {
     disposed = true;
     cancel();
+    dropKept();
     try { if (server) server.close(); } catch (e) {} // close server BEFORE client.destroy (avoid EADDRINUSE)
     try { if (client) client.destroy(); } catch (e) {}
     server = null; client = null;
@@ -755,7 +846,7 @@ module.exports = function createTorrent(send, opts = {}) {
   // createOwnedSource). Its noteSourceRead takes the source proxy's observations of that run's reads,
   // setActive is the run's lifecycle, dispose ends it. aimState is for the log: who is in charge,
   // where everyone is, what was marked.
-  return { add, prefetch, dropPrefetch: () => { if (pre) cancel(); }, selectFile, cancel, teardown, setPlayhead, ensureIndexForCast, ensureBytes, completeFile,
+  return { add, prefetch, dropPrefetch: () => { if (pre) cancel(); }, selectFile, opened, cancel, teardown, setPlayhead, ensureIndexForCast, ensureBytes, completeFile,
     registerProducer: () => {
       const lease = aim.registerProducer();
       let lastLog = 0;
