@@ -97,7 +97,7 @@ const MESSAGES = `(() => {
   if (el.id === 'toast' && el.getBoundingClientRect().height > 0) problems.push('home: something is drawn with no message up');
   say('x'.repeat(5000)); if (el.getClientRects().length && !inside(rect(el))) problems.push('home: a very long message runs out of the window');
   const short = where('home', 'Paired'), dots = rect($('#winctl'));
-  if (short && Math.abs((short.t + short.b) - (dots.t + dots.b)) > 2) problems.push('home: a one-line message is not level with the window buttons');
+  if (short && Math.abs((short.t + short.b) - (dots.t + dots.b)) > 2) problems.push('home: a one-line message is not level with the window buttons (' + [short.t, short.b, dots.t, dots.b].map((v) => Math.round(v * 10) / 10) + ')');
   const long = where('home', LONG);
   $('#torrent-notice-text').textContent = 'No peers found'; show('#torrent-notice');
   if (long && innerWidth >= 640 && inter(long, rect($('#torrent-notice'))) > 0) problems.push('home: a message covers the torrent notice');
