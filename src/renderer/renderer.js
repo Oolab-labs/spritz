@@ -1466,7 +1466,7 @@ function showSponsorToast(cat) { toast('⏭ Skipped ' + (SPONSOR_LABEL[cat] || c
 // ---- Settings (persisted in localStorage; the single source of truth for video toggles) ----
 const settingsModal = $('#settings-modal');
 const settings = (() => {
-  const def = { interpolation: false, anime4k: '', skipSponsors: true, subSize: 46, subBg: false, requireVpn: false, resumePrefetch: false, repeat: 'off', shuffle: false, stillWatching: true };
+  const def = { interpolation: false, anime4k: '', skipSponsors: true, subSize: 46, subBg: false, requireVpn: false, resumePrefetch: false, nextEpisodeAhead: false, repeat: 'off', shuffle: false, stillWatching: true };
   try { return Object.assign(def, JSON.parse(localStorage.getItem('spritz-settings') || '{}')); } catch (e) { return def; }
 })();
 function saveSettings() { try { localStorage.setItem('spritz-settings', JSON.stringify(settings)); } catch (e) {} }
@@ -1494,8 +1494,9 @@ function setSubBg(on) {
 function setStillWatching(on) { settings.stillWatching = !!on; $('#set-stillwatching').checked = !!on; saveSettings(); }
 function setRequireVpn(on) { settings.requireVpn = !!on; $('#set-requirevpn').checked = !!on; saveSettings(); refreshVpnState(); pushPrefetchSetting(); }
 // "You stopped here" prefetch lives in main (torrent.js); it needs the VPN rule too, since it starts a torrent unasked.
-function pushPrefetchSetting() { try { soda.torrent.prefetchSetting(!!settings.resumePrefetch, !!settings.requireVpn); } catch (e) {} }
+function pushPrefetchSetting() { try { soda.torrent.prefetchSetting(!!settings.resumePrefetch, !!settings.requireVpn, !!settings.nextEpisodeAhead); } catch (e) {} }
 function setResumePrefetch(on) { settings.resumePrefetch = !!on; $('#set-prefetch').checked = !!on; saveSettings(); pushPrefetchSetting(); }
+function setNextEpisodeAhead(on) { settings.nextEpisodeAhead = !!on; $('#set-nextahead').checked = !!on; saveSettings(); pushPrefetchSetting(); }
 async function refreshVpnState() {
   let v = { active: false }; try { v = await soda.vpnStatus(); } catch (e) {}
   const el = $('#vpn-state'); if (el) el.textContent = v.active ? ('VPN: on (' + (v.name || '') + ')') : 'VPN: off';
@@ -1517,6 +1518,7 @@ function applySettings() {
 function openSettings() {
   $('#set-interp').checked = settings.interpolation; $('#set-anime4k').value = settings.anime4k; $('#set-sponsors').checked = settings.skipSponsors;
   $('#set-subsize').value = String(settings.subSize); $('#set-subbg').checked = settings.subBg; $('#set-requirevpn').checked = settings.requireVpn; $('#set-prefetch').checked = !!settings.resumePrefetch;
+  $('#set-nextahead').checked = !!settings.nextEpisodeAhead;
   $('#set-stillwatching').checked = settings.stillWatching !== false;
   $('#set-cast-hosts').value = settings.castHosts || '';
   refreshVpnState();
@@ -1538,6 +1540,7 @@ $('#set-subbg').addEventListener('change', (e) => setSubBg(e.target.checked));
 $('#set-stillwatching').addEventListener('change', (e) => setStillWatching(e.target.checked));
 $('#set-requirevpn').addEventListener('change', (e) => setRequireVpn(e.target.checked));
 $('#set-prefetch').addEventListener('change', (e) => setResumePrefetch(e.target.checked));
+$('#set-nextahead').addEventListener('change', (e) => setNextEpisodeAhead(e.target.checked));
 pushPrefetchSetting(); // main starts with it off; tell it the saved choice
 $('#settings-close').addEventListener('click', closeSettings);
 settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeSettings(); });
@@ -1697,7 +1700,8 @@ function selectTorrentFile(index) {
     playerTitle.textContent = currentTitle;
     lastSaveT = 0; resumeReady = false; filmOpening = true; resumeFloor = 0; hideResume(); // read this episode's own place first
   }
-  soda.torrent.selectFile(index);
+  const after = settings.shuffle || settings.repeat === 'one' ? null : torrentQueue[torrentIdx + 1];
+  soda.torrent.selectFile(index, after ? after.index : null); // the one after it: its opening is fetched early
 }
 const seekBuffered = $('#seek-buffered');
 // Paint the downloaded byte-ranges of the torrent file onto the scrubber so you can see what's
@@ -2382,14 +2386,29 @@ async function continueOnReceiver(startAt) {
   soda.player.pause(); // it plays on the TV, not here
   await playOnReceiver(r, typeof startAt === 'number' && startAt >= 0 ? { startSec: startAt } : undefined);
 }
+// The Spritz TV last picked. What still fails on another one (the stream it was on has just closed) is not this one's news.
+let receiverPicked = null;
+const leftBehind = (id) => receiverPicked !== null && id !== receiverPicked;
 async function playOnReceiver(r, opts) {
+  // The film moves from another Spritz TV: that one is let go at the pick, as every other cast lets go of the old screen.
+  // Meanwhile the film waits here at its place, and stays if the new TV cannot take it.
+  const from = engine === 'receiver' && activeReceiver.id !== r.id ? activeReceiver : null;
+  if (from) {
+    leaveReceiver(false); refreshCast(); restoreLocalTrackMenus();
+    soda.player.seek(from.position); st.paused = true; showIcon('play');
+    opts = { startSec: from.position };
+  }
+  receiverPicked = r.id;
   const owner = subtitleOwner(), request = ++receiverSelection;
   tvRequest.preparing(r.id);
   const subLang = await receiverSubLang();
   if (!ownsSubtitle(owner) || request !== receiverSelection) return;
   const res = await soda.receiver.play(r.id, subLang ? Object.assign({}, opts, { subLang }) : opts);
   if (!ownsSubtitle(owner) || request !== receiverSelection) return;
-  if (!res || !res.ok) { tvRequest.end('prepare'); toast((res && res.why) || 'Could not send to that receiver', 3500, 'error'); flashCastError(); }
+  if (!res || !res.ok) {
+    tvRequest.end('prepare'); toast((res && res.why) || 'Could not send to that receiver', 3500, 'error'); flashCastError();
+    if (from && st.paused) restoreReceiverPosition(st.currentTime, false); // unless it was played on here meanwhile
+  }
   else { tvRequest.done(); enterReceiver(r, res.mediaId); if (typeof sendEpisodeList === 'function') sendEpisodeList(r, res.mediaId); }
 }
 function restoreReceiverPosition(position, byUser, lost = false) {
@@ -2607,7 +2626,7 @@ async function initReceivers() {
     else if (ev.type === 'track-load' && activeReceiver && activeReceiver.id === ev.receiverId && activeReceiver.mediaId === ev.previousMediaId) {
       activeReceiver.mediaId = ev.mediaId; activeReceiver.trackSignature = null; tellTvNext();
     } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500, 'info');
-    else if (ev.type === 'track-error') toast(ev.why || 'Track selection failed', 3500, 'error');
+    else if (ev.type === 'track-error' && !leftBehind(ev.receiverId)) toast(ev.why || 'Track selection failed', 3500, 'error');
     else if (ev.type === 'closed') receiverClosed(ev.receiverId, ev.lost, ev.mediaId);
     else if (ev.type === 'stopped') receiverStopped(ev.receiverId, ev.mediaId);
     else if (ev.type === 'upnext') tvUpNextChoice(ev);
@@ -2627,7 +2646,7 @@ async function initReceivers() {
       if (t && t.playback) { ++receiverTargetRevision; t.playback.currentTime = ev.position.currentTime;
         if (typeof ev.position.paused === 'boolean') t.playback.paused = ev.position.paused;
         renderReceivers(); if (typeof syncReceiverPlayback === 'function') syncReceiverPlayback(); }
-    } else if (ev.type === 'error' && ev.error && ev.error.fatal) {
+    } else if (ev.type === 'error' && ev.error && ev.error.fatal && !leftBehind(ev.error.receiverId)) {
       const target = receiverTargets.find((r) => r.id === ev.error.receiverId), playback = target && target.playback;
       if (playback && playback.mediaId != null && ev.error.mediaId != null && playback.mediaId !== ev.error.mediaId) return;
       if (playback && playback.epoch != null && ev.error.epoch != null && playback.epoch !== ev.error.epoch) return;
@@ -2665,9 +2684,10 @@ function wirePairForm(goId, inputId, errId) {
       renderHomeDevices();
       toast('Paired', 2000, 'success');
     } else if (err) {
-      // Codes expire and repeated wrong guesses cancel the pairing on purpose, so the honest advice is
+      // Codes expire and repeated wrong guesses use one up on purpose, so the honest advice is
       // to look at the television again.
-      err.textContent = 'Code didn\u2019t match. Check the TV for the current one.';
+      err.textContent = !(res && res.spent) ? 'Code didn\u2019t match. Check the TV for the current one.'
+        : res.newCode ? 'Too many tries. Your TV now shows a new code.' : 'Too many tries. Choose Get a new code on the TV.';
       err.classList.remove('hidden');
     }
   };

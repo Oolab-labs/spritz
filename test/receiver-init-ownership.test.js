@@ -13,7 +13,7 @@ function fixture() {
       list: () => new Promise(resolve => { lists.push(resolve); }),
       pending: () => new Promise(resolve => { pending = resolve; }) } } };
   vm.createContext(ctx);
-  vm.runInContext(source.slice(source.indexOf('let receiverTargetRevision'), source.indexOf('function renderReceivers()')) + source.slice(source.indexOf('async function initReceivers()'), source.indexOf('// One pairing form')) + '\nthis.init = initReceivers; this.refresh = refreshReceiverState;', ctx);
+  vm.runInContext(source.slice(source.indexOf('let receiverTargetRevision'), source.indexOf('function renderReceivers()')) + source.slice(source.indexOf('let receiverPicked'), source.indexOf('async function playOnReceiver(')) + source.slice(source.indexOf('async function initReceivers()'), source.indexOf('// One pairing form')) + '\nthis.init = initReceivers; this.refresh = refreshReceiverState;', ctx);
   return { ctx, event: value => event(value), list: (value, index = lists.length - 1) => lists[index](value), pending: value => pending(value) };
 }
 test('initial receiver lookup cannot overwrite newer target and pairing events', async () => {

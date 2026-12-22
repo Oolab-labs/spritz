@@ -612,7 +612,8 @@ if (!gotLock) {
     } catch (e) {}
     send(channel, payload);
   };
-  const torrent = require('./torrent')(torrentSend);
+  // Fetching the opening of a pack's next episode: only with its switch on, and only over the VPN when that is required.
+  const torrent = require('./torrent')(torrentSend, { mayFetchAhead: () => resumePrefetch.next && (!resumePrefetch.requireVpn || vpnStatus().active) });
   const createReceiverService = require('./receiver-service');
   const { computerName } = require('./computer-name');
   let receivers = null;   // the Spritz Receiver service; created once lanserver exists
@@ -876,8 +877,9 @@ if (!gotLock) {
   // The code is typed by a human who is reading it off the television. It is not a secret and it
   // authenticates nothing — see receiver-registry — but it is single-use, short-lived and
   // rate-limited, so a wrong one is answered plainly rather than retried silently.
+  // `spent`: wrong tries used the code up. `newCode`: the TV already shows a new one.
   ipcMain.handle('receiver:pair', (_e, { code } = {}) => {
-    try { const r = startReceivers().confirmPairing(String(code || '')); return { ok: !!r.ok, why: r.why || null }; }
+    try { const r = startReceivers().confirmPairing(String(code || '')); return { ok: !!r.ok, why: r.why || null, spent: !!r.spent, newCode: !!r.newCode }; }
     catch (e) { return { ok: false, why: e.message }; }
   });
   ipcMain.handle('receiver:forget', (_e, { receiverId } = {}) => {
@@ -900,7 +902,6 @@ if (!gotLock) {
       if (String(command) === 'seek') return seekReceiver(String(receiverId || ''), arg);
       // An episode change ended without the TV getting the next one: nothing is coming to replace the old stream.
       if ((command === 'let-go' || command === 'answer' && arg && arg.state === 'failed') && outgoing.keptFor(String(receiverId || ''))) outgoing.release('the next episode did not start');
-      if (command === 'let-go') return { ok: true };
       if (String(command) === 'stop') {
         retireReceiverRequest(String(receiverId || ''));
         applyStreamCache(mpvLastUrl);
@@ -2747,7 +2748,9 @@ if (!gotLock) {
     const decision = castRecovery.allowRecovery(castRecoveries, Date.now());
     if (!decision.allow) {
       castLog('not recovering: ' + decision.reason);
-      send('cast-event', { type: 'error', message: 'The cast stopped and could not be resumed.' });
+      // The cast is over, so the film comes back here as after a failed re-cast: mpv was stopped for the handoff, and
+      // telling only the window left it on an empty player. reloaded: as in doCastLoad, 'started' may never have come.
+      resumeLocalFromChromecast(); send('cast-event', { type: 'error', message: 'The cast stopped and could not be resumed.', reloaded: true });
       return;
     }
     const at = lastCastPos || lastAvTime || 0;
@@ -2848,9 +2851,10 @@ if (!gotLock) {
   // sends them here). When a TV is offered a torrent film and the Mac is idle, start fetching that film's first
   // piece and the piece at the resume point, so Resume does not wait the ~10 s a cold start takes. It joins the
   // swarm before anyone presses anything, which is why it is opt-in, and it obeys the VPN requirement.
-  let resumePrefetch = { enabled: false, requireVpn: false };
-  ipcMain.on('torrent:prefetchSetting', (_e, { enabled, requireVpn } = {}) => {
-    resumePrefetch = { enabled: !!enabled, requireVpn: !!requireVpn };
+  // `next` is a switch of its own: the opening of the next episode in a pack that is already playing.
+  let resumePrefetch = { enabled: false, requireVpn: false, next: false };
+  ipcMain.on('torrent:prefetchSetting', (_e, { enabled, requireVpn, next } = {}) => {
+    resumePrefetch = { enabled: !!enabled, requireVpn: !!requireVpn, next: !!next };
     if (!resumePrefetch.enabled) { try { torrent.dropPrefetch(); } catch (e) {} }
   });
   function maybePrefetchOffer(choice) {
@@ -2867,7 +2871,7 @@ if (!gotLock) {
     } catch (e) {}
   }
   ipcMain.on('torrent:add', (_e, { src } = {}) => { if (src) { torrentCancelDeferred = false; torrent.add(src); } });
-  ipcMain.on('torrent:selectFile', (_e, { index } = {}) => torrent.selectFile(index));
+  ipcMain.on('torrent:selectFile', (_e, { index, next } = {}) => torrent.selectFile(index, next));
   ipcMain.on('torrent:cancel', () => {
     // NOT while a cast is live. This fires when the renderer returns to the home screen, and handing
     // off to AirPlay stops mpv — which the renderer reads as "playback ended" and goes home. So the

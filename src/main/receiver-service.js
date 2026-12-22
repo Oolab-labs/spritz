@@ -58,12 +58,14 @@ function clearPlayback(s) {
 // common development ports (3000/5000/8000/8080/8099) — a beacon that lost its port to another
 // process would log a line nobody reads, and discovery would silently stop working.
 const BEACON_PORT = 7737;
+// Between tries when that port is taken, most likely by the previous copy of Spritz still closing.
+const BEACON_RETRY_MS = 5000;
 
 // How long a TV that dropped off mid-film (switched off, off the Wi-Fi: no close frame) may take to come back
 // before it is lost contact and the Mac takes the film back. The outage is waited out on purpose — a TV that
 // returns resumes — but it was waited out forever: "casting" with a frozen clock until the viewer pressed Stop.
 const LOST_AFTER_MS = 2 * 60 * 1000;
-function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelectTrack, macName, lastWatched, lostAfterMs = LOST_AFTER_MS } = {}) {
+function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelectTrack, macName, lastWatched, lostAfterMs = LOST_AFTER_MS, beaconRetryMs = BEACON_RETRY_MS } = {}) {
   const clock = now || (() => Date.now());
   const lostTimers = new Map(); // receiverId -> timer, while a TV holding the film is away
   const cancelLost = (id) => { const t = lostTimers.get(id); if (t) { clearTimeout(t); lostTimers.delete(id); } };
@@ -79,6 +81,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
   let attachedTo = null;     // the http.Server the hub is currently bound to
   let upgradeHandler = null; // our listener on that server, so stop() can remove it
   let beacon = null;         // the fixed-port discovery responder
+  let beaconRetry = null;    // its next try, after the port was taken
 
   function detachUpgrade() {
     if (attachedTo && upgradeHandler) {
@@ -100,6 +103,13 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
   // television is actually doing is in `sessions`. Keeping them apart is what lets shouldLoad
   // compare the two instead of guessing.
   const desired = new Map();    // receiverId -> { mediaId, url, title, startSec }
+  // The film the Mac last let go of on each TV. A TV that was out of touch then did not hear it: see its greeting.
+  const letGoOf = new Map();    // receiverId -> mediaId
+  function letGo(receiverId) {
+    const want = desired.get(receiverId);
+    if (want) letGoOf.set(receiverId, want.mediaId);
+    desired.delete(receiverId);
+  }
 
   // lanserver names its own host in a media URL once, when it builds it (lanAddress()), and `desired`
   // keeps that string. After the Mac's address changed mid-film — Ethernet unplugged with Wi-Fi still
@@ -225,7 +235,8 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
 
   // One question, one answer, nothing else. Every other path is refused: this is a beacon, not a
   // server, and it is reachable by anything on the network before any trust exists.
-  function startBeacon() {
+  // `again`: a later try. The first failure is logged, and then only the success.
+  function startBeacon(again) {
     if (beacon) return;
     const want = Number.isFinite(beaconPort) ? beaconPort : BEACON_PORT;
     const s = http.createServer((req, res) => {
@@ -257,8 +268,16 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       res.end(req.method === 'HEAD' ? undefined : body);
     });
     // A beacon that cannot bind must not stop Spritz: another instance may already hold the port,
-    // and everything except discovery still works.
-    s.on('error', (e) => { log('discovery beacon could not listen — ' + e.message); if (beacon === s) beacon = null; });
+    // and everything except discovery still works. It keeps trying, or no TV could find this Mac
+    // until Spritz was started again.
+    s.on('error', (e) => {
+      s.close();                     // a beacon that is already answering can fail too, and would keep the port
+      if (beacon !== s) return;      // stopped meanwhile
+      beacon = null;
+      if (!again) log('discovery beacon could not listen — ' + e.message + '; it keeps trying');
+      beaconRetry = setTimeout(() => startBeacon(true), beaconRetryMs);
+      beaconRetry.unref();           // waiting must not keep Spritz from quitting
+    });
     // Recorded BEFORE listen completes, so that a stop() arriving in the same tick as start() —
     // the application quitting at once, or a caller that never yields — has something to close.
     // Recording it only in the listen callback left that stop() with nothing to do, after which the
@@ -289,10 +308,11 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       // learn which television it is now, or it stayed unattributed and the television showed as
       // "offline" in the device list seconds after a successful pairing. Seen in the real UI.
       const s = sessions.get(e.sessionId);
-      if (s) Object.assign(s, { receiverId: e.receiverId, since: clock() });
+      if (s) Object.assign(s, { receiverId: e.receiverId, since: clock(), version: e.receiver && e.receiver.version });
       log(R.short(e.receiverId) + ' paired');
       emitTargets();
       ev.emit('pairing', targets.pendingFrom({ pending: h.pending() }));
+      announceLast(e.receiverId); // as for a TV that signed in: its last film, or that there is none any more
     });
     h.on('revoked', () => { emitTargets(); });
 
@@ -388,7 +408,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         // 5905.4s restarted at 7.8s.
         Object.assign(s, { state: d.adopt.state, mediaId: d.adopt.mediaId, epoch: d.adopt.epoch, currentTime: d.adopt.currentTime, at: clock() });
         log(R.short(s.receiverId) + ' adopted existing playback at ' +
-          (d.adopt.currentTime == null ? 'an unknown position' : d.adopt.currentTime.toFixed(1) + 's'));
+          (d.adopt.currentTime == null ? 'an unknown position' : d.adopt.currentTime.toFixed(1) + 's') + ' (' + d.adopt.state + ')');
         emitTargets();
         // Subtitles learned after the load (addSubtitles) may never have reached this television — it
         // could have been reconnecting when they were sent. They are not in the film it is holding,
@@ -399,8 +419,13 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         }
         // The same goes for when its Next episode button comes up: that may have been said while it was away.
         if (want && want.next && want.mediaId === d.adopt.mediaId) h.send(sessionId, proto.nextbutton(sessionId, want.next));
+        // And for the Up Next card: "Still watching?" is said once, not every second.
+        if (want.upnext) h.send(sessionId, proto.upnext(sessionId, want.upnext));
         return;
       }
+      // The Mac let go of it while it was away (Cancel, or the next film stayed on the Mac). On that film, finished, it
+      // would wait for nothing: it goes home.
+      if (msg.playing && msg.playing.state === 'ended' && msg.playing.mediaId === letGoOf.get(s.receiverId)) h.send(sessionId, proto.stop(sessionId));
       emitTargets(); // greeted, holding nothing, nothing wanted: idle, and now known to be
     });
 
@@ -717,7 +742,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     // choosing the film that is already playing does not restart it.
     const s = found.s;
     const hello = { role: 'receiver', playing: s.mediaId ? { mediaId: s.mediaId, epoch: s.epoch == null ? null : s.epoch, currentTime: s.currentTime, state: s.state } : null };
-    const d = plan && plan.forceReload === true ? { load: true, why: 'explicit failed-replacement recovery' } : shouldLoad({ hello, desired: want });
+    const d = plan && plan.forceReload === true ? { load: true, why: 'explicit failed-replacement recovery' } : shouldLoad({ hello, desired: want, asked: true });
     if (!d.load) {
       log(R.short(receiverId) + ' already holds this film — not reloading (' + d.why + ')');
       return { ok: true, loaded: false, why: d.why };
@@ -760,17 +785,26 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     return found ? { ok: hub.send(found.sessionId, proto.nextbutton(found.sessionId, next)) } : { ok: false, why: 'receiver is not connected' };
   }
 
+  // The Up Next card. It records no wish and touches no media either, and is kept with the film for the same reason.
+  function tellUpNext(receiverId, card) {
+    const want = desired.get(receiverId), found = sessionFor(receiverId);
+    if (want) want.upnext = card.close ? null : card;
+    return found ? { ok: hub.send(found.sessionId, proto.upnext(found.sessionId, card)) } : { ok: false, why: 'receiver is not connected' };
+  }
+
   function command(receiverId, what, arg) {
     if (what === 'seek' && (!Number.isFinite(arg) || arg < 0)) return { ok: false, why: 'invalid seek position' };
     if (!hub) return { ok: false, why: 'receiver service not started' };
     if (what === 'nextbutton') return tellNext(receiverId, arg);
+    if (what === 'upnext') return tellUpNext(receiverId, arg);
     const found = sessionFor(receiverId);
     if (!found) {
+      if (what === 'let-go') letGo(receiverId); // the next film stays on the Mac
       // A Stop while the TV is away (switched off, off the Wi-Fi) still stops: the TV is not told, but it must
       // not be sent the film again when it comes back. It used to return before clearing that (review rx-1).
       if (what === 'stop') {
         cancelLost(receiverId);
-        desired.delete(receiverId);
+        letGo(receiverId);
         if (lan && typeof lan.cancelActive === 'function') { try { lan.cancelActive(); } catch (e) {} }
         log(R.short(receiverId) + ' stopped while away; it will not be sent the film again');
         return { ok: false, away: true, why: 'receiver is not connected' }; // away: nothing left to retry, the film is let go
@@ -794,8 +828,6 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       }
       return { ok };
     }
-    // Up Next: the card only, so it records no desire and touches no media.
-    if (what === 'upnext') return { ok: hub.send(sid, proto.upnext(sid, arg || {})) };
     // Episode picker: the list for the film on this TV, labelled from the file names; nothing when there is one file.
     if (what === 'episodes') {
       const a = arg || {}, l = episodeList.listFor(a.names, a.now);
@@ -832,7 +864,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     if (want && what === 'seek') want.startSec = arg;
     viewing.asked(receiverId, what);
     if (what === 'stop') {
-      desired.delete(receiverId);
+      letGo(receiverId);
       // Release the media too. Measured: after a stop the television went idle and the live-HLS
       // ffmpeg kept transcoding for nobody until the next cast happened to cancel it. Pause is not
       // this — the film is still on screen and the session must stay.
@@ -865,6 +897,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     detachUpgrade();
     try { if (beacon) beacon.close(); } catch (e) {}
     beacon = null;
+    clearTimeout(beaconRetry);
     try { if (hub) hub.teardown(); } catch (e) {}
     hub = null;
     sessions.clear();

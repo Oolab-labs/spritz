@@ -308,10 +308,13 @@ const pairChallenge = (sessionId, { code, expiresAt, now: n } = {}) =>
 
 // Mac -> TV. The long-term credential, sent EXACTLY ONCE, at the moment a human approved it.
 // After this it is never transmitted again — see receiver-registry's proofFor.
-const pairAccepted = (sessionId, { receiverId, token, displayName, now: n } = {}) =>
+// `answers` and `macName` as in auth.ok (below), which a TV that was just paired does not get until it reconnects.
+const pairAccepted = (sessionId, { receiverId, token, displayName, macName, now: n } = {}) =>
   envelope('pair.accepted', sessionId, {
     receiverId: String(receiverId), token: String(token),
-    displayName: displayName == null ? null : String(displayName)
+    answers: true,
+    displayName: displayName == null ? null : String(displayName),
+    ...(macName ? { macName: String(macName) } : {})
   }, n);
 
 const pairDeclined = (sessionId, { reason, now: n } = {}) =>
