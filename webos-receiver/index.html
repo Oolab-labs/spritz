@@ -2696,7 +2696,7 @@ function paintEpisodeCard() {
   if (v && v.kind === 'failed') epMissed = { text: v.t, at: now };
   if (v && v.kind === 'failed' && epGap) return episodeDidNotStart(); /* nothing left behind the card */
   /* A failure is said once, for its whole time: it waits while a panel is open, and the box takes it down. */
-  if (v ? v.kind === 'failed' && epSaid === epState.why : epSaid) return;
+  if (v ? v.kind === 'failed' && epSaid === epState.why : epSaid && epState.phase !== 'starting') return; // a new try takes it away
   epSaid = v && v.kind === 'failed' ? epState.why : null;
   note('episode', v && { mark: v.kind === 'failed' ? 'warn' : v.kind === 'starting' ? 'spin' : '', t: v.t, h: v.h || (v.kind === 'asking' ? '\u00a0' : ''), /* room for the answer */
     ask: v.cancel ? ['ep-cancel'] : [], still: v.kind === 'starting', ms: epSaid ? SpritzEpisodeKeys.FAILED_MS : 0 });
@@ -2773,7 +2773,7 @@ function nextAsked() { return !!(epState && epState.phase === 'starting' && next
  * failure and the wait for an episode need no mention: the film stands still then, or is gone. Nor does "removed": it
  * comes with the Mac out of reach. */
 function nextAlone() {
-  if ((uiShown && !pointerMode) || upNextUp || filmPanelOpen() || noteAsks()) return false;
+  if ((uiShown && !pointerMode) || upNextUp || filmPanelOpen() || noteAsks() || (notes.stuck && notes.stuck.ask.length)) return false; // a question counts behind another message too
   if (epState && epState.phase === 'starting' && !nextAsked()) return false;
   return macLinked && !video.paused && !filmEnded();
 }
@@ -2891,7 +2891,7 @@ function noteAsks() { return !!(noteUp && noteUp.ask.length); }
 function pairingOver() { var b = el('pairbox'); return !!media.id && b.className === 'over' && b.style.display !== 'none'; }
 function noteWaits() {
   return typeof SpritzMessages === 'undefined' || !(media.id || (typeof epGap !== 'undefined' && epGap)) || filmPanelOpen() ||
-    (typeof rmOverUp !== 'undefined' && rmOverUp) || pairingOver();
+    (typeof rmOverUp !== 'undefined' && rmOverUp) || (typeof failUp !== 'undefined' && failUp) || pairingOver();
 }
 function paintNote() {
   var v = noteWaits() ? null : SpritzMessages.pick(notes), timed = v && v.ms ? notes[v.kind] : null, asked = noteAsks(), i;
@@ -3177,6 +3177,7 @@ function showFailure(title, code, why) {
   el('loading').hidden = true;
   hideUi();
   failUp = true;
+  if (typeof paintNote === 'function') paintNote();
   var fb = el('fail-back'); if (fb && typeof fb.focus === 'function') fb.focus();
 }
 /* The element can fire `error` again after the handler has released the film (seen on the LG): a
@@ -3252,16 +3253,19 @@ function noteRemoteActivity() {
 (function () { var b = el('fail-back'); if (b && b.addEventListener) b.addEventListener('click', function () { stop(); }); })();
 /* Subtitle timing, the track sheet or the Episodes list is up over the film. The one place that names them: a new
  * panel goes here, so nothing takes the remote from it. */
-function filmPanelOpen() { return !!((typeof timingOpen !== 'undefined' && timingOpen) || trackMenu || (typeof epMenu !== 'undefined' && epMenu) || (typeof setMenu !== 'undefined' && setMenu) || (typeof styleMenu !== 'undefined' && styleMenu)); }
+function filmPanel() { return (typeof timingOpen !== 'undefined' && timingOpen) || trackMenu || (typeof epMenu !== 'undefined' && epMenu) || (typeof setMenu !== 'undefined' && setMenu) || (typeof styleMenu !== 'undefined' && styleMenu) || null; }
+function filmPanelOpen() { return !!filmPanel(); }
 /* A press that answered a card is done, however long the key is held: the LG repeats a held key 10 to 20 times a second,
- * and once the card has gone the rest would reach the film. */
+ * and once the card has gone the rest would reach the film. The same for an OK that closed a panel or answered a question.
+ * Another key in between means it was let go. */
 var KEY_HELD_MS = 1000, doneKey = 0, doneAt = 0;
 function keyDone(k) { doneKey = k; doneAt = Date.now(); }
 /* After Play on Up next the next film is on its way: the finished one does not start again meanwhile. */
 function nextOnItsWay() { return upNextHandoff && Date.now() - upNextLiftAt < UPNEXT_HANDOFF_MS; }
-document.addEventListener('keydown', function (e) {
-  noteRemoteActivity();
+function okHolder() { return filmPanel() || (typeof noteAsks === 'function' && noteAsks() ? noteUp.kind : null); }
+function onKey(e) {
   var k = e.keyCode, playKey = k === KEY.PLAY || k === KEY.PLAYPAUSE;
+  if (k !== doneKey) doneKey = 0;
   var held = k === doneKey && Date.now() - doneAt < KEY_HELD_MS;
   if (held || (playKey && !media.id)) keyDone(k);
   if (held) { e.preventDefault(); return; }
@@ -3400,6 +3404,12 @@ document.addEventListener('keydown', function (e) {
     else backFromPlayback();
     e.preventDefault(); return;
   }
+}
+document.addEventListener('keydown', function (e) {
+  noteRemoteActivity();
+  var was = e.keyCode === KEY.OK ? okHolder() : null;
+  onKey(e);
+  if (was && !okHolder()) keyDone(KEY.OK);
 });
 
 /* appinfo disables platform Back history; key 461 follows the explicit menu/control stack. */

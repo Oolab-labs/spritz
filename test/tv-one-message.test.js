@@ -195,3 +195,63 @@ test('what the picture is, is said once, not again after every skip', () => {
   assert.equal(box(t)[0], 'HDR10'); t.tick(6000); assert.equal(box(t), null);
   t.press('RIGHT'); t.tick(400); fire(t, 'seeked'); fire(t, 'playing'); assert.equal(box(t), null);
 });
+
+// ---- Found by the second review, 2026-12-22 -------------------------------------------------
+const NEXT = { type: 'nextbutton', mediaId: 'm1', sec: 50, title: 'E2' };
+const nextButton = (t) => { t.tick(6000); t.v.currentTime = 100; t.msg(NEXT); t.tick(2000); assert.match(t.el('nextep').className, /^on/, 'the button is up'); };
+const count = (t, name) => { t.run(`var N_${name} = 0, F_${name} = ${name}; ${name} = function () { N_${name}++; return F_${name}.apply(null, arguments); }`); return () => t.run(`N_${name}`); };
+
+test('the question and the Next episode button never fight over the box', () => {
+  for (const dry of [50, 53, 56, 59]) {
+    const t = playing(); t.run('macAnswers = true'); nextButton(t); starve(t, dry);
+    t.press('OK'); assert.equal(t.run('nextAsked()'), true, 'asked');
+    const paints = count(t, 'paintNote'); let most = 0;
+    for (let i = 0; i < 80; i++) { const b = paints(); t.tick(250); most = Math.max(most, paints() - b); }
+    assert.ok(most < 12, `dry for ${dry} s: the box was painted ${most} times in a quarter of a second`);
+    assert.deepEqual(box(t), SLOW, 'the episode asked for has the box');
+    assert.deepEqual(asks(t), ['ep-cancel']);
+  }
+});
+
+test('a new try takes the old "didn’t start" away at once, from the Next episode button too', () => {
+  const t = playing(); t.run('macAnswers = true'); nextButton(t); t.press('OK'); t.tick(61000);
+  assert.deepEqual(box(t) && box(t)[0].replace(/^.* didn/, 'didn'), 'didn’t start'); // said, and the button is there again
+  t.tick(1500); t.press('OK'); assert.equal(t.run('nextAsked()'), true, 'asked again');
+  assert.equal(box(t), null, 'the old failure is gone');
+});
+
+for (const [name, open] of [['Episodes', "openEpisodes(); episodesKey('down')"], ['Audio', "openTrackMenu('audio')"], ['Timing', 'openTiming()']]) {
+  test(`OK held, or pressed twice, in ${name}: the film goes on playing`, () => {
+    for (const gaps of [[400, 60, 60, 60, 60, 60, 60], [250]]) {
+      const t = playing(); t.run('macAnswers = true'); t.run(open); const toggled = count(t, 'togglePlayback');
+      t.press('OK'); assert.equal(t.run('filmPanelOpen()'), false);
+      gaps.forEach((ms) => { t.tick(ms); t.press('OK'); });
+      assert.deepEqual([toggled(), t.v.paused, t.run('filmPanelOpen()')], [0, false, false]);
+      t.tick(1500); t.press('OK'); // a new press counts: the film’s, or the icon’s that still has the remote
+      assert.deepEqual([t.v.paused, t.run('filmPanelOpen()')], name === 'Audio' ? [false, true] : [true, false]);
+    }
+  });
+}
+
+test('OK held, or pressed twice, on Keep waiting or Cancel: the film goes on playing', () => {
+  const t = playing(); starve(t, 64); assert.deepEqual(asks(t), ['wait-keep', 'wait-stop']);
+  const toggled = count(t, 'togglePlayback'); t.press('OK'); t.tick(200); t.press('OK'); t.tick(60); t.press('OK');
+  assert.deepEqual([toggled(), t.v.paused], [0, false]);
+  // Cancel goes home, where the same key would be Resume.
+  const c = playing(); twice(c); c.tick(16000); assert.deepEqual(asks(c), ['ep-cancel']);
+  const home = count(c, 'idleNav'); c.press('OK'); assert.equal(c.run('media.id'), null); c.tick(200); c.press('OK'); c.tick(60); c.press('OK');
+  assert.equal(home(), 0, 'the held key does nothing there'); c.tick(1500); c.press('OK'); assert.equal(home(), 1, 'a new press does');
+});
+
+test('Spritz stopped while an episode was on its way: nothing about it lies over that screen', () => {
+  for (const ms of [0, 400, 900]) {
+    const t = playing(); t.run('macAnswers = true'); nextButton(t); t.press('OK'); t.tick(300);
+    t.run('setConn(false)'); t.tick(ms); t.v.error = { code: 2, message: '' }; fire(t, 'error');
+    assert.equal(t.el('fail').hidden, false, 'the screen is up'); assert.equal(box(t), null, `${ms} ms`); t.tick(20000); assert.equal(box(t), null);
+  }
+});
+
+test('OK pressed twice quickly still goes from the icon through Settings to Subtitles', () => {
+  const t = playing(); t.run('openSettings()'); t.press('OK'); assert.ok(t.run('trackMenu'), 'Subtitles is open'); t.press('DOWN'); t.tick(100); t.press('OK');
+  assert.equal(t.run('filmPanelOpen()'), false, 'and a language can be picked at once');
+});
