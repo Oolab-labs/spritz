@@ -129,3 +129,69 @@ test('Back answers over everything; over a question it takes only the line', () 
   const q = M.pick({ back, stuck: say('Nothing', { h: 'why', ask: ['wait-keep', 'wait-stop'], still: true }) });
   assert.deepEqual([q.kind, q.t, q.h, q.ask, q.still], ['stuck', 'Nothing', back.t, ['wait-keep', 'wait-stop'], true]);
 });
+
+// ---- found by the review of 2026-12-22: words that stayed behind a panel nobody could see any more ----
+const fire = (t, ev) => (t.v.L[ev] || []).slice().forEach((f) => f({}));
+const twice = (t) => { t.run('macAnswers = true'); t.press('CHUP'); t.msg({ type: 'episode', dir: 'next', title: 'E2' }); t.press('CHUP'); };
+const OPENS = { Episodes: 'openEpisodes()', Subtitles: "openTrackMenu('subtitle')", Audio: "openTrackMenu('audio')", Settings: 'openSettings()', 'Size and colours': 'openStyleCard()' };
+const SLOW = ['E2', 'Still opening. Slow downloads can take a minute or more'], SILENT = ['E2 didn’t start', 'Your Mac isn’t answering'];
+
+for (const [name, open] of Object.entries(OPENS)) {
+  test('the film ends with ' + name + ' open, then Play on Up next: a slow Mac is still spoken of', () => {
+    const t = playing(); t.run('macAnswers = true'); t.run(open);
+    Object.assign(t.v, { ended: true, paused: true }); fire(t, 'ended');
+    t.msg({ type: 'upnext', title: 'E2', left: 8, seconds: 8 });
+    assert.equal(t.run('filmPanelOpen()'), false, 'a panel is open under Up next, where nobody can see it');
+    t.press('OK'); t.msg({ type: 'upnext', close: true });
+    t.tick(16000); assert.deepEqual([box(t), asks(t), t.focus()], [SLOW, ['ep-cancel'], 'ep-cancel']);
+    t.tick(46000); assert.deepEqual(box(t), SILENT);
+  });
+
+  test('the old stream dies with ' + name + ' open while the next episode opens: the card is there, and OK cancels', () => {
+    const t = playing(); twice(t); t.tick(500); t.run(open);
+    t.v.error = { code: 4, message: 'x' }; fire(t, 'error');
+    assert.deepEqual(box(t), ['E2', 'Opening on your Mac…'], 'a black screen with no words');
+    t.tick(16000); assert.deepEqual([box(t), asks(t)], [SLOW, ['ep-cancel']]);
+    t.sent.length = 0; t.press('OK');
+    assert.ok(t.sent.some(([type]) => type === 'cancel'), 'OK did nothing');
+  });
+}
+
+test('an episode that did not start is said once the panel is closed, for its whole time', () => {
+  const t = playing(); twice(t); t.tick(50000);
+  t.press('UP'); t.press('OK'); assert.equal(t.run('!!trackMenu'), true);
+  t.tick(30000); assert.equal(box(t), null);
+  t.press('BACK'); assert.deepEqual(box(t), SILENT, 'it went by unseen behind the panel');
+  t.tick(7500); assert.deepEqual(box(t), SILENT); t.tick(700); assert.equal(box(t), null);
+  t.tick(20000); assert.equal(box(t), null);
+  t.press('CHUP'); assert.equal(box(t)[0], 'Next episode…', 'and the next press has the box');
+});
+
+test('seen at once, it is up for 8 seconds, and a new press takes its place', () => {
+  const t = playing(); twice(t); t.tick(61000); assert.deepEqual(box(t), SILENT);
+  t.tick(7500); assert.equal(box(t), null);
+  const u = playing(); twice(u); u.tick(61000); assert.deepEqual(box(u), SILENT);
+  u.press('CHUP'); assert.equal(box(u)[0], 'Next episode…'); u.tick(4100); assert.equal(box(u), null, 'the old failure came back');
+});
+
+test('an episode picked while the film is paused: the remote leaves the icons, so Cancel gets it', () => {
+  const t = playing(); t.run('macAnswers = true'); t.press('OK'); assert.equal(t.v.paused, true);
+  t.press('UP'); t.run('openEpisodes()'); t.press('DOWN'); t.press('OK');
+  assert.deepEqual([box(t), t.run('onIcon()')], [['E3', 'Opening on your Mac…'], false]);
+  t.tick(16000); assert.deepEqual([asks(t), t.focus()], [['ep-cancel'], 'ep-cancel']);
+  t.sent.length = 0; t.press('OK'); assert.ok(t.sent.some(([type]) => type === 'cancel'));
+});
+
+test('a frozen start is loaded again while the Mac is away: the TV goes on saying so', () => {
+  const t = playing('Living Room Mac'); t.run('setConn(false)');
+  assert.deepEqual(box(t), ['Living Room Mac disconnected', 'Playback continues']);
+  t.run('load(media.loadMsg)'); assert.deepEqual(box(t), ['Living Room Mac disconnected', 'Playback continues']);
+  t.run('setConn(true)'); assert.equal(box(t), null);
+});
+
+test('what the picture is, is said once, not again after every skip', () => {
+  const t = tv(); t.msg({ type: 'load', mediaId: 'h', url: 'http://x/a.m3u8', title: 'x', startSec: 0, picture: 'hdr10' });
+  fire(t, 'loadedmetadata'); fire(t, 'playing'); t.v.paused = false;
+  assert.equal(box(t)[0], 'HDR10'); t.tick(6000); assert.equal(box(t), null);
+  t.press('RIGHT'); t.tick(400); fire(t, 'seeked'); fire(t, 'playing'); assert.equal(box(t), null);
+});

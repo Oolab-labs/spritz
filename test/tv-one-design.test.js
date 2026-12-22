@@ -70,3 +70,9 @@ test('one panel: every card, the timing and the messages have the same place, wi
     assert.deepEqual(rules.filter((r) => r.sel === '#' + id && /(^|;)\s*(right|left|top|width|padding|border-radius|background):/.test(r.body)).map((r) => r.body), [], id + ' has a look of its own');
   }
 });
+
+test('Settings: "Subtitles" stays whole beside a long language, and it is the language that is cut short', () => {
+  const label = rules.find((r) => r.sel === '#set-options .track-name'), value = rules.find((r) => r.sel === '#set-options .track-detail');
+  assert.equal(label && label.get('flex'), 'none');
+  assert.deepEqual(value && ['flex', 'min-width', 'text-align', 'overflow', 'text-overflow'].map((p) => value.get(p)), ['1', '0', 'right', 'hidden', 'ellipsis']);
+});

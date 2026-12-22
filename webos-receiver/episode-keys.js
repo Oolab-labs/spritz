@@ -79,7 +79,7 @@
     return null;
   }
 
-  var api = { create: create, press: press, answer: answer, start: start, track: track, progress: progress, loaded: loaded, wake: wake, view: view };
+  var api = { create: create, press: press, answer: answer, start: start, track: track, progress: progress, loaded: loaded, wake: wake, view: view, FAILED_MS: FAILED_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpritzEpisodeKeys = api;
 })(typeof window !== 'undefined' ? window : this);

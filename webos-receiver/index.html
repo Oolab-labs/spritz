@@ -278,6 +278,9 @@
   .track-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .track-detail { flex: none; padding-left: 20px; font-weight: 400; color: var(--soft); }
   .track-detail:empty { display: none; }
+  /* Settings: what the row is stays whole, what it is on now gives way. */
+  #set-options .track-name { flex: none; }
+  #set-options .track-detail { flex: 1; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; }
   .card button:focus .track-detail { color: #444; }
   .list { overflow: hidden; }
   .list.empty { padding: 17px 20px; color: var(--soft); }
@@ -2394,6 +2397,7 @@ function load(m) {
   media.autoplay = m.autoplay !== false;
   media.subDelay = typeof m.subDelay === 'number' ? m.subDelay : 0;
   if (typeof dropFilmPanels === 'function') dropFilmPanels(); // a new film: the panel and notices were the old one's
+  if (typeof paintBadge === 'function') paintBadge(); // but the Mac may still be away: a frozen start is loaded again here
   media.picture = m.picture || null;
   if (typeof paintChips === 'function') paintChips();
   media.loadMsg = m; // what checkStartStall reloads, a little later, if the start freezes
@@ -2618,7 +2622,7 @@ function seekTo(t) {
     /* An initial currentTime assignment can complete before playback and then be overridden by the
      * EVENT live edge at `playing`. Do not accept that pre-play `seeked` as arrival. Once playback
      * has started, either a corrective seek completion or the recurring clock can settle it. */
-    if (name === 'playing') { if (!startSawPlaying) showPictureFormat(); startSawPlaying = true; paintChips(); checkPendingStart(); if (typeof clearToast === 'function') clearToast('play'); switchingAudio = null; }
+    if (name === 'playing') { if (!media.formatSaid) { media.formatSaid = true; showPictureFormat(); } startSawPlaying = true; paintChips(); checkPendingStart(); if (typeof clearToast === 'function') clearToast('play'); switchingAudio = null; }
     else if (name === 'seeked' && (startSawPlaying || media.autoplay === false)) checkPendingStart();
     else if ((name === 'loadeddata' || name === 'canplay') && media.autoplay === false) checkPendingStart();
     if (name === 'loadedmetadata') {
@@ -2677,6 +2681,7 @@ posTimer = setInterval(function () {
 /* CH+ / CH− change episode (episode-keys.js, mockup tv-redesign/episode-keys). The Mac names the episode and does
  * the switch, as Up Next does; the card says what a second press will do. */
 var epMissed = null; // the last episode that did not start
+var epSaid = null; // that failure, handed to the message box
 var epState = null, epTimer = null; // made on first use: a page without episode-keys.js simply has no CH+ / CH−
 function episodeState() {
   if (!epState && typeof SpritzEpisodeKeys !== 'undefined') epState = SpritzEpisodeKeys.create();
@@ -2690,8 +2695,11 @@ function paintEpisodeCard() {
   if (wake) epTimer = setTimeout(paintEpisodeCard, Math.max(50, wake + 50));
   if (v && v.kind === 'failed') epMissed = { text: v.t, at: now };
   if (v && v.kind === 'failed' && epGap) return episodeDidNotStart(); /* nothing left behind the card */
+  /* A failure is said once, for its whole time: it waits while a panel is open, and the box takes it down. */
+  if (v ? v.kind === 'failed' && epSaid === epState.why : epSaid) return;
+  epSaid = v && v.kind === 'failed' ? epState.why : null;
   note('episode', v && { mark: v.kind === 'failed' ? 'warn' : v.kind === 'starting' ? 'spin' : '', t: v.t, h: v.h || (v.kind === 'asking' ? '\u00a0' : ''), /* room for the answer */
-    ask: v.cancel ? ['ep-cancel'] : [], still: v.kind === 'starting' });
+    ask: v.cancel ? ['ep-cancel'] : [], still: v.kind === 'starting', ms: epSaid ? SpritzEpisodeKeys.FAILED_MS : 0 });
   if (typeof nextUp !== 'undefined' && nextUp) paintUiClass(); // the Next episode button speaks for this card, or makes way for it
 }
 function episodeKey(dir) {
@@ -2855,6 +2863,7 @@ function episodesKey(k) {
   var asked = sendAsk('episodes', { mediaId: menu.mediaId, play: at });
   if (!asked) return true; /* Mac unreachable: no false "Starting…" (review 2026-12-21 #5) */
   closeEpisodes();
+  if (onIcon()) { document.activeElement.blur(); paintUiClass(); } /* picked: the remote is back on the film, so Cancel gets it when it comes */
   if (episodeState()) {
     SpritzEpisodeKeys.start(epState, SpritzEpisodeList.row(menu, at).label, Date.now());
     if (asked.req !== null) SpritzEpisodeKeys.track(epState, asked.req, Date.now());
@@ -3079,6 +3088,8 @@ function showUi() {
 }
 function hideUi() {
   uiShown = false; pointerMode = false;
+  /* A card goes with the controls it is on (Up next, a stream that died). Left open it would hold back every message, unseen. */
+  if (typeof hideCards === 'function') { cardFrom = null; hideCards(); }
   clearTimeout(uiTimer);
   var a = document.activeElement;
   if (a && a.blur && (controlIds.indexOf(a.id) !== -1 || pointerIds.indexOf(a.id) !== -1)) a.blur();
