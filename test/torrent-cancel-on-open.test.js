@@ -27,7 +27,7 @@ function fixture() {
     resetLangPrefForNewFile: () => { calls.langReset++; },
     flushProgress() {}, clearTorrentNotice() {}, clearErrorStop() {}, leaveReceiver() {}, paintBuffered() {}, updateQuality() {},
     applyRouteHints() {}, isPlaylistFile: () => false, titleFromSrc: (s) => s, hideResume() {}, syncNavButtons() {},
-    youtubeId: () => null, skipSponsors: false, showIcon() {}, showSpinner() {}, toast() {}, showTorrentNotice() {},
+    youtubeId: () => null, skipSponsors: false, showIcon() {}, showSpinner() {}, closeMenus() {}, toast() {}, showTorrentNotice() {},
     scheduleErrorStop() {}, isDirectMedia: () => true, prettyBytes: (n) => String(n), console: { warn() {}, error() {} },
     SpritzEpisodeKey: { make: (s, i) => s + '#' + i },
     isTorrentSrc: (s) => /^magnet:/i.test(String(s).trim()),

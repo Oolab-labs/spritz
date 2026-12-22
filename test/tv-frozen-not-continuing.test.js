@@ -1,13 +1,13 @@
 'use strict';
-// The Mac drops out during a film. The TV plays on from what it has stored and says so: "Spritz disconnected — playback
+// The Mac drops out during a film. The TV plays on from what it has stored and says so: "Your Mac disconnected, playback
 // continues". Then that runs out and the picture freezes, and the line went on saying it. Now it says what the TV is
 // waiting for, once the picture has really stopped, and goes back when it moves again.
 // The whole TV page with its own reconnect loop; the test is the network and the player.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { tv, film } = require('./helpers/tv-page');
+const { tv, film, said: box } = require('./helpers/tv-page');
 
-const RUNS = 'Spritz disconnected — playback continues', WAITS = 'Waiting for Spritz';
+const RUNS = 'Your Mac disconnected. Playback continues', WAITS = 'Waiting for your Mac. It may be asleep, or Spritz may be closed';
 
 // A film playing on a TV that knows its Mac, and a Mac that answers or does not.
 function start() {
@@ -16,7 +16,7 @@ function start() {
   t.run(`ownAddress = function (done) { setTimeout(function () { done(null); }, 0); };
     probe = function (ip, ok, fail, ms) { setTimeout(function () { if (__net.up) ok(ip, 8090); else fail(); }, __net.up ? 5 : ms || 900); };
     authed = false; macLinked = false; versionReady = true; versionWaiting = false; connect();`);
-  const line = () => t.el('badge').textContent;
+  const line = () => (box(t) || []).join('. ');
   // Everything the line says while this much time passes, in order.
   const during = (ms) => { const said = [line()]; for (let at = 0; at < ms; at += 250) { t.tick(250); if (line() !== said.at(-1)) said.push(line()); } return said; };
   const back = () => { net.up = true; const said = during(20000); t.run('ws.onopen(); authed = true; setConn(true, null)'); return said; };
@@ -33,7 +33,7 @@ test('while the picture moves, playback continues', () => {
   assert.deepEqual(away().during(60000), [RUNS]);
 });
 
-test('once the film has run out it is waiting for Spritz, and stays so while the TV looks for the Mac', () => {
+test('once the film has run out it is waiting for the Mac, and stays so while the TV looks for the Mac', () => {
   const s = away(); s.dry();
   assert.deepEqual(s.during(4000), [RUNS, WAITS], 'the picture is frozen, and the line says playback continues');
   assert.deepEqual(s.during(90000), [WAITS]);

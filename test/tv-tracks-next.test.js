@@ -16,9 +16,9 @@ test('an unnamed track gets its number', () => {
   assert.equal(M.label({ id: 'a2', lang: '', title: 'Director' }, 2), 'Director');
 });
 
-// Since the minimal picker (2026-12-21) the tags are read into the row's name ("English [CC]", "English (Forced)")
-// and what else a title says joins the name too; the detail is only Subtitle timing's value and a track's state.
-test('forced and SDH are recognised, and read into the name rather than the detail', () => {
+// Since the minimal picker (2026-12-21) "(Forced)" and what else a title says are read into the row's name. Since
+// 2026-12-22 a track for the hard of hearing says so on the row's right, with a setting's value and a track's state.
+test('forced is read into the name, SDH is said on the right', () => {
   assert.deepEqual(M.tags({ title: 'English Forced' }), ['FORCED']);
   assert.deepEqual(M.tags({ title: 'English SDH' }), ['SDH']);
   assert.deepEqual(M.tags({ title: 'English (CC)' }), ['SDH']);
@@ -29,14 +29,14 @@ test('forced and SDH are recognised, and read into the name rather than the deta
     { id: 's3', lang: 'ja', title: 'Signs & Songs' }, { id: 's4', lang: 'en', title: 'Commentary SDH' }];
   const m = M.open('subtitle', subs);
   assert.deepEqual(m.items.slice(1).map((t, i) => [t.id, M.name(m, i + 1)]),
-    [['s4', 'English (Commentary) [CC]'], ['s2', 'English (Forced)'], ['s1', 'English [CC]'], ['s3', 'Japanese (Signs & Songs)']]);
-  for (const t of subs) assert.equal(M.detail(t), '');
+    [['s1', 'English'], ['s4', 'English (Commentary)'], ['s2', 'English (Forced)'], ['s3', 'Japanese (Signs & Songs)']]);
+  assert.deepEqual(subs.map(M.detail), ['For hard of hearing', '', '', 'For hard of hearing']);
 });
 
 test('the panel: names from track-menu.js, white tick, opens in Subtitles', () => {
   const f = html.slice(html.indexOf('function paintTrackMenu('), html.indexOf('function placeCardList('));
   assert.match(f, /SpritzTrackMenu\.name\(menu, index\)/);
   assert.doesNotMatch(f, /track-tag/, 'no boxed tags');
-  assert.match(html, /\.card \.check \{ flex: none; width: 44px; text-align: center; \}/, 'no colour of its own: white, or black on the white row');
+  assert.match(html, /\n  \.check \{ flex: none; width: 44px; \}/, 'no colour of its own: white, or black on the white row');
   assert.match(html, /el\('tracks-choice'\)\.onclick = function \(\) \{ openTrackMenu\('subtitle'\); \};/);
 });

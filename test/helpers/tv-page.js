@@ -37,4 +37,8 @@ function tv(){
 function film(t,id='m1'){t.msg({type:'load',mediaId:id,url:'http://x/a.m3u8',title:'Show.S01E01.mkv',startSec:0});(t.v.L.loadedmetadata||[]).slice().forEach(f=>f({}));(t.v.L.playing||[]).forEach(f=>f({}));t.v.paused=false;
   t.msg({type:'episodes',mediaId:id,now:0,show:'Show',season:'S01',items:['E1','E2','E3'].map((x,n)=>({label:x,n:n+1}))});
   t.run("trackInventory={audio:[{id:'a0',lang:'en',selected:true}],subtitles:[{id:'s1',lang:'en',selected:true},{id:'s2',lang:'fr'}]}");t.sent.length=0}
-module.exports = { tv, film };
+// The one message box over a film: its two lines, or null.
+const said = (t) => t.el('note').hidden ? null : [t.el('note-t').textContent, t.el('note-h').textContent];
+// The torrent has run dry: the Mac says so every 2 s, and after a minute the TV asks.
+function starve(t, sec, id = 'm1') { t.v.readyState = 2; for (let i = 0; i < sec / 2; i++) { t.msg({ type: 'download', mediaId: id, rate: 0, sources: 0 }); t.tick(2000); } }
+module.exports = { tv, film, said, starve };

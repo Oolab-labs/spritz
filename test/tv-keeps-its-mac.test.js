@@ -66,7 +66,7 @@ function paired(t0, { own = 20, other = 10 } = {}) {
   const h = house(t0), mine = h.mac(OWN, own), stranger = h.mac(OTHER, other, false);
   h.tick(5000); assert.equal(mine.hub.confirmPairing(h.code()).ok, true);
   h.tick(1000); mine.sleep(); mine.wake(); h.tick(5000); // connected once more: the TV has its name by now
-  assert.ok(mine.has()); assert.equal(h.text('conn'), 'Connected to ' + OWN); assert.equal(h.remembered(), mine.ip);
+  assert.ok(mine.has()); assert.equal(h.text('conn'), OWN); assert.equal(h.remembered(), mine.ip);
   return { h, mine, stranger };
 }
 // The same TV later: its own Mac asleep, the other one on and saying it does not know this TV.
@@ -82,7 +82,7 @@ test('its own Mac sleeps and another one answers: the TV goes back to its own wh
   assert.equal(h.remembered(), mine.ip, 'the other Mac took the place of the one this TV is paired with');
   mine.wake(); h.tick(10000);
   assert.ok(mine.has(), 'its own Mac is on and the TV is not connected to it');
-  assert.equal(h.text('hint'), 'Ready to play'); assert.equal(h.text('conn'), 'Connected to ' + OWN);
+  assert.equal(h.text('hint'), 'Ready to play'); assert.equal(h.text('conn'), OWN);
   assert.equal(h.offersPairing(), false);
 });
 
@@ -138,7 +138,7 @@ test('the other Mac goes to sleep as well: the screen says the TV is looking, an
   assert.match(h.text('conn'), /^Looking for Spritz on /);
   h.tick(60000); assert.equal(h.t.el('findbox').hidden, false);
   mine.wake(); h.tick(10000);
-  assert.ok(mine.has()); assert.equal(h.text('conn'), 'Connected to ' + OWN);
+  assert.ok(mine.has()); assert.equal(h.text('conn'), OWN);
 });
 
 test('a Mac that says yes without proof is not remembered either', (t0) => {
@@ -166,7 +166,7 @@ test('the same Mac with a new address is found and remembered', (t0) => {
   const { h, mine } = paired(t0);
   mine.sleep(); mine.wake(77); h.tick(20000);
   assert.ok(mine.has()); assert.equal(h.remembered(), mine.ip);
-  assert.equal(h.text('conn'), 'Connected to ' + OWN);
+  assert.equal(h.text('conn'), OWN);
 });
 
 test('a new Mac in place of the old one: Pair again pairs with the Mac on the screen, and the TV stays with it', (t0) => {
@@ -174,7 +174,7 @@ test('a new Mac in place of the old one: Pair again pairs with the Mac on the sc
   h.t.el('pair-again').click(); h.tick(5000);
   assert.equal(stranger.hub.confirmPairing(h.code()).ok, true); h.tick(1000);
   assert.ok(stranger.has()); assert.equal(h.remembered(), stranger.ip);
-  assert.notEqual(h.text('conn'), 'Connected to ' + OWN);
+  assert.notEqual(h.text('conn'), OWN);
   mine.wake(); h.tick(60000); assert.ok(stranger.has() && !mine.has(), 'chosen on purpose: the old one does not take it back');
 });
 
@@ -228,5 +228,5 @@ test('removed by its own Mac: the screen stays with that one, though another is 
   h.t.el('pair-again').click(); h.tick(5000);
   assert.deepEqual([mine.hub.pending().length, stranger.hub.pending().length], [1, 0]);
   assert.equal(mine.hub.confirmPairing(h.code()).ok, true); h.tick(5000);
-  assert.equal(h.text('conn'), 'Connected to ' + OWN);
+  assert.equal(h.text('conn'), OWN);
 });

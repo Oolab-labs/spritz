@@ -84,12 +84,9 @@ test('the offer of a next episode: a name and what was finished, no position', (
 test('the card reads "Up next" and what was finished', () => {
   const at = new Date(2026, 11, 14, 21, 30).getTime(), now = new Date(2026, 11, 15, 9, 0).getTime();
   assert.deepEqual(C.view({ kind: 'next', title: 'Show · S01E03', finished: 'S01E02', at }, now),
-    { kind: 'next', title: 'Show · S01E03', line: 'You finished S01E02 yesterday', progress: null });
+    { kind: 'next', title: 'Show · S01E03', kicker: 'Up next', left: 'You finished S01E02 yesterday', progress: null });
   const html = read('webos-receiver/index.html');
-  assert.match(html, /el\('carry-k'\)\.textContent = ask && ask\.title \? 'Episode' : next \? 'Up next' : 'You stopped here';/);
-  assert.match(html, /el\('carry-resume'\)\.textContent = v\.starting \? 'Starting\\u2026' : next \? 'Play' : 'Resume';/);
-  assert.match(html, /el\('carry-start'\)\.hidden = next \|\| !!v\.starting \|\| !!v\.gone;/);
-  assert.match(html, /#carry \{[^}]*background: rgba\(255,255,255,\.05\)/, 'both cards sit on the raised panel');
+  assert.doesNotMatch(html.match(/#carry \{[^}]*\}/)[0], /background|border|shadow/, 'no box around either: home is one page (design 2026-12-22)');
 });
 
 test('the window notes the next episode of a torrent pack as it sends one to the TV', () => {
@@ -103,9 +100,4 @@ test('the window notes the next episode of a torrent pack as it sends one to the
   ctx.torrentQueue = []; ctx.torrentIdx = -1; assert.equal(ctx.f(), null, 'not a pack');
 });
 
-test('main offers through choose(), and Play on a next episode opens it where its own history says', () => {
-  const main = read('src/main/main.js');
-  assert.match(main, /receiverLast\.choose\(lastStore\.get\(receiverId\), \{/);
-  assert.match(main, /resume: chosen\.next \? true : e\.from === 'resume'/);
-  assert.match(read('src/preload/preload.js'), /noteLast: \(receiverId, key, title, next, pack\) => ipcRenderer\.send\('receiver:note-last', \{ receiverId, key, title, next, pack \}\)/);
-});
+// What main does with choose(), and Play on a next episode opening it where its own history says: continue-watching-mac.test.js.

@@ -25,9 +25,9 @@ const cut = (ctx, from, to) => { const a = source.indexOf(from); assert.ok(a >= 
 function idlePage({ media = { id: null } } = {}) {
   const { doc, els, el } = dom([]);
   const calls = [];
-  const ctx = { document: doc, el, media, authed: false, refusal: null, refusalView: null, macLinked: false, macSearch: null, KEY, SpritzHomeFlow: require('../webos-receiver/home-flow'),
+  const ctx = { note() {}, macNameText: () => null, pairingOver: () => el('pairbox').className === 'over' && el('pairbox').style.display !== 'none', document: doc, el, media, authed: false, refusal: null, refusalView: null, macLinked: false, macSearch: null, KEY, SpritzHomeFlow: require('../webos-receiver/home-flow'),
     stopPairCountdown() {}, togglePlayback() { calls.push('toggle'); }, stop() { calls.push('stop'); }, seekTo() { calls.push('seek'); },
-    requestPlayback() { calls.push('play'); }, showUi() {}, noteRemoteActivity() {}, relativeSeekBase: () => 0, trackMenu: null, controlIds: [], window: {} };
+    requestPlayback() { calls.push('play'); }, showUi() {}, noteRemoteActivity() {}, filmPanel: () => null, relativeSeekBase: () => 0, trackMenu: null, controlIds: [], window: {} };
   vm.createContext(ctx);
   cut(ctx, 'function showPairing(message, code)', 'function receiverId()');
   cut(ctx, 'function showFind(message)', '/* Typed address');
@@ -46,7 +46,7 @@ test('status, find and pairing share one status line outside the boxes', () => {
     const a = body.indexOf(`id="${box}"`);
     assert.ok(a > 0, box);
   }
-  const sb = body.slice(body.indexOf('id="statusbox"'), body.indexOf('id="statusline"'));
+  const sb = body.slice(body.indexOf('id="statusbox"'), body.indexOf('id="carry"'));
   assert.doesNotMatch(sb, /id="conn"|class="rows"/, 'the key/value table is gone');
   assert.match(sb, /<h1 id="hint">/);
 });

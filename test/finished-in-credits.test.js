@@ -186,20 +186,17 @@ test('the finder is given the finished download, or a file on this Mac\'s own dr
   assert.equal(await given.fileOf('/Volumes/NAS/a.mkv'), false, 'never, so it is not asked again');
 });
 
-test('an episode picked on the TV\'s home screen starts from its beginning when it is over', async () => {
-  const main = read('src/main/main.js'), a = main.indexOf("receivers.on('carryon'"), b = main.indexOf("receivers.on('track-request-error'", a);
-  assert.ok(a > 0 && b > a);
+test('an episode picked on the TV\'s home screen starts from its beginning when it is over', async (t) => {
   const pick = async (over, place) => {
-    let handler = null; const sent = [];
-    vm.runInNewContext(main.slice(a, b), { receivers: { on: (n, f) => { handler = f; }, command() {}, announceLast() {} }, send: (n, e) => sent.push(e), history: { get: () => place }, finishedOf: () => over,
-      lastWatchedChoice: async () => ({ key: '/tv/Show.S01E05.mkv', next: true, offer: { title: 'x' } }), readyOffered: new Map([['lg', { key: '/tv/Show.S01E05.mkv', rows: [{ key: '/tv/Show.S01E04.mkv', title: 'E04' }] }]]),
-      readyEpisodes: require('../src/main/receiver-ready-episodes'), goneTitle: async () => null });
-    await handler({ receiverId: 'lg', from: 'episode', play: 0, req: 1 });
-    return [sent[0].key, sent[0].resume];
+    const m = require('./helpers/tv-offers').mac(t, { finishedOf: (h) => (h && h === m.places.get(m.first) ? over : null) });
+    m.first = m.file('Show.S01E04.mkv'); m.played(m.file('Show.S01E05.mkv')); if (place) m.places.set(m.first, place);
+    await m.offer(); await m.ask({ from: 'episode', play: 0 });
+    const [[key,, resume]] = m.did.events;
+    return [path.basename(key), resume];
   };
-  assert.deepEqual(await pick('known', LEFT), ['/tv/Show.S01E04.mkv', false]);
-  assert.deepEqual(await pick('guess', LEFT), ['/tv/Show.S01E04.mkv', true], 'only a guess: from where it was left');
-  assert.deepEqual(await pick(null, null), ['/tv/Show.S01E04.mkv', true]);
+  assert.deepEqual(await pick('known', LEFT), ['Show.S01E04.mkv', false]);
+  assert.deepEqual(await pick('guess', LEFT), ['Show.S01E04.mkv', true], 'only a guess: from where it was left');
+  assert.deepEqual(await pick(null, null), ['Show.S01E04.mkv', true]);
 });
 
 // ---- the window ----

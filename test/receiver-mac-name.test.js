@@ -49,13 +49,13 @@ test('the discovery reply still carries only the hostname', () => {
 
 const html = fs.readFileSync(path.join(__dirname, '../webos-receiver/index.html'), 'utf8');
 
-test('the TV keeps the name from auth.ok and shows "Connected to" it', () => {
+test('the TV keeps the name from auth.ok and shows it while connected', () => {
   const auth = html.slice(html.indexOf("if (m.type === 'auth.ok')"), html.indexOf("if (m.type === 'auth.ok')") + 2500);
   assert.match(auth, /rememberMacName\(m\.macName\)/);
   const nodes = {};
   const el = (id) => nodes[id] || (nodes[id] = { textContent: '', className: '', style: {} });
   const store = {};
-  const ctx = { el, media: { id: null }, refusal: null, macLinked: false, window: {},
+  const ctx = { note() {}, el, media: { id: null }, refusal: null, macLinked: false, window: {},
     localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } } };
   vm.createContext(ctx);
   const cut = (from, to) => { const a = html.indexOf(from); assert.ok(a >= 0, from); vm.runInContext(html.slice(a, html.indexOf(to, a)), ctx); };
@@ -65,7 +65,7 @@ test('the TV keeps the name from auth.ok and shows "Connected to" it', () => {
   assert.equal(nodes.conn.textContent, 'Connected', 'no name yet: as before');
   ctx.rememberMacName('Kenny’s MacBook Pro');
   ctx.setConn(false, 'Reconnecting…'); ctx.setConn(true, null);
-  assert.equal(nodes.conn.textContent, 'Connected to Kenny’s MacBook Pro');
+  assert.equal(nodes.conn.textContent, 'Kenny’s MacBook Pro');
   assert.equal(ctx.macNameText(), 'Kenny’s MacBook Pro', 'kept across restarts in localStorage');
   ctx.rememberMacName(42);
   assert.equal(ctx.macNameText(), 'Kenny’s MacBook Pro', 'a non-string is ignored');

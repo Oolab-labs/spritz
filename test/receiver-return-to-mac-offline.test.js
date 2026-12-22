@@ -14,7 +14,7 @@ function win(command) {
   const el = () => ({ classList: { add() {}, remove() {} } }), log = [];
   const ctx = { engine: 'receiver', sourceIntent: 1, receiverSelection: 0, activeReceiver: { id: 'lg-1', mediaId: 'm1', source: 1, position: 300 },
     setPlaybackEngine: (e) => { ctx.engine = e; }, document: { body: el() }, castOverlay: el(), volSlider: {}, muteBtn: {}, refreshCast() {},
-    toast: (t) => log.push('toast ' + t), restoreReceiverPosition: (p) => log.push('back at ' + p), soda: { receiver: { command: async (id, c) => command(id, c) } } };
+    toast: (t) => log.push('toast ' + t), saveProgress() {}, restoreReceiverPosition: (p) => log.push('back at ' + p), soda: { receiver: { command: async (id, c) => command(id, c) } } };
   vm.createContext(ctx); vm.runInContext(leave, ctx);
   return { ctx, log };
 }

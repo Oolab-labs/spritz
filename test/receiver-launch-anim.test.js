@@ -55,7 +55,7 @@ test('the page plays it once at launch; a cast skips it; a remote key skips it a
   const at = (s) => { const i = page.indexOf(s); assert.ok(i >= 0, s); return i; };
   assert.ok(at('<script src="launch-anim.js"></script>') > at('<script src="bubbles.js"></script>'));
   assert.equal(page.match(/SpritzLaunch\.play\(/g).length, 1);
-  const keys = page.slice(at("document.addEventListener('keydown'"));
+  const keys = page.slice(at('function onKey(e) {'));
   const line = keys.slice(0, 600).split('\n').find((l) => /launch\.skip\(\)/.test(l));
   assert.ok(line, 'a key skips it');
   assert.doesNotMatch(line, /return/, 'the key is not swallowed: it goes on to act');

@@ -28,9 +28,9 @@ test('Up Next draws the parts as lines, text only', () => {
   assert.match(html, /#upnext-name\.split span \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;[^}]*\}/);
 });
 
-test('the stopped card is wider, with two lines and soft breaks', () => {
-  assert.match(html, /#carry \{[^}]*width: 1180px;/);
-  assert.match(html, /#carry \.n \{[^}]*font-size: 38px;[^}]*-webkit-line-clamp: 2;[^}]*\}/);
+test('a long name on home takes up to three lines, clear of the panel, with soft breaks', () => {
+  assert.match(html, /#carry \{[^}]*width: 980px;/);
+  assert.match(html, /#carry \.n \{[^}]*font: 600 var\(--t1\)\/72px[^}]*-webkit-line-clamp: 3;[^}]*\}/);
   assert.doesNotMatch(html.match(/#carry \.n \{[^}]*\}/)[0], /white-space: nowrap/);
-  assert.match(html, /el\('carry-name'\)\.textContent = typeof SpritzNameBreaks === 'undefined' \? nameText : SpritzNameBreaks\.soft\(nameText\);/);
+  assert.match(html, /el\('carry-name'\)\.textContent = softName\(/); assert.match(html, /function softName\(name\) \{ return typeof SpritzNameBreaks === 'undefined' \? name : SpritzNameBreaks\.soft\(name\); \}/);
 });

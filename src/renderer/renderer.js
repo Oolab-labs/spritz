@@ -1177,7 +1177,7 @@ async function clipboardSource() {
 // It is also a click listener, so `known` may be an Event: only a string counts.
 function showUrlModal(known) {
   if (typeof known !== 'string') known = '';
-  urlModal.classList.remove('hidden');
+  closeMenus(); urlModal.classList.remove('hidden');
   urlInput.value = known;
   urlReferer.value = '';
   urlInput.focus(); urlInput.select();
@@ -1466,7 +1466,7 @@ function showSponsorToast(cat) { toast('⏭ Skipped ' + (SPONSOR_LABEL[cat] || c
 // ---- Settings (persisted in localStorage; the single source of truth for video toggles) ----
 const settingsModal = $('#settings-modal');
 const settings = (() => {
-  const def = { interpolation: false, anime4k: '', skipSponsors: true, subSize: 46, subBg: false, requireVpn: false, resumePrefetch: false, nextEpisodeAhead: false, repeat: 'off', shuffle: false, stillWatching: true };
+  const def = { interpolation: false, anime4k: '', skipSponsors: true, subSize: 46, subBg: false, requireVpn: false, resumePrefetch: false, nextEpisodeAhead: false, continueOnTv: true, repeat: 'off', shuffle: false, stillWatching: true };
   try { return Object.assign(def, JSON.parse(localStorage.getItem('spritz-settings') || '{}')); } catch (e) { return def; }
 })();
 function saveSettings() { try { localStorage.setItem('spritz-settings', JSON.stringify(settings)); } catch (e) {} }
@@ -1496,6 +1496,9 @@ function setRequireVpn(on) { settings.requireVpn = !!on; $('#set-requirevpn').ch
 // "You stopped here" prefetch lives in main (torrent.js); it needs the VPN rule too, since it starts a torrent unasked.
 function pushPrefetchSetting() { try { soda.torrent.prefetchSetting(!!settings.resumePrefetch, !!settings.requireVpn, !!settings.nextEpisodeAhead); } catch (e) {} }
 function setResumePrefetch(on) { settings.resumePrefetch = !!on; $('#set-prefetch').checked = !!on; saveSettings(); pushPrefetchSetting(); }
+// "Continue watching" on the TV: main offers it, so main is told.
+function pushContinueSetting() { try { soda.receiver.continueSetting(!!settings.continueOnTv); } catch (e) {} }
+function setContinueOnTv(on) { settings.continueOnTv = !!on; $('#set-continuetv').checked = !!on; saveSettings(); pushContinueSetting(); }
 function setNextEpisodeAhead(on) { settings.nextEpisodeAhead = !!on; $('#set-nextahead').checked = !!on; saveSettings(); pushPrefetchSetting(); }
 async function refreshVpnState() {
   let v = { active: false }; try { v = await soda.vpnStatus(); } catch (e) {}
@@ -1519,9 +1522,11 @@ function openSettings() {
   $('#set-interp').checked = settings.interpolation; $('#set-anime4k').value = settings.anime4k; $('#set-sponsors').checked = settings.skipSponsors;
   $('#set-subsize').value = String(settings.subSize); $('#set-subbg').checked = settings.subBg; $('#set-requirevpn').checked = settings.requireVpn; $('#set-prefetch').checked = !!settings.resumePrefetch;
   $('#set-nextahead').checked = !!settings.nextEpisodeAhead;
+  $('#set-continuetv').checked = !!settings.continueOnTv;
   $('#set-stillwatching').checked = settings.stillWatching !== false;
   $('#set-cast-hosts').value = settings.castHosts || '';
   refreshVpnState();
+  closeMenus(); // the AirPlay picker would lie on top of the dialog and take its clicks
   settingsReturn = document.activeElement;
   settingsModal.classList.remove('hidden');
 }
@@ -1541,7 +1546,8 @@ $('#set-stillwatching').addEventListener('change', (e) => setStillWatching(e.tar
 $('#set-requirevpn').addEventListener('change', (e) => setRequireVpn(e.target.checked));
 $('#set-prefetch').addEventListener('change', (e) => setResumePrefetch(e.target.checked));
 $('#set-nextahead').addEventListener('change', (e) => setNextEpisodeAhead(e.target.checked));
-pushPrefetchSetting(); // main starts with it off; tell it the saved choice
+$('#set-continuetv').addEventListener('change', (e) => setContinueOnTv(e.target.checked));
+pushPrefetchSetting(); pushContinueSetting(); // main starts with them off; tell it the saved choices
 $('#settings-close').addEventListener('click', closeSettings);
 settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeSettings(); });
 
@@ -1675,7 +1681,7 @@ soda.torrent.onMetadata((m) => {
       li.addEventListener('click', () => { torrentModal.classList.add('hidden'); showSpinner(); selectTorrentFile(+li.dataset.index); });
       torrentFileList.appendChild(li);
     });
-    torrentModal.classList.remove('hidden');
+    closeMenus(); torrentModal.classList.remove('hidden');
   }
   // single playable file → main auto-plays
 });
@@ -1757,10 +1763,10 @@ $('#cast-airplay-detail').textContent = SpritzRouteHints.routeDetail('airplay');
 $('#cast-airplay-row').title = SpritzRouteHints.routeTooltip('airplay');
 const airRow = $('#cast-airplay-row'), castOverlay = $('#casting-overlay'), castStop = $('#cast-stop');
 // The native icon remains in its left strip; the label and keyboard use the same native control.
-airRow.addEventListener('click', (e) => { e.stopPropagation(); soda.airplay.openPicker(); });
+airRow.addEventListener('click', (e) => { e.stopPropagation(); revealAirRow(); soda.airplay.openPicker(); });
 airRow.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' && e.key !== ' ') return;
-  e.preventDefault(); e.stopPropagation(); soda.airplay.openPicker();
+  e.preventDefault(); e.stopPropagation(); revealAirRow(); soda.airplay.openPicker();
 });
 // The native picker centres its glyph in the rectangle it is given, so give it the 28px icon column every cast row
 // has (10px in from the row's edge), and its glyph sits where the other rows' icons do.
@@ -1775,15 +1781,27 @@ function airRowVisible() {
   const m = document.getElementById('menu-cast').getBoundingClientRect();
   return r.top >= m.top - 1 && r.bottom <= m.bottom + 1;
 }
+// The row can move with nothing to announce it: a TV that comes online changes places with it and the menu keeps its
+// size. So while the menu is open the picker follows the row on every frame, and main hears only of a change.
+let pickerAt = '';
 function placePicker() {
   if (!pickerShown) return;
+  const at = airRowVisible() ? Object.values(airRect()).join() : 'away';
+  if (at === pickerAt) return;
+  pickerAt = at;
   airRow.classList.toggle('native-glyph', airRowVisible()); // the system glyph is drawn in our icon column: hide ours
   if (airRowVisible()) soda.airplay.showButton(airRect()); else soda.airplay.hideButton();
 }
-function showPicker(show) {
-  pickerShown = show;
-  if (show) requestAnimationFrame(placePicker); else { airRow.classList.remove('native-glyph'); soda.airplay.hideButton(); }
+function followPicker() {
+  if (!pickerShown || document.getElementById('menu-cast').classList.contains('hidden')) return;
+  placePicker(); requestAnimationFrame(followPicker);
 }
+function showPicker(show) {
+  pickerShown = show; pickerAt = '';
+  if (show) requestAnimationFrame(followPicker); else { airRow.classList.remove('native-glyph'); soda.airplay.hideButton(); }
+}
+// macOS opens nothing from a picker that is hidden, and it is hidden while its row is partly cut off.
+function revealAirRow() { if (!airRowVisible()) { airRow.scrollIntoView({ block: 'nearest' }); placePicker(); } }
 function refreshAir() { refreshCast(); } // the single button + picker are driven by refreshCast/the menu
 function repositionPicker() { placePicker(); }
 // The overlay's glyph names the route in use ('airplay' | 'cast' | 'dlna' | 'receiver'); its badge breathes until
@@ -2142,7 +2160,7 @@ async function leaveReceiver(resumeLocal, holdTv) {
   refreshCast();
   if (resumeLocal && owner.source === sourceIntent) {
     if (typeof restoreLocalTrackMenus === 'function') restoreLocalTrackMenus();
-    restoreReceiverPosition(position, true);
+    restoreReceiverPosition(position, true); saveProgress(position, true); // its place, now: the saves on the way are up to 5 s apart, and none follows while it is paused here
   }
 }
 // The receiver is already idle, so this is Return to Mac without the Stop command. A Return to Mac
@@ -2157,7 +2175,7 @@ function releaseFromReceiver(lost = false) {
   refreshCast();
   if (owner.source === sourceIntent) {
     if (typeof restoreLocalTrackMenus === 'function') restoreLocalTrackMenus();
-    restoreReceiverPosition(owner.position, false, lost);
+    restoreReceiverPosition(owner.position, false, lost); saveProgress(owner.position, true);
   }
 }
 // The receiver app was quit on the TV mid-film: it closed its session, so no idle report will come. Same as
@@ -2424,6 +2442,8 @@ async function playOnReceiver(r, opts) {
   }
   else { tvRequest.done(); enterReceiver(r, res.mediaId); if (typeof sendEpisodeList === 'function') sendEpisodeList(r, res.mediaId); }
 }
+// The place is saved by those who end the cast (Stop on the TV, Return to Mac), not here: a film on its way to another
+// screen is opened again on the Mac, and would then offer to resume.
 function restoreReceiverPosition(position, byUser, lost = false) {
   soda.player.pause(); soda.player.seek(position); st.paused = true; showIcon('play');
   seek.disabled = false; // off while that TV was off the network, and mpv says "seekable" only when that changes
@@ -2639,6 +2659,7 @@ async function initReceivers() {
     }
     else if (ev.type === 'track-load' && activeReceiver && activeReceiver.id === ev.receiverId && activeReceiver.mediaId === ev.previousMediaId) {
       activeReceiver.mediaId = ev.mediaId; activeReceiver.trackSignature = null; tellTvNext();
+      sendEpisodeList(activeReceiver, ev.mediaId); // the TV shows Episodes only for the film its list came with
     } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500, 'info');
     else if (ev.type === 'track-error' && !leftBehind(ev.receiverId)) toast(ev.why || 'Track selection failed', 3500, 'error');
     else if (ev.type === 'moving') castLoadFailed('moving');
