@@ -68,7 +68,7 @@
         cancelRequest(); generation++; selected = binding;
         attempts = 0; nextCheck = 0; lastPosition = position;
         if (!binding) return;
-        if (binding.node && binding.loadState === 'ready' && covers(binding, position, false)) { options.commit(binding); return; }
+        if (binding.node && binding.loadState === 'ready' && covers(binding, position, false)) { options.commit(binding); state(binding, 'ready'); return; } // said too, or the words about another track stay
         begin(binding, position, true);
       },
       tick: function (position, seek) {
