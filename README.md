@@ -16,8 +16,8 @@ your video  →  Spritz reads the file  →  Spritz reads your TV  →  the best
                  subtitles)                 how big, what audio)     what has to change
 ```
 
-Everything runs on your own machine and your own network. No account, nothing uploaded,
-no telemetry. The only time Spritz contacts GitHub (api.github.com) is when you choose **Help → Check for Updates…**; nothing is checked or downloaded automatically. Spritz ships **no** content, catalog, or index of any kind — every file,
+Everything runs on your own machine and your own network. No account and
+no telemetry, and your own files are never uploaded. Torrents work as they do in any torrent app: while one is open, Spritz also sends the parts it has to other people sharing it. The only time Spritz contacts GitHub (api.github.com) is when you choose **Help → Check for Updates…**; nothing is checked or downloaded automatically. Spritz ships **no** content, catalog, or index of any kind — every file,
 link and stream comes from you.
 
 > Status: `2.0.0-rc.21` (release candidate) — macOS 27+ on Apple Silicon (arm64). Read [Status & known limitations](#status--known-limitations) before relying on it.

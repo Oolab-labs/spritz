@@ -4,6 +4,7 @@
 // TV's version and offer its last film. So right after pairing the TV took this Mac for an old one: no "Opening on your
 // Mac…", no Cancel, no name, until it happened to reconnect.
 // The whole TV page and the real receiver service run here, joined by a real socket.
+const { version: VERSION } = require('../webos-receiver/appinfo.json'); // the TV app this Mac ships with
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
@@ -28,7 +29,7 @@ async function home(fn, { older = [], macName = () => 'Office Mac' } = {}) {
     macName, lastWatched: () => offer });
   for (const type of ['carryon', 'cancel']) mac.on(type, (e) => asked.push([type, e.req]));
   mac.start();
-  t.run("RECEIVER_VERSION = '0.6.2'");
+  t.run('RECEIVER_VERSION = ' + JSON.stringify(VERSION));
   const hangUp = () => { if (ws) { ws.onmessage = null; ws.close(); } };
   // One connection: what the Mac says goes to the page, what the page says goes to the Mac.
   const dial = () => {
@@ -91,7 +92,7 @@ test('just paired: the Mac offers the last film and lists the TV with its versio
   await home(async (h) => {
     await h.pair();
     await until('the last film on the TV', () => h.card() === OFFER.title);
-    assert.deepEqual([h.mac.targets()[0].version, h.mac.targets()[0].versionStatus], ['0.6.2', 'ok']);
+    assert.deepEqual([h.mac.targets()[0].version, h.mac.targets()[0].versionStatus], [VERSION, 'ok']);
   });
 });
 
