@@ -123,6 +123,13 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     return Array.isArray(list) ? list.map((t) => (t && typeof t.url === 'string' ? { ...t, url: reachable(sessionId, t.url) } : t)) : list;
   }
   // A LOAD for this session, with every URL in it naming the address the TV reached.
+  // Send the film, and remember which connection has yet to say it got it (`loadingOn`): until the TV names this film,
+  // anything it reports is still about the one before. See the idle report in `state`.
+  function sendLoad(h, sessionId, want) {
+    if (!h.send(sessionId, loadFor(sessionId, want))) return false;
+    want.loadingOn = sessionId;
+    return true;
+  }
   function loadFor(sessionId, want) {
     return proto.load(sessionId, { ...want,
       url: reachable(sessionId, require('./hls-start-position').loadUrl(want.url, want.startSec - (want.timelineOrigin || 0))),
@@ -363,7 +370,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
           return;
         }
         log(R.short(s.receiverId) + ' load requested: ' + d.why + ', start=' + want.startSec.toFixed(1) + 's, autoplay=' + want.autoplay);
-        if (!h.send(sessionId, loadFor(sessionId, want))) {
+        if (!sendLoad(h, sessionId, want)) {
           log(R.short(s.receiverId) + ' reconnect load could not be sent; intent retained');
         } else if (!s.mediaId) {
           // The film is on its way to a TV that came back without it. Saying so keeps the Mac in control while it
@@ -540,9 +547,9 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       s.state = msg.state;
       const want = desired.get(s.receiverId);
       if (want && msg.mediaId === want.mediaId &&
-          (msg.epoch == null ? null : String(msg.epoch)) === want.epoch &&
-          (msg.state === 'playing' || msg.state === 'paused')) {
-        want.autoplay = msg.state === 'playing';
+          (msg.epoch == null ? null : String(msg.epoch)) === want.epoch) {
+        want.loadingOn = null;
+        if (msg.state === 'playing' || msg.state === 'paused') want.autoplay = msg.state === 'playing';
       }
       // This is an observation from the current authenticated receiver, not an inference from the
       // controller having sent Stop. The webOS receiver's Stop acknowledgement explicitly carries
@@ -550,8 +557,15 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       // presentation cache. An omitted mediaId remains different; partial state reports do not
       // assert that anything was unloaded.
       if (msg.state === 'idle' && has(msg, 'mediaId') && msg.mediaId === null) {
-        clearPlayback(s); desired.delete(s.receiverId);
-        ev.emit('playback-stopped', { receiverId: s.receiverId });
+        clearPlayback(s);
+        // Choosing another film ends the old stream, and the TV's player fails on it: its "idle" can arrive after the
+        // new film was sent. That is the old film letting go, not Stop. Taking it as Stop tore down the new stream and
+        // the TV showed "Can't play" (measured on the LG 2026-12-22, 6 to 45 ms before it reported loading).
+        if (want && want.loadingOn === sessionId) log(R.short(s.receiverId) + ' let go of the film before; the new one is on its way');
+        else {
+          desired.delete(s.receiverId);
+          ev.emit('playback-stopped', { receiverId: s.receiverId });
+        }
       }
       s.at = clock();
       emitTargets();
@@ -698,7 +712,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       return { ok: true, loaded: false, why: d.why };
     }
     log(R.short(receiverId) + ' load requested: ' + d.why + ', start=' + want.startSec.toFixed(1) + 's, autoplay=' + want.autoplay);
-    if (!hub.send(found.sessionId, loadFor(found.sessionId, want))) {
+    if (!sendLoad(hub, found.sessionId, want)) {
       log(R.short(receiverId) + ' load could not be sent; awaiting reconnection');
       return { ok: false, loaded: false, why: 'receiver load could not be sent' };
     }
