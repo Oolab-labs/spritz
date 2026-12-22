@@ -85,7 +85,7 @@ const SEEK_POLL_MS = 200;
 module.exports = function createTorrent(send, opts = {}) {
   let WT = null, client = null, active = null, server = null, progressTimer = null;
   let metaTimer = null, stallTimer = null, activeFile = null;
-  let readyUrl = null; // where the player was told to find activeFile
+  let readyUrl = null, openFile = null; // where the player was told to find activeFile; and activeFile, once it has it open
   let generation = 0, fileGeneration = 0, disposed = false, prebufferTimer = null, bindingListener = null;
   // A quiet prefetch for a film the TV has just been offered (prefetch() below), or null. While `quiet`, nothing
   // about it reaches the window: no picker, no progress, no error. add() for the same torrent adopts it.
@@ -105,6 +105,7 @@ module.exports = function createTorrent(send, opts = {}) {
   const pollTimers = new Set();
   let cleanupFailed = false, lastDiskCheck = 0, spaceWarningFile = null;
   const availableBytes = opts.diskFreeBytes || storage.diskFreeBytes;
+  const swarmLog = DBG ? require('./swarm-log')(tlog) : null; // who sends, who holds back, what goes out
 
   // Never sweep a shared root: another instance or a retiring store may still own it.
   const root = path.join(app.getPath('temp'), 'spritz', 'torrents');
@@ -286,7 +287,13 @@ module.exports = function createTorrent(send, opts = {}) {
   // underran mpv. Then it followed playFrac every tick. Now it follows whoever criticalAuthority
   // says — which for plain playback is still the viewer, exactly as before.
   const aim = createCriticalAim();
-  function setPlayhead(frac, durationSec) { aim.setPlayhead(frac, durationSec); }
+  // For the log: the file whose length is known. The player goes on reporting the old film while the next one is fetched, so
+  // a length counts only once the player has the file open. The buffer estimate takes the last one it heard.
+  let timed = null;
+  function setPlayhead(frac, durationSec) {
+    if (durationSec > 0 && openFile) timed = openFile;
+    aim.setPlayhead(frac, durationSec);
+  }
   function refreshCritical() { aim.refresh(active, activeFile); }
 
   // Contiguous downloaded bytes ahead of the play head: the runway before playback starves.
@@ -322,6 +329,7 @@ module.exports = function createTorrent(send, opts = {}) {
     refreshCritical();
     if (upcoming && activeFile && activeFile.progress >= 1) fetchAhead();
     logSelections();
+    if (swarmLog && activeFile) swarmLog.tick(active, { file: activeFile, need: timed === activeFile ? activeFile.length / aim.duration() : 0, complete: activeFile.progress >= 1 });
     const ahead = bytesAheadOfPlayhead();
     // Reported, not acted on. Knowing "this stalls in about 20 seconds" is worth telling the user;
     // reacting by widening the urgent set would add contention exactly when the swarm is short of
@@ -357,7 +365,7 @@ module.exports = function createTorrent(send, opts = {}) {
     if (!checkSpace(file, true)) return;
     const torrent = active, selection = ++fileGeneration;
     if (!torrent || !torrent.files.includes(file)) return;
-    activeFile = null; readyUrl = null;
+    activeFile = openFile = readyUrl = null;
     const current = () => !disposed && active === torrent && selection === fileGeneration;
     // Only local readers reach WebTorrent. TVs use lanserver's token-scoped proxy.
     const fresh = !server;
@@ -504,6 +512,7 @@ module.exports = function createTorrent(send, opts = {}) {
       // eslint-disable-next-line require-atomic-updates
       active = t;
       sessionPaths.set(t, sessionDir); sources.set(t, src);
+      if (swarmLog) swarmLog.follow(t);
       if (id && (!spec || again)) openedAs.set(t, id);
       if (t.infoHash) linkHash.set(t, t.infoHash); else t.once('infoHash', () => linkHash.set(t, t.infoHash));
       if (again) t.once('infoHash', () => { for (const peer of named('x.pe')) t.addPeer(peer); });
@@ -611,7 +620,7 @@ module.exports = function createTorrent(send, opts = {}) {
   }
 
   // The Mac's player, or a TV, has `url` open. The player may still be reporting the episode before.
-  function opened(url) { if (url && url === readyUrl) endStall(); }
+  function opened(url) { if (url && url === readyUrl) { openFile = activeFile; endStall(); } }
 
   // `next`: the episode after this one, when the window knows it (not in a shuffled queue).
   function selectFile(index, next) {
@@ -775,7 +784,7 @@ module.exports = function createTorrent(send, opts = {}) {
     // come here. So moving the playhead is the honest record of a viewer seek, not an
     // impersonation; and it is still what keeps the tick from re-aiming at where the receiver used
     // to be, since with no active producer the tick follows the viewer.
-    setPlayhead(byteStart / file.length, mediaDuration);
+    aim.setPlayhead(byteStart / file.length, mediaDuration);
 
     tlog('seek: byte ' + byteStart + ' needs pieces ' + win.at + '-' + win.end + ' — prioritising');
     // Deliberately no t.select(win.at, win.end, 1) here. The window lies inside the whole-file p0
@@ -816,6 +825,7 @@ module.exports = function createTorrent(send, opts = {}) {
     endStall();
     const old = active;
     active = null; // invalidate callbacks before destruction can emit events
+    if (swarmLog && old) swarmLog.end(old); // while its connections are still there to count
     retire(old);
     activeFile = upcoming = null;
     aim.reset();
