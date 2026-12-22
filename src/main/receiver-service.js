@@ -348,6 +348,8 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         emitTargets();
         return;
       }
+      // The list of episodes goes with the film, not with the connection it was sent on.
+      if (want && want.episodes) s.episodes = want.episodes;
       // shouldLoad decides. This function's contribution is facts: what the receiver says it is
       // holding (inside msg.playing) and what the application wants (mediaId). No policy here.
       const d = shouldLoad({ hello: msg, desired: want });
@@ -368,6 +370,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
           // loads; a TV already reporting a film keeps its own reading until it reports the new one.
           Object.assign(s, { mediaId: want.mediaId, epoch: want.epoch, state: 'loading', currentTime: null, at: clock() });
         }
+        if (want.episodes) h.send(sessionId, proto.episodes(sessionId, want.episodes.list)); // its page may have restarted
         emitTargets();
         return;
       }
@@ -681,6 +684,8 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     if (!want.mediaId || !want.url) return { ok: false, why: 'a plan needs a mediaId and a url' };
     if (!proto.parse(proto.serialize(proto.load(found.sessionId, want))).ok) return { ok: false, why: 'invalid receiver playback plan' };
     want.askedAt = clock(); // see `stopped` in the greeting
+    const before = desired.get(receiverId);
+    if (before && before.mediaId === want.mediaId && before.episodes) want.episodes = before.episodes; // same film from another point
     desired.set(receiverId, want);
 
     // Ask the same authority the reconnect path asks, from the receiver's CURRENT state — so
@@ -758,8 +763,11 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       const a = arg || {}, l = episodeList.listFor(a.names, a.now);
       if (!l) return { ok: false, why: 'no list' };
       const s = sessions.get(sid);
-      if (s) s.episodes = { mediaId: a.mediaId || null, first: l.first };
-      return { ok: hub.send(sid, proto.episodes(sid, { mediaId: a.mediaId, show: l.show, season: l.season, items: l.items, playing: l.now })) };
+      const sent = { mediaId: a.mediaId || null, first: l.first, list: { mediaId: a.mediaId, show: l.show, season: l.season, items: l.items, playing: l.now } };
+      if (s) s.episodes = sent;
+      const want = desired.get(receiverId);
+      if (want && want.mediaId === sent.mediaId) want.episodes = sent; // for after a reconnect
+      return { ok: hub.send(sid, proto.episodes(sid, sent.list)) };
     }
     // CH+ / CH−: the episode's name for the TV's card, as the TV names films elsewhere ("Show · S02E08").
     if (what === 'episode') {
