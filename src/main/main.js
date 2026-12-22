@@ -1748,9 +1748,10 @@ if (!gotLock) {
             // Only playback that ADVANCES on an ACTIVE external route proves the cast is healthy. The
             // prepared AVPlayer keeps ticking locally after a route loss or item failure; letting those
             // ticks clear the failure and cancel the drop left engine=airplay forever with nothing on
-            // the TV. Off-route ticks also must not move the playhead recovery resumes from.
-            if (castEngine !== 'airplay') lastAvTime = ev.cur;
-            else if (apExternalActive) {
+            // the TV. Off-route ticks also must not move the playhead recovery resumes from. Nor may any tick once
+            // Google Cast or DLNA is picked: the film's place is then theirs, saved before that TV has said a word.
+            if (castEngine === 'mpv') lastAvTime = ev.cur;
+            else if (castEngine === 'airplay' && apExternalActive) {
               const advanced = ev.cur > lastAvTime + 0.05;
               lastAvTime = ev.cur;
               if (advanced) { avItemFailed = false; cancelDrop(); }
@@ -2632,6 +2633,7 @@ if (!gotLock) {
       if (attempt !== castAttempt) return; // superseded: the newer intent owns castEngine and mpv
       if (!av) return castFailedLocal(wasCasting, 'cast-event', 'This source can’t be cast to this TV.');
       castRecoveries = castRecovery.fresh(); // a new cast gets a fresh budget
+      lastCastPos = 0; // and the last one's place is not its own: until the TV says, lastAvTime has it (doCastLoad)
       castMkv = (meta && meta.isMkv) ? { host, direct: !!(meta && meta.direct), input: meta.input, caps: meta.caps, audioTracks: meta.audioTracks, dur: meta.dur, audioTrack: meta.audioTrack, burnSub: null, subDelay: 0, menuSubs: meta.menuSubs || [], subPick: -1 } : null;
       doCastLoad(host, av, (meta && meta.subs) || [], gen, { startSec, audioTracks: (meta && meta.audioTracks) || [], audioTrack: (meta && meta.audioTrack) || 0, menuSubs: (meta && meta.menuSubs) || [], sent: (meta && meta.sent) || null, deviceLabel: (meta && meta.caps && meta.caps.label) || null, deviceId: (meta && meta.caps && meta.caps.id) || null });
     });
@@ -2645,6 +2647,7 @@ if (!gotLock) {
     const pos = info && typeof info.startSec === 'number' ? info.startSec : (mpvPos() || lastAvTime);
     try { mpvAddon.command('stop'); } catch (e) {} // hand off from local playback (AirPlay already dropped by beginCast)
     setEngine('chromecast');
+    lastAvTime = pos; // where the film is until the TV says, as in dlna:load
     // A /mkv/ URL carries no extension, so ctypeFor() fell through to a plain video/mp4 guess that
     // happened to disagree with what the server sent. Ask the server what it is actually serving.
     const isLivePipe = !!castMkv && /\/mkv\//.test(String(url || ''));
