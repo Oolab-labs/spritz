@@ -93,7 +93,9 @@ for (const key of KEYS) {
     assert.deepEqual(asked(b), ['carryon resume', 'carryon resume'], 'let go and pressed again after a busy Mac');
     const h = home(false); h.press(key); h.tick(61000); assert.match(h.el('carry-when').textContent, /didn.t start it/);
     h.press(key); assert.deepEqual(asked(h), ['carryon resume', 'carryon resume']);
-    const u = upNext(false); u.press(key); u.tick(61000); u.press(key); assert.deepEqual(u.did, ['play']);
+    const u = upNext(false); u.press(key); u.tick(61000); u.press(key);
+    u.v.L.loadedmetadata.slice().forEach((f) => f({})); // a player that was emptied at the end opens the film again first
+    assert.deepEqual(u.did, ['play']);
   });
 
   test(key + ' changes nothing on any other home screen', () => {

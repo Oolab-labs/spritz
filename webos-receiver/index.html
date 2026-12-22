@@ -3257,14 +3257,17 @@ function noteRemoteActivity() {
 /* Subtitle timing, the track sheet or the Episodes list is up over the film. The one place that names them: a new
  * panel goes here, so nothing takes the remote from it. */
 function filmPanelOpen() { return !!((typeof timingOpen !== 'undefined' && timingOpen) || trackMenu || (typeof epMenu !== 'undefined' && epMenu) || (typeof setMenu !== 'undefined' && setMenu) || (typeof styleMenu !== 'undefined' && styleMenu)); }
-/* The Play keys answer a card once, however long they are held: the LG repeats a held key 10 to 20 times a second, and
- * once the card has gone the rest would reach the film. */
-var PLAY_HELD_MS = 1000, playAnswered = 0;
+/* A press that answered a card is done, however long the key is held: the LG repeats a held key 10 to 20 times a second,
+ * and once the card has gone the rest would reach the film. */
+var KEY_HELD_MS = 1000, doneKey = 0, doneAt = 0;
+function keyDone(k) { doneKey = k; doneAt = Date.now(); }
+/* After Play on Up next the next film is on its way: the finished one does not start again meanwhile. */
+function nextOnItsWay() { return upNextHandoff && Date.now() - upNextLiftAt < UPNEXT_HANDOFF_MS; }
 document.addEventListener('keydown', function (e) {
   noteRemoteActivity();
   var k = e.keyCode, playKey = k === KEY.PLAY || k === KEY.PLAYPAUSE;
-  var held = playKey && Date.now() - playAnswered < PLAY_HELD_MS;
-  if (playKey && (held || upNextUp || !media.id)) playAnswered = Date.now();
+  var held = k === doneKey && Date.now() - doneAt < KEY_HELD_MS;
+  if (held || (playKey && !media.id)) keyDone(k);
   if (held) { e.preventDefault(); return; }
   if ((k === 48 || k === 96) && !typingInField()) debugTap();
   if (typeof launch !== 'undefined' && launch && launch.running()) launch.skip(); /* a key ends the launch animation and still acts (OK at 0.4 s resumes) */
@@ -3283,7 +3286,7 @@ document.addEventListener('keydown', function (e) {
     names[KEY.PLAY] = names[KEY.PLAYPAUSE] = 'Play';
     var act = SpritzUpNext.key(names[k], upNextFocus);
     if (typeof act.focus === 'number') { upNextFocus = act.focus; el(act.focus ? 'upnext-cancel' : 'upnext-go').focus(); }
-    else if (act.choice) answerUpNext(act.choice);
+    else if (act.choice) { if (act.choice === 'play') keyDone(k); answerUpNext(act.choice); }
     e.preventDefault(); e.stopPropagation(); return;
   }
   if (typeof failUp !== 'undefined' && failUp && !el('fail').hidden) {
@@ -3317,8 +3320,7 @@ document.addEventListener('keydown', function (e) {
   if (pointerMode && (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN)) { pointerMode = false; paintUiClass(); }
   // Dedicated media keys always work, including inside a track drawer.
   if (k === KEY.PLAY || k === KEY.PAUSE || k === KEY.PLAYPAUSE || k === KEY.STOP || k === KEY.FF || k === KEY.RW) {
-    /* After Play on Up next the next film is on its way: the finished one does not start again meanwhile. */
-    if (playKey && upNextHandoff && Date.now() - upNextLiftAt < UPNEXT_HANDOFF_MS) { e.preventDefault(); return; }
+    if (playKey && nextOnItsWay()) { keyDone(k); e.preventDefault(); return; }
     if (k === KEY.PLAYPAUSE) togglePlayback();
     else if (k === KEY.PLAY || k === KEY.PAUSE) requestPlayback(k === KEY.PLAY);
     else if (k === KEY.STOP) stop();
@@ -3395,7 +3397,7 @@ document.addEventListener('keydown', function (e) {
     showUi(); e.preventDefault(); e.stopPropagation(); return;
   }
   if (typeof nextButtonKey === 'function' && nextButtonKey(k)) { e.preventDefault(); return; }
-  if (k === KEY.OK) { togglePlayback(); e.preventDefault(); return; }
+  if (k === KEY.OK) { if (nextOnItsWay()) keyDone(k); else togglePlayback(); e.preventDefault(); return; }
   if (k === KEY.LEFT || k === KEY.RIGHT) { seekBy(k === KEY.RIGHT ? 30 : -30); e.preventDefault(); return; }
   if (k === KEY.UP) { showUi(); el('tracks-choice').focus(); paintUiClass(); e.preventDefault(); return; }
   if (k === KEY.DOWN) { showUi(); e.preventDefault(); return; }
