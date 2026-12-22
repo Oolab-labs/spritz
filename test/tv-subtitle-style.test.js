@@ -44,13 +44,13 @@ function player({ audio = AUDIO, subtitles = SUBS, episodes = true, timing = tru
 
 const openStyle = (p) => p.press(KEY.UP, KEY.OK, KEY.UP, KEY.UP, KEY.UP, KEY.OK); // the icon, the card; up past Off and timing
 
-test('Subtitles Settings is above Subtitle timing, both always in view', () => {
+test('Size and colours is above Timing, both always in view, each with what it is at', () => {
   const p = player();
   p.press(KEY.UP, KEY.OK);
-  assert.deepEqual(p.el('track-foot').children.map(p.text), ['Subtitles Settings', 'Subtitle timing0.0 s']);
+  assert.deepEqual(p.el('track-foot').children.map(p.text), ['Size and coloursMedium', 'Timing0.0 s']);
   const q = player({ timing: false });
   q.press(KEY.UP, KEY.OK);
-  assert.deepEqual(q.el('track-foot').children.map(q.text), ['Subtitles Settings'], 'no timing for a track the Mac does not serve');
+  assert.deepEqual(q.el('track-foot').children.map(q.text), ['Size and coloursMedium'], 'no timing for a track the Mac does not serve');
 });
 
 test('it opens on the saved size, and moving tries each one on the film', () => {
@@ -76,7 +76,7 @@ test('OK keeps and stays; Back undoes what was not kept and goes up one level', 
   assert.match(p.css(), /font-size:68px/); assert.match(p.css(), /color:#ffe600/);
   p.press(KEY.BACK);
   assert.match(p.css(), /font-size:68px/); assert.doesNotMatch(p.css(), /#ffe600/, 'yellow was only tried');
-  assert.deepEqual(p.open(), ['track-panel']); assert.equal(p.here(), 'Subtitles Settings');
+  assert.deepEqual(p.open(), ['track-panel']); assert.equal(p.here(), 'Size and coloursLarge', 'the size just kept');
   p.press(KEY.BACK); assert.deepEqual(p.open(), []); assert.equal(p.on(), 'tracks-choice');
 });
 

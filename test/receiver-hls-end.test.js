@@ -46,6 +46,6 @@ test('no false end: a normal clock, a paused or seeking film, a film not yet sta
 test('the one-second clock checks for it, and the screen and greeting use the same end', () => {
   const timer = source.slice(source.indexOf('posTimer = setInterval('), source.indexOf('}, 1000);', source.indexOf('posTimer = setInterval(')));
   assert.match(timer, /checkRanOut\(\)/);
-  assert.match(source, /el\('state-label'\)\.textContent = filmEnded\(\)/);
+  assert.match(source, /if \(filmEnded\(\)\) list\.unshift\('Finished'\);/);
   assert.match(source, /state: filmEnded\(\) \? 'ended'/);
 });

@@ -43,7 +43,7 @@ test('the Subtitles list offers Timing only when asked, as its last row', () => 
   const withTiming = M.open('subtitle', tracks, { timing: '+0.4 s' });
   const last = withTiming.items[withTiming.items.length - 1];
   assert.equal(last.timing, true);
-  assert.equal(M.label(last), 'Subtitle timing'); // renamed with the minimal picker, 2026-12-21
+  assert.equal(M.label(last), 'Timing'); // in the Subtitles panel, so not "Subtitle timing" (design 2026-12-22)
   assert.equal(M.detail(last), '+0.4 s');
   assert.equal(M.open('audio', tracks, { timing: '+0.4 s' }).items.some((i) => i.timing), false, 'never in Audio');
   assert.equal(M.refresh(withTiming, tracks, { timing: '0.0 s' }).items.slice(-1)[0].timing, true);
@@ -61,7 +61,7 @@ test('a cue carried from an old track to its replacement keeps its base', () => 
 const html = fs.readFileSync(path.join(__dirname, '../webos-receiver/index.html'), 'utf8');
 test('the TV wires it', () => {
   assert.match(html, /<script src="subtitle-timing\.js"><\/script>/);
-  assert.match(html, /<div id="nudge" hidden>/);
+  assert.match(html, /<div id="nudge" class="card" hidden role="dialog"/);
   assert.match(html, /media\.subDelay = typeof m\.subDelay === 'number' \? m\.subDelay : 0;/); // a new film starts with the Mac's remembered delay, or none (receiver-sub-delay-sync.test.js)
   assert.equal((html.match(/applySubtitleDelayTo\((node|track)\);/g) || []).length, 2, 'both kinds of subtitle track get the offset when they load');
   assert.match(html, /if \(timingOpen\) \{/);

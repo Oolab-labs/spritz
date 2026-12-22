@@ -3,7 +3,7 @@
 // start, by the TV's own clock. The whole TV page runs; the test is the Mac, the remote and the clock.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { tv, film } = require('./helpers/tv-page');
+const { tv, film, said } = require('./helpers/tv-page');
 
 const CREDITS = 2800; // of 3000 s
 
@@ -21,7 +21,7 @@ function up(word) { const t = watching(word); at(t, CREDITS + 1); t.tick(1500); 
 const has = (t, id, c) => String(t.el(id).className).split(' ').includes(c);
 const shown = (t) => has(t, 'nextep', 'on');
 const starting = (t) => has(t, 'nextep', 'starting');
-const card = (t) => !t.el('epcard').hidden;
+const card = (t) => !!said(t); // a message in its place
 const asks = (t) => t.sent.filter(([type]) => type === 'upnext').map(([, f]) => f);
 // Another film from the Mac, up to where it plays.
 const load = (t, id, title, startSec = 0) => {
@@ -75,7 +75,7 @@ test('a slow start: after 15 s the card with Cancel takes over from the button',
   assert.ok(starting(t)); assert.equal(card(t), false);
   t.tick(2500);
   assert.equal(shown(t), false, 'one thing at a time');
-  assert.deepEqual([card(t), t.el('ep-acts').hidden, t.el('ep-t').textContent], [true, false, 'Show · S01E02']);
+  assert.deepEqual([said(t)[0], t.el('note-btns').hidden, t.el('ep-cancel').hidden], ['Show · S01E02', false, false]);
 });
 
 test('the next episode arriving ends it', () => {
@@ -88,7 +88,7 @@ test('the next episode arriving ends it', () => {
 
 test('Back puts it away for the rest of the episode, and does not leave the film', () => {
   const t = up(); t.press('BACK');
-  assert.equal(shown(t), false); assert.equal(t.el('notice-back').hidden, true); assert.equal(t.run('media.id'), 'm1');
+  assert.equal(shown(t), false); assert.equal(said(t), null, 'no "Press Back again to stop"'); assert.equal(t.run('media.id'), 'm1');
   t.msg({ type: 'nextbutton', mediaId: 'm1', sec: CREDITS - 5 }); at(t, 2900, 3000);
   assert.equal(shown(t), false, 'not back when the Mac finds a better time');
   load(t, 'm1b', 'Show.S01E01.mkv', 2900);
@@ -168,7 +168,7 @@ test('never with something else that is on the screen, or while the film stands 
     'Subtitle timing': (t) => { t.run('openTiming()'); },
     'a list opened with the pointer': (t) => { pointer(t); t.run('openEpisodes(); pointerMode = true'); },
     'removed from the Mac': (t) => { t.run("showRemovedOver('removed')"); },
-    'Keep waiting?': (t) => { t.run('setWaitAsking(true)'); },
+    'Keep waiting?': (t) => { t.run("note('stuck', { t: 'Nothing has arrived for a minute', ask: ['wait-keep', 'wait-stop'] })"); },
     'an episode asked for with CH+': (t) => { t.press('CHUP'); t.msg({ type: 'episode', dir: 'next', title: 'Show · S01E02' }); t.press('CHUP'); t.run('hideUi()'); },
     'the Mac out of reach': (t) => { t.run('macLinked=false'); }
   };
@@ -211,7 +211,7 @@ test('refused: the card says why, the film plays on, and it can be tried again',
 
 test('Back while it says Starting is today\'s Back: the Mac has left this episode already', () => {
   const t = up(); t.press('OK'); t.press('BACK');
-  assert.deepEqual([t.el('notice-back').hidden, t.run('media.id'), starting(t)], [false, 'm1', true]);
+  assert.deepEqual([said(t)[0], t.run('media.id'), starting(t)], ['Press Back again to stop', 'm1', true]);
 });
 
 test('whatever hides Starting, the card says it instead, and only one of them at a time', () => {

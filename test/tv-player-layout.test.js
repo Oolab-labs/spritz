@@ -85,13 +85,15 @@ test('the knob means the arrows move the film: there on the bar, gone on the ico
   p.ctx.document.listeners.mousemove({}); assert.ok(!p.ui().includes('act'));
 });
 
-test('subtitles and notices make room while the controls are up, and go back after', () => {
+test('subtitles make room while the controls are up, and go back after; a message has its own place', () => {
   const p = player();
   p.press(KEY.DOWN); assert.ok(p.stage().includes('controls'));
   p.ctx.document.listeners.mousemove({}); assert.ok(p.stage().includes('pointer'), 'the pointer controls are taller');
   p.ctx.hideUi(); assert.ok(!p.stage().includes('controls')); assert.ok(!p.stage().includes('pointer'));
   assert.match(css, /#stage\.controls video::-webkit-media-text-track-container\s*\{[^}]*transform: translateY\(-/);
-  assert.match(css, /#stage\.controls #notices\s*\{[^}]*top:/);
+  const px = (sel, prop) => +(css.match(new RegExp('\\n\\s*' + sel.replace('.', '\\.') + ' \\{[^}]*\\b' + prop + ': (\\d+)px')) || [])[1];
+  assert.ok(px('.icons', 'top') + px('button', 'height') < px('.card', 'top'), 'under the icons');
+  assert.match(markup, /<div id="note" class="card note" hidden/);
 });
 
 test('holding to seek hides the subtitles until the film lands', () => {
@@ -114,8 +116,8 @@ test('the times share one row with the bar', () => {
   assert.doesNotMatch(css, /\.barrow > ?\.time\s*\{[^}]*width/, 'a fixed box leaves uneven space beside the times');
 });
 
-test('an empty notice takes no space, so the first real one sits where it should', () => {
-  assert.match(css, /#badge:empty, #err:empty\s*\{\s*display: none/);
+test('a message of one line has no empty second line', () => {
+  assert.match(css, /#note-h:empty\s*\{\s*display: none/);
 });
 
 // Measured on the LG 2026-12-22: its font has no equal-width digits, so the bar moved 1-3 px every second.

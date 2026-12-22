@@ -27,10 +27,10 @@ test('the list opens on the next episode, wraps at the ends, and marks the playi
   assert.equal(L.row(plain, 1).num, '2', 'rows without episode numbers count from 1');
 });
 
-test('a pick shows the Starting card with the episode name', () => {
+test('a pick shows Starting with the episode name', () => {
   const s = K.create();
   K.start(s, 'Episode 7', 1000);
-  assert.deepEqual(K.view(s, 1000), { kind: 'starting', k: 'Episode', t: 'Starting Episode 7\u2026', h: '' });
+  assert.deepEqual(K.view(s, 1000), { kind: 'starting', t: 'Starting Episode 7\u2026', h: '' });
   K.loaded(s); assert.equal(K.view(s, 1001), null);
 });
 
@@ -53,7 +53,7 @@ function page() {
   const ctx = { el, SpritzEpisodeList: L, SpritzEpisodeKeys: K, media: { id: 'm6' }, epState: null, Date,
     document: { activeElement: null, createElement: () => mk('') },
     send: (type, body) => { sent.push(JSON.parse(JSON.stringify({ type, body }))); return true; },
-    showUi() {}, paintUiClass() {}, paintEpisodeCard() {}, episodeState() { return ctx.epState || (ctx.epState = K.create()); } };
+    showUi() {}, onIcon: () => false, paintUiClass() {}, paintEpisodeCard() {}, episodeState() { return ctx.epState || (ctx.epState = K.create()); } };
   ctx.sendAsk = (type, body) => (ctx.send(type, body) ? { req: null } : null); // an older Mac: no request numbers
   vm.createContext(ctx);
   const i = html.indexOf('/* Episodes sheet'), j = html.indexOf('/* end Episodes sheet */');

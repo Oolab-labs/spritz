@@ -3,7 +3,7 @@
 // say "Can't find Spritz" and show an address field, as if it had never been set up, whenever the Mac was asleep.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { tv, film } = require('./helpers/tv-page');
+const { tv, film, said } = require('./helpers/tv-page');
 
 const MAC = '192.168.1.6';
 // The whole page with a network the test controls: `up` decides whether the Mac answers a probe.
@@ -100,7 +100,7 @@ test('a Mac that goes away during a film never takes focus; when the film ends t
   const before = s.t.focus(); s.sweep();
   assert.equal(s.t.focus(), before);
   assert.equal(s.t.el('quietactions').hidden, true);
-  assert.equal(s.text('badge'), 'Spritz disconnected — playback continues');
+  assert.deepEqual(said(s.t), ['Living Room Mac disconnected', 'Playback continues']);
   s.t.run('stop()'); s.t.tick(500);
   quiet(s);
   assert.equal(s.t.el('quietactions').hidden, false);
