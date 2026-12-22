@@ -2382,14 +2382,29 @@ async function continueOnReceiver(startAt) {
   soda.player.pause(); // it plays on the TV, not here
   await playOnReceiver(r, typeof startAt === 'number' && startAt >= 0 ? { startSec: startAt } : undefined);
 }
+// The Spritz TV last picked. What still fails on another one (the stream it was on has just closed) is not this one's news.
+let receiverPicked = null;
+const leftBehind = (id) => receiverPicked !== null && id !== receiverPicked;
 async function playOnReceiver(r, opts) {
+  // The film moves from another Spritz TV: that one is let go at the pick, as every other cast lets go of the old screen.
+  // Meanwhile the film waits here at its place, and stays if the new TV cannot take it.
+  const from = engine === 'receiver' && activeReceiver.id !== r.id ? activeReceiver : null;
+  if (from) {
+    leaveReceiver(false); refreshCast(); restoreLocalTrackMenus();
+    soda.player.seek(from.position); st.paused = true; showIcon('play');
+    opts = { startSec: from.position };
+  }
+  receiverPicked = r.id;
   const owner = subtitleOwner(), request = ++receiverSelection;
   tvRequest.preparing(r.id);
   const subLang = await receiverSubLang();
   if (!ownsSubtitle(owner) || request !== receiverSelection) return;
   const res = await soda.receiver.play(r.id, subLang ? Object.assign({}, opts, { subLang }) : opts);
   if (!ownsSubtitle(owner) || request !== receiverSelection) return;
-  if (!res || !res.ok) { tvRequest.end('prepare'); toast((res && res.why) || 'Could not send to that receiver', 3500, 'error'); flashCastError(); }
+  if (!res || !res.ok) {
+    tvRequest.end('prepare'); toast((res && res.why) || 'Could not send to that receiver', 3500, 'error'); flashCastError();
+    if (from && st.paused) restoreReceiverPosition(st.currentTime, false); // unless it was played on here meanwhile
+  }
   else { tvRequest.done(); enterReceiver(r, res.mediaId); if (typeof sendEpisodeList === 'function') sendEpisodeList(r, res.mediaId); }
 }
 function restoreReceiverPosition(position, byUser, lost = false) {
@@ -2607,7 +2622,7 @@ async function initReceivers() {
     else if (ev.type === 'track-load' && activeReceiver && activeReceiver.id === ev.receiverId && activeReceiver.mediaId === ev.previousMediaId) {
       activeReceiver.mediaId = ev.mediaId; activeReceiver.trackSignature = null; tellTvNext();
     } else if (ev.type === 'track-pending' && activeReceiver && activeReceiver.id === ev.receiverId && ev.pending) toast('Preparing audio track…', 2500, 'info');
-    else if (ev.type === 'track-error') toast(ev.why || 'Track selection failed', 3500, 'error');
+    else if (ev.type === 'track-error' && !leftBehind(ev.receiverId)) toast(ev.why || 'Track selection failed', 3500, 'error');
     else if (ev.type === 'closed') receiverClosed(ev.receiverId, ev.lost, ev.mediaId);
     else if (ev.type === 'stopped') receiverStopped(ev.receiverId, ev.mediaId);
     else if (ev.type === 'upnext') tvUpNextChoice(ev);
@@ -2627,7 +2642,7 @@ async function initReceivers() {
       if (t && t.playback) { ++receiverTargetRevision; t.playback.currentTime = ev.position.currentTime;
         if (typeof ev.position.paused === 'boolean') t.playback.paused = ev.position.paused;
         renderReceivers(); if (typeof syncReceiverPlayback === 'function') syncReceiverPlayback(); }
-    } else if (ev.type === 'error' && ev.error && ev.error.fatal) {
+    } else if (ev.type === 'error' && ev.error && ev.error.fatal && !leftBehind(ev.error.receiverId)) {
       const target = receiverTargets.find((r) => r.id === ev.error.receiverId), playback = target && target.playback;
       if (playback && playback.mediaId != null && ev.error.mediaId != null && playback.mediaId !== ev.error.mediaId) return;
       if (playback && playback.epoch != null && ev.error.epoch != null && playback.epoch !== ev.error.epoch) return;
