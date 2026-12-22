@@ -51,10 +51,10 @@ test('the Open URL button, which passes its click event, does not paste the even
   assert.match(renderer, /openUrlBtn\.addEventListener\('click', showUrlModal\)/, 'the listener this guards');
   const body = renderer.slice(renderer.indexOf('function showUrlModal('), renderer.indexOf('function hideUrlModal('));
   const el = () => ({ value: 'x', classList: { remove() {}, contains: () => false }, focus() {}, select() {} });
-  const fn = new Function('urlModal', 'urlInput', 'urlReferer', 'clipboardSource',
+  const fn = new Function('urlModal', 'urlInput', 'urlReferer', 'clipboardSource', 'closeMenus',
     body.slice(0, body.indexOf('// When the window regains focus')) + '; return showUrlModal;');
   const input = el();
-  const open = fn(el(), input, el(), () => new Promise(() => {}));
+  const open = fn(el(), input, el(), () => new Promise(() => {}), () => {});
   open({ type: 'click' });
   assert.strictEqual(input.value, '', 'an Event is not a clipboard value');
   open('magnet:?xt=urn:btih:abc');
