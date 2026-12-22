@@ -35,9 +35,15 @@ Already checked on an LG webOS TV (2024 model), on development builds as each ch
 - rc.21 build 2 (packaged, Dec 21): a torrent seeked near its end on the Spritz TV app ends and Up Next plays the
   next episode; with **Get ready for Resume on the TV** on, Resume played after 5 seconds.
 
+- rc.21 build 8 (packaged, Dec 22): build 7 plus the new TV player (one bar, four icons, one card at a time for
+  subtitles, audio, episodes and settings), subtitle size and colours chosen on the TV, the name of the Mac that isn't
+  answering, and seven fixes for dropped connections, stopping and changing episodes. The player and the fixes were each
+  checked on the LG on development builds, with simulated drops and without the physical remote. Not yet run as a whole.
+
 - rc.21 build 7 (packaged, Dec 22): build 6 plus an answer for every request from the TV. The TV says what the Mac is
   doing, why it said no or failed, and offers Cancel when it is slow; Resume waits for a film that is still opening; and
-  a TV asking for the film or show the Mac is playing takes it over. Not yet run on a TV.
+  a TV asking for the film or show the Mac is playing takes it over. Checked on the LG, except Stop while the next
+  episode is starting.
 
 - rc.21 build 6 (packaged, Dec 21): build 5 plus picking an episode on the Ready screen when the offer changed, a
   *You stopped here* card that no longer waits on a slow folder, the stalled-download card leaving the remote to the
