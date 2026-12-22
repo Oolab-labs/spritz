@@ -103,9 +103,4 @@ test('the window notes the next episode of a torrent pack as it sends one to the
   ctx.torrentQueue = []; ctx.torrentIdx = -1; assert.equal(ctx.f(), null, 'not a pack');
 });
 
-test('main offers through choose(), and Play on a next episode opens it where its own history says', () => {
-  const main = read('src/main/main.js');
-  assert.match(main, /receiverLast\.choose\(lastStore\.get\(receiverId\), \{/);
-  assert.match(main, /resume: chosen\.next \? true : e\.from === 'resume'/);
-  assert.match(read('src/preload/preload.js'), /noteLast: \(receiverId, key, title, next, pack\) => ipcRenderer\.send\('receiver:note-last', \{ receiverId, key, title, next, pack \}\)/);
-});
+// What main does with choose(), and Play on a next episode opening it where its own history says: continue-watching-mac.test.js.

@@ -71,7 +71,8 @@ function renderer() {
   return { ctx, sync(list) { ctx.receiverTargets = list; ctx.syncReceiverPlayback(); } };
 }
 
-async function withMac(fn) {
+// `opts`: more options for the service (what main.js gives it).
+async function withMac(fn, opts) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-')), file = path.join(dir, 'receivers.json');
   const reg = R.emptyRegistry();
   const { code } = R.beginPairing(reg, { sessionId: 'seed', receiverId: 'lg-1', name: 'LG', platform: 'webos' });
@@ -79,7 +80,7 @@ async function withMac(fn) {
   store.save(file, reg);
   const server = http.createServer((req, res) => res.end());
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const svc = createReceiverService({ storePath: file, lan: { onServer(f) { f(server); return () => {}; } }, onLog() {}, beaconPort: 0 });
+  const svc = createReceiverService({ storePath: file, lan: { onServer(f) { f(server); return () => {}; } }, onLog() {}, beaconPort: 0, ...opts });
   svc.start();
   const lists = [], stopped = [], mac = renderer();
   svc.on('playback-stopped', (e) => stopped.push(e));

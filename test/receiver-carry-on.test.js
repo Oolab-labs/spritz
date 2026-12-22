@@ -118,7 +118,7 @@ test('the Mac wires it: the service passes the request on, main answers with wha
   assert.match(svc, /h\.on\('carryon'/);
   const main = read('src/main/main.js');
   assert.match(main, /receivers\.on\('carryon'/);
-  assert.match(main, /type: 'carryon', receiverId: e\.receiverId, key: chosen\.key/);
+  assert.match(main, /type: 'carryon', receiverId: e\.receiverId, key: r\.key/);
   const r = read('src/renderer/renderer.js');
   assert.match(r, /else if \(ev\.type === 'carryon'\) carryOnFromTv\(ev\);/);
   assert.match(r, /pendingFresh = opts && opts\.fresh \?/);
