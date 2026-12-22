@@ -26,7 +26,7 @@ function tv() {
   };
   ctx.episodeMissed = () => {}; // the episode card: tv-request-answers.test.js
   vm.createContext(ctx);
-  vm.runInContext(['closeTiming', 'clearToast', 'hideRemovedOver', 'refreshIdleActions', 'setConn', 'stop'].map(fn).join('\n'), ctx);
+  vm.runInContext(['closeTiming', 'clearToast', 'hideRemovedOver', 'refreshIdleActions', 'setConn', 'paintBadge', 'stop'].map(fn).join('\n'), ctx);
   const extra = html.indexOf('function dropFilmPanels(');
   if (extra >= 0) vm.runInContext(fn('dropFilmPanels'), ctx);
   return ctx;
