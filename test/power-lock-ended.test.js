@@ -69,7 +69,7 @@ test('the TV playing a finished film again (AirPlay) takes the lock again', () =
 
 test('a new cast takes the lock again', () => {
   const p = powerLog();
-  const ctx = { st: { ended: true }, soda: { power: p.power } };
+  const ctx = { st: { ended: true }, soda: { power: p.power }, clearHandBack() {} };
   ctx.handOffTo = () => undefined; // no TV waiting
   vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(slice('function castStarted() {', '\n'), ctx);
