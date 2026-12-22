@@ -1588,6 +1588,7 @@ function selectTorrentFile(index) {
   // routeSource(), so picking the next episode kept only the last 5 s-throttled save of this one. Not after a
   // finish (Up Next, repeat-one, Replay showing): onEnded already removed that entry, and this would write it back.
   if (!advancing && !st.ended) flushProgress();
+  if (engine === 'receiver') leaveReceiver(false); // as routeSource() does: the TV's stream is about to go (LG 2026-12-22)
   clearTorrentNotice();
   soda.power.block(); // as open() does: an episode picked from Replay comes after showEnded let the lock go
   torrentIdx = torrentQueue.findIndex((t) => t.index === index);
