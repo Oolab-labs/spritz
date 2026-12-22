@@ -49,6 +49,6 @@ test('Spritz TV app: the end of an episode offers Up Next; taking it keeps the T
 test('both routes reach the card through onEnded, which counts toward "Still watching?" and forgets the resume point', () => {
   // onEnded → offerUpNext → acceptUpNext(true) is what increments autoAdvances; a route that bypasses it never asks.
   const ended = slice('function onEnded(genuine) {', 'function showEnded()');
-  assert.match(ended, /soda\.history\.remove\(currentKey\)/);
+  assert.match(ended, /soda\.history\.remove\(currentKey, true\)/);
   assert.match(slice('function acceptUpNext(auto) {', 'function cancelUpNext()'), /if \(auto\) autoAdvances\+\+/);
 });

@@ -14,6 +14,7 @@ const { seekWindow, seekReadiness } = require('./seek-window');       // serving
 const { createCriticalAim } = require('./critical-aim');              // who the critical window follows
 const storage = require('./torrent-storage');
 const { guardTorrentServer } = require('./torrent-http-guard');
+const { containedPath } = require('./ipc-validate');
 
 // Opt-in plain-file diagnostic log (set SPRITZ_DEBUG=1 to enable; open /tmp/spritz-torrent.log in Finder).
 // Off by default so a public build never writes magnet links / filenames to world-readable /tmp.
@@ -85,7 +86,7 @@ module.exports = function createTorrent(send, opts = {}) {
   // about it reaches the window: no picker, no progress, no error. add() for the same torrent adopts it.
   let pre = null; // { src, spec, quiet, t, metaArrived, expiry }
   const loadWebTorrent = opts.loadWebTorrent || (() => import('webtorrent'));
-  const sessionPaths = new WeakMap(), retiring = new Set();
+  const sessionPaths = new WeakMap(), sources = new WeakMap(), retiring = new Set();
   const pendingReads = new Set();
   const pollTimers = new Set();
   let cleanupFailed = false, lastDiskCheck = 0, spaceWarningFile = null;
@@ -425,7 +426,7 @@ module.exports = function createTorrent(send, opts = {}) {
       // which is what cancel()/teardown() rely on.
       // eslint-disable-next-line require-atomic-updates
       active = t;
-      sessionPaths.set(t, sessionDir);
+      sessionPaths.set(t, sessionDir); sources.set(t, src);
       if (spec && pre && pre.src === src && pre.t === null) pre.t = t;
     } catch (e) {
       if (sessionDir) { try { fs.rmSync(sessionDir, { recursive: true, force: true }); } catch (_) {} }
@@ -683,6 +684,13 @@ module.exports = function createTorrent(send, opts = {}) {
     poll();
   }
 
+  // Where the finished download of a file is on disk, or null while any of it is missing (credits.js reads its end).
+  function completeFile(src, fileIndex) {
+    if (!active || !sameTorrent(src, sources.get(active))) return null;
+    const f = fileIndex === null ? activeFile : active.files && active.files[fileIndex];
+    return f && f.progress >= 1 ? containedPath(sessionPaths.get(active), f.path) : null;
+  }
+
   function cancel() {
     if (pre) { clearTimeout(pre.expiry); pre = null; }
     generation++; fileGeneration++;
@@ -713,7 +721,7 @@ module.exports = function createTorrent(send, opts = {}) {
   // createOwnedSource). Its noteSourceRead takes the source proxy's observations of that run's reads,
   // setActive is the run's lifecycle, dispose ends it. aimState is for the log: who is in charge,
   // where everyone is, what was marked.
-  return { add, prefetch, dropPrefetch: () => { if (pre) cancel(); }, selectFile, cancel, teardown, setPlayhead, ensureIndexForCast, ensureBytes,
+  return { add, prefetch, dropPrefetch: () => { if (pre) cancel(); }, selectFile, cancel, teardown, setPlayhead, ensureIndexForCast, ensureBytes, completeFile,
     registerProducer: () => {
       const lease = aim.registerProducer();
       let lastLog = 0;

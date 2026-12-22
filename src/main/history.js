@@ -84,7 +84,8 @@ module.exports = function createHistory() {
     data[keyOf(src)] = entry; trim(data, 200); history.changed();
   }
   function remove(src) { if (src) { delete data[keyOf(src)]; history.changed(); } }
-  function recents(n) { return Object.values(data).sort((a, b) => b.ts - a.ts).slice(0, n || 30); }
+  // keep: which entries count, asked newest first, before the n are taken (finished.js).
+  function recents(n, keep) { return Object.values(data).sort((a, b) => b.ts - a.ts).filter((h) => !keep || keep(h)).slice(0, n || 30); }
   function getPref(key) { return (key && prefs[keyOf(key)]) || null; }
   function setPref(key, partial) {
     const entry = preferenceEntry(partial);
