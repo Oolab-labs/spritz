@@ -23,7 +23,7 @@ function mac(saved) {
     currentKey: null, currentTitle: '', resumeReady: false, resumeFloor: 0, pendingResume: null, pendingFresh: null, filmOpening: false,
     engine: 'mpv', sourceIntent: 0, folderIntent: 0, playbackTargetIntent: 0, receiverSelection: 0, receiverAdvanceId: null,
     activeReceiver: null, torrentActive: false, torrentQueue: [], torrentIdx: -1, torrentBase: null, statsTimer: null,
-    mpvLive: false, replacingLive: false, upNext: null, castWatchdog: null, skipSponsors: false, settings: {}, playQueue: [], qIndex: -1,
+    mpvLive: false, replacingLive: false, upNext: null, castWatchdog: null, handBackNote: null, skipSponsors: false, settings: {}, playQueue: [], qIndex: -1,
     detachedQueueSource: null, advancing: false, STOPPED_ON_TV: 'stopped-on-tv', undefined, document: stub, window: stub,
     st: { paused: true, ended: false, loaded: false, currentTime: 0, duration: 0, subDelay: 0, audioDelay: 0 },
     receiverTargets: [{ id: 'lg', name: 'LG', status: 'online' }],

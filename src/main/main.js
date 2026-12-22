@@ -283,7 +283,8 @@ if (!gotLock) {
   function handOffToAirplay(why) {
     console.log('[airplay] handing off to AirPlay (' + why + ')');
     setEngine('airplay');
-    const at = mpvPos();
+    const at = lastAvTime = filmPos();      // a Stop, or a failure, before the TV's clock is there resumes the Mac here
+    letGoOfReceiver();
     captureTracks();                        // remember language/subtitle for the return
     try { mpvAddon.command('stop'); } catch (e) {}
     const snap = require('./airplay-start-snap');
@@ -299,7 +300,6 @@ if (!gotLock) {
     const t0 = Date.now();
     console.log('[airplay] ' + at.toFixed(1) + 's is not produced yet (playlist reaches ' + snap.producedEnd(playlist).toFixed(1) + 's): holding the TV until it is');
     try { apAddon.pause(); } catch (e) {}
-    lastAvTime = at;                        // a Stop while waiting resumes the Mac where it was
     try { lan.noteAirplayPosition(at); } catch (e) {}
     send('airplay-event', { type: 'preparing', active: true });
     const poll = () => setTimeout(() => {
@@ -375,6 +375,29 @@ if (!gotLock) {
     else if (castEngine === 'dlna') { try { dlna.stop(); } catch (e) {} stopDlnaPoll(); }
     castMkv = null;
     setEngine('pending');
+    letGoOfReceiver();
+  }
+  // Where the film is: on the Spritz TV that has it, else in mpv, which stays paused where that cast began.
+  const filmPos = () => (receiverPlan && receiverPlan.position) || mpvPos();
+  // One screen at a time. A Spritz TV is not a cast engine, so a cast to anything else never noticed it: it played on,
+  // and nothing here could stop it. It is told to stop, as by Return to Mac, and so is one still waiting for the film.
+  // Called once the engine has changed: that Stop must not close the stream of the new screen (see startReceivers).
+  function letGoOfReceiver() {
+    const held = pendingReceiverOperation || receiverPlan;
+    if (!held) return;
+    retireReceiverRequest(held.receiverId);
+    applyStreamCache(mpvLastUrl);
+    startReceivers().command(held.receiverId, 'stop');
+  }
+  // The other way round: the film goes to a Spritz TV, so the cast that has it, or is about to, ends here. The film waits
+  // on the Mac, paused at its place, since that TV may not take it. While a cast only gets ready mpv still has it, and
+  // plays on.
+  function letGoOfCast() {
+    if (castEngine === 'mpv') return;
+    const gone = !mpvDur();
+    if (castEngine === 'airplay') endAirplay();
+    else { beginCast(); castFailedLocal(gone); }
+    if (gone) send('receiver-event', { type: 'moving' });
   }
 
   function setCastable(url, subs) {
@@ -931,7 +954,7 @@ if (!gotLock) {
     const mediaDur = !wasCasting ? mpvDur() : 0;
     // Where the viewer is, read before teardown like every other route (doCastLoad, the receiver): the TV
     // starts at 0:00 and is sent here after Play. Kept in lastAvTime until the TV gets there.
-    const startSec = mpvPos() || lastAvTime || 0;
+    const startSec = filmPos() || lastAvTime || 0;
     beginCast();     // synchronously claim the engine ('pending') + tear down any current cast (Audit M4)
     const attempt = castAttempt; // stopped / re-picked / another engine since → this load is not ours to finish
     resolveDlna(mpvLastUrl, (durl) => {
@@ -1902,6 +1925,7 @@ if (!gotLock) {
     const src = mpvLastUrl;
     if (!src) return Promise.resolve({ ok: false, why: 'nothing is open' });
     const startSec = Number.isFinite(opts && opts.startSec) && opts.startSec >= 0 ? opts.startSec : (mpvPos() || lastAvTime || 0);
+    letGoOfCast();
     const mediaId = require('crypto').createHash('sha1').update(String(src)).digest('hex').slice(0, 16) + require('crypto').randomBytes(4).toString('hex');
     const mediaLan = receiverTransportFor();
     const previous = receiverPlan && receiverPlan.receiverId === receiverId ? receiverPlan : null;
@@ -1967,7 +1991,7 @@ if (!gotLock) {
         }
         resolve(result.ok ? { ...result, mediaId } : result);
       };
-      const cancel = () => finish({ ok: false, why: 'receiver playback superseded' });
+      const cancel = () => finish({ ok: false, why: 'receiver playback superseded', elsewhere: castEngine !== 'mpv' });
       cancel.receiverId = receiverId;
       cancel.autoplay = true;
       pendingReceiverOperation = cancel;
@@ -2210,7 +2234,8 @@ if (!gotLock) {
     computerName().then((n) => { macName = n; }).catch(() => {});
     receivers = createReceiverService({
       storePath: path.join(app.getPath('userData'), 'receivers.json'),
-      lan,
+      // A Stop there clears the shared server. Not while another kind of screen reads the film from it.
+      lan: { ...lan, cancelActive: () => { if (castEngine === 'mpv') lan.cancelActive(); } },
       macName: () => macName,
       lastWatched: (receiverId) => lastWatchedOffer(receiverId),
       onSelectTrack: (receiverId, arg) => switchReceiverAudio(receiverId, arg),
@@ -2288,6 +2313,7 @@ if (!gotLock) {
     receivers.on('playback-error', (e) => {
       const failed = receiverPlan;
       if (e.fatal) outgoing.failed(e.receiverId);
+      if (e.fatal && failed && failed.mediaId === e.mediaId) failed.position = null; // the film goes back to the Mac: see filmPos
       if (e.code === 'seek-outside-transport' && Number.isFinite(e.requestedTime) && e.requestedTime >= 0 && failed && failed.mediaId === e.mediaId && failed.receiverId === e.receiverId && (failed.epoch || null) === (e.epoch || null)) {
         Promise.resolve(switchReceiverAudio(e.receiverId, { mediaId: failed.mediaId, epoch: failed.epoch, trackId: 'source-audio-' + failed.selectedAudio, seekSec: e.requestedTime })).then(result => { if (!result.ok) send('receiver-event', { type: 'track-error', receiverId: e.receiverId, why: result.why }); }).catch(error => send('receiver-event', { type: 'track-error', receiverId: e.receiverId, why: error.message }));
         return;
@@ -2564,7 +2590,8 @@ if (!gotLock) {
     if (apRejoin.request(castUrl)) rejoinRoute();
     else console.log('[airplay] next episode: will rejoin the route once the item has loaded');
   });
-  ipcMain.on('airplay:stop', () => {
+  ipcMain.on('airplay:stop', endAirplay);
+  function endAirplay() {
     try { if (apAddon) apAddon.stopAirplay(); } catch (e) {}
     // skipRearm: do NOT re-prepare immediately. Re-binding the picker to a fresh AVPlayer in the
     // same tick re-adopts the still-selected system route before it can drop — that's why the TV
@@ -2572,7 +2599,7 @@ if (!gotLock) {
     // clean player after a delay so the next cast selects a FRESH route (fires externalPlaybackActive).
     resumeLocalFromAirplay(true);
     setTimeout(() => { try { if (apAddon && castUrl && castEngine === 'mpv') apAddon.prepare(castUrl, mpvPos()); } catch (e) {} }, 1800);
-  });
+  }
   ipcMain.handle('airplay:mediaTracks', () => { try { return apAddon ? apAddon.mediaTracks() : null; } catch (e) { return null; } });
   ipcMain.on('airplay:selectMedia', (_e, { kind, index } = {}) => {
     // Switch the casting AVPlayer's audio/subtitle rendition via AVMediaSelectionGroup — the native,
@@ -2610,6 +2637,7 @@ if (!gotLock) {
     const caps = deviceMemory.profileFor(deviceMemory.keyFor({ id: discovered && discovered.id, label: discovered && discovered.label, host }), discovered);
     const gen = loadGen;
     const wasCasting = isCasting(); // coming from another cast → mpv is already stopped (resume on failure)
+    const startSec = filmPos() || lastAvTime || 0; // before beginCast, which lets go of a Spritz TV
     captureTracks(); // capture language/subtitle from mpv while it may still be live (no-op if already casting)
     beginCast();     // synchronously claim the engine ('pending') + tear down any current cast (Audit M4)
     // A re-pick during a long resolve (a torrent's tail index can take 90 s; the watchdog says "Try again" at 45)
@@ -2620,13 +2648,12 @@ if (!gotLock) {
     // Remote (stream-site https) → cast the already-resolved URL as-is (no local transcode applies).
     if (/^https:\/\//i.test(mpvLastUrl || '')) {
       if (!castUrl) return castFailedLocal(wasCasting, 'cast-event', 'This source can’t be cast (needs an MP4/WebM the TV can play).');
-      return doCastLoad(host, castUrl, castSubs, gen, null);
+      return doCastLoad(host, castUrl, castSubs, gen, { startSec });
     }
     // Local/torrent → the single-MKV transport (the proven progressive Cast path): one progressive
     // Matroska stream, video copy for non-4K H.264, the user's CURRENT audio language muxed in, subs
     // sideloaded as WebVTT TEXT tracks. Far more reliable on the LG receiver than the old live-HLS.
     const aTrack = savedAid ? Math.max(0, parseInt(savedAid, 10) - 1) : 0; // cast the language the user was watching
-    const startSec = mpvPos() || lastAvTime || 0;
     resolveChromecast(mpvLastUrl, caps, aTrack, startSec, (av, meta) => {
       if (gen !== loadGen) { setEngine('mpv'); return; } // source changed while resolving (player:load handles mpv)
       if (attempt !== castAttempt) return; // superseded: the newer intent owns castEngine and mpv
@@ -2645,6 +2672,7 @@ if (!gotLock) {
     const pos = info && typeof info.startSec === 'number' ? info.startSec : (mpvPos() || lastAvTime);
     try { mpvAddon.command('stop'); } catch (e) {} // hand off from local playback (AirPlay already dropped by beginCast)
     setEngine('chromecast');
+    lastAvTime = pos; // where the film is until the TV says, as in dlna:load
     // A /mkv/ URL carries no extension, so ctypeFor() fell through to a plain video/mp4 guess that
     // happened to disagree with what the server sent. Ask the server what it is actually serving.
     const isLivePipe = !!castMkv && /\/mkv\//.test(String(url || ''));

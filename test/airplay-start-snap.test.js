@@ -43,7 +43,7 @@ function handoffHarness({ statCur }) {
   const body = src.slice(start, src.indexOf('  // The second file of a session never played', start));
   const seeks = [], timers = [];
   const ctx = { require: require('module').createRequire(path.join(__dirname, '../src/main/main.js')), console: { log() {}, error() {} },
-    setEngine() {}, captureTracks() {}, mpvPos: () => 31.9, castEngine: 'airplay', apExternalActive: true,
+    setEngine() {}, captureTracks() {}, filmPos: () => 31.9, letGoOfReceiver() {}, castEngine: 'airplay', apExternalActive: true,
     mpvAddon: { command() {} }, lan: { airplayMediaPlaylist: () => playlist },
     apAddon: { seek: (t) => seeks.push(t), play() {}, stat: () => ({ cur: statCur(), externalActive: true }) },
     setTimeout: (fn, ms) => { timers.push(fn); return timers.length; }, Date,

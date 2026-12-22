@@ -16,7 +16,7 @@ function harness() {
   let polls = 0;
   const ctx = {
     castEngine: 'mpv', loadGen: 1, mpvLastUrl: '/film.mkv', lastAvTime: 42, lastCastTitle: 'Film',
-    externalSubs: [], castMkv: null, apAddon: null, dlnaLocation: null,
+    externalSubs: [], castMkv: null, apAddon: null, dlnaLocation: null, receiverPlan: null, pendingReceiverOperation: null,
     ipcMain: { on: (ch, fn) => { handlers[ch] = fn; } },
     send: (ch, m) => sent.push(Object.assign({ ch }, m)),
     setEngine: (e) => { ctx.castEngine = e; },

@@ -10,7 +10,7 @@ const source = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js
 function resumeHarness({ pending = null, saved = { pos: 304.5, dur: 634 } } = {}) {
   const offers = [], seeks = [], saves = [];
   const ctx = { currentKey: '/A.mp4', currentTitle: 'A', engine: 'mpv', resumeReady: false, lastSaveT: 0,
-    pendingResume: pending, resumeFloor: 0, st: { duration: 634 },
+    pendingResume: pending, resumeFloor: 0, handBackNote: null, st: { duration: 634 },
     subtitleOwner: () => ({}), ownsSubtitle: () => true, showResume: (pos) => offers.push(pos),
     updateNowPlaying() {},
     soda: { history: { get: async () => saved, save: (k, pos) => saves.push(pos) },

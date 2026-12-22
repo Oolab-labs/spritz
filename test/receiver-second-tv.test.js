@@ -35,7 +35,7 @@ function mac() {
   };
   vm.createContext(ctx);
   vm.runInContext(slice('  // The episode a TV is leaving, kept playable', '  // Default receiver profile for the PRE-RESOLVED') + slice("  ipcMain.handle('receiver:forget'", "  ipcMain.on('dlna:discover'") +
-    slice('  function receiverTransportFor() {', '  function validReceiverTransport(') + slice('  function playToReceiver(', '  function switchReceiverAudio(') +
+    slice('  // Where the film is: on the Spritz TV', '  function setCastable(') + slice('  function receiverTransportFor() {', '  function validReceiverTransport(') + slice('  function playToReceiver(', '  function switchReceiverAudio(') +
     slice('  function startReceivers() {', '  app.whenReady()') + '\nstartReceivers();', ctx);
   const m = macWindow({
     'history.recents': () => [], 'credits.at': () => null, 'receiver.pending': () => [], 'receiver.list': list,

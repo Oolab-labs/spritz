@@ -61,7 +61,7 @@ function pick(device, { fourK = false, local = false, dlnaTwin = false } = {}) {
     spinner: { classList: { add() {}, remove() {} } },
     setTimeout: (fn, ms) => { const id = nextId++; timers.set(id, ms); return id; },
     clearTimeout: (id) => { timers.delete(id); },
-    toast() {}, closeMenus() {}, lastCastAttempt: null,
+    toast() {}, closeMenus() {}, leaveReceiverForCast() {}, lastCastAttempt: null,
     dlnaRefForHost: () => (dlnaTwin ? 'dlna-ref' : null), is4kSource: () => fourK, currentLocalPath: local ? '/m.mkv' : null,
     soda: { dlna: { load: () => loads.push('dlna') }, cast: { load: () => loads.push('cast') } },
   };
