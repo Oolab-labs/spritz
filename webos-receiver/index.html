@@ -1597,9 +1597,7 @@ function setConn(on, text) {
   /* Whatever this call says replaces a "Connected" moment still in flight, so a drop mid-way is not overwritten. */
   if (connMoment) { connMoment.cancel(); connMoment = null; }
   el('dot').className = 'dot' + (on ? ' on' : (refusal ? '' : ' wait'));
-  /* Only while a film is held: after an error released it, the reconnect loop kept redrawing "playback continues"
-   * over the error screen (rc.19 audit #9). */
-  el('badge').textContent = on || !media.id ? '' : 'Spritz disconnected — playback continues';
+  paintBadge();
   el('home').className = on || refusal ? '' : 'waiting';
   function words() {
     el('conn').textContent = on ? (macNameText() ? 'Connected to ' + macNameText() : 'Connected') : (refusal || text || 'Disconnected');
@@ -1630,6 +1628,14 @@ function setConn(on, text) {
   /* Only the change to connected earns the moment; a repaint while connected just writes the words. */
   if (on && !was) connMoment = connectedMoment(words);
   else words();
+}
+
+/* The line over a film while the Mac is away. Only while a film is held: after an error released it, the reconnect loop
+ * kept redrawing "playback continues" over the error screen (rc.19 audit #9). A film that stands still does not
+ * continue: see the loading watcher. */
+var filmStill = false;
+function paintBadge() {
+  el('badge').textContent = macLinked || !media.id ? '' : filmStill ? 'Waiting for Spritz' : 'Spritz disconnected — playback continues';
 }
 
 /* The "Connected" moment (connected-anim.js). Not while the launch animation still hides home (the first connection
@@ -3440,6 +3446,7 @@ el('track').addEventListener('click', function (e) {
 el('wait-keep').addEventListener('click', function () { keepWaiting(); });
 el('wait-stop').addEventListener('click', function () { stop(); });
 var loadingSince = 0;
+var STILL_MS = 2000, stillSince = 0;
 /* Torrent progress from the Mac for this film (waiting.js). A new load starts without any. */
 var downloadNews = null, downloadZeroSince = null, downloadFor = null;
 function noteDownload(m) {
@@ -3464,6 +3471,11 @@ setInterval(function () {
   el('loading').hidden = v === 'none' || !!wait;
   el('loading-line').hidden = v !== 'ring+line';
   if (v === 'ring+line') el('loading-line').textContent = SpritzNotices.loadingLine({ started: startSawPlaying, title: typeof SpritzNameBreaks === 'undefined' ? (media.title || '') : SpritzNameBreaks.soft(media.title || ''), audio: switchingAudio });
+  /* For the line over the film (paintBadge): it stands still by itself, out of film or at its end. That counts once it
+   * has lasted, and so does moving again, so a hiccup changes no words. Nor does a pause. */
+  var still = SpritzLoading.loading(s) || s.ended || (filmStill && !s.wantPlay);
+  if (still === filmStill) stillSince = now;
+  else if (now - stillSince >= STILL_MS) { filmStill = still; paintBadge(); }
 }, 250);
 
 /* The version comes from appinfo.json (one source of truth). Best effort: if it cannot be read the
