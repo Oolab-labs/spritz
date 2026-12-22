@@ -123,7 +123,8 @@ function page({ token } = {}) {
     ws: { close: rec('ws.close') },
     send: (type, fields) => { calls.push(['send', type, fields]); return true; },
     readToken: () => store.token, writeToken: (t) => { store.token = t; }, clearToken: () => { store.token = null; },
-    showPairing: rec('showPairing'), hidePairing: rec('hidePairing'), showRemovedOver: rec('showRemovedOver'), refreshIdleActions() {}, rememberMacName() {}, macNameText: () => null,
+    showPairing: rec('showPairing'), hidePairing: rec('hidePairing'), showRemovedOver: rec('showRemovedOver'), refreshIdleActions() {}, rememberMacName() {}, macNameText: () => null, macHereName: () => null,
+    macHost: 'own', rememberedHost: () => 'own', rememberHost() {}, // this TV's own Mac; two Macs: tv-keeps-its-mac.test.js
     setConn: rec('setConn'), announce: rec('announce'), startPairCountdown() {}, el: () => ({}),
     load: rec('load'), requestPlayback: rec('requestPlayback'), seekTo: rec('seekTo'), stop: rec('stop'),
     lateSubtitles: rec('lateSubtitles'), selectMediaTrack: rec('selectMediaTrack')
@@ -253,7 +254,9 @@ function livePage({ token } = {}) {
     RECEIVER_ID: 'lg-1', NAME: 'webOS TV', RECEIVER_VERSION: '0.6.0', filmTime: (n) => n, el,
     ws: { readyState: 1, send: (s) => wire.push(JSON.parse(s)), close() {} },
     readToken: () => token || null, writeToken() {}, clearToken() {},
-    showPairing() {}, hidePairing() {}, refreshIdleActions() {}, rememberMacName() {}, macNameText: () => null, announce() {}, startPairCountdown() {},
+    showPairing() {}, hidePairing() {}, refreshIdleActions() {}, rememberMacName() {}, macNameText: () => null, macHereName: () => null,
+    macHost: 'own', rememberedHost: () => 'own', rememberHost() {}, // this TV's own Mac; two Macs: tv-keeps-its-mac.test.js
+    announce() {}, startPairCountdown() {},
     load() {}, requestPlayback() {}, seekTo() {}, stop() {}, lateSubtitles() {}, selectMediaTrack() {}
   };
   vm.createContext(ctx);

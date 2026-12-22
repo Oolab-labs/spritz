@@ -697,10 +697,10 @@ function paintCodeTiles(code) {
  * keeps the reason for when the film ends. */
 var rmOverUp = false, rmFocus = 0;
 function showRemovedOver(reason) {
-  var v = SpritzRefusal.overFilm(reason, macNameText());
+  var v = SpritzRefusal.overFilm(reason, macHereName());
   el('rm-h1').textContent = v.h1;
   el('rm-lede').textContent = v.lede;
-  refusalView = SpritzRefusal.view(reason, macNameText());
+  refusalView = SpritzRefusal.view(reason, macHereName());
   refusal = refusalView.h1;
   refusalOffersRepair = true;
   setConn(false, refusal);
@@ -1002,7 +1002,7 @@ function sweep(selfIp, done, stopped) {
   var base = m[1] + '.';
   var mine = Number(m[2]);
   var candidates = [];
-  for (var i = 1; i <= 254; i++) if (i !== mine) candidates.push(base + i);
+  for (var i = 1; i <= 254; i++) if (i !== mine && !strangers[base + i]) candidates.push(base + i);
   say('Looking for Spritz on ' + base + '0/24…');
 
   var next = 0, active = 0, found = false;
@@ -1170,10 +1170,11 @@ function searchAgain() {
  * asks for a code the normal way. Playback is not touched. */
 function pairAgain() {
   clearToken();
+  rememberHost(macHost); /* the Mac on the screen */
   authed = false;
   refreshIdleActions();
   showPairing('Requesting a pairing code\u2026');
-  try { if (ws) ws.close(); } catch (e) {}
+  try { if (ws) { connectAttempt++; ws.close(); } } catch (e) {} /* a search still running could find another Mac first */
 }
 function changeMac() {
   try { localStorage.removeItem(HOST_KEY); localStorage.removeItem(MAC_NAME_KEY); } catch (e) {}
@@ -1449,7 +1450,12 @@ function lastStop() {
     return s && typeof s.id === 'string' && isFinite(s.at) ? { mediaId: s.id, agoMs: Math.max(0, Date.now() - s.at) } : null;
   } catch (e) { return null; }
 }
-function rememberHost(h) { try { localStorage.setItem(HOST_KEY, h); } catch (e) {} }
+/* The name kept is that Mac's: it goes when another takes its place. */
+function rememberHost(h) { try { if (h !== rememberedHost()) localStorage.removeItem(MAC_NAME_KEY); localStorage.setItem(HOST_KEY, h); } catch (e) {} }
+/* Two Macs in the house: the one that answers may not be this TV's own, which is only asleep. So a paired TV remembers
+ * the Mac on the line (`macHost`) once it has proved itself. One that refuses is a stranger: the search goes on past it
+ * while its line is open. */
+var macHost = null, strangers = {};
 
 /* Only the NEWEST attempt may proceed. A search can take a minute, and a person can type an address
  * (or the retry timer can fire) while one is running; without this both finished and both opened a
@@ -1481,6 +1487,8 @@ function connect() {
     if (attempt !== connectAttempt) return;
     if (controlPort) PORT = controlPort;
     if (!h) {
+      /* Nobody but the Mac on the line, which refused: its words and buttons stay up while the TV waits for its own. */
+      if (strangers[macHost]) { retryTimer = setTimeout(connect, RECONNECT_MAX); return watchRemembered(); }
       /* Nothing answered. Say so plainly rather than sitting on "connecting" forever — a television
        * that cannot find Spritz should tell the person in the room what is wrong. */
       if (rememberedHost() && !refusal) {
@@ -1495,7 +1503,7 @@ function connect() {
       retry();
       return watchRemembered();
     }
-    rememberHost(h);
+    if (!readToken()) rememberHost(h); /* paired: not before it proves itself (auth.ok) */
     if (macSearch) macSearch = 'looking'; /* it answered: connecting to it now */
     if (beaconNewer(h)) return showTvUpdate(h);
     if (beaconFull(h)) return showMacFull(h);
@@ -1512,6 +1520,7 @@ function connect() {
       authed = false;          // a new socket starts untrusted, whatever the last one achieved
       pairRequested = false;
       CHALLENGE = null;
+      macHost = h;
       hideFind();
       /* Not "Connected" yet: only a Mac that proves itself (auth.ok, pair.accepted) is. Saying it here
          flashed green, "Connected" and "Ready to play" before every refusal (ui-ux-review #11). */
@@ -1554,6 +1563,7 @@ function watchRemembered() {
 
 function retry() {
   ws = null;
+  strangers = {};
   clearTimeout(retryTimer);
   retryTimer = setTimeout(connect, backoff);
   backoff = Math.min(Math.round(backoff * 1.7), RECONNECT_MAX);
@@ -1573,8 +1583,10 @@ function rememberMacName(n) {
   if (typeof n !== 'string' || !n) return;
   try { localStorage.setItem(MAC_NAME_KEY, n.slice(0, 64)); } catch (e) {}
 }
+/* The Mac on the line, by the name it gave this TV, else by the one in its discovery reply. */
+function macHereName() { return (macHost === rememberedHost() && macNameText()) || (beacons[macHost] || {}).name; }
 /* end mac name */
-function say(msg) { try { el('conn').textContent = macSearch && !refusal ? searchLine() : msg; } catch (e) {} }
+function say(msg) { if (strangers[macHost]) return; /* its refusal stays up */ try { el('conn').textContent = macSearch && !refusal ? searchLine() : msg; } catch (e) {} }
 
 /* Waiting for a Mac this TV knows (mockup up-to-par `wake`): 'looking' until a whole search has found nothing, then
  * 'quiet'. Null while connected, and on a TV that knows no Mac, which gets the search screen (showFind) instead. */
@@ -1708,6 +1720,7 @@ function onMessage(m) {
     }
     authed = true; macAnswers = m.answers === true;
     if (typeof hideRemovedOver === 'function') hideRemovedOver();
+    rememberHost(macHost);
     rememberMacName(m.macName);
     refusal = null;
     backoff = RECONNECT_MIN;   // only a PROVEN Mac earns a fast reconnect; see sock.onopen
@@ -1725,10 +1738,11 @@ function onMessage(m) {
      * The video is NOT touched: losing the right to be commanded is not a reason to blank the screen. */
     authed = false;
     pairRequested = false;
+    if (macHost !== rememberedHost()) { strangers[macHost] = true; connect(); } /* not this TV's own Mac: look on */
     /* No film up: the home screen says which Mac and why, with Pair again (focused; the credential is already
      * refused) and Change Mac. Over a film: a card says the same, and the film carries on (decision 2026-12-15). */
     if (!media.id && readToken()) {
-      refusalView = SpritzRefusal.view(m.reason, macNameText());
+      refusalView = SpritzRefusal.view(m.reason, macHereName());
       refusal = refusalView.h1;
       refusalOffersRepair = true;
       hidePairing();
