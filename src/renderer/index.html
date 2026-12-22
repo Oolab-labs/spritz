@@ -221,6 +221,9 @@
       <span>Resume from <span id="resume-time">0:00</span></span>
     </button>
 
+    <!-- Next episode, from the start of the credits. After .controls: that bar's transparent top strip would take its clicks. -->
+    <div class="nextep hidden" id="nextep"><button type="button" class="nextep-b" id="nextep-go"><svg viewBox="0 0 24 24"><path d="M17 6h-2v12h2V6zM5 18l8.5-6L5 6v12z"/></svg><span id="nextep-w">Next episode</span></button><button type="button" class="nextep-x" id="nextep-no" title="Hide" aria-label="Hide"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+
     <div id="casting-overlay" class="hidden">
       <!-- Direction B: one device frame, the route's badge on it (paintStaticIcons fills these from cast-icons.js).
            data-route picks the route; .connecting makes only the badge breathe; .finished / .error swap in their badge. -->
@@ -231,7 +234,10 @@
       <span class="cast-glyph" data-glyph="finished"></span>
       <span class="cast-glyph" data-glyph="error"></span>
       <div class="cast-text">Playing on AirPlay</div>
-      <button class="btn" id="cast-stop"><span class="ci-slot" id="cast-stop-ic" data-icon="stop"></span><span id="cast-stop-label">Stop AirPlay</span></button>
+      <div class="cast-acts">
+        <button class="btn" id="cast-stop"><span class="ci-slot" id="cast-stop-ic" data-icon="stop"></span><span id="cast-stop-label">Stop AirPlay</span></button>
+        <button class="btn hidden" id="cast-next"><span class="ci-slot"><svg viewBox="0 0 24 24"><path d="M17 6h-2v12h2V6zM5 18l8.5-6L5 6v12z"/></svg></span><span id="cast-next-w">Next episode</span></button>
+      </div>
     </div>
 
     <div class="debug hidden" id="debug"></div>

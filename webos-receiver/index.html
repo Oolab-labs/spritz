@@ -332,6 +332,8 @@
      icons and their names; the film's title is already top-left, so "Now playing" stays out of its way. */
   #stage.controls video::-webkit-media-text-track-container { transform: translateY(-162px); }
   #stage.controls.pointer video::-webkit-media-text-track-container { transform: translateY(-266px); }
+  /* The Next episode button is up on its own: the words clear it. */
+  #stage.nextep video::-webkit-media-text-track-container { transform: translateY(-194px); }
   /* A card covers the right: the words move to the middle of the space left of it (128 to 1092), half as wide
      (fitCues: the browser ignores a width here), and notices move beside it. */
   #stage.has-card video::-webkit-media-text-track-container { transform: translate(-350px, -162px); }
@@ -395,6 +397,21 @@
   #fmt .fmt-d b { color: #fff; font-weight: 600; }
   #err .notice-line, #waitcard .notice-line, #toast .notice-line, #epcard .notice-line { font-size: 26px; font-weight: 400; color: var(--ink2); }
   #home button:focus, #pairbox button:focus, #ui button:focus, #fail button:focus { outline: none; background: var(--ink); color: var(--on-ink); text-shadow: none; }
+  /* Next episode button (next-button.js, mockup next-episode-button): level with the pointer's buttons, which leave it
+     room, so it never moves. It fades in over the second in which OK still pauses, and goes at once. Starting is laid
+     over its own words, so its size stays the same. */
+  #nextep { position: absolute; right: var(--safe); bottom: 86px; z-index: 4; box-sizing: border-box; height: 76px; padding: 0 36px 0 33px; border: 0; border-radius: 38px;
+    display: flex; align-items: center; gap: 15px; font-size: 30px; font-weight: 600; line-height: 40px; white-space: nowrap; background: var(--ink); color: var(--on-ink);
+    box-shadow: 0 8px 28px rgba(0,0,0,.45); opacity: 0; visibility: hidden; }
+  #nextep.on { opacity: 1; visibility: visible; transition: opacity 1s; }
+  #nextep:focus { outline: none; background: var(--ink); color: var(--on-ink); }
+  #nextep .g { width: 28px; height: 28px; display: grid; place-items: center; }
+  #nextep svg { width: 22px; height: 22px; fill: currentColor; }
+  #nextep .busy { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; gap: 15px; }
+  #nextep.starting .g, #nextep.starting .w { visibility: hidden; }
+  #nextep.starting .busy { display: flex; }
+  #nextep .ring { box-sizing: border-box; width: 28px; height: 28px; border: 4px solid rgba(17,17,17,.22); border-top-color: #111; }
+  @media (prefers-reduced-motion: reduce) { #nextep.on { transition: none; } }
   /* Up Next (design A): a card in the corner over the ended film's last frame, as on the Mac. upnext.js. */
   #upnext { position: absolute; right: var(--safe); bottom: 112px; z-index: 4; width: 760px; padding: 44px 48px 40px; border-radius: 28px;
     background: rgba(22,22,28,.92); box-shadow: 0 24px 60px rgba(0,0,0,.5); }
@@ -478,6 +495,7 @@
     <div class="btns"><button id="upnext-go" type="button"></button><button id="upnext-cancel" type="button"></button></div>
     <div id="upnext-bar"><i id="upnext-fill"></i></div>
   </div>
+  <button id="nextep" type="button"><span class="g"><svg viewBox="5 6 12 12"><path d="M17 6h-2v12h2V6zM5 18l8.5-6L5 6v12z"/></svg></span><span class="w" id="nextep-w">Next episode</span><span class="busy"><i class="ring"></i><span>Starting…</span></span></button>
   <div id="nowtitle" aria-hidden="true"><small>Now playing</small><span id="nowtitle-name"></span></div>
   <div id="ui">
     <div class="phead"><div id="title"></div>
@@ -560,6 +578,7 @@
 <script src="answers.js"></script>
 <script src="episode-keys.js"></script>
 <script src="episode-list.js"></script>
+<script src="next-button.js"></script>
 <script src="carry-on.js"></script>
 <script src="refusal.js"></script>
 <script src="name-breaks.js"></script>
@@ -1763,6 +1782,7 @@ function onMessage(m) {
   if (m.type === 'upnext') return void showUpNext(m);
   if (m.type === 'episode') return void episodeAnswer(m);
   if (m.type === 'episodes') return void episodesList(m);
+  if (m.type === 'nextbutton') return void noteNextButton(m);
   if (m.type === 'answer') return void requestAnswer(m);
   if (m.type === 'download') return void noteDownload(m);
   if (m.type === 'lastwatched') return void noteLastWatched(m);
@@ -2492,6 +2512,7 @@ function showUpNext(m) {
   }
   upNextUp = true;
   card.hidden = false; el('stage').classList.add('upnext');
+  if (fresh && typeof paintNextButton === 'function') { if (nextAsked()) episodeLoaded(); paintUiClass(); } // the film was over before the Mac took the press: it asks here instead
   el(upNextFocus ? 'upnext-cancel' : 'upnext-go').focus();
   clearTimeout(upNextStale);
   if (!m.still) upNextStale = setTimeout(hideUpNext, 4000);
@@ -2559,6 +2580,7 @@ function stop() {
   hideUpNext();
   if (typeof hideRemovedOver === 'function') hideRemovedOver();
   upNextHandoff = false; clearNowTitle();
+  if (typeof forgetNextButton === 'function') forgetNextButton();
   cancelPendingSeek();
   if (subtitleLoader) subtitleLoader.stop();
   clearSubtitles();
@@ -2708,6 +2730,7 @@ function paintEpisodeCard() {
   if (wake) epTimer = setTimeout(paintEpisodeCard, Math.max(50, wake + 50));
   var ask = !!(v && v.cancel), had = epCancelUp;
   epCancelUp = ask;
+  if (typeof nextUp !== 'undefined' && nextUp) paintUiClass(); // the Next episode button speaks for this card, or makes way for it
   el('ep-acts').hidden = !ask;
   if (!ask && had && document.activeElement === el('ep-cancel')) { try { document.activeElement.blur(); } catch (e) {} }
   if (v && v.kind === 'failed') epMissed = { text: v.t, at: now };
@@ -2775,6 +2798,60 @@ function episodeMissed() {
 }
 el('ep-cancel').addEventListener('click', function () { episodeCancel(); });
 /* end CH+ / CH− */
+
+/* Next episode button (next-button.js, mockup next-episode-button). OK on it asks the Mac as Play on Up next does. While
+ * the Mac opens the next one the button says so and the episode card above keeps quiet; whatever hides the button (the
+ * controls, the end of the film, a slow start) hands the words to that card, so one of them is always there. */
+var nextState = null, nextUp = false, nextReq = null;
+function nextButton() {
+  if (!nextState && typeof SpritzNextButton !== 'undefined') nextState = SpritzNextButton.create();
+  return nextState;
+}
+function noteNextButton(m) { if (nextButton()) { SpritzNextButton.hear(nextState, m); paintUiClass(); } }
+function forgetNextButton() { if (nextState) SpritzNextButton.forget(nextState); }
+/* The Mac is opening what this button asked for. */
+function nextAsked() { return !!(epState && epState.phase === 'starting' && nextReq !== null && epState.req === nextReq); }
+/* The film runs, and nothing else has the screen or the remote. The pointer's buttons leave room for it. Loading, a
+ * failure and the wait for an episode need no mention: the film stands still then, or is gone. Nor does "removed": it
+ * comes with the Mac out of reach. */
+function nextAlone() {
+  if ((uiShown && !pointerMode) || upNextUp || filmPanelOpen() || waitAsking || epCancelUp) return false;
+  if (epState && epState.phase === 'starting' && !nextAsked()) return false;
+  return macLinked && !video.paused && !filmEnded();
+}
+function paintNextButton() {
+  if (!nextButton()) return;
+  var b = el('nextep'), mine = nextAsked();
+  var words = SpritzNextButton.view(nextState, { id: media.id, title: media.title, at: filmTime(video.currentTime), alone: nextAlone() }, Date.now());
+  nextUp = words !== null;
+  if (nextUp) el('nextep-w').textContent = words;
+  else if (document.activeElement === b) b.blur();
+  b.className = !nextUp ? '' : mine ? 'on starting' : 'on';
+  if (mine && epState.quiet !== nextUp) { epState.quiet = nextUp; paintEpisodeCard(); }
+}
+/* Whether the press was the button's. */
+function pressNext() {
+  paintUiClass(); /* as things are now, not as they were at the last tick */
+  if (!nextUp || !SpritzNextButton.ready(nextState, Date.now())) return false;
+  if (nextAsked()) return true;
+  var w = nextState.word, asked = sendAsk('upnext', { choice: 'play', mediaId: media.id });
+  if (!asked || !episodeState()) return true;
+  nextReq = asked.req;
+  SpritzEpisodeKeys.start(epState, w.title || (w.queue ? 'The next video' : 'The next episode'), Date.now());
+  if (asked.req !== null) SpritzEpisodeKeys.track(epState, asked.req, Date.now(), true);
+  paintEpisodeCard(); paintUiClass();
+  return true;
+}
+/* OK is the button's, unless the pointer is out and somewhere else. Back puts it away for the rest of the episode, once
+ * the pointer's controls are gone and while nothing has been asked yet. */
+function nextButtonKey(k) {
+  if (k === KEY.OK) return !(pointerMode && document.activeElement !== el('nextep')) && pressNext();
+  if ((k !== KEY.BACK && k !== 27) || !nextUp || uiShown || nextAsked()) return false;
+  SpritzNextButton.putAway(nextState, media.title); paintUiClass();
+  return true;
+}
+el('nextep').addEventListener('click', function () { pressNext(); });
+/* end Next episode button */
 
 /* Episodes sheet (episode-list.js, mockup tv-redesign/episodes C). The Mac sends the list with each film it casts; the
  * Episodes button shows only beside the film that list belongs to. OK on a row asks the Mac to play it, as CH+ twice
@@ -2947,6 +3024,7 @@ function paintStageClass(up, card) {
   if (up && card) c.push('has-card');
   else if (up && pointerMode) c.push('pointer');
   if (up && seekGhost) c.push('seeking');
+  if (!up && typeof nextUp !== 'undefined' && nextUp) c.push('nextep');
   if (c.join(' ') !== was) s.className = c.join(' ');
 }
 /* Audio has an icon only when there is a choice of it. */
@@ -2961,6 +3039,7 @@ function paintUiClass() {
   if (Date.now() < seekTipUntil) c.push('seeking');
   if (uiShown && !pointerMode && !card && !onIcon()) c.push('act');
   el('ui').className = c.join(' ');
+  if (typeof paintNextButton === 'function') paintNextButton();
   paintStageClass(uiShown, !!card);
   for (var i = 0; controlIds && i < controlIds.length; i++) el(controlIds[i]).className = controlIds[i] === card ? 'open' : '';
   /* With the pointer out, its own play button says the state: one glyph, not two. Under the sheet, none. */
@@ -3304,6 +3383,7 @@ document.addEventListener('keydown', function (e) {
     else if (k !== KEY.UP) return;
     showUi(); e.preventDefault(); e.stopPropagation(); return;
   }
+  if (typeof nextButtonKey === 'function' && nextButtonKey(k)) { e.preventDefault(); return; }
   if (k === KEY.OK) { togglePlayback(); e.preventDefault(); return; }
   if (k === KEY.LEFT || k === KEY.RIGHT) { seekBy(k === KEY.RIGHT ? 30 : -30); e.preventDefault(); return; }
   if (k === KEY.UP) { showUi(); el('tracks-choice').focus(); paintUiClass(); e.preventDefault(); return; }

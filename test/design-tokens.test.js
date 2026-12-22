@@ -32,5 +32,5 @@ test('glass is one material, with a solid fallback under Reduce Transparency', (
   const uses = strip(rest).match(/(?<!-webkit-)backdrop-filter:\s*var\(--glass-blur\)/g) || [];
   assert.equal(uses.length, 1, 'one rule carries the glass recipe');
   assert.equal((strip(rest).match(/(?<!-webkit-)backdrop-filter:\s*blur/g) || []).length, 1, 'only the old menu blur is left (C17 removes it)');
-  assert.match(rest, /@media \(prefers-reduced-transparency: reduce\) \{ \.handback, \.upnext \{ background: var\(--glass-solid\)/);
+  assert.match(rest, /@media \(prefers-reduced-transparency: reduce\) \{ \.handback, \.upnext, \.nextep \{ background: var\(--glass-solid\)/);
 });

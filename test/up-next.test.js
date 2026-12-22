@@ -33,7 +33,7 @@ function harness({ queue = ['/A.mp4', '/B.mp4'], index = 0, settings = {}, folde
     soda: { power: { block() {}, unblock() {} }, history: { remove() {} }, fullscreen: { toggle() {} }, fsSiblings: async () => folder },
   };
   vm.createContext(withTvRequest(ctx));
-  vm.runInContext(slice('function onEnded(', '// ---- resume playback') +
+  vm.runInContext(slice('function onEnded(', '// ---- Next episode button') +
     slice('function removeQueueItem(', '// Prev/Next + playlist buttons') +
     '\nthis.onEnded = onEnded; this.cancel = cancelUpNext; this.accept = acceptUpNext; this.playNext = playNext;' +
     'this.setTv = (fn) => { tvAdvance = fn; }; this.tv = () => tvAdvance;' +

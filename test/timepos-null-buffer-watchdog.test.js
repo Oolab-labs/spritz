@@ -16,7 +16,7 @@ function harness() {
   let nextId = 1;
   const spin = new Set(['hidden']);
   const ctx = {
-    engine: 'mpv',
+    paintNext() {}, refreshNext() {}, engine: 'mpv',
     st: { paused: false, ended: false, loaded: true, seeking: false, dragging: false, duration: 100, currentTime: 0 },
     spinner: { classList: { add: (c) => spin.add(c), remove: (c) => spin.delete(c), contains: (c) => spin.has(c) } },
     setTimeout: (fn, ms) => { const id = nextId++; timers.set(id, { fn, ms }); return id; },

@@ -35,7 +35,10 @@ const COMMANDS = ['hello', 'load', 'play', 'pause', 'seek', 'stop',
   'episodes',
   // What became of the TV's request to play something (2026-12-21): being worked on, refused or failed, and why. The
   // film itself is the answer when it works. An older TV ignores it.
-  'answer'];
+  'answer',
+  // Next episode button (2026-12-22): from which second of the film the TV offers the next one, or that nothing
+  // follows. Said in advance: the TV shows it by its own clock. An older TV ignores it.
+  'nextbutton'];
 
 // TV -> Mac. These are OBSERVATIONS. The receiver reports what its own player did; it does not
 // assert what Spritz should do next.
@@ -76,7 +79,7 @@ const PRE_AUTH_ALLOWED = ['hello', 'pair.request', 'auth'];
 
 // Commands the hub must never send to a socket that has not authenticated. Media URLs are the ones
 // that matter: they are the private thing this channel hands out.
-const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext', 'download', 'lastwatched', 'episode', 'episodes', 'answer'];
+const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext', 'download', 'lastwatched', 'episode', 'episodes', 'answer', 'nextbutton'];
 
 // The playback states a receiver may report. Kept small on purpose — a receiver that invents its
 // own vocabulary is a receiver the Mac cannot reason about generically.
@@ -168,10 +171,16 @@ const stop = (sessionId, { now } = {}) => envelope('stop', sessionId, {}, now);
 // Up Next. To the TV: the card as the Mac shows it, sent again each second with the seconds left, or
 // { close: true } to take it down. From the TV: { choice: 'play' | 'cancel' }. A TV app older than this
 // ignores the type, and an older Mac never sends it, so either side alone behaves as before.
+// The TV's Next episode button answers 'play' too, before the card is up: it names the film it was pressed on.
 const upnext = (sessionId, { title, detail, left, seconds, still, close, now } = {}) => envelope('upnext', sessionId,
   close ? { close: true } : { title: String(title || '').slice(0, 256), detail: String(detail || '').slice(0, 256),
     left: Number.isInteger(left) ? left : 0, seconds: Number.isInteger(seconds) ? seconds : 0, still: !!still }, now);
-const upnextChoice = (sessionId, { choice, now } = {}) => envelope('upnext', sessionId, { choice }, now);
+const upnextChoice = (sessionId, { choice, mediaId, req, now } = {}) => envelope('upnext', sessionId,
+  Object.assign({ choice }, mediaId ? { mediaId } : {}, reqOk(req) ? { req } : {}), now);
+// The Next episode button: the second of film `mediaId` it comes up from, what follows, and whether that comes from the
+// queue ("Play next"). { none: true }: nothing follows any more.
+const nextbutton = (sessionId, { mediaId, sec, title, queue, none, now } = {}) => envelope('nextbutton', sessionId,
+  none ? { mediaId, none: true } : { mediaId, sec, title: String(title || '').slice(0, 256), queue: !!queue }, now);
 const activity = (sessionId, { now } = {}) => envelope('activity', sessionId, {}, now);
 const away = (sessionId, { hidden, now } = {}) => envelope('away', sessionId, { hidden }, now);
 // from 'episode' (2026-12-21): a row of the offer's episode list, `play`.
@@ -400,6 +409,8 @@ function parse(text) {
     if (['left', 'seconds'].some(k => has(m, k) && (!Number.isInteger(m[k]) || m[k] < 0 || m[k] > 600))) return { ok: false, why: 'invalid upnext count' };
     if (['still', 'close'].some(k => has(m, k) && typeof m[k] !== 'boolean')) return { ok: false, why: 'invalid upnext flag' };
   }
+  if (m.type === 'nextbutton' && (typeof m.mediaId !== 'string' || !m.mediaId || (has(m, 'none') ? m.none !== true : !isFiniteNum(m.sec) || m.sec < 0) ||
+    (has(m, 'title') && (typeof m.title !== 'string' || m.title.length > 256)) || (has(m, 'queue') && typeof m.queue !== 'boolean'))) return { ok: false, why: 'invalid nextbutton' };
   if (m.type === 'away' && typeof m.hidden !== 'boolean') return { ok: false, why: 'invalid away' };
   if (m.type === 'carryon' && m.from !== 'resume' && m.from !== 'start' && !(m.from === 'episode' && Number.isInteger(m.play) && m.play >= 0 && m.play < 1000)) return { ok: false, why: 'invalid carryon' };
   if (m.type === 'lastwatched' && has(m, 'episodes') && (!m.episodes || typeof m.episodes !== 'object' || !Array.isArray(m.episodes.items) || m.episodes.items.length > 300 ||
@@ -433,6 +444,6 @@ module.exports = {
   PROTOCOL_VERSION, STATES, PRE_AUTH_ALLOWED, POST_AUTH_ONLY,
   pairChallenge, pairAccepted, pairDeclined, auth, authOk, authFailed,
   envelope, parse, serialize,
-  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, activity, away, download, lastwatched, carryon, subdelay, episode, episodeAsk, episodes, episodesPlay, answer, answerOk, ANSWER, cancel,
+  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, nextbutton, activity, away, download, lastwatched, carryon, subdelay, episode, episodeAsk, episodes, episodesPlay, answer, answerOk, ANSWER, cancel,
   helloFrom, loaded, state, position, error, capabilities
 };

@@ -318,11 +318,14 @@ body.casting .controls > * { pointer-events: auto; }
 /* Reaching the TV: only the badge breathes, the same motion on every route. Playing: it holds still. */
 #casting-overlay.connecting .ci-badge { animation: ciBreathe 1.6s cubic-bezier(.45, 0, .55, 1) infinite; }
 #casting-overlay .cast-text { margin: 18px 0 22px; font-size: var(--fs-20); font-weight: 600; color: var(--text); letter-spacing: .01em; }
-#cast-stop { display: inline-flex; align-items: center; gap: 8px; padding: 9px 22px; background: var(--white-07); border: 1px solid var(--white-14); }
+/* Next episode joins Stop casting from the credits on: there is no picture here to keep clear. */
+.cast-acts { display: flex; gap: 12px; }
+#cast-stop, #cast-next { display: inline-flex; align-items: center; gap: 8px; padding: 9px 22px; background: var(--white-07); border: 1px solid var(--white-14); }
+#cast-next svg { width: 18px; height: 18px; margin: -2px; fill: currentColor; } /* no taller than Stop's icon: Stop must not grow when this appears */
 #cast-stop .ci { width: 14px; height: 14px; }
 /* Red only for Stop. Return to Mac (Spritz Receiver) is not destructive: a neutral hover. */
 #cast-stop:not(.return):hover { background: var(--danger-fill); border-color: var(--danger-line); color: var(--danger-text); }
-#cast-stop.return:hover { background: var(--white-14); }
+#cast-stop.return:hover, #cast-next:hover { background: var(--white-14); }
 
 #torrent-status { position: fixed; left: 14px; bottom: 70px; z-index: 16; padding: 4px 10px;
   border-radius: var(--r-pill); background: var(--black-50);
@@ -456,11 +459,11 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
 
 .cast-airplay:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 
-/* The glass material: one recipe for every glass surface (hand-back note, Up Next), solid under Reduce Transparency. */
-.handback, .upnext {
+/* The glass material: one recipe for every glass surface (hand-back note, Up Next, Next episode), solid under Reduce Transparency. */
+.handback, .upnext, .nextep {
   background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-line); box-shadow: var(--glass-shadow); }
-@media (prefers-reduced-transparency: reduce) { .handback, .upnext { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-reduced-transparency: reduce) { .handback, .upnext, .nextep { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 
 /* Hand-back note: a film back from a TV is paused here, and this says why. Glass; solid under Reduce Transparency. */
 .handback { position: fixed; top: 46px; left: 50%; transform: translateX(-50%); z-index: 13; display: flex; align-items: center; gap: 12px;
@@ -469,6 +472,16 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
   color: var(--text-strong); background: var(--white-12); cursor: pointer; }
 .handback-b:hover { background: var(--white-18); }
 .handback-b:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+
+/* Next episode, from the start of the credits: glass, above the bar's right end, level with the end of the scrubber. */
+.nextep { position: fixed; right: 20px; bottom: 86px; z-index: 13; display: flex; align-items: stretch; height: 36px; box-sizing: border-box; border-radius: var(--r-10); }
+.nextep button { display: flex; align-items: center; border: 0; background: transparent; color: var(--text-strong); font: 600 var(--fs-13) var(--font-ui); cursor: pointer; }
+.nextep-b { gap: 7px; padding: 0 12px 0 10px; border-radius: var(--r-10) 0 0 var(--r-10); }
+.nextep-b svg { width: 18px; height: 18px; fill: currentColor; }
+.nextep .nextep-x { width: 32px; padding: 0; justify-content: center; border-left: 1px solid var(--glass-line); border-radius: 0 var(--r-10) var(--r-10) 0; color: var(--text-muted); }
+.nextep-x svg { width: 14px; height: 14px; }
+.nextep button:hover { background: var(--white-18); }
+.nextep button:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 
 /* Up Next: glass card above the control bar, bottom-right. Solid when the system asks for less transparency. */
 .upnext { position: fixed; right: 24px; bottom: 86px; z-index: 13; width: 340px; padding: 16px 16px 14px; border-radius: var(--r-10); }
