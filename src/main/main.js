@@ -2909,7 +2909,7 @@ if (!gotLock) {
   // A torrent, or another file of one, is asked for: until it is ready mpv and the AirPlay player hold the film before.
   // Picked in macOS's own AirPlay menu meanwhile, that film went to the TV under the new title (2026-12-23). Not while
   // a cast is live: the next episode follows it onto the TV, and player:load withdraws the old stream then.
-  const notYetCastable = () => { if (!isCasting()) setCastable(null); };
+  const notYetCastable = () => { if (isCasting()) return; if (castResolveRetry) { clearTimeout(castResolveRetry); castResolveRetry = null; } setCastable(null); }; // and the old film is not looked up again
   ipcMain.on('torrent:add', (_e, { src } = {}) => { if (src) { torrentCancelDeferred = false; notYetCastable(); torrent.add(src); } });
   ipcMain.on('torrent:selectFile', (_e, { index, next } = {}) => { notYetCastable(); return torrent.selectFile(index, next); });
   ipcMain.on('torrent:cancel', () => {

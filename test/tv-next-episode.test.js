@@ -22,7 +22,7 @@ test('DLNA: the TV stopping in the last seconds is the end of the film; earlier 
 function handlers(next) {
   const calls = [];
   const on = {};
-  const ctx = { engine: '', castHost: null, castAdvanceHost: null, dlnaAdvanceRef: null, airplayAdvance: false, tvAdvance: null, releaseTvUpNext() {}, currentKey: '/Show/Show.S01E02.mp4',
+  const ctx = { engine: '', castHost: null, castAdvanceHost: null, dlnaAdvanceRef: null, airplayAdvance: false, tvAdvance: null, releaseTvUpNext() {}, currentKey: '/Show/Show.S01E02.mp4', resumeReady: false, st: { currentTime: 0 },
     castable: false, routesAvailable: true, console: { warn() {} }, castOverlay: { querySelector: () => ({}) }, btnAudio: { classList: { contains: () => false } }, btnSubs: { classList: { contains: () => false } },
     refreshAir() {}, populateAirTracks() {}, updateRemoteTime() {}, renderDiscoveryStatus() {}, renderCastMenu() {}, refreshCast() {}, enterChromecast() {}, enterCasting() {},
     hideSpinner() {}, showSpinner() {}, toast() {}, toastOver() {}, dlnaDevices: [],
@@ -111,7 +111,7 @@ test('AirPlay: a folder with nothing after the last episode lets the TV go, and 
   // airplayAdvance stayed true. Here the TV is only rejoined if Up Next actually goes.
   const calls = [];
   let handler;
-  const ctx = { engine: 'airplay', advancing: false, airplayAdvance: false, dlnaAdvanceRef: null, tvAdvance: null, releaseTvUpNext() {}, currentKey: '/Show/Show.S01E03.mp4',
+  const ctx = { engine: 'airplay', advancing: false, airplayAdvance: false, dlnaAdvanceRef: null, tvAdvance: null, releaseTvUpNext() {}, currentKey: '/Show/Show.S01E03.mp4', resumeReady: false, toastOver() {},
     castable: false, routesAvailable: true, castAdvanceHost: null, st: { fs: false }, console: { warn() {} },
     castOverlay: { querySelector: () => ({}) }, btnAudio: { classList: { contains: () => false } }, btnSubs: { classList: { contains: () => false } },
     controls: { classList: { remove() {} } }, document: { body: { style: {} } },
@@ -119,10 +119,10 @@ test('AirPlay: a folder with nothing after the last episode lets the TV go, and 
     showIcon: (i) => calls.push('icon ' + i), exitCasting: () => calls.push('exit'),
     nextTarget: () => 'folder', askFolderNext: (found, none) => none(), offerUpNext: () => calls.push('card'),
     playNext: () => true, // the folder is still being asked: what playNext reported before #63
-    soda: { power: { block() {}, unblock() {} }, history: { remove() {} }, fullscreen: { toggle() {} }, airplay: { onEvent: (fn) => { handler = fn; }, rejoin: () => calls.push('rejoin') }, cast: { load() {} } } };
+    soda: { power: { block() {}, unblock() {} }, history: { remove() {}, get: () => null }, fullscreen: { toggle() {} }, airplay: { onEvent: (fn) => { handler = fn; }, rejoin: () => calls.push('rejoin') }, cast: { load() {} } } };
   vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(slice('function onEnded(genuine) {', 'function showEnded()') + slice('function showEnded()', '\n}\n') + '\n}\n'
-    + 'var tvAdvance = null;\n' + slice('soda.airplay.onEvent((ev) => {', 'castStop.addEventListener'), ctx);
+    + 'var tvAdvance = null;\n' + slice('soda.airplay.onEvent((ev) => {', 'castStop.addEventListener') + '\nmpvAsked = currentKey;', ctx); // so the last check below can fail
   handler({ type: 'ended' });
   assert.equal(ctx.airplayAdvance, false);
   assert.equal(vm.runInContext('tvAdvance', ctx), null);

@@ -45,16 +45,29 @@ for (const [name, c] of Object.entries(SCREENS)) {
     assert.deepEqual(c.sent(m), [], 'nothing yet: mpv still has the film before');
     assert.equal(message(m), 'It will play on ' + c.row + ' as soon as it has opened');
     await castable(m); assert.deepEqual(c.sent(m), [], 'a stream for the film before is no reason to go');
-    await torrentReady(m); await loaded(m); assert.deepEqual(c.sent(m), [], 'open, but no stream can be made yet');
-    await castable(m); assert.deepEqual(c.sent(m), [[c.to]]);
+    await torrentReady(m); assert.deepEqual(c.sent(m), [], 'asked for, but not open yet');
+    await loaded(m); assert.deepEqual(c.sent(m), [[c.to]], 'open: it goes, as a pick made now would');
+    assert.equal(message(m), ''); assert.equal(m.el('spinner').classList.contains('hidden'), false, 'and the Mac waits for the TV as after any pick');
     await castable(m); assert.deepEqual(c.sent(m), [[c.to]], 'once');
   });
 
-  test(name + ', a film that is open, or a file the main process already has, goes at once, as before', async () => {
+  test(name + ', a film that is open goes at once, as before; a file that is still opening goes once it is open', async () => {
     const m = await playing('/Film.mkv'); m.forget(); await pick(m, c.row);
-    assert.deepEqual(c.sent(m), [[c.to]]);
-    const n = await playing('/Before.mkv'); await open(n, '/Film.mkv'); n.forget(); await pick(n, c.row); // not loaded yet, but asked for
-    assert.deepEqual(c.sent(n), [[c.to]]); assert.equal(message(n), '');
+    assert.deepEqual(c.sent(m), [[c.to]]); assert.equal(message(m), '');
+    const n = await playing('/Before.mkv'); await open(n, '/Film.mkv'); n.forget(); await pick(n, c.row);
+    assert.deepEqual(c.sent(n), []); await loaded(n); assert.deepEqual(c.sent(n), [[c.to]]);
+  });
+
+  test(name + ', picked while a site link is still being looked up: not the film before', async () => {
+    const m = await playing('/Before.mkv'); await open(m, 'https://www.youtube.com/watch?v=abcdefghijk'); m.forget(); await pick(m, c.row);
+    assert.deepEqual(c.sent(m), []); await castable(m); assert.deepEqual(c.sent(m), []);
+    await loaded(m); assert.deepEqual(c.sent(m), [[c.to]]);
+  });
+
+  test(name + ', a waiting pick is for that film only: Next before it opened, and nothing goes to the TV', async () => {
+    const m = await playing('/Before.mkv'); await open(m, MAGNET); await pick(m, c.row); m.forget();
+    m.run("routeSource('/Later.mkv', false, { autoNext: true })"); await loaded(m); await castable(m);
+    assert.deepEqual(c.sent(m), []);
   });
 
   test(name + ', the next film goes on before the Mac\'s own player has opened it', async () => {
@@ -70,7 +83,7 @@ for (const [name, c] of Object.entries(SCREENS)) {
 
   test(name + ', picked while it opens, a film with a saved place starts there', async () => {
     const m = await playing('/Before.mkv', { 'history.get': (k) => k === MAGNET ? { pos: PLACE, dur: LONG } : null });
-    await open(m, MAGNET); m.forget(); await pick(m, c.row); await torrentReady(m); await loaded(m); await castable(m);
+    await open(m, MAGNET); m.forget(); await pick(m, c.row); await torrentReady(m); await loaded(m);
     assert.deepEqual(c.sent(m), [[c.to, PLACE]]);
     assert.deepEqual(m.calls('player.seek'), [[PLACE]], 'and the Mac is at the same place');
   });
@@ -80,6 +93,26 @@ test('a torrent that then fails to open leaves no TV waiting: the next film open
   for (const c of Object.values(SCREENS)) {
     const m = await playing('/Before.mkv'); await open(m, MAGNET); await pick(m, c.row); m.forget();
     await torrentReady(m); await m.emit('player.onEvent', { type: 'end-file', reason: 2 }); await m.emit('player.onEvent', { type: 'end-file', reason: 4 });
+    m.run("routeSource('/Later.mkv', false, { autoNext: true })"); await loaded(m); await castable(m);
+    assert.deepEqual(c.sent(m), [], c.row);
+  }
+});
+
+test('the last TV picked is the only one that gets it', async () => {
+  const m = await playing('/Before.mkv'); await open(m, MAGNET); m.forget();
+  await pick(m, 'Dlna TV'); await pick(m, 'Cast TV'); await torrentReady(m); await loaded(m); await castable(m);
+  assert.deepEqual([m.calls('dlna.load'), m.calls('cast.load')], [[], [[HOST]]], 'two picks while it opens');
+  const n = await playing('/Before.mkv'); await open(n, '/Film.mkv'); n.forget(); await pick(n, 'Dlna TV'); await loaded(n);
+  await pick(n, 'Cast TV'); await castable(n);
+  assert.deepEqual([n.calls('dlna.load'), n.calls('cast.load')], [[[DLNA]], [[HOST]]], 'one that went, then another by hand: no second DLNA load');
+});
+
+test('a torrent the VPN rule stops leaves no TV waiting', async () => {
+  for (const c of Object.values(SCREENS)) {
+    let answer; const asked = new Promise((done) => { answer = done; });
+    const m = await playing('/Before.mkv', { 'vpnStatus': () => asked });
+    m.run('settings.requireVpn = true'); await open(m, MAGNET); await pick(m, c.row); m.forget();
+    answer({ active: false }); await m.settle(); assert.match(message(m), /Torrent blocked/);
     m.run("routeSource('/Later.mkv', false, { autoNext: true })"); await loaded(m); await castable(m);
     assert.deepEqual(c.sent(m), [], c.row);
   }
@@ -114,8 +147,37 @@ for (const [name, c] of Object.entries(SCREENS)) {
     assert.deepEqual(c.sent(m), [[c.to, PLACE]]);
   });
 
+  test(name + ', the stream ready before the Mac has the film open: the place is read from what was saved', async () => {
+    const m = await playing(E1, { 'history.get': (k) => k === E2 ? { pos: PLACE, dur: LONG } : null }); await onward(m, c);
+    await m.settle(); await castable(m, false); await castable(m); await castable(m);
+    assert.deepEqual(c.sent(m), [[c.to, PLACE]], 'once, with its place');
+    await c.start(m); await c.clock(m, PLACE + 20); await m.tick(6000); await c.clock(m, PLACE + 26);
+    assert.deepEqual(m.calls('history.save').filter(([k]) => k === E2).map(([, pos]) => pos), [PLACE + 20, PLACE + 26], 'and what the TV plays is saved, though the Mac never opened it');
+  });
+
+  test(name + ', handed on a second time: the place is read again, not remembered', async () => {
+    let place = PLACE;
+    const m = await playing(E1, { 'history.get': (k) => k === E2 ? { pos: place, dur: LONG } : null }); await onward(m, c); await m.settle(); await castable(m, false); await castable(m);
+    assert.deepEqual(c.sent(m), [[c.to, PLACE]]); place = 2000;
+    await open(m, E1); await loaded(m); await castable(m); await onward(m, c); await m.settle(); await castable(m, false); await castable(m);
+    assert.deepEqual(c.sent(m), [[c.to, 2000]]);
+  });
+
+  test(name + ', the film comes back from the TV further on: the Mac is not thrown back, and it offers Resume as any film does', async () => {
+    const m = await playing(E1, { 'history.get': (k) => k === E2 ? { pos: PLACE, dur: LONG } : null }); await onward(m, c); await m.settle(); await castable(m, false); await castable(m);
+    await c.start(m); await c.clock(m, 2000); m.forget(); await c.left(m);
+    await m.emit('player.onEvent', { type: 'file-loaded' }); await mpv(m, 'duration', LONG); await mpv(m, 'time-pos', 2000); // the main process opens it again where the TV was
+    assert.deepEqual(m.calls('player.seek'), [], 'no seek back to the old place');
+  });
+
+  test(name + ', the viewer moves the film on the Mac before the stream is ready: the TV is not told the old place', async () => {
+    const m = await playing(E1, { 'history.get': (k) => k === E2 ? { pos: PLACE, dur: LONG } : null }); await onward(m, c);
+    await loaded(m); await mpv(m, 'time-pos', 300); await castable(m);
+    assert.deepEqual(c.sent(m), [[c.to]], 'the main process reads mpv, which is at 5:00');
+  });
+
   test(name + ', an episode that is new, over, or barely begun starts from the beginning, as before', async () => {
-    for (const entry of [null, { pos: 2800, dur: LONG, finished: 'known' }, { pos: 2750, dur: LONG, finished: 'guess' }, { pos: 12, dur: LONG }]) {
+    for (const entry of [null, { pos: 2800, dur: LONG, finished: 'known' }, { pos: 2750, dur: LONG, finished: 'guess' }, { pos: 12, dur: LONG }, { pos: LONG - 10, dur: LONG }]) {
       const m = await playing(E1, { 'history.get': (k) => k === E2 ? entry : null }); await onward(m, c);
       await loaded(m); await castable(m);
       assert.deepEqual([c.sent(m), m.calls('player.seek')], [[[c.to]], []], JSON.stringify(entry));
@@ -130,4 +192,22 @@ test('AirPlay, Next episode to one already begun: the Mac goes to its place befo
   await m.settle(); await m.emit('player.onEvent', { type: 'file-loaded' }); await mpv(m, 'duration', LONG); await castable(m);
   const order = m.log.map((c) => c[0]).filter((n) => n === 'player.seek' || n === 'airplay.rejoin');
   assert.deepEqual(order, ['player.seek', 'airplay.rejoin']); assert.deepEqual(m.calls('player.seek'), [[PLACE]]);
+});
+
+const onAirplay = async (entry) => {
+  const m = await playing(E1, { 'history.get': (k) => k === E2 ? entry : null });
+  await mpv(m, 'time-pos', 60); await m.emit('airplay.onEvent', { type: 'external', active: true }); await m.emit('airplay.onEvent', { type: 'time', cur: CREDITS + 5, dur: LONG });
+  m.forget(); await m.click(m.el('cast-next')); await m.emit('airplay.onEvent', { type: 'external', active: false }); await m.settle();
+  return m;
+};
+const order = (m) => m.log.map((c) => c[0]).filter((n) => n === 'player.seek' || n === 'airplay.rejoin');
+test('AirPlay, the stream ready first, an episode already begun: it waits until the Mac has gone to the place', async () => {
+  const m = await onAirplay({ pos: PLACE, dur: LONG }); await castable(m, false); await castable(m);
+  assert.deepEqual(order(m), [], 'AirPlay starts where mpv is, and mpv is not there yet');
+  await m.emit('player.onEvent', { type: 'file-loaded' }); await mpv(m, 'duration', LONG);
+  assert.deepEqual(order(m), ['player.seek', 'airplay.rejoin']);
+});
+test('AirPlay, the stream ready first, nothing to resume: it goes on at once, before the Mac has it open', async () => {
+  const m = await onAirplay(null); await castable(m, false); await castable(m);
+  assert.deepEqual(order(m), ['airplay.rejoin']);
 });

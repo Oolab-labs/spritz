@@ -214,11 +214,13 @@ function dispatch(ev) {
     if (st.audioDelay !== 0) soda.player.setProperty('audio-delay', st.audioDelay);
     $('#sub-delay-val').textContent = fmtDelay(st.subDelay); $('#audio-delay-val').textContent = fmtDelay(st.audioDelay);
     hideSpinner(); armIdle(); refreshAir();
+    mpvAsked = currentKey; // the main process has it, however it was opened
     const resumed = maybeOfferResume(); handBackAfterLoad(); updateNowPlaying();
     // After the resume decision: the TV starts where the film resumes, not at 0:00; only for the file that loaded. The
     // hand-off is read then too, since the TV may ask during that read. (A pack switch keeps sourceIntent, not the key.)
     const handIntent = sourceIntent, handKey = currentKey;
     resumed.then((at) => { if (receiverAdvanceId && handIntent === sourceIntent && handKey === currentKey) return continueOnReceiver(at); });
+    resumed.then((at) => { if (handIntent === sourceIntent && handKey === currentKey && typeof castOpened === 'function') castOpened(at); }); // Google Cast, DLNA, AirPlay
     return;
   }
   // end-file reason: 0=EOF (genuine finish) vs 2=STOP / 5=REDIRECT (replace/stop) — authoritative
@@ -345,7 +347,7 @@ function showEnded() {
   advancing = false; tvAdvance = null; // not going on: a TV that finished the last file is let go
   releaseTvUpNext();
   if (filmOpening) tvRequest.end('open'); // it never opened
-  if (filmOpening && !resumeReady) { receiverAdvanceId = castAdvanceHost = dlnaAdvanceRef = null; airplayAdvance = false; } // and no TV waits for it: the next film opened is not sent there unasked
+  if (filmOpening && !resumeReady) { receiverAdvanceId = castAdvanceHost = dlnaAdvanceRef = castWait = null; airplayAdvance = false; } // and no TV waits for it: the next film opened is not sent there unasked
   st.ended = true; filmOpening = false; showIcon('replay'); hideSpinner(); paintNext();
   controls.classList.remove('idle'); document.body.style.cursor = 'default';
   if (st.fs) soda.fullscreen.toggle();
@@ -570,7 +572,7 @@ async function maybeOfferResume() {
   // On its way to a TV (CH+, Episodes, Next episode, Up next; Google Cast, DLNA and AirPlay too) nobody sees an offer here, and the TV's saves would
   // write over the place: it starts there, as a card that said "Resume" does. Not in its credits, known or guessed: an
   // episode left with Next episode would come back at its end.
-  const going = !direct && (typeof handOffTo === 'function' && !!handOffTo() || typeof castGoing !== 'undefined' && (castGoing === key || !!(castAdvanceHost || dlnaAdvanceRef || airplayAdvance)));
+  const going = !direct && (typeof handOffTo === 'function' && !!handOffTo() || typeof castWait !== 'undefined' && !!(castAdvanceHost || dlnaAdvanceRef || airplayAdvance || castWait && castWait.intent === sourceIntent));
   if (e.pos < 30 || (dur && e.pos > dur - 20) || (!direct && e.finished === 'known') || (going && e.finished)) return; // skip if near the start, the end, or in the credits
   if (direct || going) { soda.player.seek(e.pos); st.currentTime = e.pos; updateNowPlaying(); return e.pos; }
   resumeFloor = e.pos; // until the user answers (or seeks), playing from 0 must not overwrite this place
@@ -656,7 +658,7 @@ function stop() {
   soda.power.unblock();
   soda.media.clear(); // drop the Control Center Now Playing entry
   castDiscovering = false; // re-trigger discovery on the next load (cast.startDiscovery is idempotent)
-  castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; tvAdvance = null; // returning home cancels any pending auto-next re-cast
+  castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; tvAdvance = null; castWait = null; // returning home cancels any pending auto-next re-cast
   // reset UI back to the welcome screen
   st.loaded = st.ended = st.seeking = st.dragging = false;
   // Also reset paused. mpv emits `pause` only when it CHANGES, so a stale true here survives into
@@ -1646,7 +1648,7 @@ function routeSource(src, fromQueue, opts) {
     playQueue = [s]; detachedQueueSource = null; qIndex = 0; advancing = false; // single-item queue
     // A manual open cancels any pending auto-next re-cast. The folder's next episode is not a manual open:
     // it must keep going on the TV that finished the last one (found on the LG over Spritz Receiver).
-    if (!(opts && opts.autoNext)) { castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; tvAdvance = null; tvRequest.end('replaced'); }
+    if (!(opts && opts.autoNext)) { castAdvanceHost = null; receiverAdvanceId = null; dlnaAdvanceRef = null; airplayAdvance = false; tvAdvance = null; castWait = null; tvRequest.end('replaced'); }
   }
   // Any non-torrent source clears the torrent playlist (a new torrent repopulates via onMetadata). This used to
   // run for user opens only, so a queue opened after a pack episode (multi-select, .m3u) kept the old episodes:
@@ -1671,7 +1673,11 @@ function routeSource(src, fromQueue, opts) {
       soda.vpnStatus().then((v) => {
         if (intent !== sourceIntent) return;
         if (v && v.active) startTorrent(s);
-        else { filmOpening = false; tvRequest.end('vpn'); toast('Torrent blocked — no VPN active (kill-switch is on in Settings)', 5000); }
+        else {
+          filmOpening = false; tvRequest.end('vpn');
+          castAdvanceHost = dlnaAdvanceRef = receiverAdvanceId = castWait = null; airplayAdvance = false; // no TV waits for a film that will not open
+          toast('Torrent blocked — no VPN active (kill-switch is on in Settings)', 5000);
+        }
       });
       return;
     }
@@ -1682,7 +1688,7 @@ function routeSource(src, fromQueue, opts) {
     home.classList.add('hidden'); player.classList.remove('hidden');
     showSpinner(); soda.power.block();
     replacingLive = mpvLive;
-    mpvAsked = currentKey; soda.player.openSite(s, { forReceiver: handOffTo() });
+    soda.player.openSite(s, { forReceiver: handOffTo() });
   } else {
     open(s, opts); // local file or direct media URL (opts.referer for protected web links)
   }
@@ -1990,35 +1996,52 @@ soda.airplay.onEvent((ev) => {
       break;
   }
 });
-// The film goes on to the TV the last one played on, or to one picked while it was still opening. Before 2026-12-23
-// `castable` alone decided, and two things went wrong. It can still be the stream of the film before (a torrent or a
-// site link has not reached the main process yet), which was then sent under the new title: so the main process must
-// have been asked for this film (mpvAsked). And an episode already begun was sent at 0:00, its place then written
-// over by the TV: so its saved place is read first, by the rule maybeOfferResume has for a film on its way to a TV.
-// It does not wait for the Mac's own player to open the film: an MP4 goes on before that. Google Cast and DLNA are
-// told the place; AirPlay starts where mpv is, so it has the place only if the Mac opened the film first.
-let mpvAsked = null;   // the film the main process was last asked to open
-let castPlace = null;  // { key, pending, at }: where the film that is going on resumes, if it does
-let castGoing = null;  // the film that went on: should it come back, the Mac resumes it without asking
+// The next film goes on to the TV the last one played on (castAdvanceHost, dlnaAdvanceRef, airplayAdvance), as soon
+// as a stream for it can be made: it does not wait for the Mac's own player, and an MP4 goes on before that has it
+// open. Before 2026-12-23 `castable` alone decided, and two things went wrong.
+//  - It can still be the stream of the film before: a torrent has not reached the main process yet, a site link has
+//    not been looked up. That film was then sent under the new title. So the main process must have this film (mpvAsked).
+//  - An episode already begun was sent at 0:00, and the TV's saves wrote over its place. So the place is found first:
+//    where the Mac's player resumed it, if that has it open; else read from history by maybeOfferResume's rule for a
+//    film on its way to a TV. Google Cast and DLNA are told it. AirPlay starts where mpv is, so with a place to go
+//    to it waits until the Mac's player has gone there.
+// Nothing is kept between hand-overs: each one reads the place afresh.
+let mpvAsked = null;    // the film the main process has (asked to open it; for a site link, once it has loaded)
+let castWait = null;    // { intent, d }: a Google Cast or DLNA row picked before the film had opened here (see castTo)
+let castResumed = null; // { key, at }: where the Mac's player resumed the film that is open, if it did
+let castReads = 0;      // only the latest read of a place is used
 function castAdvance() {
   if (!castable || mpvAsked !== currentKey || !(castAdvanceHost || dlnaAdvanceRef || airplayAdvance)) return;
-  const key = currentKey;
-  if (!castPlace || castPlace.key !== key) {
-    const read = castPlace = { key, pending: true, at: undefined };
-    Promise.resolve().then(() => soda.history.get(key)).catch(() => null).then((e) => {
-      if (castPlace !== read) return;
-      const dur = e && e.dur || 0;
-      read.pending = false; read.at = e && e.pos >= 30 && !(dur && e.pos > dur - 20) && !e.finished ? e.pos : undefined;
-      castAdvance();
-    });
+  const key = currentKey, read = ++castReads;
+  const go = (place) => {
+    if (read !== castReads || key !== currentKey || !castable) return;
+    const at = typeof place === 'number' ? [place] : [];
+    if (airplayAdvance && at.length && !resumeReady) return; // file-loaded comes back here once mpv has been sent there
+    resumeReady = true; // the old place has been read: what the TV plays may be saved, though the Mac never opened the film
+    toastOver('tv-wait');
+    if (castAdvanceHost) { const h = castAdvanceHost; castAdvanceHost = null; showSpinner(); soda.cast.load(h, ...at); }
+    if (dlnaAdvanceRef) { const r = dlnaAdvanceRef; dlnaAdvanceRef = null; showSpinner(); soda.dlna.load(r, ...at); }
+    if (airplayAdvance) { airplayAdvance = false; soda.airplay.rejoin(); }
+  };
+  if (resumeReady) {
+    // Open here. Told the place it resumed at while the clock is still at the start or at that place (mpv may not be
+    // there yet); once it has played on, or the viewer has moved it, the main process reads mpv itself.
+    const r = castResumed && castResumed.key === key ? castResumed.at : undefined;
+    go(typeof r === 'number' && (st.currentTime < 5 || Math.abs(st.currentTime - r) < 5) ? r : undefined);
     return;
   }
-  if (castPlace.pending) return; // it comes back here when it has answered
-  const at = typeof castPlace.at === 'number' ? [castPlace.at] : [];
-  castGoing = key; toastOver('tv-wait');
-  if (castAdvanceHost) { const h = castAdvanceHost; castAdvanceHost = null; showSpinner(); soda.cast.load(h, ...at); }
-  if (dlnaAdvanceRef) { const r = dlnaAdvanceRef; dlnaAdvanceRef = null; showSpinner(); soda.dlna.load(r, ...at); }
-  if (airplayAdvance) { airplayAdvance = false; soda.airplay.rejoin(); }
+  Promise.resolve().then(() => soda.history.get(key)).catch(() => null).then((e) => {
+    const dur = e && e.dur || 0;
+    go(e && e.pos >= 30 && !(dur && e.pos > dur - 20) && !e.finished ? e.pos : undefined);
+  });
+}
+// The film has opened here and its place is decided: a TV picked while it was opening gets it now, with every
+// safeguard of a pick made on an open film.
+function castOpened(at) {
+  castResumed = { key: currentKey, at: typeof at === 'number' && at > 0 ? at : undefined };
+  const w = castWait; castWait = null;
+  if (w && w.intent === sourceIntent) { toastOver('tv-wait'); castTo(w.d, castResumed.at); return; }
+  castAdvance();
 }
 castStop.addEventListener('click', () => {
   if (engine === 'receiver') { leaveReceiver(true); return; }
@@ -2491,6 +2514,7 @@ function leaveReceiverForCast() {
 // that one (LG 2026-12-23: a torrent opened, the TV picked a second later). The new film goes there once it has loaded,
 // as one that a TV asked for does.
 function pickReceiver(r) {
+  castWait = null; // a Google Cast or DLNA TV picked a moment ago no longer waits
   if (!filmOpening || resumeReady) { receiverAdvanceId = null; playOnReceiver(r); return; }
   castAdvanceHost = null; dlnaAdvanceRef = null; airplayAdvance = false; // no other screen gets it as well
   receiverAdvanceId = receiverPicked = r.id;
@@ -2831,23 +2855,16 @@ function renderCastMenu() {
     li.appendChild(nm); li.appendChild(dt);
     if (d.tooltip) li.title = d.tooltip;
     li.addEventListener('click', () => {
-      if (typeof filmOpening !== 'undefined' && filmOpening && !resumeReady && mpvAsked !== currentKey) { // the main process still has the film before: this one goes there once it has it
-        closeMenus(); leaveReceiverForCast(); castAdvanceHost = dlnaAdvanceRef = null; airplayAdvance = false;
-        if (d.kind === 'dlna') dlnaAdvanceRef = d.ref; else castAdvanceHost = d.ref;
+      closeMenus(); leaveReceiverForCast();
+      castAdvanceHost = dlnaAdvanceRef = null; airplayAdvance = false; castWait = null; // this pick is the only one waiting, or going
+      if (typeof toastOver === 'function') toastOver('tv-wait');
+      // Still opening: the main process may hold the film before (a torrent, a site link), and its place is not decided.
+      if (typeof filmOpening !== 'undefined' && filmOpening && !resumeReady) {
+        castWait = { intent: sourceIntent, d };
         toast('It will play on ' + d.name + ' as soon as it has opened', 4000, 'info', 'tv-wait');
         return;
       }
-      closeMenus(); leaveReceiverForCast(); showSpinner(); armCastWatchdog(d.name);
-      if (d.kind === 'dlna') { armCastWatchdog(d.name, DLNA_WATCHDOG_MS); soda.dlna.load(d.ref); return; }
-      lastCastAttempt = { name: d.name, host: d.host, hasDlna: !!dlnaRefForHost(d.host) };
-      // Auto-prefer DLNA for a 4K LOCAL file when the SAME TV also exposes DLNA: the native route
-      // plays it at full 4K/HDR/Dolby-Vision with no Mac-side transcode, where Chromecast downscales.
-      const dref = dlnaRefForHost(d.host);
-      if (dref && is4kSource() && currentLocalPath) {
-        toast('4K: using DLNA for full quality (no downscale)', 3000, 'info');
-        armCastWatchdog(d.name, DLNA_WATCHDOG_MS);
-        soda.dlna.load(dref);
-      } else soda.cast.load(d.ref);
+      castTo(d);
     });
     castList.appendChild(li);
   });
@@ -2873,6 +2890,21 @@ function renderCastMenu() {
     help.classList.toggle('nothing-listed', nothingListed);
   }
   if (pickerShown) requestAnimationFrame(placePicker); // keep the picker over the AirPlay row after a rebuild
+}
+// A Google Cast or DLNA TV takes the film. at: where the film has just been resumed here, when mpv's clock is not there yet.
+function castTo(d, at) {
+  const place = typeof at === 'number' ? [at] : [];
+  showSpinner(); armCastWatchdog(d.name);
+  if (d.kind === 'dlna') { armCastWatchdog(d.name, DLNA_WATCHDOG_MS); soda.dlna.load(d.ref, ...place); return; }
+  lastCastAttempt = { name: d.name, host: d.host, hasDlna: !!dlnaRefForHost(d.host) };
+  // Auto-prefer DLNA for a 4K LOCAL file when the SAME TV also exposes DLNA: the native route
+  // plays it at full 4K/HDR/Dolby-Vision with no Mac-side transcode, where Chromecast downscales.
+  const dref = dlnaRefForHost(d.host);
+  if (dref && is4kSource() && currentLocalPath) {
+    toast('4K: using DLNA for full quality (no downscale)', 3000, 'info');
+    armCastWatchdog(d.name, DLNA_WATCHDOG_MS);
+    soda.dlna.load(dref, ...place);
+  } else soda.cast.load(d.ref, ...place);
 }
 // A line under each track menu saying who changes the choice (this Mac or the TV), what a change costs,
 // and what a torrent that is still downloading cannot do. The wording is in route-hints.js. DLNA hands the
