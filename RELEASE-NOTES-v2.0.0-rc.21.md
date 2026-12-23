@@ -26,42 +26,74 @@ pair on the TV. Most of the new TV features need rc.21 on the Mac.
 - `SHA256SUMS`: checksums, to check that a download arrived whole.
 
 ### What was tested
-<!-- BEFORE PUBLISHING: do these two things, then delete this comment.
-     1. This section describes the check of 23 December 2026: packaged build 11 and TV app 0.7.0. If another
-        build is published, run the LG checklist on that build and bring this section up to date.
-     2. Four faults found in that check are not fixed in build 11. If the published build has a fix, change these:
-        a. A TV picked while a film is still opening gets the film before. Remove the first entry under Known
-           problems, and the two sentences about waiting in "Picking another screen". If the fix covers only the
-           Spritz TV app, keep the entry for Google Cast, DLNA and AirPlay. Check whether the second entry (the
-           film before goes on playing on the Mac) is fixed too.
-        b. An episode begun before starts at 0:00. Change the Episodes, Next episode and CH+ / CH− lines under "A
-           new player" to say it starts where you left it, and remove the entry under Known problems. Keep a line
-           for Google Cast and DLNA unless the fix covers them.
-        c. The exact place is not saved when an older place lies further on. Take the second sentence off the
-           "Stop on the TV" line and remove the entry under Known problems.
-        d. An audio language chosen during a cast is not kept. Make the line under "Subtitles and audio" say that
-           subtitle and audio choices are both kept, and remove the entry under Known problems. -->
+<!-- BEFORE PUBLISHING: do these things, then delete this comment.
+     1. The packaged app of this release (build 12) was only installed and started on the Mac, where it found
+        the TV. No check on the TV was run with it. Run the LG checklist on the packaged app with TV app 0.7.0,
+        or at least the five scripted checks of the afternoon of 23 December 2026, and bring this section up
+        to date. If another build is published, do the same with that build.
+     2. For the seven changes made after the full check, these were not tried on the TV: Google Cast, DLNA and
+        AirPlay; CH+ in a real season pack to an episode already begun; the Episodes list, Next episode and Up
+        next to such an episode; Return to Mac and Replay with an older place further on; an audio language
+        picked with the TV's remote; a web link or a pack's next episode still opening; the order of a season
+        pack with a folder per season; the steadier download warning. When one has been tried, move it out of
+        "Not tried on the TV" and "Tried only in tests on the Mac".
+     3. The four faults of the morning's check are fixed for the Spritz TV app only. If the published build goes
+        further, change these:
+        a. Google Cast, DLNA and AirPlay can still get the film before when picked while a film is opening.
+           Remove the first entry under Known problems and the last sentence of "Picking another screen".
+        b. A film that reached Google Cast, DLNA or AirPlay before the Mac's player had opened it: a Spritz TV
+           picked then only waits. Remove the second entry under Known problems.
+        c. An episode begun before still starts at 0:00 when the show moves on to it on Google Cast, DLNA or
+           AirPlay. Remove that entry under Known problems.
+        d. An audio language picked during a cast is kept only for prepared streams (MKV and similar), only for
+           a show, and not on the Mac after Return to Mac. Change the line under "Subtitles and audio" and the
+           entry under Known problems. -->
 On one Mac and one LG webOS TV (2024 model). The films were short clips made for the test. The torrents were test
 torrents sent by a second program on the same Mac, not torrents from the internet.
-- **This release as you download it, together with TV app 0.7.0.** The check was on 23 December 2026. On the
-  Spritz TV app: Resume; Stop and coming back later; the player with its panels; the language and the timing of
-  subtitles; a change of audio; *Next episode* and *Up next*; a change of episode, in a season pack and in a
-  folder; a torrent that stalls; *Cancel*; Spritz frozen on the Mac; a broken connection between TV and Mac; the TV
-  leaving Spritz for its browser; and Spritz quit in the middle of a film. A film was also moved, while playing,
-  from the Spritz TV app to DLNA and back, and to Google Cast and back. One short 4K HDR10 clip was played. The TV
-  labelled it 4K HDR10; no one looked at whether its colours were right.
+- **The full check was of the build made just before this release, together with TV app 0.7.0.** It was on the
+  morning of 23 December 2026. That build was a packaged app like the one you download, and it was never
+  published. On the Spritz TV app: Resume; Stop and coming back later; the player with its panels; the language
+  and the timing of subtitles; a change of audio; *Next episode* and *Up next*; a change of episode, in a season
+  pack and in a folder; a torrent that stalls; *Cancel*; Spritz frozen on the Mac; a broken connection between TV
+  and Mac; the TV leaving Spritz for its browser; and Spritz quit in the middle of a film. A film was also moved,
+  while playing, from the Spritz TV app to DLNA and back, and to Google Cast and back. One short 4K HDR10 clip was
+  played. The TV labelled it 4K HDR10; no one looked at whether its colours were right. The full check was not run
+  again after that.
+- **This release is that build plus seven changes on the Mac.** They are: a Spritz TV picked while a film is still
+  opening; the place reached on a TV, saved below an older place; an episode already begun, reached from the TV;
+  the audio language kept for the next episode; a Spritz TV picked while *Resume from…* shows; the order of season
+  packs; and the warning that a download is not keeping up. The first four fix faults that the full check found.
+  The TV app did not change.
+- **Five checks of those changes passed on the TV, with the code of this release and TV app 0.7.0.** That was in
+  the afternoon of the same day. Spritz ran on the Mac from its source code, not as the app you download. All five
+  were on the Spritz TV app. A TV picked while a torrent was still opening was never sent the film before, and got
+  the torrent's film once it had opened. Stop on the TV saved the TV's place below an older one, and what was then
+  watched on the Mac was saved too. CH+ to an episode left partway, in a folder, started it there and kept its
+  place. An audio language picked from the Mac during a cast was there again in the next episode. A TV picked
+  while *Resume from…* showed started at the saved place. The first four of these checks had failed on the
+  earlier build that morning.
+- **The app as you download it** was installed on the Mac. It starts and it finds the TV. None of the checks on
+  the TV was run with it.
 - **How it was done.** No hand touched the remote or the Mac. A script sent the TV its key presses and worked the
   Mac, often by calling the app's own functions and not by clicking. The connection was broken by a test program
   placed between TV and Mac; the TV was never switched off or taken off Wi-Fi. Leaving Spritz was done with a
-  developer command, not with the remote. Nearly all checks ran with Spritz's diagnostic log switched on. The checks
-  that failed are under *Known problems*.
-- **Tried on that TV only with earlier test builds, not with this release:** the size and colours of subtitles, and
-  the two *Get ready* settings. Those builds were never published.
-- **Tried only in tests on the Mac, with no TV:** wrong pairing codes, and a home with two Macs.
+  developer command, not with the remote. Nearly all of the morning's checks ran with Spritz's diagnostic log
+  switched on. Four of the faults found in the morning are fixed in this release; the others are under
+  *Known problems*.
+- **Tried on that TV only with older test builds, not in the checks above:** the size and colours of subtitles,
+  and the two *Get ready* settings. Those builds were never published.
+- **Tried only in tests on the Mac, with no TV:** wrong pairing codes, and a home with two Macs. Of the seven
+  changes: a web link, or the next episode of a season pack, still opening when the TV is picked; Return to Mac,
+  Replay, Google Cast, DLNA and AirPlay with an older place saved further on; the Episodes list, *Next episode*
+  and *Up next* to an episode already begun, and such an episode in a season pack; an audio language picked with
+  the TV's remote; the order of season packs; and the download warning. All the tests on the Mac were run on
+  this release's code: 3193 passed and 1 was skipped.
 - **Not tried on the TV:** AirPlay, including a film moved to or from it; a film moved from Google Cast to DLNA or
   back; a second Spritz TV; the Magic Remote pointer; the screens for a TV that was removed, that the Mac does not
   know, or that finds the Mac full; an HDR film that Spritz had to convert (*Shown in SDR*); the Home button on the
-  remote; a TV really switched off or off Wi-Fi; a Mac asleep; and installing 0.7.0 over 0.6.1.
+  remote; a TV really switched off or off Wi-Fi; a Mac asleep; and installing 0.7.0 over 0.6.1. For the seven
+  changes: Google Cast, DLNA and AirPlay; CH+ in a season pack to an episode already begun; the order of a season
+  pack with a folder for each season; and the steadier download warning.
 
 ### New on the TV (Spritz Receiver 0.7.0)
 Marked *(Mac)* where the TV also needs rc.21 on the Mac. With an older Mac those either stay hidden or have no effect.
@@ -74,8 +106,8 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac. With an older Mac those
 - **After an episode ends**, the home screen offers the next one in the folder or season pack. An episode counts as
   finished once its credits start, so the TV does not offer you the credits. *(Mac)*
 - If a film is no longer on the Mac, the TV says so instead of doing nothing. *(Mac)*
-- **Stop on the TV** saves the exact place, also straight after a skip. One case where it does not yet is under
-  *Known problems*: a film opened on the Mac that had a place saved further on. *(Mac)*
+- **Stop on the TV** saves the exact place, also straight after a skip, and also in a film that had an older
+  place saved further on. *(Mac)*
 - A film resumed on the Mac and sent straight to the TV starts at the resume point, not at 0:00. *(Mac)*
 
 **A new player**
@@ -83,12 +115,13 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac. With an older Mac those
   more audio tracks, episodes when there are several files to pick from. Each opens a panel on the right while the
   film keeps playing.
 - **Episodes** lists the season pack, queue or folder; OK plays one, and the film keeps playing until it arrives.
-  If you had begun that episode before, it starts from its beginning all the same; see *Known problems*. *(Mac)*
+  If you had begun that episode before, it starts where you left it. It starts from its beginning if you left it
+  in its first 30 seconds or its last 20, or had reached its credits. *(Mac)*
 - **Next episode** comes up when the credits start, on the TV and on the Mac. If Spritz can't find the credits, it
-  comes up one minute before the end, or for something shorter than ten minutes in its last tenth. An episode begun
-  before starts from its beginning here too. *(Mac)*
+  comes up one minute before the end, or for something shorter than ten minutes in its last tenth. On the TV, an
+  episode begun before starts where you left it here too, and so does one that *Up next* brings. *(Mac)*
 - **CH+ / CH−** on the remote: the first press names the next or previous episode. Press again within 4 seconds and
-  it plays, from its beginning. *(Mac)*
+  it plays, where you left it if you had begun it. *(Mac)*
 - **Play and Play/Pause** on the remote also work on the *Up next* screen and, with rc.21 on the Mac, on *You
   stopped here*.
 
@@ -119,9 +152,10 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac. With an older Mac those
   your Mac the change is remembered for the show's folder and shared with the Mac. *(the remembering and the sharing
   need the Mac)*
 - **Your subtitle choice carries over to the next episode** of the same show, whether you made it on the Mac or on
-  the TV. That goes for a language and for *Off*. Audio is different. A language chosen during a cast is not kept;
-  see *Known problems*. One chosen on the Mac ahead of the cast should be kept; that was seen in a test on the Mac,
-  not on the TV. *(Mac)*
+  the TV. That goes for a language and for *Off*. **So does an audio language** picked during a cast, with the
+  remote or in the Mac's menu, for films that Spritz prepares for the TV (MKV and similar). It does not for MP4 or
+  MOV files that the TV plays as they are; see *Known problems*. An audio language chosen on the Mac ahead of the
+  cast should be kept too; that was seen in a test on the Mac, not on the TV. *(Mac)*
 - A track without a name gets a number, for example *Subtitle 4* or *Audio 1*.
 
 **Connection screens**
@@ -151,6 +185,16 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac. With an older Mac those
   Spritz and start it from Terminal with `SPRITZ_TORRENT_SEEK=0 /Applications/Spritz.app/Contents/MacOS/Spritz` to turn it off for that session.
 - **Google Cast: if the TV kept subtitles on from your last cast**, the next film no longer restarts from the beginning.
 - **Casting a second film to the same DLNA TV within a few seconds** no longer jumps it to where the first film was.
+- **The place you reach on a TV is saved, also below an older place.** A film with a place saved further on used
+  to keep, after Stop on the TV or Return to Mac, a place up to five seconds old or from before your last skip.
+  Nothing you then watched of it on the Mac was saved. Playing on a TV now counts as your answer to *Resume
+  from…*: the new place is saved and the older one is replaced. Replay after a film has ended counts too. Stop on
+  the TV was checked on the test TV with the Spritz TV app. Return to Mac, Replay, Google Cast, DLNA and AirPlay
+  were checked only in tests on the Mac.
+- **A Spritz TV picked while the Mac still shows *Resume from…* starts at the saved place**, and the Mac goes there
+  too. The film used to start on the TV at its beginning, and the saved place was overwritten. Once the offer has
+  gone, after about 8 seconds, the TV starts where the Mac is. With Google Cast, DLNA and AirPlay the film starts
+  where the Mac is either way.
 - **New setting, off by default: Get ready for Resume on the TV.** It acts in one case: the film at the front of the
   TV's home screen is one episode of a season pack, you opened that pack from a magnet link, and the Mac is not
   playing anything. Spritz then downloads the part around your place ahead of time, so Resume starts sooner. Single films
@@ -162,11 +206,15 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac. With an older Mac those
 - **Google Cast while the Spritz TV app is open:** the TV takes about 20 seconds to switch to its Cast app. Spritz
   used to give up after 12 seconds, decide the TV was asleep and try again, and the cast failed. It now waits.
 - **Spritz TV app:** the Mac no longer shows a buffering spinner over a film the TV is already playing.
+- **A Spritz TV picked while a film is still opening waits for that film.** A torrent, a web link or the next
+  episode of a season pack takes a while to open. Picked in the cast menu during that wait, the TV used to play the
+  film that had been open before, under the new film's name on the Mac. Now the Mac says *It will play on* your
+  TV *as soon as it has opened*, and sends it then. Stop, or opening another film, calls that off.
 - **Picking another screen while a film plays moves the film there:** from one Spritz TV to another, and between
   the Spritz TV app, Google Cast, DLNA and AirPlay. The first screen lets go. One exception, an MKV going from the
   Spritz TV app to AirPlay, is under *Known problems*. A different film that you open on the Mac does not go to the
-  TV by itself: the TV stops and the Mac plays it. Wait until it plays on the Mac, then pick the TV again. Picking
-  the TV sooner can send it the film before; see *Known problems*.
+  TV by itself: the TV stops and the Mac plays it. Pick the TV again to send it there. For Google Cast, DLNA and
+  AirPlay, wait until the film plays on the Mac: picked sooner, they can get the film before; see *Known problems*.
 - **The same show takes over:** a TV that asks for the film or show the Mac is playing gets it.
 - **A Google Cast that never starts, or gives up,** brings the film back to the Mac where it was.
 - **New setting, off by default: Get the next episode ready.** For season packs. When the whole of the episode you
@@ -198,6 +246,13 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac. With an older Mac those
   away. The last torrent's files stay until you open another one or quit Spritz. Two exceptions. When the disk has
   under about 10 GB free, the files go as soon as you close the torrent, as they always did. And nothing is kept for
   a torrent you opened by the web address of its `.torrent` file.
+- **Season packs with a folder for each season play in the right order.** Files are now put in order by folder,
+  then by name. A pack whose folders each hold `01.mkv`, `02.mkv` used to run 01, 01, 02, 02, so the first episode
+  of season 2 came straight after the first of season 1. The order decides the file list, Next, *Up next* and, on
+  the TV, CH+ and the Episodes list. Two files with the same name still look the same in the TV's Episodes list.
+- **The warning that a download is not keeping up with the film is steady.** It is the line under a torrent film,
+  such as *may stall in ~20s at this rate*. It now goes by the last half minute, so one burst or one gap no longer
+  flips it. A film just opened is no longer measured against the length of the film before.
 - **Somebody sharing a torrent could make Spritz run out of memory and close**, by claiming to have a part of the film
   that doesn't exist. Spritz now disconnects them.
 
@@ -219,6 +274,8 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac. With an older Mac those
   go of it.
 - **Subtitles cut short on a slow torrent** (Google Cast) are fetched again when you turn them back on.
 - **SponsorBlock** no longer applies one video's skips to the next one.
+- **A film that runs to its end while the next one is still opening** no longer wipes the place saved in the next
+  one.
 - **For reports about the two Google Cast problems below**, Spritz can now write down what the connection did
   before the TV dropped it, and each place Continue Watching saves. Quit Spritz and start it from Terminal with
   `SPRITZ_DEBUG=1 /Applications/Spritz.app/Contents/MacOS/Spritz`. The log is `/tmp/spritz-cast.log`. It names the
@@ -226,31 +283,30 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac. With an older Mac those
 
 ### Known problems (more in the README)
 **Found or confirmed while testing this release**
-- **Picking a TV while a film is still opening can send it the wrong film.** A torrent or a web link takes a while
-  to open. If another film was open before it and you pick the TV during that wait, the TV gets the earlier film,
-  and the Mac's window carries the new film's name. This happened on the test TV with a torrent and the Spritz TV
-  app. In tests with a stand-in for the TV, the same went for a web link, for Google Cast and DLNA, for AirPlay as
-  long as the earlier film was still open, and for the next episode of a season pack. Pick the TV only once the new
-  film plays on the Mac. If the wrong film has started, press Stop on the Mac and open the film again.
+- **Google Cast, DLNA and AirPlay: picking the TV while a film is still opening can send it the wrong film.** A
+  torrent or a web link takes a while to open. If another film was open before it and you pick the TV during that
+  wait, the TV gets the earlier film, and the Mac's window carries the new film's name. With AirPlay this happens
+  only while the earlier film is still open. Shown in tests with a stand-in for the TV; not tried on the test TV.
+  Pick the TV only once the new film plays on the Mac. If the wrong film has started, press Stop on the Mac and
+  open the film again. A Spritz TV waits for the new film instead.
+- **A Spritz TV picked after a film has gone to Google Cast, DLNA or AirPlay** can get only the message *It will
+  play on* your TV *as soon as it has opened*, and no film. This happens if the film reached that other screen
+  before the Mac's own player had opened it. Press Stop on the Mac, open the film again, and pick the Spritz TV
+  once it plays on the Mac. Not tried on the TV.
 - **A film that is playing when you open a torrent goes on playing on the Mac** under the new film's name, until
-  the torrent is ready. If that earlier film reaches its end during the wait, the place you had saved in the new
-  one is lost. Shown in a test on the Mac with a stand-in for the player.
-- **Spritz TV app: an episode you had begun before starts at 0:00** when you get to it during a film or at its end:
-  by CH+ or CH−, from the Episodes list, by *Next episode* or by *Up next*. The place you had in it is overwritten.
-  From the TV's home screen it is right: *Resume*, *Play* and the Episodes list there start where you were. Seen on
-  the test TV with CH+. The other three ways showed it in tests with a stand-in for the TV, and so did the next
-  episode on Google Cast and DLNA.
-- **Spritz TV app: Stop on the TV, and Return to Mac, can miss the exact place** in a film that you opened on the
-  Mac and that had a place saved further on. It happens when you send the film to the TV without pressing Resume,
-  or press Resume and then skip back on the TV to before that place. What is kept can be up to five seconds old, or
-  from before your last skip. After that, what you watch of it on the Mac is not saved until you skip on the Mac or
-  pass the old place. Resume and Start over on the TV's home screen are not affected, as long as the Mac does not
-  have the film open.
-- **An audio language chosen during a cast to the TV** is forgotten, whether you pick it with the remote or in
-  the Mac's menu. The next episode starts in the old language. So does the same film after Stop and a new start on
-  the TV, or after Return to Mac. Subtitle choices are kept. To keep an audio language, pick it on the Mac before
-  you send the film to the TV. The next-episode case was seen on the test TV; the other two in tests with a
-  stand-in for the TV.
+  the torrent is ready. Shown in a test on the Mac with a stand-in for the player. If the setting *Only torrent
+  over VPN* stops the torrent, the new name stays over the old film until you open something else or press Stop.
+- **Google Cast, DLNA and AirPlay: an episode you had begun before starts at 0:00** when the show moves on to it
+  on that screen. The place you had in it is overwritten. The Spritz TV app now starts it where you left it. Shown
+  for Google Cast and DLNA in tests with a stand-in for the TV; AirPlay was not tried.
+- **Spritz TV app: *Up next* can count down into the middle of an episode** that you had begun before. The TV's
+  home screen already did that. How long such an episode of a season pack takes to start was not timed. Spritz
+  fetches only the first minute of the next file ahead, so it may start more slowly than from its beginning.
+- **Spritz TV app: an audio language picked during a cast is not kept in every case.** It is kept for films that
+  Spritz prepares for the TV (MKV and similar), not for MP4 or MOV files that the TV plays as they are. It is kept
+  for a show, which is a folder on your Mac or a season pack, not for a single film from a torrent or a web link.
+  A pick made a few seconds before the next episode starts can be lost. After Return to Mac, the Mac carries on in
+  the language it had before. On the test TV, only the next episode in a folder was tried.
 - **Spritz TV app: if Spritz on the Mac stops answering mid-film**, for example when it hangs, the TV ends up on
   *Can't play* with *Format error* about half a minute later. That wrongly blames the file. For the last ten seconds
   or so before it, the TV shows only a spinner and no reason. Nothing is wrong with the film: when the Mac answers
