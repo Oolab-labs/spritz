@@ -151,8 +151,8 @@ for (const [name, c] of Object.entries(SCREENS)) {
     const m = await playing(E1, { 'history.get': (k) => k === E2 ? { pos: PLACE, dur: LONG } : null }); await onward(m, c);
     await m.settle(); await castable(m, false); await castable(m); await castable(m);
     assert.deepEqual(c.sent(m), [[c.to, PLACE]], 'once, with its place');
-    await c.start(m); await c.clock(m, PLACE + 20); await m.tick(6000); await c.clock(m, PLACE + 26);
-    assert.deepEqual(m.calls('history.save').filter(([k]) => k === E2).map(([, pos]) => pos), [PLACE + 20, PLACE + 26], 'and what the TV plays is saved, though the Mac never opened it');
+    m.forget(); m.run('stop()'); await m.settle();
+    assert.deepEqual(m.calls('history.save').filter(([k]) => k === E2), [], 'stopped before the TV answers: the place it has is left alone');
   });
 
   test(name + ', handed on a second time: the place is read again, not remembered', async () => {
@@ -211,3 +211,39 @@ test('AirPlay, the stream ready first, nothing to resume: it goes on at once, be
   const m = await onAirplay(null); await castable(m, false); await castable(m);
   assert.deepEqual(order(m), ['airplay.rejoin']);
 });
+
+// ---- found by the re-check, 2026-12-23
+for (const [name, c] of Object.entries(SCREENS)) {
+  test(name + ', a pack\'s next episode: a stream that can be made before the torrent has it ready is the old episode\'s', async () => {
+    const m = await mac(); await open(m, MAGNET);
+    await m.emit('torrent.onMetadata', { files: [0, 1].map((index) => ({ index, name: 'Show.S01E0' + (index + 1) + '.mkv', length: 1e9, playable: true })) });
+    m.run('selectTorrentFile(0)'); await m.emit('torrent.onReady', { url: 'http://127.0.0.1:1/0' }); await loaded(m); await castable(m);
+    await mpv(m, 'time-pos', 60); await c.start(m); await c.clock(m, CREDITS + 5); m.forget(); await m.click(m.el('cast-next')); await c.left(m);
+    await castable(m); assert.deepEqual(c.sent(m), [], 'the torrent has not handed the next file to the main process yet');
+    await m.emit('torrent.onReady', { url: 'http://127.0.0.1:1/1' }); await castable(m, false); await castable(m);
+    assert.deepEqual(c.sent(m), [[c.to]]);
+  });
+
+  test(name + ', repeat one: the episode starts again from its beginning, not from the place it had', async () => {
+    let entry = { pos: PLACE, dur: LONG };
+    const m = await mac({ 'history.get': (k) => k === E2 ? entry : null, 'history.remove': () => { entry = null; }, 'history.save': (k, pos, dur) => { if (k === E2) entry = { pos, dur }; } });
+    m.run("settings.repeat = 'one'; enqueue([" + JSON.stringify(E2) + "])"); await loaded(m); await castable(m);
+    await m.click(m.el('resume-btn')); await mpv(m, 'time-pos', PLACE + 1); // resumed on the Mac, then sent to the TV
+    await pick(m, c.row); await c.start(m); await c.clock(m, LONG - 2); m.forget();
+    await m.emit(name === 'DLNA' ? 'dlna.onEvent' : 'cast.onEvent', name === 'DLNA' ? { type: 'ended', location: DLNA } : { type: 'ended' });
+    await c.left(m); await loaded(m); await castable(m);
+    assert.equal(entry, null, 'the finished film is not written back as it is left');
+    assert.deepEqual(c.sent(m), [[c.to]], 'and the TV is told no place');
+  });
+}
+
+test('a film already on another TV, which the Mac\'s player never opened, moves at once when a TV is picked', async () => {
+  const TV = { id: 'lg', name: 'LG', status: 'online' };
+  const m = await mac({ 'receiver.list': () => [TV], 'receiver.play': () => ({ ok: true, mediaId: 'm1' }), 'receiver.command': () => ({ ok: true }) });
+  await m.emit('receiver.onEvent', { type: 'targets', targets: [TV] });
+  await open(m, E1); await loaded(m); await castable(m); await onward(m, SCREENS['Google Cast']); await m.settle(); await castable(m, false); await castable(m);
+  await SCREENS['Google Cast'].start(m); await SCREENS['Google Cast'].clock(m, 30); m.forget(); // the next episode is on Google Cast; mpv never opened it
+  await pick(m, 'Dlna TV'); assert.deepEqual(m.calls('dlna.load'), [[DLNA]], 'DLNA row');
+  await m.click(m.el('receiver-list').children.find((li) => li.textContent.includes('LG'))); assert.deepEqual(m.calls('receiver.play').map(([id]) => id), ['lg'], 'Spritz TV row');
+});
+

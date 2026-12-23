@@ -339,7 +339,7 @@ function onEnded(genuine) {
     return;
   }
   if (!t) { showEnded(); return; }
-  if (t.loop) { advancing = true; goNext(t); return; } // repeat-one: no card, it is the same file again
+  if (t.loop) { advancing = true; st.ended = true; goNext(t); return; } // repeat-one: no card, it is the same file again. Ended: its place is not written back as it is left
   offerUpNext(t);
 }
 // The finished state: Replay, controls up. Also reached later when a folder lookup finds no next episode.
@@ -2017,7 +2017,6 @@ function castAdvance() {
     if (read !== castReads || key !== currentKey || !castable) return;
     const at = typeof place === 'number' ? [place] : [];
     if (airplayAdvance && at.length && !resumeReady) return; // file-loaded comes back here once mpv has been sent there
-    resumeReady = true; // the old place has been read: what the TV plays may be saved, though the Mac never opened the film
     toastOver('tv-wait');
     if (castAdvanceHost) { const h = castAdvanceHost; castAdvanceHost = null; showSpinner(); soda.cast.load(h, ...at); }
     if (dlnaAdvanceRef) { const r = dlnaAdvanceRef; dlnaAdvanceRef = null; showSpinner(); soda.dlna.load(r, ...at); }
@@ -2515,7 +2514,7 @@ function leaveReceiverForCast() {
 // as one that a TV asked for does.
 function pickReceiver(r) {
   castWait = null; // a Google Cast or DLNA TV picked a moment ago no longer waits
-  if (!filmOpening || resumeReady) { receiverAdvanceId = null; playOnReceiver(r); return; }
+  if (!filmOpening || resumeReady || engine !== 'mpv') { receiverAdvanceId = null; playOnReceiver(r); return; } // open here, or already on another TV
   castAdvanceHost = null; dlnaAdvanceRef = null; airplayAdvance = false; // no other screen gets it as well
   receiverAdvanceId = receiverPicked = r.id;
   toast('It will play on ' + (r.name || 'the TV') + ' as soon as it has opened', 4000, 'info', 'tv-wait');
@@ -2859,7 +2858,8 @@ function renderCastMenu() {
       castAdvanceHost = dlnaAdvanceRef = null; airplayAdvance = false; castWait = null; // this pick is the only one waiting, or going
       if (typeof toastOver === 'function') toastOver('tv-wait');
       // Still opening: the main process may hold the film before (a torrent, a site link), and its place is not decided.
-      if (typeof filmOpening !== 'undefined' && filmOpening && !resumeReady) {
+      // Only while it is here: a film already on another TV moves at once, as before, whether or not the Mac's player ever opened it.
+      if (typeof filmOpening !== 'undefined' && filmOpening && !resumeReady && engine === 'mpv') {
         castWait = { intent: sourceIntent, d };
         toast('It will play on ' + d.name + ' as soon as it has opened', 4000, 'info', 'tv-wait');
         return;
@@ -3157,7 +3157,7 @@ function noteRemoteTime(cur) { if (cur > 0) lastRemoteAt = cur; }
 // stop's end-file can land before the engine switches (then showEnded() marks the film ended), which made a
 // mid-film Stop read as a film that had finished on the TV — Replay, no note (regression from #68, LG 2026-12-08).
 // Nor does the note about the last cast stay up over the next one.
-function castStarted() { lastRemoteAt = 0; st.ended = false; clearHandBack(); soda.power.block(); } // a cast from Replay: showEnded let it go
+function castStarted() { lastRemoteAt = 0; st.ended = false; clearHandBack(); soda.power.block(); castWait = null; } // a cast from Replay: showEnded let it go
 // A Chromecast/DLNA cast whose first LOAD failed: main had already stopped mpv and reloads it paused, but the window
 // never switched engines ('started' never came), so no hand-back ran and file-loaded showed Pause over a paused film.
 // The film never reached the TV, so its place is where it was here, not a previous cast's; and the stop that handed
