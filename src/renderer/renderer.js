@@ -607,11 +607,14 @@ function showResume(pos) {
   resumeTimer = setTimeout(hideResume, 8000); // dismiss after a few seconds if ignored
 }
 function hideResume() { clearTimeout(resumeTimer); resumeOwner = null; resumeBtn.classList.add('hidden'); }
-resumeBtn.addEventListener('click', () => {
-  const p = parseFloat(resumeBtn.dataset.pos);
-  if (p > 0 && resumeOwner && ownsSubtitle(resumeOwner) && engine === 'mpv') { soda.player.seek(p); st.currentTime = p; }
+resumeBtn.addEventListener('click', () => { takeResumeOffer(); });
+// The offer is taken: by its button, or by picking a TV while it shows. Returns the place the film went to, if it did.
+function takeResumeOffer() {
+  const p = parseFloat(resumeBtn.dataset.pos), ok = p > 0 && resumeOwner && ownsSubtitle(resumeOwner) && engine === 'mpv';
+  if (ok) { soda.player.seek(p); st.currentTime = p; }
   hideResume();
-});
+  return ok ? p : undefined;
+}
 
 // ---- open / load / stop ----
 // The TV waiting for the file about to open (an episode change there). Main keeps the old episode playing on it meanwhile.
@@ -2462,7 +2465,13 @@ function leaveReceiverForCast() {
 // that one (LG 2026-12-23: a torrent opened, the TV picked a second later). The new film goes there once it has loaded,
 // as one that a TV asked for does.
 function pickReceiver(r) {
-  if (!filmOpening || resumeReady) { receiverAdvanceId = null; playOnReceiver(r); return; }
+  if (!filmOpening || resumeReady) {
+    receiverAdvanceId = null;
+    // "Resume from…" still showing: picking a TV takes the offer (decided 2026-12-23). The film started there on the
+    // first seconds, the offer stayed on a screen nobody was watching, and the TV's saves wrote over the place.
+    const at = resumeBtn.classList.contains('hidden') ? undefined : takeResumeOffer();
+    playOnReceiver(r, typeof at === 'number' ? { startSec: at } : undefined); return;
+  }
   castAdvanceHost = null; dlnaAdvanceRef = null; airplayAdvance = false; // no other screen gets it as well
   receiverAdvanceId = receiverPicked = r.id;
   toast('It will play on ' + (r.name || 'the TV') + ' as soon as it has opened', 4000, 'info', 'tv-wait');
