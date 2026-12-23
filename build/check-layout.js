@@ -146,7 +146,7 @@ const DIALOGS = `(async () => {
     // Tab, from the first control to the last and back: the one with the focus is in full view, clear of the bar with Done / Cancel.
     const bar = box.querySelector('.modal-actions'), stops = modalFocusables(modal), hidden = new Set();
     for (const el of [...stops, ...stops.slice().reverse()]) {
-      el.focus(); await frame();
+      el.focus(); // scrolls at once, and rect() measures after it: waiting for a frame here took a minute on GitHub's Mac
       const r = rect(el.closest('.switch') || el), low = bar.contains(el) ? innerHeight : rect(bar).top;
       if (r.bottom > low + 0.5 || r.top < rect(box).top) hidden.add(stops.indexOf(el) + 1);
     }
@@ -199,8 +199,8 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, width: 950, height: 560, useContentSize: true, frame: false });
   const liveWin = new BrowserWindow({ show: false, width: 950, height: 560, useContentSize: true, frame: false,
     webPreferences: { preload: path.join(__dirname, 'layout-preload.js'), contextIsolation: false, sandbox: false, backgroundThrottling: false } });
-  try {
-    for (const [page, src, sizes, measure] of [[win, file, SIZES, MEASURE], [win, file, MESSAGE_SIZES, MESSAGES], [liveWin, live, MESSAGE_SIZES, DIALOGS]]) for (const [w, h] of sizes) {
+  const run = async (page, src, sizes, measure) => {
+    for (const [w, h] of sizes) {
       page.setContentSize(w, h);
       await page.loadFile(src);
       // Measure where things end up. Under Reduce Motion every change takes 0.01 ms, longer than it takes to measure it.
@@ -210,6 +210,9 @@ app.whenReady().then(async () => {
       if (measure === DIALOGS && w === 950) r.problems.push(...await corners(page));
       for (const p of r.problems) problems.push(w + '×' + h + ' — ' + p);
     }
+  };
+  try { // the two windows at the same time
+    await Promise.all([run(win, file, SIZES, MEASURE).then(() => run(win, file, MESSAGE_SIZES, MESSAGES)), run(liveWin, live, MESSAGE_SIZES, DIALOGS)]);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   console.log(JSON.stringify({ problems }, null, 1));
   app.exit(problems.length ? 1 : 0);
