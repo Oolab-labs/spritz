@@ -12,6 +12,10 @@ async function until(what, ask, ms = 15000) {
   throw new Error('waited ' + ms + ' ms for: ' + what);
 }
 
+// Every piece checked and written. WebTorrent's `progress` is 1 as soon as the last bytes are in, before that: a film closed in
+// between comes back without its last piece, which on GitHub's Mac happened one time in a few.
+const stored = (torrent, from = 0, to = torrent.pieces.length - 1) => { for (let i = from; i <= to; i++) if (!torrent.bitfield.get(i)) return false; return to >= from; };
+
 async function swarm(t, { debug = false } = {}) {
   const { default: WebTorrent } = await import('webtorrent');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-swarm-')), clients = [], engines = [];
@@ -51,4 +55,4 @@ async function swarm(t, { debug = false } = {}) {
   }
   return { friend, spritz, client };
 }
-module.exports = { swarm, until, wait };
+module.exports = { swarm, until, wait, stored };
