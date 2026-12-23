@@ -41,36 +41,6 @@ on the TV. Most of the new TV features need rc.21 on the Mac.
 - `SHA256SUMS`: a list of fingerprints, for checking that a download arrived whole.
 
 ### What was tested
-<!-- BEFORE PUBLISHING: do these things, then delete this comment.
-     1. The app of this release, as people download it, was installed on the Mac and passed the five checks
-        of the afternoon of 23 December 2026 on the TV, with TV app 0.7.0. The full check was not run with
-        it. If another app is published in its place, run the five checks with that one and bring this
-        section up to date.
-     2. For the seven changes made after the full check, these were not tried on the TV: Google Cast, DLNA and
-        AirPlay; a film moved back from Google Cast or DLNA to the Spritz TV app; CH+ in a real season pack to
-        an episode already begun; the Episodes list, Next episode and Up next to such an episode; Return to Mac
-        and Replay with an older place further on; an audio language picked with the TV's remote; a web link
-        or a pack's next episode still opening; the order of a season pack with a folder per season. The
-        steadier download warning was not watched on a real download. When one has been tried, move it out of
-        "Tried only in tests on the Mac" or "Not tried on the TV".
-     3. The entries under Known problems that say "shown in tests with a stand-in for the TV" were not tried
-        on the test TV. Among them: a Spritz TV picked after the film went to Google Cast, DLNA or AirPlay; a TV
-        picked after "Only torrent over VPN" stopped the torrent; and a TV picked while "Resume from…" shows.
-        If one is tried on the TV, say so in its entry.
-     4. The four faults of the morning's check are fixed for the Spritz TV app only. If the published app goes
-        further, change these:
-        a. Google Cast, DLNA and AirPlay can still get the film before when picked while a film is opening.
-           Remove the first entry under Known problems and the last sentence of "Picking another screen".
-        b. A film that reached Google Cast, DLNA or AirPlay before the Mac's player had opened it: a Spritz TV
-           picked then only waits. Remove the second entry under Known problems.
-        c. An episode begun before still starts at 0:00 when the show moves on to it on Google Cast, DLNA or
-           AirPlay. Remove that entry under Known problems.
-        d. An audio language picked during a cast is kept only for films Spritz prepares for the TV (MKV and
-           similar), only for a show, and not on the Mac after Return to Mac. Change the line under "Subtitles
-           and audio" and the entry under Known problems.
-        e. Google Cast, DLNA and AirPlay picked while "Resume from…" shows start where the Mac is, and the saved
-           place is replaced. Change the line under "Picking up where you left off" and remove that entry under
-           Known problems. -->
 On one Mac and one LG TV (a 2024 model that runs webOS). The films were short clips made for the test. The torrents
 were test torrents sent by a second program on the same Mac, not torrents from the internet.
 - **The full check was of the app as it stood just before this release, together with TV app 0.7.0.** It was on the
