@@ -6,6 +6,9 @@
   --gutter: 20px;
   --safe-top: 48px;
   --winctl-w: 76px;
+  --dialog-top: 36px;
+  --dialog-w: 460px;
+  --dialog-bar: 62px; /* the bar with Done / Cancel */
   /* Text */
   --text: #e7e7ea;
   --text-3: #cfcfd6;
@@ -107,7 +110,7 @@ html, body {
 
 /* custom window controls (native traffic lights are suppressed by transparent:true) —
    macOS-style dots, top-left, above the drag region so clicks land on the buttons. */
-#winctl { position: fixed; top: 10px; left: 12px; z-index: 30; display: flex; gap: 8px; }
+#winctl { position: fixed; top: 10px; left: 12px; z-index: 31; display: flex; gap: 8px; }
 #winctl .wc {
   width: 13px; height: 13px; border-radius: 50%; border: none; padding: 0; margin: 0;
   display: grid; place-items: center; cursor: default; -webkit-app-region: no-drag;
@@ -121,6 +124,8 @@ html, body {
 #winctl .wc:active { filter: brightness(.85); }
 /* fade the dots out together with the auto-hidden controls (idle / fullscreen) */
 body:has(.controls.idle) #winctl { opacity: 0; pointer-events: none; transition: opacity .2s; }
+/* A dialog dims the page, not the window buttons: they are above it (z 31 over 30) and still work. */
+body:has(.modal:not(.hidden)) #winctl { opacity: 1; pointer-events: auto; }
 
 /* ---------- welcome ---------- */
 /* A scrolling column, not a centred grid with a fixed footer: the hero, Devices and Continue Watching are
@@ -263,32 +268,37 @@ button.button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 /* a couple of control-bar menus get a touch wider for their longer rows */
 #menu-playback, #menu-playlist { min-width: 184px; }
 
-/* Open URL modal */
-.modal { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: var(--black-50); }
-.modal-box { width: 460px; max-width: 90vw; padding: 18px; border-radius: var(--r-10); box-sizing: border-box;
-  max-height: calc(100vh - 32px); overflow-y: auto;
-  background: var(--surface); border: 1px solid var(--white-10); box-shadow: 0 20px 60px var(--black-60); }
+/* Dialogs. Centred while there is room. In a short window the box ends below the window buttons (--dialog-top) and 12px
+   above the bottom, and it is the one thing that scrolls. Tab keeps clear of the
+   bar with Done / Cancel (--dialog-bar). The box is cut to its round corners, scroll bar included, so its shadow is drawn behind it. */
+.modal { position: fixed; inset: 0; z-index: 30; display: grid; justify-items: center; padding: 0 12px; background: var(--black-50);
+  grid-template: minmax(var(--dialog-top), 1fr) auto minmax(12px, 1fr) / minmax(0, 1fr); }
+.modal::before { content: ''; grid-area: 2 / 1; width: min(var(--dialog-w), 100%); border-radius: var(--r-10); box-shadow: 0 20px 60px var(--black-60); }
+.modal-box { grid-area: 2 / 1; width: min(var(--dialog-w), 100%); padding: 18px; border-radius: var(--r-10); box-sizing: border-box;
+  overflow-y: auto; overscroll-behavior: contain; scroll-padding: 8px 0 var(--dialog-bar); clip-path: inset(0 round var(--r-10));
+  background: var(--surface); border: 1px solid var(--white-10); }
 .modal-title { font-size: var(--fs-15); font-weight: 650; margin-bottom: 12px; }
 #url-input, .url-extra { width: 100%; padding: 10px 12px; border-radius: var(--r-6); border: 1px solid var(--white-14);
   background: var(--white-04); color: var(--text); font: inherit; outline: none; }
 #url-input:focus, .url-extra:focus { border-color: var(--accent); }
 .url-extra { margin-top: 8px; font-size: var(--fs-12); }
 /* Sticky: in a short window the box scrolls, but Done / Cancel stay on screen. */
-.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin: 14px -18px -18px; padding: 12px 18px 18px;
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin: 12px -18px -18px; padding: 10px 18px 14px; border-top: 1px solid var(--white-07);
   position: sticky; bottom: -18px; background: var(--surface); border-radius: 0 0 var(--r-10) var(--r-10); }
 
 /* Settings panel */
-#settings-modal .modal-box { width: 480px; }
+#settings-modal { --dialog-w: 480px; }
 .setting-row { display: flex; align-items: center; gap: 16px; padding: 12px 2px; border-bottom: 1px solid var(--white-07); }
-.setting-row:last-of-type { border-bottom: 0; }
-.setting-text { flex: 1; }
+.setting-row:has(+ .modal-actions) { border-bottom: 0; }
+.setting-text { flex: 1; min-width: 0; }
 .setting-name { font-size: var(--fs-13); font-weight: 600; color: var(--text); }
 .setting-desc { font-size: var(--fs-11); color: var(--text-muted); margin-top: 3px; line-height: 1.35; }
+#vpn-state { display: inline-block; } /* goes to the next line in one piece */
 #settings-modal select { background: var(--white-06); color: var(--text); border: 1px solid var(--white-14);
   border-radius: var(--r-6); padding: 6px 8px; font: inherit; outline: none; }
 #settings-modal select:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .switch { position: relative; display: inline-block; width: 42px; height: 24px; flex: 0 0 auto; }
-.switch input { opacity: 0; width: 0; height: 0; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; } /* the switch's own size, so Tab scrolls all of it into view */
 .switch-track { position: absolute; inset: 0; cursor: pointer; border-radius: var(--r-pill); background: var(--white-18); transition: background .15s; }
 .switch-track::before { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%;
   background: var(--text-strong); transition: transform .15s; }
@@ -351,13 +361,43 @@ body.casting .controls > * { pointer-events: auto; }
 #resume-btn:hover { background: var(--primary-hover); }
 #resume-btn svg { width: 17px; height: 17px; fill: currentColor; }
 #resume-btn.hidden { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(8px); }
-.setting-input { width: 190px; padding: 6px 9px; border-radius: var(--r-6); border: 1px solid var(--white-16);
+.setting-input { width: 220px; box-sizing: border-box; padding: 6px 9px; border-radius: var(--r-6); border: 1px solid var(--white-16);
   background: var(--white-05); color: var(--text); font: var(--fs-12) var(--font-mono); }
 .setting-input:focus { outline: none; border-color: var(--accent); }
 
 
 body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
-#torrent-file-list { max-height: 46vh; overflow-y: auto; }
+/* A torrent's files: the name as long as it needs to be, its size in a column of its own. */
+#torrent-modal { --dialog-w: 720px; }
+#torrent-file-list { list-style: none; margin: 0 -8px; padding: 0; }
+.tf { display: flex; align-items: baseline; gap: 16px; width: 100%; padding: 8px; border: 0; border-radius: var(--r-6); background: transparent;
+  color: var(--text); font: inherit; font-size: var(--fs-13); text-align: left; cursor: pointer; }
+.tf:hover { background: var(--white-08); }
+.tf:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.tf-name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.tf-size { flex: none; font-size: var(--fs-12); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+/* Settings side by side where the window is wide enough: all of them fit the default window without scrolling. */
+@media (min-width: 880px) {
+  #settings-modal { --dialog-w: 820px; }
+  #settings-modal .modal-box { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
+  #settings-modal :is(.modal-title, .modal-actions, .wide) { grid-column: 1 / -1; }
+  #settings-modal .setting-row { padding: 8px 2px; align-items: flex-start; align-content: flex-start; } /* names in a row are level */
+}
+/* Too narrow for the text beside the address field: the field goes under it. */
+@media (max-width: 599px) {
+  .setting-row:has(.setting-input) { flex-wrap: wrap; row-gap: 6px; }
+  .setting-row:has(.setting-input) .setting-text { flex-basis: 100%; }
+  .setting-input { width: 100%; }
+}
+@media (max-height: 459px) {
+  .modal { --dialog-bar: 46px; }
+  .modal-box { padding: 12px 16px; }
+  .modal-title { margin-bottom: 6px; }
+  .modal-actions { margin: 8px -16px -12px; padding: 7px 16px 8px; bottom: -12px; }
+  .modal-actions .btn { padding: 7px 18px; }
+  .setting-row { padding: 8px 2px; }
+}
 
 /* scrubber thumbnail preview */
 #thumb-preview { position: fixed; bottom: 80px; z-index: 19; transform: translateX(-50%);

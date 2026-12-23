@@ -28,7 +28,7 @@ function torrentHarness({ pendingFile = null } = {}) {
     playerTitle: { textContent: '' }, hideResume() {}, clearTorrentNotice() {}, syncNavButtons() {}, showSpinner() {}, closeMenus() {},
     torrentFileOrder: new Intl.Collator(undefined, { numeric: true }), // module scope, just above the sliced block
     prettyBytes: String, torrentFileList: { innerHTML: '', appendChild() {} }, torrentModal: { classList: { add() {}, remove: () => calls.push('chooser') } },
-    document: { createElement: () => ({ dataset: {}, addEventListener() {}, classList: classList() }) },
+    document: { createElement: () => ({ dataset: {}, addEventListener() {}, appendChild() {}, classList: classList() }) },
     settings: {}, soda: { power: { block() {}, unblock() {} }, history: { remove: (k) => removed.push(k) },
       torrent: { onMetadata: (fn) => { onMeta = fn; }, selectFile: (i) => calls.push(['select', i]) } } };
   vm.createContext(ctx);

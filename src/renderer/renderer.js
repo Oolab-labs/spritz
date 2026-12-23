@@ -830,7 +830,7 @@ document.addEventListener('keydown', (e) => {
     case 77: if (!typing && st.loaded) muteBtn.click(); break;                                        // m → mute
     case 86: if (!typing && st.loaded && engine === 'mpv') soda.player.command('cycle', 'sub-visibility'); break; // v → subtitles on/off
     case 190: if (!typing && st.loaded && engine === 'mpv') soda.player.command('frame-step'); break; // . → step one frame forward
-    case 27: if (!settingsModal.classList.contains('hidden')) closeSettings(); else if ([menuAudio, menuSubs, menuCast, menuPlayback, menuPlaylist].some((m) => !m.classList.contains('hidden'))) closeMenus(); else if (st.fs) soda.fullscreen.toggle(); break; // Esc
+    case 27: if (!settingsModal.classList.contains('hidden')) closeSettings(); else if (!torrentModal.classList.contains('hidden')) torrentCancel.click(); else if ([menuAudio, menuSubs, menuCast, menuPlayback, menuPlaylist].some((m) => !m.classList.contains('hidden'))) closeMenus(); else if (st.fs) soda.fullscreen.toggle(); break; // Esc
     case 70: if (!typing && !e.metaKey && !e.ctrlKey) { e.preventDefault(); soda.fullscreen.toggle(); } break; // f → fullscreen (Cmd+F is Find; Ctrl+Cmd+F is the menu's)
     case 72: if (e.ctrlKey && engine === 'mpv') { const m = st.hwdec === 'no' ? 'auto-copy' : 'no'; soda.player.setHwdec(m); st.hwdec = m; } break; // Ctrl+H
     case 68: if (e.ctrlKey) { debug.classList.toggle('hidden'); updateDebug(); } break;              // Ctrl+D
@@ -1543,6 +1543,7 @@ function closeSettings() {
   if (back && back.isConnected && back.focus) back.focus();
 }
 $('#set-cast-hosts').addEventListener('change', applyCastHosts);
+window.addEventListener('beforeunload', () => { if (!settingsModal.classList.contains('hidden')) applyCastHosts(); }); // closed while still typing: no "change" comes
 $('#set-interp').addEventListener('change', (e) => setInterpolation(e.target.checked));
 $('#set-anime4k').addEventListener('change', (e) => setAnime4k(e.target.value));
 $('#set-sponsors').addEventListener('change', (e) => setSkipSponsors(e.target.checked));
@@ -1682,7 +1683,10 @@ soda.torrent.onMetadata((m) => {
     torrentFileList.innerHTML = '';
     playable.forEach((f) => {
       const li = document.createElement('li');
-      li.textContent = f.name + '  ·  ' + prettyBytes(f.length);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'tf'; b.title = f.name; // a button: Tab and Return work
+      const name = document.createElement('span'); name.className = 'tf-name'; name.textContent = f.name.replace(/[._ -]/g, '$&\u200b'); // may break after a dot
+      const size = document.createElement('span'); size.className = 'tf-size'; size.textContent = prettyBytes(f.length);
+      b.appendChild(name); b.appendChild(size); li.appendChild(b);
       li.dataset.index = f.index;
       li.addEventListener('click', () => { torrentModal.classList.add('hidden'); showSpinner(); selectTorrentFile(+li.dataset.index); });
       torrentFileList.appendChild(li);
@@ -3116,7 +3120,7 @@ $('#wc-close').addEventListener('click', (e) => { e.stopPropagation(); soda.wind
 $('#wc-min').addEventListener('click', (e) => { e.stopPropagation(); soda.window.minimize(); });
 $('#wc-full').addEventListener('click', (e) => { e.stopPropagation(); soda.fullscreen.toggle(); });
 // don't let a click on the controls start a window drag
-$('#winctl').addEventListener('mousedown', (e) => e.stopPropagation());
+$('#winctl').addEventListener('mousedown', (e) => { e.stopPropagation(); e.preventDefault(); }); // the focus stays where it is, such as in the address field
 window.addEventListener('mousemove', (e) => { if (dragAnchor) soda.window.dragTo(e.screenX - dragAnchor.x, e.screenY - dragAnchor.y); });
 window.addEventListener('mouseup', () => { dragAnchor = null; });
 
