@@ -4,7 +4,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path');
-const { swarm, until, wait } = require('./helpers/swarm');
+const { swarm, until, wait, stored } = require('./helpers/swarm');
 const ABSURD = 399999999;
 
 // Someone real who joins with nothing and says whatever `says` does with the connection to Spritz.
@@ -28,7 +28,7 @@ test('a piece number no film has does not grow the list of pieces, and the film 
   await wait(300);
   assert.equal(counted(mac.live()), mac.live().pieces.length); // before anyone else joins or leaves: that is what ran out of memory
   await until('the stranger to be sent away', () => liar.closed);
-  await until('the whole film', () => mac.live().progress === 1);
+  await until('the whole film', () => stored(mac.live()));
   assert.ok(fs.readFileSync(path.join(mac.live().path, 'Film.mkv')).equals(a.bytes('Film.mkv')));
   assert.equal(mac.events.filter((e) => e.type === 'torrent:error').length, 0);
 });
@@ -55,6 +55,6 @@ test('said before the file list is here, when nobody knows how many pieces there
   await wait(200);
   assert.equal(mac.live().pieces.length, 0, 'no file list yet');
   mac.live().addPeer('127.0.0.1:' + a.client.torrentPort);
-  await until('the whole film', () => mac.live().progress === 1);
+  await until('the whole film', () => stored(mac.live()));
   assert.equal(counted(mac.live()), mac.live().pieces.length);
 });
