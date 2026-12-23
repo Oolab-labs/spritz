@@ -153,7 +153,7 @@ test('the TV went away while the episode opened: main is told to let it go', asy
 test('a season pack hands over the same way, and the preload passes it on', () => {
   const r = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
   const calls = [], on = {};
-  const ctx = { torrentActive: true, mpvLive: true, replacingLive: false, resetLangPrefForNewFile() {}, handOffTo: () => 'lg',
+  const ctx = { torrentActive: true, mpvLive: true, replacingLive: false, resetLangPrefForNewFile() {}, handOffTo: () => 'lg', currentKey: 'pack#5',
     soda: { torrent: { onReady: (f) => { on.ready = f; } }, player: { load: (u, o) => calls.push([u, o && o.forReceiver]) } } };
   vm.createContext(ctx);
   const a = r.indexOf('soda.torrent.onReady('); vm.runInContext(r.slice(a, r.indexOf('\n', a)), ctx);

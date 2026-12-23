@@ -79,7 +79,7 @@ contextBridge.exposeInMainWorld('soda', {
   cast: { // Google Cast (Chromecast / LG webOS)
     discover: (retry = false) => ipcRenderer.send('cast:discover', { retry: retry === true }),
     setManualHosts: (csv) => ipcRenderer.send('cast:manualHosts', { csv }), // user-entered TV IPs, probed alongside discovery
-    load: (host) => ipcRenderer.send('cast:load', { host }),
+    load: (host, startSec) => ipcRenderer.send('cast:load', { host, startSec }), // startSec: where the film resumes, when the window has just decided it
     play: () => ipcRenderer.send('cast:play'),
     pause: () => ipcRenderer.send('cast:pause'),
     seek: (t) => ipcRenderer.send('cast:seek', { t }),
@@ -122,7 +122,7 @@ contextBridge.exposeInMainWorld('soda', {
   },
   dlna: { // DLNA / UPnP "play to"
     discover: (retry = false) => ipcRenderer.send('dlna:discover', { retry: retry === true }),
-    load: (location) => ipcRenderer.send('dlna:load', { location }),
+    load: (location, startSec) => ipcRenderer.send('dlna:load', { location, startSec }),
     play: () => ipcRenderer.send('dlna:play'),
     pause: () => ipcRenderer.send('dlna:pause'),
     seek: (t) => ipcRenderer.send('dlna:seek', { t }),
