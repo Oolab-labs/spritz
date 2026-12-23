@@ -16,11 +16,11 @@ your video  →  Spritz reads the file  →  Spritz reads your TV  →  the best
                  subtitles)                 how big, what audio)     what has to change
 ```
 
-Everything runs on your own machine and your own network. No account, nothing uploaded,
-no telemetry. The only time Spritz contacts GitHub (api.github.com) is when you choose **Help → Check for Updates…**; nothing is checked or downloaded automatically. Spritz ships **no** content, catalog, or index of any kind — every file,
+Everything runs on your own machine and your own network. No account and
+no telemetry, and your own files are never uploaded. Torrents work as they do in any torrent app: while one is open, Spritz also sends the parts it has to other people sharing it. The only time Spritz contacts GitHub (api.github.com) is when you choose **Help → Check for Updates…**; nothing is checked or downloaded automatically. Spritz ships **no** content, catalog, or index of any kind — every file,
 link and stream comes from you.
 
-> Status: `2.0.0-rc.19` (release candidate) — macOS 27+ on Apple Silicon (arm64). Read [Status & known limitations](#status--known-limitations) before relying on it.
+> Status: `2.0.0-rc.21` (release candidate) — macOS 27+ on Apple Silicon (arm64). Read [Status & known limitations](#status--known-limitations) before relying on it.
 
 ## What it does
 
@@ -70,15 +70,15 @@ Any device on the **same local network** (your Mac and the receiver must share t
 | **DLNA / UPnP** | Many LG (webOS), Samsung, Sony, Vizio, TCL, Philips smart TVs & standalone DLNA renderers | The **original file, untouched** — best path for native **4K HEVC / HDR10 / HDR10+** with no Mac-side transcode |
 
 ### Notes
-- For **4K HDR**, prefer the DLNA route (shown as *"native 4K/HDR (best)"* in the cast menu). AirPlay is limited to 1080p H.264/SDR.
-- **Dolby Vision** is not passed through; **HDR10 / HDR10+** is. (DV titles play as their HDR10 base layer on TVs that support it.)
+- For **4K HDR**, prefer the DLNA route (the row marked *"DLNA · original 4K"* in the cast menu). AirPlay is limited to 1080p H.264/SDR.
+- **Dolby Vision:** DLNA sends the file untouched, Dolby Vision layer included, so whether it plays depends on the TV. Google Cast plays Dolby Vision films as their HDR10 base layer; AirPlay converts them to SDR. **HDR10 / HDR10+** pass through on DLNA, and HDR10 on Google Cast.
 - Developed and tested primarily against an **LG NANO80T6A (webOS)**, which exposes Chromecast-built-in, AirPlay 2, and DLNA simultaneously.
 
 ## Install
 
 > **Apple Silicon (M1 or newer) · macOS 27+.** Intel Macs are **not** supported — Spritz is a native arm64 app and won't run under Rosetta.
 
-**Download:** each [release](https://github.com/Oolab-labs/spritz/releases) carries the **Mac app** (an Apple-Silicon `.dmg` and `.zip` — open the `.dmg` and drag **Spritz** to Applications) and the **Spritz Receiver** package for LG TVs (an `.ipk`; see [Spritz Receiver for LG webOS](#spritz-receiver-for-lg-webos)). Install the Mac app first: the TV is paired from it.
+**Download:** each [release](https://github.com/Oolab-labs/spritz/releases) carries the **Mac app** (an Apple-Silicon `.dmg` and `.zip` — open the `.dmg` and drag **Spritz** to Applications). Each release also carries the **Spritz Receiver** package for LG TVs (an `.ipk`; see [Spritz Receiver for LG webOS](#spritz-receiver-for-lg-webos)), and every Mac app carries a copy: **Devices** → *Show the TV installer in Finder*. Install the Mac app first: the TV is paired from it.
 
 **Opening it the first time.** Builds are **ad hoc signed, not notarized** (there is no paid Apple Developer ID behind them), so macOS blocks the first launch of a downloaded copy. Pick whichever suits you:
 
@@ -110,8 +110,8 @@ Useful keys: `Space` play/pause · `←`/`→` seek · `↑`/`↓` volume · `F`
 
 1. Put your Mac and the TV on the **same network**. Spritz casts over your LAN — it
    never routes media through the internet.
-2. Press the **cast button** and wait a moment for discovery.
-3. Pick a device. Spritz decides the route itself and shows what it chose.
+2. Open a video, then press the **cast button** in the player controls (it appears once something is loaded) and wait a moment for discovery.
+3. Pick a row. One TV can appear once per route (for example a DLNA row and a Google Cast row), and the row's label names the route; the best route is listed first. The one exception: a 4K local file sent to Google Cast on a TV that also offers DLNA goes over DLNA, because that keeps the full picture.
 
 If nothing appears: macOS may not have granted Local Network access. Check **System
 Settings → Privacy & Security → Local Network** and make sure Spritz is enabled — if
@@ -123,7 +123,7 @@ on the welcome screen or in the Cast / AirPlay menu. Cast and DLNA report their 
 results separately. AirPlay devices appear in the macOS picker; Spritz Receiver must
 be open on the TV.
 
-Three routes, picked per device (plus a fourth for TVs running [Spritz Receiver](#spritz-receiver-for-lg-webos)):
+Three routes, one row each in the cast menu (plus a fourth for TVs running [Spritz Receiver](#spritz-receiver-for-lg-webos)):
 
 - **DLNA** — the original file, untouched. Best for 4K HEVC/HDR10 on a TV that can
   decode it: nothing is re-encoded, so nothing is lost.
@@ -164,8 +164,8 @@ Spritz Receiver is a small web app that runs on an LG webOS TV and plays what yo
 
 **Before you start, know what installing it involves.** The receiver is not in the LG Content Store. It is installed as a developer app:
 
-1. Turn on **Developer Mode** on the TV (install LG's *Developer Mode* app from the store and sign in with a free LG developer account).
-2. Install the `.ipk` from a release with LG's webOS CLI (`ares-install`) or a tool such as [dev-manager-desktop](https://github.com/webosbrew/dev-manager-desktop).
+1. Turn on **Developer Mode** on the TV: install LG's *Developer Mode* app from the store, sign in with a free LG developer account, switch **Dev Mode Status** on and let the TV restart. Then switch **Key Server** on and note the TV's IP address and the passphrase the app shows.
+2. On the Mac, add the TV to [dev-manager-desktop](https://github.com/webosbrew/dev-manager-desktop) with that IP address and passphrase and install the `.ipk` from it. With LG's webOS CLI instead (`npm i -g @webos-tools/cli`), register the TV once with `ares-setup-device`, fetch its key with `ares-novacom --device <name> --getkey` (it asks for the passphrase), then run `ares-install --device <name> com.spritz.receiver_<version>_all.ipk`.
 3. **Developer Mode sessions expire.** Sessions were originally 50 hours; LG now documents a 1000-hour maximum ([LG docs](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app)). When a session lapses the TV removes developer apps, and you must extend the session in the Developer Mode app (or reinstall). Plan for this.
 
 **Pairing** ties one TV to your Mac. Open Spritz Receiver on the TV; it looks for Spritz on your network and shows a **4-digit code**. Enter that code in Spritz on your Mac (**Devices**, on the home screen or in the cast menu). You type on the Mac, never on the TV. The code counts down and refreshes itself every five minutes. Five wrong tries use a code up, and the TV shows a new one by itself; it does that twice, then you choose **Get a new code** on the TV. From the TV's idle screen, **Pair again** gets a fresh credential and **Change Mac** points the TV at a different Mac. Revoking a TV is done from the Mac (**Forget**). After Forget the TV says the Mac no longer accepts it and waits; choose **Get a new code** on the TV to pair again.
@@ -174,11 +174,13 @@ Spritz Receiver is a small web app that runs on an LG webOS TV and plays what yo
 
 **Receiver 0.6.1 (with Spritz 2.0.0-rc.19)** is a redesign of the TV app's screens plus fixes; the connection between Mac and TV is unchanged, so rc.19 and 0.6.1 each work with the other's previous version and the update order does not matter. **Devices** does not flag a 0.6.0 TV.
 
+**Receiver 0.7.0 (with Spritz 2.0.0-rc.21)** is a new TV app in most of what you see: a home screen with the films played on that TV, a new player with a panel each for subtitles, audio, episodes and settings, subtitle size, colours and timing from the remote, and a clear answer to everything you ask of the Mac. The connection between Mac and TV still works with the other's previous version, but most of the new TV features need rc.21 on the Mac too, so **update both**. **Devices** flags a TV that is still on 0.6.x.
+
 **Updating the receiver over an installed copy keeps its pairing** (checked going from 0.5.0 to 0.6.0). **Removing and reinstalling it, or a lapsed Developer Mode session, can change the TV's identity**, so you may have to pair again, and the Mac then lists the old entry as an offline duplicate (it shows when it was last seen). **Forget** the stale one. Developer Mode apps are removed when a session lapses, so expect this.
 
 **If the TV can't find your Mac:** it searches its own network first, then a short list of common home ranges (`192.168.1.x`, `192.168.0.x`, `10.0.0.x`, `10.0.1.x`). A TV on a guest network, a separate VLAN, or an unusual range won't find the Mac. Put both on the same network. If the search finds nothing (it can take about a minute), the TV shows **Can't find Spritz** with a box for the Mac's address, which Spritz shows under **Devices**.
 
-**Where it has been tested:** one TV (LG 55NANO80T6A). Receiver 0.3.2 was exercised on it (webOS firmware 33.31.61) for the search, typed-address, pairing, code-refresh and pair-again flows, and for playing a local file and a streaming torrent with audio and subtitles switched from both the Mac and the TV's own menu. Receiver 0.4.0 was checked on the same TV on webOS 24 (firmware 33.31.75): pairing from the Mac's code field, the start and end times on screen, the launcher icon and launch screen, and a cast started at a position that used to freeze. Receiver 0.5.0 was checked on the same TV with a torrent MP4 carrying two embedded subtitle tracks: both appeared in the TV's menu and showed the right lines after seeking. Receiver 0.6.0 was checked on the same TV with the packaged rc.18: installed over 0.5.0 it kept the pairing, refused rc.17 with *Update Spritz on your Mac*, reconnected to rc.18 without a code, and after **Forget** paired again through *Get a new code*. This was driven over the TV's web inspector and the Mac, not by a person holding the remote. Other models and webOS versions are untested. Receiver and Mac app versions are meant to be used together: **Devices** shows the receiver's version and flags a TV running an older one, but the Mac app does not update it for you.
+**Where it has been tested:** one TV (LG 55NANO80T6A). Receiver 0.3.2 was exercised on it (webOS firmware 33.31.61) for the search, typed-address, pairing, code-refresh and pair-again flows, and for playing a local file and a streaming torrent with audio and subtitles switched from both the Mac and the TV's own menu. Receiver 0.4.0 was checked on the same TV on webOS 24 (firmware 33.31.75): pairing from the Mac's code field, the start and end times on screen, the launcher icon and launch screen, and a cast started at a position that used to freeze. Receiver 0.5.0 was checked on the same TV with a torrent MP4 carrying two embedded subtitle tracks: both appeared in the TV's menu and showed the right lines after seeking. Receiver 0.6.0 was checked on the same TV with the packaged rc.18: installed over 0.5.0 it kept the pairing, refused rc.17 with *Update Spritz on your Mac*, reconnected to rc.18 without a code, and after **Forget** paired again through *Get a new code*. This was driven over the TV's web inspector and the Mac, not by a person holding the remote. Receiver 0.6.1 was checked with the packaged rc.19 and again with an unreleased rc.20 build: start, resume, switching audio and subtitles, resuming a torrent, and Stop; switching the TV off mid-film was checked on a development build. Other models and webOS versions are untested. Receiver and Mac app versions are meant to be used together: **Devices** shows the receiver's version and flags a TV running an older one, but the Mac app does not update it for you.
 
 ## Acceptable use
 
@@ -216,13 +218,22 @@ live. That responsibility is not transferred by this notice — see
 - That picture, sound and subtitles stay **aligned by eye** over a full film. Automated checks read the TV's own player state; they cannot see or hear.
 - The **first-launch steps** above, on a Mac that has never run Spritz. (A fresh profile and the steps for a quarantined download were checked for rc.19, but on a Mac that had run Spritz before.)
 - **AirPlay** reported "Cannot Decode" once, the first time it was started partway through a film; starting it again worked. Not understood.
+- **DLNA seeking inside a torrent on a busy public swarm.** It was tested against a single local source at 1 and 5 MB/s.
 
+**Finishing a film or an episode**
 - **A film counts as finished once its credits start.** Your Mac works that out from the file itself (its subtitle timing, then the first cut to black), once the whole file is there; nothing is sent anywhere. When it can't tell, for example without subtitles or on a network drive, the last tenth counts instead, at most 5 minutes.
 - **A *Next episode* button comes up when the credits start** (*Play next* when the next film is in your queue). In the Spritz TV app it is on the TV: press OK. Everywhere else it is on the Mac, beside *Stop* while you cast. Nothing starts by itself before Up Next at the very end. When the credits can't be found, the button comes up for about the last minute.
-- **On Google Cast, AirPlay and DLNA, Up Next and *Still watching?* show on the Mac only.** On the Spritz TV app they show on both. Keys pressed on the TV remote during a film don't count as activity for *Still watching?*.
-- **When casting starts or AirPlay hands over**, the TV can start a few seconds before where you were. **DLNA** casts can start from the beginning.
+
+**Casting**
+- **On Google Cast, AirPlay and DLNA, Up Next and *Still watching?* show on the Mac only.** On the Spritz TV app they show on both. Keys pressed on the TV remote count as activity for *Still watching?* in the Spritz TV app only.
+- **When casting starts or AirPlay hands over**, the TV can start a few seconds before where you were.
+- **AirPlay, resuming a torrent partway through:** the TV waits while Spritz prepares the film from the beginning up to your place (about a minute at 5 MB/s), and it can then start about 25 seconds early. Local files are not affected.
+- **Spritz TV app, resuming a torrent without Get ready for Resume:** Resume takes about half a minute on a cold torrent, and positions and subtitles can be a few seconds early for that film if its start couldn't be found in time.
 - **Google Cast:** the LG sometimes closes Spritz's Cast connection mid-film. Spritz reconnects, which can restart the picture once or twice at the same spot.
 - **Holding an arrow key on the TV remote** jumps once when you let go, but on a busy TV it can jump once or twice more on the way.
+- **A torrent that stops downloading during a Google Cast cast** leaves the TV waiting with no message; Spritz does not say it is waiting for data. (The Spritz TV app shows a waiting card since receiver 0.7.0.)
+- **DLNA, torrents: pressing Home on the TV** leaves the Mac on *casting*. Press Stop on the Mac. (For local files the film comes back to the Mac.)
+- **A subtitle file added while a film is on AirPlay** is not offered on the TV; subtitles inside the film are. Add the file before you start AirPlay.
 - **A Mac on Wi-Fi and Ethernet at once** can hand a TV an address it cannot reach. Use one connection.
 - **A season pack larger than your free disk space** can stop partway: episodes already watched stay on disk until you close the torrent.
 
@@ -233,7 +244,7 @@ live. That responsibility is not transferred by this notice — see
 - **DLNA is the reliable 4K path** — the original file is streamed untouched and the TV decodes it natively (4K HEVC / HDR10 / HDR10+).
 - **Chromecast** does native 4K HEVC + HDR10 on capable TVs.
 - **AirPlay is 1080p H.264 / SDR only** — 4K/HDR is converted down. HDR is now properly tone-mapped rather than simply flattened (the bundled ffmpeg is built with `zscale`/`tonemap`), but DLNA remains the better route for 4K HDR because it re-encodes nothing at all.
-- **Dolby Vision is not passed through**, and some 4K DV files are still rejected by strict DLNA TVs ("file cannot be recognized") — being worked on.
+- **Dolby Vision:** DLNA sends the Dolby Vision layer untouched, and some strict DLNA TVs reject such files ("file cannot be recognized"); use Google Cast for those, which plays the HDR10 base layer. AirPlay converts Dolby Vision to SDR.
 
 **Audio and subtitle switching** — tested on an LG NANO80T6A with local 1080p and 4K files and a streaming torrent, from the Mac and, where the route allows it, from the TV:
 
@@ -244,12 +255,12 @@ live. That responsibility is not transferred by this notice — see
 | Google Cast | yes (re-casts) | not applicable |
 | DLNA | no: the TV plays the original file, so use its remote | yes (the TV's own menus) |
 
-On a torrent that is still downloading, subtitles, seeks and track changes only reach what has downloaded so far, and AirPlay takes about 40 seconds to become ready on a slow torrent.
+On a torrent that is still downloading, subtitles, seeks and track changes only reach what has downloaded so far, and AirPlay takes about 40 seconds to become ready on a slow torrent. Since rc.21 a DLNA TV can also seek inside a torrent that is still downloading; if a TV has trouble with that, quit Spritz and start it from Terminal with `SPRITZ_TORRENT_SEEK=0 /Applications/Spritz.app/Contents/MacOS/Spritz` to turn it off for that session.
 
 **Subtitles** — embedded text subtitles and external SRT work well. Image-based subtitles (PGS/VOBSUB) and styled ASS can now be burned into the picture when a receiver can't render them (the bundled ffmpeg is built with `libass`), though this path is newer and less exercised than the rest. The subtitle toggle can still drop on some cast sessions, and OpenSubtitles lookup is best-effort.
 
 **Torrent streaming** — usually starts fine but can occasionally need a retry; 4K-over-torrent at marginal bandwidth will rebuffer.
-- **Private torrents are also announced to Spritz's own list of public trackers**, not only to the trackers inside the torrent. A private tracker may treat that as a rule violation, and it tells those public trackers that you have the torrent. Until this is fixed, don't use Spritz for private-tracker torrents.
+- **Private torrents (since rc.21):** a `.torrent` file flagged private is announced only to the trackers inside it; Spritz's own list of public trackers, the DHT and peer exchange are left out. A **magnet link** carries no private flag, so Spritz cannot tell until the torrent's details arrive, and by then it has also asked its public trackers. Open private torrents from their `.torrent` file. Local network discovery (LSD) stays on for all torrents; it does not leave your network.
 
 Bug reports and PRs welcome.
 
@@ -257,7 +268,8 @@ Bug reports and PRs welcome.
 
 - macOS 27+ on Apple Silicon (arm64)
 - [Node.js](https://nodejs.org) 22+ and npm (the test runner's file pattern needs Node 21 or newer; CI uses 22)
-- [Homebrew](https://brew.sh) — to provide `libmpv` and `ffmpeg`
+- [Homebrew](https://brew.sh) — to provide `libmpv`, `ffmpeg` and `yt-dlp`
+- To package a `.dmg` as well: LG's webOS CLI (`npm i -g @webos-tools/cli`, for the TV app's `.ipk`) and the standalone `yt-dlp_macos` binary (see [Packaging](#packaging))
 
 ## Build & run from source
 
@@ -275,7 +287,7 @@ git clone https://github.com/Oolab-labs/spritz.git
 cd spritz
 
 # 2. Media libraries and build tools
-brew install mpv ffmpeg nasm pkg-config
+brew install mpv ffmpeg yt-dlp nasm pkg-config
 
 # 3. JS dependencies. npm 11.19 and later skip packages' install scripts by default,
 #    which leaves Electron's binary undownloaded; fetch it explicitly.
@@ -341,7 +353,8 @@ libraries a macOS media player has no use for.
 Put the result in `bin/` at the repository root. That directory is deliberately not in
 git — it holds build outputs, not source — and `npm run dist` copies it to
 `Contents/Resources/bin/`, which is where the app looks at runtime. When running from
-source instead, put it ahead of Homebrew on `PATH`. `npm test` includes
+source (`npm start`) the app ignores `bin/` and `PATH` and uses Homebrew's
+`/opt/homebrew/bin/ffmpeg`, so test a custom ffmpeg in a packaged build. `npm test` includes
 `test/ffmpeg-capabilities.test.js`, which asserts the filters are present and that no
 `/opt/homebrew` path survived relocation; run it to confirm the build is good.
 
@@ -398,12 +411,17 @@ rediscover it by SSDP.
 ### Packaging
 
 To produce a distributable `.app`/`.dmg`: `npm run dist` (electron-builder is a dev
-dependency). That runs `build/preflight-dist.js` first, which
+dependency). Before it starts, put the standalone [`yt-dlp_macos`](https://github.com/yt-dlp/yt-dlp/releases)
+binary at `bin/yt-dlp` (`chmod +x`, and check it against the release's `SHA2-256SUMS`), and install
+LG's webOS CLI (`npm i -g @webos-tools/cli`). `npm run dist` then packages the TV app
+(`build/package-receiver.js`, which needs `ares-package`), collects the licences, and runs
+`build/preflight-dist.js`, which
 refuses to package a tree that would produce an app only this machine can run — no
 `bin/ffmpeg`, an addon still linked to `/opt/homebrew`, missing entitlements. Each
 refusal names the command that fixes it. It exists because none of those failures are
 visible at build time: electron-builder will cheerfully produce a `.dmg` with no ffmpeg in
-it, and the result works perfectly until someone else opens it. If you redistribute a build bundling the GPL
+it, and the result works perfectly until someone else opens it. After electron-builder,
+`build/verify-package.js` checks the finished app. If you redistribute a build bundling the GPL
 `ffmpeg`/`libmpv` binaries, you must also carry the corresponding-source offer described
 under [License](#license).
 
@@ -414,11 +432,13 @@ Gatekeeper prompt (see [Install](#install)). A friction-free release needs an Ap
 Developer account ($99/yr):
 
 1. Install your **Developer ID Application** certificate in the login keychain.
-2. Enable notarization in `package.json` → `build.mac`: `"notarize": { "teamId": "<TEAMID>" }`.
+2. In `package.json` → `build.mac`, replace `"identity": "-"` (which forces ad-hoc signing) with
+   your certificate's name, e.g. `"identity": "Your Name (TEAMID)"`, and add `"notarize": true`.
 3. Export credentials and build:
    ```sh
    export APPLE_ID="you@example.com"
    export APPLE_APP_SPECIFIC_PASSWORD="xxxx-xxxx-xxxx-xxxx"   # appleid.apple.com → App-Specific Passwords
+   export APPLE_TEAM_ID="<TEAMID>"
    npm run dist
    ```
 4. Publish to a GitHub pre-release (don't commit the artifacts to the repo). Tag the commit
@@ -427,13 +447,21 @@ Developer account ($99/yr):
    [GPL binaries and corresponding source](#gpl-binaries-and-corresponding-source)) and
    `SHA256SUMS`; use `RELEASE-NOTES-v<version>.md` as the notes:
    ```sh
-   V=2.0.0-rc.19
+   V=2.0.0-rc.21
    gh release create v$V --target <build-commit> --prerelease --title "Spritz $V" \
      --notes-file RELEASE-NOTES-v$V.md \
      dist/Spritz-$V-arm64.dmg dist/Spritz-$V-arm64-mac.zip \
      dist-receiver/com.spritz.receiver_<receiver-version>_all.ipk \
      Spritz-$V-corresponding-source.tar SHA256SUMS
    ```
+   No script makes the last two files. **The corresponding-source tar** is a folder named
+   `Spritz-<version>-corresponding-source/` holding `archives/` (the upstream source release of
+   every GPL and LGPL component at the bundled version), `formulae/` (the Homebrew recipe each
+   was built from), a `README.md` index and a `SHA256SUMS`, packed with `tar -cf`. If every
+   bundled binary is byte-identical to the previous release's (compare them ignoring code
+   signatures), reuse the previous tar under the new name and say so in its index.
+   **`SHA256SUMS`** is `shasum -a 256` over the other four files, run in the folder that holds them.
+
    Only the current version's notes file stays in the repo. Once `gh release view v<previous>
    --json body` shows the previous release's notes are published, delete its
    `RELEASE-NOTES-v<previous>.md`; the release page keeps the history.
@@ -453,16 +481,16 @@ Each release attaches **`Spritz-<version>-corresponding-source.tar`**: the sourc
 
 Spritz combines and (in packaged builds) distributes GPL-licensed media components —
 **FFmpeg** built with the GPL encoders x264/x265, and **libmpv** linked against
-`libass` and the GPL `librubberband`. In accordance with the GNU GPL, the complete
-corresponding source for these components is available from the upstream projects:
+`libass` and the GPL `librubberband`. The tar attached to each release is the complete corresponding source; the projects
+themselves live here:
 
 - FFmpeg 8.1.1 — https://git.ffmpeg.org/ffmpeg.git (tag `n8.1.1`)
   - x264 — https://code.videolan.org/videolan/x264
-  - x265 — https://bitbucket.org/multicoreware/x265_git
+  - x265 — https://bitbucket.org/multicoreware/x265_git/src/master/
 - mpv / libmpv 0.41.0 — https://github.com/mpv-player/mpv (Homebrew `mpv` formula)
 
 This repository is source-only: those binaries and the compiled `*.node` addons are
-not committed. Build them from the upstream sources above. If you redistribute a
+not committed. Build them as described under [Build & run from source](#build--run-from-source). If you redistribute a
 compiled build of Spritz (e.g. a `.dmg`) that contains these binaries, you must
 accompany it with the same offer of corresponding source.
 
@@ -490,11 +518,11 @@ please open an issue and we will respond promptly.
 ## A note on Soda Player
 
 Spritz is an independent project, written in the spirit of the classic **Soda
-Player**. Spritz is **not affiliated with, endorsed by, sponsored by, or derived
-from Soda Player or Rocketeer Studios Limited**, and contains **no Soda Player source
-code or assets** — all Spritz code and artwork is original. Any similarity is limited
-to commonly-understood protocols and techniques (e.g. mDNS/eureka Cast discovery,
-DLNA/UPnP control), which are not protectable expression.
+Player**. Spritz is **not affiliated with, endorsed by or sponsored by Soda Player or
+Rocketeer Studios Limited**, and contains **no Soda Player source code or assets** — all
+Spritz code and artwork is original. Soda Player's observable behaviour (for example
+timeouts and which ffmpeg options it uses) was studied while building Spritz, and some
+of Spritz's choices follow from it.
 
 "Soda Player" and all other product names, logos, and brands referenced here are the
 property of their respective owners and are used for identification purposes only.

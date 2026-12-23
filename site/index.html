@@ -30,7 +30,7 @@
 
 <main>
   <div class="wrap intro">
-    <p class="meta"><span id="version">2.0.0-rc.19</span><span>macOS 27+</span><span>Apple Silicon</span><span>GPL-3.0</span></p>
+    <p class="meta"><span id="version">2.0.0-rc.21</span><span>macOS 27+</span><span>Apple Silicon</span><span>GPL-3.0</span></p>
     <h1>A Mac media player that gets your film onto the TV at the best quality the TV can take.</h1>
     <p class="lede">Spritz plays almost any video file on your Mac. When you send it to a TV, it checks what the file contains and what the TV can decode, then sends the original wherever it can and converts only the parts the TV can't handle.</p>
     <div class="actions">
@@ -84,7 +84,7 @@
           </tbody>
         </table>
       </div>
-      <p class="table-note col">Dolby Vision is not passed through; DV films play as their HDR10 base layer. Spritz Receiver isn't in the LG Content Store and is installed as a developer app. <a href="https://github.com/Oolab-labs/spritz#spritz-receiver-for-lg-webos">How to install it</a>.</p>
+      <p class="table-note col">Google Cast plays Dolby Vision films as their HDR10 base layer; DLNA sends the file untouched, so it depends on the TV. Spritz Receiver isn't in the LG Content Store and is installed as a developer app. <a href="https://github.com/Oolab-labs/spritz#spritz-receiver-for-lg-webos">How to install it</a>.</p>
     </div>
   </section>
 
@@ -106,7 +106,7 @@
   <section id="privacy">
     <div class="wrap"><div class="col">
       <h2>What leaves your Mac</h2>
-      <p>There's no account and no telemetry, and nothing is uploaded. Casting goes over your home network, never through the internet. Spritz contacts GitHub only when you choose <b>Help → Check for Updates…</b>, and it never checks or downloads anything on its own.</p>
+      <p>There's no account and no telemetry, and your own files are never uploaded. A torrent works as in any torrent app: while it is open, the parts you have are also sent to other people sharing it. Casting goes over your home network, never through the internet. Spritz contacts GitHub only when you choose <b>Help → Check for Updates…</b>, and it never checks or downloads anything on its own.</p>
       <p class="muted">Features you start yourself, such as an OpenSubtitles search or a yt-dlp link, connect to those services when you use them.</p>
     </div></div>
   </section>
@@ -138,7 +138,7 @@
       <ul class="limits">
         <li><b>Not notarized</b><span>macOS asks you to approve the first launch. See Install above.</span></li>
         <li><b>AirPlay is 1080p</b><span>4K and HDR are converted down. Use DLNA for 4K HDR.</span></li>
-        <li><b>Dolby Vision</b><span>Not passed through. Some strict DLNA TVs still reject 4K DV files.</span></li>
+        <li><b>Dolby Vision</b><span>Google Cast plays the HDR10 base layer. DLNA sends it untouched, and some strict TVs reject such files.</span></li>
         <li><b>Google Cast</b><span>Seeking or switching tracks re-casts from the nearest keyframe and can rewind a few seconds. Only one Chromecast TV has been tested.</span></li>
         <li><b>Other TVs</b><span>Anything other than the LG above is untested. Bug reports with your TV model help a lot.</span></li>
       </ul>
