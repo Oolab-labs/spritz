@@ -45,7 +45,7 @@ function fixture() {
     stop() {},
     home: el(false), player: el(true), torrentStatus: el(true), torrentModal: el(true), torrentFileList: el(false), playerTitle: el(false),
     controls: el(false), $: () => null,
-    document: { createElement: () => ({ dataset: {}, addEventListener() {}, textContent: '' }), createTextNode: () => ({}) },
+    document: { createElement: () => ({ dataset: {}, addEventListener() {}, appendChild() {}, textContent: '' }), createTextNode: () => ({}) },
     soda: {
       power: { block() {} },
       player: { load() {}, openSite() {}, onNotice: on('notice') },
