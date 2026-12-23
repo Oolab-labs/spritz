@@ -121,7 +121,7 @@ function bridge() {
 }
 function mainProcess(vpn = false) {
   const js = read('main/main.js'), at = js.indexOf('  let resumePrefetch = '), on = {}, picked = [];
-  const ctx = { ipcMain: { on: (name, fn) => { on[name] = fn; } }, vpnStatus: () => ({ active: vpn }), torrent: { dropPrefetch() {}, selectFile: (...a) => picked.push(a) } };
+  const ctx = { ipcMain: { on: (name, fn) => { on[name] = fn; } }, vpnStatus: () => ({ active: vpn }), notYetCastable() {}, torrent: { dropPrefetch() {}, selectFile: (...a) => picked.push(a) } };
   vm.runInNewContext(js.slice(at, js.indexOf('\n  });\n', at) + 7) + js.match(/\n  ipcMain\.on\('torrent:selectFile'[^\n]*/)[0] +
     '\nthis.may = (' + js.match(/require\('\.\/torrent'\)\(torrentSend, (\{[^\n]*\})\);/)[1] + ').mayFetchAhead;', ctx);
   return { may: () => ctx.may(), hear: ([name, payload]) => on[name](null, payload), picked };

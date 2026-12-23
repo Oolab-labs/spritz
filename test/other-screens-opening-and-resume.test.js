@@ -1,0 +1,133 @@
+'use strict';
+// Google Cast, DLNA and AirPlay, for two faults first fixed for the Spritz TV app (2026-12-23):
+//  - a TV picked while a film was still opening was sent the film that had been open before (the main process sends
+//    what mpv holds, and mpv gets a torrent or a site link only once it has one);
+//  - an episode already begun, handed on to the TV the last one played on, started at 0:00, and the TV's first save
+//    wrote over its place. The hand-over went as soon as a stream could be made, before the saved place was read.
+// The hand-over now waits until the film has opened and its place is decided. The whole window runs; the test is mpv,
+// the main process, the TVs and the viewer.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { macWindow } = require('./helpers/mac-window');
+
+const LONG = 3000, CREDITS = 2800, PLACE = 1200, HOST = '10.0.0.5', DLNA = 'http://tv/d.xml';
+const E1 = '/Show/Show.S01E01.mkv', E2 = '/Show/Show.S01E02.mkv', FOLDER = [E1, E2], MAGNET = 'magnet:?xt=urn:btih:abc&dn=Slow';
+async function mac(over) {
+  const m = macWindow(Object.assign({ 'history.recents': () => [], 'receiver.list': () => [], 'receiver.pending': () => [], 'credits.at': () => CREDITS,
+    'fsSiblings': (p) => { const i = FOLDER.indexOf(p); return { dir: '/Show', files: FOLDER.map((f) => f.slice(6)), index: i, next: FOLDER[i + 1] || null }; } }, over));
+  await m.settle();
+  await m.emit('cast.onEvent', { type: 'devices', devices: [{ name: 'Cast TV', host: HOST }] });
+  await m.emit('dlna.onEvent', { type: 'devices', devices: [{ name: 'Dlna TV', location: DLNA }] });
+  return m;
+}
+const mpv = (m, name, value) => m.emit('player.onEvent', { type: 'property-change', name, value });
+const castable = (m, on = true) => m.emit('airplay.onEvent', { type: 'castable', castable: on });
+// mpv has opened what the window asked for; the main process withdrew the old film's stream when it was asked to.
+async function loaded(m) { await m.settle(); await castable(m, false); await m.emit('player.onEvent', { type: 'file-loaded' }); await mpv(m, 'duration', LONG); await mpv(m, 'time-pos', 0); await mpv(m, 'pause', false); }
+async function open(m, src) { m.run('routeSource(' + JSON.stringify(src) + ')'); await m.settle(); }
+async function playing(src, over) { const m = await mac(over); await open(m, src); await loaded(m); await castable(m); return m; }
+const pick = (m, name) => m.click(m.el('menu-cast').querySelectorAll('li.cast-dev').find((li) => li.textContent.includes(name)));
+const torrentReady = async (m) => { await m.emit('torrent.onMetadata', { files: [{ index: 0, name: 'Slow.mkv', length: 1e9, playable: true }] }); await m.emit('torrent.onReady', { url: 'http://127.0.0.1:1/0' }); };
+const message = (m) => m.el('toast').textContent;
+const SCREENS = {
+  'Google Cast': { row: 'Cast TV', sent: (m) => m.calls('cast.load'), to: HOST,
+    start: (m) => m.emit('cast.onEvent', { type: 'started', host: HOST }), clock: (m, cur) => m.emit('cast.onEvent', { type: 'status', cur, dur: LONG }), left: (m) => m.emit('cast.onEvent', { type: 'stopped' }) },
+  DLNA: { row: 'Dlna TV', sent: (m) => m.calls('dlna.load'), to: DLNA,
+    start: (m) => m.emit('dlna.onEvent', { type: 'started', location: DLNA }), clock: (m, cur) => m.emit('dlna.onEvent', { type: 'status', cur, dur: LONG }), left: (m) => m.emit('dlna.onEvent', { type: 'stopped' }) }
+};
+
+const onward = async (m, c) => { await mpv(m, 'time-pos', 60); await c.start(m); await c.clock(m, CREDITS + 5); m.forget(); await m.click(m.el('cast-next')); await c.left(m); };
+// ---- picked while a film is still opening
+for (const [name, c] of Object.entries(SCREENS)) {
+  test(name + ', picked while a torrent is still looking for its film: it gets that film once it has opened', async () => {
+    const m = await playing('/Before.mkv'); await open(m, MAGNET); m.forget();
+    await pick(m, c.row);
+    assert.deepEqual(c.sent(m), [], 'nothing yet: mpv still has the film before');
+    assert.equal(message(m), 'It will play on ' + c.row + ' as soon as it has opened');
+    await castable(m); assert.deepEqual(c.sent(m), [], 'a stream for the film before is no reason to go');
+    await torrentReady(m); await loaded(m); assert.deepEqual(c.sent(m), [], 'open, but no stream can be made yet');
+    await castable(m); assert.deepEqual(c.sent(m), [[c.to]]);
+    await castable(m); assert.deepEqual(c.sent(m), [[c.to]], 'once');
+  });
+
+  test(name + ', a film that is open, or a file the main process already has, goes at once, as before', async () => {
+    const m = await playing('/Film.mkv'); m.forget(); await pick(m, c.row);
+    assert.deepEqual(c.sent(m), [[c.to]]);
+    const n = await playing('/Before.mkv'); await open(n, '/Film.mkv'); n.forget(); await pick(n, c.row); // not loaded yet, but asked for
+    assert.deepEqual(c.sent(n), [[c.to]]); assert.equal(message(n), '');
+  });
+
+  test(name + ', the next film goes on before the Mac\'s own player has opened it', async () => {
+    const m = await playing(E1); await onward(m, c); await m.settle(); await castable(m, false); await castable(m);
+    assert.deepEqual(c.sent(m), [[c.to]]);
+  });
+
+  test(name + ', stopped before it was ready: nothing goes to the TV, then or with a later film', async () => {
+    const m = await playing('/Before.mkv'); await open(m, MAGNET); await pick(m, c.row); m.forget();
+    m.run('stop()'); await m.settle(); await open(m, '/Later.mkv'); await loaded(m); await castable(m);
+    assert.deepEqual(c.sent(m), []);
+  });
+
+  test(name + ', picked while it opens, a film with a saved place starts there', async () => {
+    const m = await playing('/Before.mkv', { 'history.get': (k) => k === MAGNET ? { pos: PLACE, dur: LONG } : null });
+    await open(m, MAGNET); m.forget(); await pick(m, c.row); await torrentReady(m); await loaded(m); await castable(m);
+    assert.deepEqual(c.sent(m), [[c.to, PLACE]]);
+    assert.deepEqual(m.calls('player.seek'), [[PLACE]], 'and the Mac is at the same place');
+  });
+}
+
+test('a torrent that then fails to open leaves no TV waiting: the next film opened is not sent there', async () => {
+  for (const c of Object.values(SCREENS)) {
+    const m = await playing('/Before.mkv'); await open(m, MAGNET); await pick(m, c.row); m.forget();
+    await torrentReady(m); await m.emit('player.onEvent', { type: 'end-file', reason: 2 }); await m.emit('player.onEvent', { type: 'end-file', reason: 4 });
+    m.run("routeSource('/Later.mkv', false, { autoNext: true })"); await loaded(m); await castable(m);
+    assert.deepEqual(c.sent(m), [], c.row);
+  }
+});
+
+test('a Spritz TV picked after Google Cast, both while it opens: only the last one gets it', async () => {
+  const TV = { id: 'lg', name: 'LG', status: 'online' };
+  const m = await mac({ 'receiver.list': () => [TV], 'receiver.play': () => ({ ok: true, mediaId: 'm1' }), 'receiver.command': () => ({ ok: true }) });
+  await m.emit('receiver.onEvent', { type: 'targets', targets: [TV] });
+  await open(m, MAGNET); await pick(m, 'Cast TV'); await m.click(m.el('receiver-list').children.find((li) => li.textContent.includes('LG'))); m.forget();
+  await torrentReady(m); await loaded(m); await castable(m);
+  assert.deepEqual([m.calls('cast.load'), m.calls('receiver.play').map(([id]) => id)], [[], ['lg']]);
+});
+
+// ---- an episode already begun, handed on to the same TV
+for (const [name, c] of Object.entries(SCREENS)) {
+  test(name + ', Next episode to one already begun: the TV is sent its place', async () => {
+    const m = await playing(E1, { 'history.get': (k) => k === E2 ? { pos: PLACE, dur: LONG } : null }); await onward(m, c);
+    await loaded(m); await castable(m);
+    assert.equal(m.run('currentKey'), E2);
+    assert.deepEqual(c.sent(m), [[c.to, PLACE]]);
+    assert.deepEqual(m.calls('player.seek'), [[PLACE]], 'the Mac is at the same place, for when it comes back');
+    assert.equal(m.el('resume-btn').classList.contains('hidden'), true, 'no offer on a screen nobody is watching');
+  });
+
+  test(name + ', a stream that is ready before the saved place has been read: the hand-over waits for the place', async () => {
+    let answer; const read = new Promise((done) => { answer = done; });
+    const m = await playing(E1, { 'history.get': (k) => k === E2 ? read : null }); await onward(m, c);
+    await loaded(m); await castable(m);
+    assert.deepEqual(c.sent(m), [], 'not before the place is known');
+    answer({ pos: PLACE, dur: LONG }); await m.settle();
+    assert.deepEqual(c.sent(m), [[c.to, PLACE]]);
+  });
+
+  test(name + ', an episode that is new, over, or barely begun starts from the beginning, as before', async () => {
+    for (const entry of [null, { pos: 2800, dur: LONG, finished: 'known' }, { pos: 2750, dur: LONG, finished: 'guess' }, { pos: 12, dur: LONG }]) {
+      const m = await playing(E1, { 'history.get': (k) => k === E2 ? entry : null }); await onward(m, c);
+      await loaded(m); await castable(m);
+      assert.deepEqual([c.sent(m), m.calls('player.seek')], [[[c.to]], []], JSON.stringify(entry));
+    }
+  });
+}
+
+test('AirPlay, Next episode to one already begun: the Mac goes to its place before the TV takes it', async () => {
+  const m = await playing(E1, { 'history.get': (k) => k === E2 ? { pos: PLACE, dur: LONG } : null });
+  await mpv(m, 'time-pos', 60); await m.emit('airplay.onEvent', { type: 'external', active: true }); await m.emit('airplay.onEvent', { type: 'time', cur: CREDITS + 5, dur: LONG });
+  m.forget(); await m.click(m.el('cast-next')); await m.emit('airplay.onEvent', { type: 'external', active: false });
+  await m.settle(); await m.emit('player.onEvent', { type: 'file-loaded' }); await mpv(m, 'duration', LONG); await castable(m);
+  const order = m.log.map((c) => c[0]).filter((n) => n === 'player.seek' || n === 'airplay.rejoin');
+  assert.deepEqual(order, ['player.seek', 'airplay.rejoin']); assert.deepEqual(m.calls('player.seek'), [[PLACE]]);
+});

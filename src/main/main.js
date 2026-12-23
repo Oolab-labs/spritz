@@ -939,7 +939,7 @@ if (!gotLock) {
   });
 
   ipcMain.on('dlna:discover', (_e, opts) => { try { dlna.startDiscovery({ retry: !!(opts && opts.retry === true) }); } catch (e) { recordErr('dlna-discovery', e.message); } });
-  ipcMain.on('dlna:load', (_e, { location } = {}) => {
+  ipcMain.on('dlna:load', (_e, { location, startSec: resumeAt } = {}) => {
     if (!location) { send('dlna-event', { type: 'error', message: 'No DLNA device selected.' }); return; }
     // DLNA renderers (LG/Samsung/Sony webOS etc.) play direct seekable files, NOT HLS. For a local
     // file we serve the ORIGINAL untouched (no remux) — the LG decodes 4K HEVC/HDR MKV natively.
@@ -954,7 +954,7 @@ if (!gotLock) {
     const mediaDur = !wasCasting ? mpvDur() : 0;
     // Where the viewer is, read before teardown like every other route (doCastLoad, the receiver): the TV
     // starts at 0:00 and is sent here after Play. Kept in lastAvTime until the TV gets there.
-    const startSec = filmPos() || lastAvTime || 0;
+    const startSec = Number.isFinite(resumeAt) && resumeAt > 0 ? resumeAt : (filmPos() || lastAvTime || 0); // resumeAt: as cast:load
     beginCast();     // synchronously claim the engine ('pending') + tear down any current cast (Audit M4)
     const attempt = castAttempt; // stopped / re-picked / another engine since → this load is not ours to finish
     resolveDlna(mpvLastUrl, (durl) => {
@@ -2625,7 +2625,7 @@ if (!gotLock) {
     try { cast.setManualHosts(csv); } catch (e) {}
     try { dlna.setManualHosts(csv); } catch (e) {}
   });
-  ipcMain.on('cast:load', (_e, { host } = {}) => {
+  ipcMain.on('cast:load', (_e, { host, startSec: resumeAt } = {}) => {
     if (!host) { send('cast-event', { type: 'error', message: 'No TV selected.' }); return; }
     // Start from what discovery believes, then add what this receiver has actually been seen to
     // play. A device that demonstrably decoded 4K HEVC HDR should not be re-guessed as 1080p-only
@@ -2635,7 +2635,9 @@ if (!gotLock) {
     const caps = deviceMemory.profileFor(deviceMemory.keyFor({ id: discovered && discovered.id, label: discovered && discovered.label, host }), discovered);
     const gen = loadGen;
     const wasCasting = isCasting(); // coming from another cast → mpv is already stopped (resume on failure)
-    const startSec = filmPos() || lastAvTime || 0; // before beginCast, which lets go of a Spritz TV
+    // resumeAt: the place the window has just sent mpv to (an episode already begun, handed on to this TV); mpv's own
+    // clock is not there yet.
+    const startSec = Number.isFinite(resumeAt) && resumeAt > 0 ? resumeAt : (filmPos() || lastAvTime || 0); // before beginCast, which lets go of a Spritz TV
     captureTracks(); // capture language/subtitle from mpv while it may still be live (no-op if already casting)
     beginCast();     // synchronously claim the engine ('pending') + tear down any current cast (Audit M4)
     // A re-pick during a long resolve (a torrent's tail index can take 90 s; the watchdog says "Try again" at 45)
@@ -2896,8 +2898,12 @@ if (!gotLock) {
         .catch(() => {});
     } catch (e) {}
   }
-  ipcMain.on('torrent:add', (_e, { src } = {}) => { if (src) { torrentCancelDeferred = false; torrent.add(src); } });
-  ipcMain.on('torrent:selectFile', (_e, { index, next } = {}) => torrent.selectFile(index, next));
+  // A torrent, or another file of one, is asked for: until it is ready mpv and the AirPlay player hold the film before.
+  // Picked in macOS's own AirPlay menu meanwhile, that film went to the TV under the new title (2026-12-23). Not while
+  // a cast is live: the next episode follows it onto the TV, and player:load withdraws the old stream then.
+  const notYetCastable = () => { if (!isCasting()) setCastable(null); };
+  ipcMain.on('torrent:add', (_e, { src } = {}) => { if (src) { torrentCancelDeferred = false; notYetCastable(); torrent.add(src); } });
+  ipcMain.on('torrent:selectFile', (_e, { index, next } = {}) => { notYetCastable(); return torrent.selectFile(index, next); });
   ipcMain.on('torrent:cancel', () => {
     // NOT while a cast is live. This fires when the renderer returns to the home screen, and handing
     // off to AirPlay stops mpv — which the renderer reads as "playback ended" and goes home. So the

@@ -345,7 +345,7 @@ function showEnded() {
   advancing = false; tvAdvance = null; // not going on: a TV that finished the last file is let go
   releaseTvUpNext();
   if (filmOpening) tvRequest.end('open'); // it never opened
-  if (filmOpening && !resumeReady) receiverAdvanceId = null; // and no TV waits for it: the next film opened is not sent there unasked
+  if (filmOpening && !resumeReady) { receiverAdvanceId = castAdvanceHost = dlnaAdvanceRef = null; airplayAdvance = false; } // and no TV waits for it: the next film opened is not sent there unasked
   st.ended = true; filmOpening = false; showIcon('replay'); hideSpinner(); paintNext();
   controls.classList.remove('idle'); document.body.style.cursor = 'default';
   if (st.fs) soda.fullscreen.toggle();
@@ -567,10 +567,10 @@ async function maybeOfferResume() {
   if (fresh) return 0;
   if (!e || !e.pos || handBackNote && handBackNote.moving) return; // moving: it is at its place already, on its way to another screen
   const dur = e.dur || st.duration || 0; // its own length, saved with the place: st.duration can still be the film before's
-  // On its way to a Spritz TV (CH+, Episodes, Next episode, Up next) nobody sees an offer here, and the TV's saves would
+  // On its way to a TV (CH+, Episodes, Next episode, Up next; Google Cast, DLNA and AirPlay too) nobody sees an offer here, and the TV's saves would
   // write over the place: it starts there, as a card that said "Resume" does. Not in its credits, known or guessed: an
   // episode left with Next episode would come back at its end.
-  const going = !direct && typeof handOffTo === 'function' && !!handOffTo();
+  const going = !direct && (typeof handOffTo === 'function' && !!handOffTo() || typeof castGoing !== 'undefined' && (castGoing === key || !!(castAdvanceHost || dlnaAdvanceRef || airplayAdvance)));
   if (e.pos < 30 || (dur && e.pos > dur - 20) || (!direct && e.finished === 'known') || (going && e.finished)) return; // skip if near the start, the end, or in the credits
   if (direct || going) { soda.player.seek(e.pos); st.currentTime = e.pos; updateNowPlaying(); return e.pos; }
   resumeFloor = e.pos; // until the user answers (or seeks), playing from 0 must not overwrite this place
@@ -621,6 +621,7 @@ function open(src, opts) {
   home.classList.add('hidden'); player.classList.remove('hidden');
   showSpinner();
   replacingLive = mpvLive;
+  mpvAsked = currentKey;
   soda.player.load(src, { referer: opts && opts.referer, forReceiver: handOffTo() }); // optional Referer for hotlink-protected web links
   soda.power.block();
 }
@@ -1663,7 +1664,7 @@ function routeSource(src, fromQueue, opts) {
     home.classList.add('hidden'); player.classList.remove('hidden');
     showSpinner(); soda.power.block();
     replacingLive = mpvLive;
-    soda.player.openSite(s, { forReceiver: handOffTo() });
+    mpvAsked = currentKey; soda.player.openSite(s, { forReceiver: handOffTo() });
   } else {
     open(s, opts); // local file or direct media URL (opts.referer for protected web links)
   }
@@ -1762,7 +1763,7 @@ soda.torrent.onProgress((p) => {
 });
 // A pack's episode switch reaches mpv here, not through routeSource(): reset the language guards now, when
 // the next track list is this episode's, not at selectTorrentFile() while the last one still plays.
-soda.torrent.onReady(({ url }) => { if (torrentActive) { replacingLive = mpvLive; resetLangPrefForNewFile(); soda.player.load(url, { forReceiver: handOffTo() }); } }); // an episode switch replaces a live file
+soda.torrent.onReady(({ url }) => { if (torrentActive) { replacingLive = mpvLive; resetLangPrefForNewFile(); mpvAsked = currentKey; soda.player.load(url, { forReceiver: handOffTo() }); } }); // an episode switch replaces a live file
 soda.torrent.onWarning(({ message }) => { if (torrentActive) showTorrentNotice(message); });
 function torrentFailed({ message }) {
   if (!torrentActive) return;
@@ -1934,9 +1935,7 @@ soda.airplay.onEvent((ev) => {
       castable = !!ev.castable; refreshAir();
       // Auto-next while casting: the next episode just became castable → resume casting it to the same
       // TV without the user reopening the menu. Consumed once (cleared so a later load can't re-trigger).
-      if (castable && castAdvanceHost) { const h = castAdvanceHost; castAdvanceHost = null; showSpinner(); soda.cast.load(h); }
-      if (castable && dlnaAdvanceRef) { const r = dlnaAdvanceRef; dlnaAdvanceRef = null; showSpinner(); soda.dlna.load(r); }
-      if (castable && airplayAdvance) { airplayAdvance = false; soda.airplay.rejoin(); }
+      castAdvance();
       break;
     case 'external': if (ev.active) enterCasting(); else { if (engine === 'airplay') handBack(false); exitCasting(); } break;
     // Sent before 'external' when the handoff has to wait for the remux, so enterCasting reads it.
@@ -1973,6 +1972,36 @@ soda.airplay.onEvent((ev) => {
       break;
   }
 });
+// The film goes on to the TV the last one played on, or to one picked while it was still opening. Before 2026-12-23
+// `castable` alone decided, and two things went wrong. It can still be the stream of the film before (a torrent or a
+// site link has not reached the main process yet), which was then sent under the new title: so the main process must
+// have been asked for this film (mpvAsked). And an episode already begun was sent at 0:00, its place then written
+// over by the TV: so its saved place is read first, by the rule maybeOfferResume has for a film on its way to a TV.
+// It does not wait for the Mac's own player to open the film: an MP4 goes on before that. Google Cast and DLNA are
+// told the place; AirPlay starts where mpv is, so it has the place only if the Mac opened the film first.
+let mpvAsked = null;   // the film the main process was last asked to open
+let castPlace = null;  // { key, pending, at }: where the film that is going on resumes, if it does
+let castGoing = null;  // the film that went on: should it come back, the Mac resumes it without asking
+function castAdvance() {
+  if (!castable || mpvAsked !== currentKey || !(castAdvanceHost || dlnaAdvanceRef || airplayAdvance)) return;
+  const key = currentKey;
+  if (!castPlace || castPlace.key !== key) {
+    const read = castPlace = { key, pending: true, at: undefined };
+    Promise.resolve().then(() => soda.history.get(key)).catch(() => null).then((e) => {
+      if (castPlace !== read) return;
+      const dur = e && e.dur || 0;
+      read.pending = false; read.at = e && e.pos >= 30 && !(dur && e.pos > dur - 20) && !e.finished ? e.pos : undefined;
+      castAdvance();
+    });
+    return;
+  }
+  if (castPlace.pending) return; // it comes back here when it has answered
+  const at = typeof castPlace.at === 'number' ? [castPlace.at] : [];
+  castGoing = key; toastOver('tv-wait');
+  if (castAdvanceHost) { const h = castAdvanceHost; castAdvanceHost = null; showSpinner(); soda.cast.load(h, ...at); }
+  if (dlnaAdvanceRef) { const r = dlnaAdvanceRef; dlnaAdvanceRef = null; showSpinner(); soda.dlna.load(r, ...at); }
+  if (airplayAdvance) { airplayAdvance = false; soda.airplay.rejoin(); }
+}
 castStop.addEventListener('click', () => {
   if (engine === 'receiver') { leaveReceiver(true); return; }
   handBack(true);
@@ -2781,6 +2810,12 @@ function renderCastMenu() {
     li.appendChild(nm); li.appendChild(dt);
     if (d.tooltip) li.title = d.tooltip;
     li.addEventListener('click', () => {
+      if (typeof filmOpening !== 'undefined' && filmOpening && !resumeReady && mpvAsked !== currentKey) { // the main process still has the film before: this one goes there once it has it
+        closeMenus(); leaveReceiverForCast(); castAdvanceHost = dlnaAdvanceRef = null; airplayAdvance = false;
+        if (d.kind === 'dlna') dlnaAdvanceRef = d.ref; else castAdvanceHost = d.ref;
+        toast('It will play on ' + d.name + ' as soon as it has opened', 4000, 'info', 'tv-wait');
+        return;
+      }
       closeMenus(); leaveReceiverForCast(); showSpinner(); armCastWatchdog(d.name);
       if (d.kind === 'dlna') { armCastWatchdog(d.name, DLNA_WATCHDOG_MS); soda.dlna.load(d.ref); return; }
       lastCastAttempt = { name: d.name, host: d.host, hasDlna: !!dlnaRefForHost(d.host) };
