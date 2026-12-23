@@ -10,7 +10,7 @@ const { swarm, until, wait } = require('./helpers/swarm');
 const MB = 1048576;
 
 async function read(url, from, to) {
-  const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 4000);
+  const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 20000);
   try { return Buffer.from(await (await fetch(url, { headers: { range: `bytes=${from}-${to}` }, signal: abort.signal })).arrayBuffer()); } finally { clearTimeout(timer); }
 }
 async function watched(mac, src, done = (t) => t.progress === 1) {

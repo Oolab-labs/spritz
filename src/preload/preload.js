@@ -28,7 +28,7 @@ contextBridge.exposeInMainWorld('soda', {
     onlineSubtitles: (src, lang) => ipcRenderer.invoke('subtitle:online', { src, lang }), // OpenSubtitles → {ok, srt, name|error}
     setSubDelay: (n) => ipcRenderer.send('player:setProperty', { name: 'sub-delay', value: n }),
     setHwdec: (mode) => ipcRenderer.send('player:setProperty', { name: 'hwdec', value: mode }),
-    setShaders: (mode) => ipcRenderer.send('player:setShaders', { mode }), // Anime4K: 'A'|'B'|'C'|null
+    setShaders: (mode, say) => ipcRenderer.send('player:setShaders', { mode, say }), // Anime4K: 'A'|'B'|'C'|null; say: answer with a message
     setInterpolation: (on) => ipcRenderer.send('player:setInterpolation', { on }), // motion interpolation
     stat: () => ipcRenderer.invoke('player:stat'),
     mediaStats: () => ipcRenderer.invoke('player:mediaStats'), // stats overlay: codecs/bitrate/fps/drops

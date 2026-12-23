@@ -2513,11 +2513,10 @@ if (!gotLock) {
       mpvAddon.setProperty('video-sync', on ? 'display-resample' : 'audio');
       mpvAddon.setProperty('interpolation', !!on);
       if (on) mpvAddon.setProperty('tscale', 'oversample'); // low-ringing temporal scaler
-      send('toast', { message: on ? 'Motion interpolation on' : 'Motion interpolation off' });
     } catch (e) { console.error('[interpolation]', e.message); }
   });
 
-  ipcMain.on('player:setShaders', (_e, { mode } = {}) => {
+  ipcMain.on('player:setShaders', (_e, { mode, say } = {}) => {
     try {
       mpvAddon.command('change-list', 'glsl-shaders', 'clr', '');
       // Own-property lookup only: `mode` comes from the renderer, and a plain index would resolve
@@ -2527,9 +2526,9 @@ if (!gotLock) {
       const files = Object.prototype.hasOwnProperty.call(A4K_MODES, mode) ? A4K_MODES[mode] : null;
       if (files) files.forEach((f) => mpvAddon.command('change-list', 'glsl-shaders', 'append', path.join(SHADER_DIR, f)));
       // Informational, NOT fatal — must not go through player:notice, whose renderer handler
-      // stops playback 2.4s later (that channel is for unrecoverable load errors). Use a toast,
-      // same as setInterpolation above. This is why changing upscale mode killed playback.
-      send('toast', { message: files ? ('Anime4K · Mode ' + mode) : 'Upscaling off' });
+      // stops playback 2.4s later (that channel is for unrecoverable load errors). Use a toast.
+      // This is why changing upscale mode killed playback.
+      if (say) send('toast', { message: files ? ('Anime4K · Mode ' + mode) : 'Upscaling off' });
     } catch (e) { console.error('[shaders]', e.message); }
   });
   ipcMain.handle('player:mediaStats', () => { try { return mpvAddon.mediaStats(); } catch (e) { return null; } });

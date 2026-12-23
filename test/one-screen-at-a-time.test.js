@@ -20,7 +20,7 @@ const up = (m, id) => !m.el(id).classList.contains('hidden');
 const shown = (m) => ({
   casting: up(m, 'casting-overlay') ? m.el('casting-overlay').querySelector('.cast-text').textContent : null, controls: m.run('engine') === 'receiver' ? m.run('activeReceiver.id') : m.run('engine'),
   icon: m.run("icPlay.classList.contains('hidden')") ? 'pause' : 'play', paused: m.run('st.paused'), clock: m.run('curEl.textContent'), volume: !m.el('vol').disabled,
-  note: up(m, 'handback') ? m.el('handback-text').textContent : null, message: up(m, 'torrent-status') ? m.el('torrent-status').textContent : null, waiting: up(m, 'spinner'), resume: up(m, 'resume-btn')
+  note: up(m, 'handback') ? m.el('handback-text').textContent : null, message: m.el('toast').textContent || null, waiting: up(m, 'spinner'), resume: up(m, 'resume-btn')
 });
 const ON = (casting, controls, clock, more) => ({ casting, controls, icon: 'pause', paused: false, clock, volume: controls !== 'lounge', note: null, message: null, waiting: false, resume: false, ...more });
 const HERE_AT = (clock, more) => ({ casting: null, controls: 'mpv', icon: 'play', paused: true, clock, volume: true, note: null, message: null, waiting: false, resume: false, ...more });
@@ -85,7 +85,7 @@ const NOTE = 'The TV stopped. Paused here at 8:20.';
 for (const [what, name, refuse, message] of [
   ['no stream can be made for it', 'Google Cast', (m) => m.refuse('cast'), 'Cast: This source can’t be cast to this TV.'],
   ['no stream can be made for it', 'DLNA', (m) => m.refuse('dlna'), 'DLNA: This source can’t be cast to a DLNA TV (a still-downloading torrent isn’t a complete file DLNA can play — try AirPlay).'],
-  ['the TV refuses it', 'Google Cast', null, null], ['the TV refuses it', 'DLNA', null, null] // the reload wipes what it said, as before
+  ['the TV refuses it', 'Google Cast', null, 'Cast: no'], ['the TV refuses it', 'DLNA', null, 'DLNA: no']
 ]) {
   test('from a Spritz TV to ' + name + ', and ' + what + ': the film is here, paused at its place, and says so', async (t) => {
     const m = await onDen(t), c = CASTS[name]; if (refuse) refuse(m);
@@ -177,7 +177,7 @@ for (const [what, reached, clock] of [['', THERE, '8:20'], [', before the first 
   test('a Spritz TV cannot take it before the Mac has the film open again' + what + ': it is here at its place all the same', async (t) => {
     const c = CASTS['Google Cast'], m = reached ? await onCast(t, c) : await app(t), note = 'The TV stopped. Paused here at ' + clock + '.'; if (!reached) { await c.pick(m); await c.takes(m); }
     m.refuse('lounge'); m.hold('mpv'); await m.spritz('Lounge'); await m.ready(); assert.equal(shown(m).note, note);
-    await m.release(); assert.deepEqual([m.film, shown(m)], [FILM('/Film.mkv', reached || HERE), HERE_AT(clock, { note, resume: !!reached })]); // Resume is offered as after Stop Casting
+    await m.release(); assert.deepEqual([m.film, shown(m)], [FILM('/Film.mkv', reached || HERE), HERE_AT(clock, { note, resume: !!reached, message: 'receiver is not connected' })]); // Resume is offered as after Stop Casting
   });
 }
 test('played on here while the Spritz TV got ready, which then could not take it: it plays on', async (t) => {
