@@ -1,5 +1,7 @@
 'use strict';
 
+require('node:dns').setDefaultResultOrder('ipv4first');
+
 // Spritz — modern Electron media player, main process (arm64).
 // Owns the native libmpv addon (it needs getNativeWindowHandle, which is main-only)
 // and bridges it to the renderer over IPC:
