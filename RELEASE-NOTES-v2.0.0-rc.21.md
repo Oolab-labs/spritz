@@ -42,6 +42,7 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac; with an older Mac the T
 - **After an episode ends**, the home screen offers the next one in the folder or season pack. An episode counts as
   finished once its credits start, so the TV no longer offers you the credits. *(Mac)*
 - If a film is no longer on the Mac, the TV says so instead of doing nothing. *(Mac)*
+- **Stop on the TV** saves the exact place, also straight after a skip. *(Mac)*
 - A film resumed on the Mac and sent straight to the TV starts at the resume point, not at 0:00. *(Mac)*
 
 **A new player**
@@ -74,6 +75,7 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac; with an older Mac the T
   your Mac the change is remembered for the show's folder and shared with the Mac. *(sharing: Mac)*
 - **The language you pick, on the Mac or on the TV, is kept for the next episode** of the same show. *(Mac)*
 - Unnamed tracks are numbered (*Track 4*).
+- **Changing the audio** keeps the Episodes button.
 
 **Connection screens**
 - Instead of *Connecting…* forever: *{Mac} removed this TV* or *{Mac} doesn't know this TV*, with
@@ -138,6 +140,18 @@ Marked *(Mac)* where the TV also needs rc.21 on the Mac; with an older Mac the T
   shows a false *the TV rejected the file* after you've already moved on.
 - **DLNA: a TV switched off and on while Spritz is open is listed once** in the cast menu. It used to get a new
   row each time, and only the newest worked.
+
+**Torrents**
+- **Opening the same torrent again carries on from what was already downloaded.** Closing it used to throw everything
+  away. The last torrent's files stay until you open another one or quit Spritz.
+- **Somebody sharing a torrent could make Spritz run out of memory and close**, by claiming to have a part of the film
+  that doesn't exist. Spritz now disconnects them.
+
+**The window**
+- **Messages show at the top of the window, on every screen.** Many couldn't be seen, on the home screen above all.
+- **Settings and the list of files in a torrent fit the window**, down to the smallest size, and work with Tab, Return
+  and Esc. The red, yellow and green buttons still work while one is open.
+- **The AirPlay button** stays on its own row in the cast menu, and is never drawn on top of a dialog.
 
 **Privacy**
 - **Private torrents only talk to their own trackers.** A `.torrent` file flagged private used to be announced to
