@@ -1695,11 +1695,10 @@ soda.player.onNotice(({ message }) => {
 
 // Torrent episode order (natural). Built once: localeCompare with options builds a fresh ICU collator per
 // comparison, ~10k of them when a 1,000-episode pack's metadata arrives.
-const torrentFileOrder = new Intl.Collator(undefined, { numeric: true });
 soda.torrent.onMetadata((m) => {
   if (!torrentActive) return; // a retired torrent's metadata must not open the picker over the next source
   const playable = (m.files || []).filter((f) => f.playable)
-    .sort((a, b) => torrentFileOrder.compare(a.name, b.name));
+    .sort(SpritzPackOrder.compare); // by folder, then name: a pack with a folder per season
   // Remember all episodes as a torrent playlist so the user can switch/auto-advance between them.
   torrentQueue = playable.map((f) => ({ index: f.index, name: f.name }));
   torrentIdx = -1;
