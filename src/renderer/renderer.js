@@ -316,6 +316,9 @@ function dispatch(ev) {
 
 function onEnded(genuine) {
   if (genuine && advancing) return; // a stray end-file during a handoff must not double-advance
+  // The film before ran out while the one asked for is still opening (a torrent, a site link): that is not this one's
+  // end. It used to remove this one's saved place, and to count it as open, so a TV picked then got the film before.
+  if (genuine && typeof filmOpening !== 'undefined' && filmOpening && !resumeReady) return;
   // Only a genuine EOF (eof-reached property) clears resume + auto-advances; the end-file
   // EVENT also fires on stop/replace, which must not count as finishing the file.
   if (genuine && currentKey) soda.history.remove(currentKey, true); // finished → no resume next time
@@ -342,6 +345,7 @@ function showEnded() {
   advancing = false; tvAdvance = null; // not going on: a TV that finished the last file is let go
   releaseTvUpNext();
   if (filmOpening) tvRequest.end('open'); // it never opened
+  if (filmOpening && !resumeReady) receiverAdvanceId = null; // and no TV waits for it: the next film opened is not sent there unasked
   st.ended = true; filmOpening = false; showIcon('replay'); hideSpinner(); paintNext();
   controls.classList.remove('idle'); document.body.style.cursor = 'default';
   if (st.fs) soda.fullscreen.toggle();
@@ -635,7 +639,7 @@ function stop() {
   clearHandBack();
   closeUpNext(); releaseTvUpNext(); // a menu-bar Stop reaches no key or click handler: let a held TV go here
   clearTorrentNotice();
-  clearErrorStop(); hideResume();
+  clearErrorStop(); hideResume(); if (typeof toastOver === 'function') toastOver('tv-wait');
   if (engine === 'receiver') leaveReceiver(false);
   ++sourceIntent; ++folderIntent;
   replacingLive = false; // a Stop's own end-file still ends on Replay, as before
@@ -2408,6 +2412,7 @@ function tvCancel(ev) {
 }
 async function continueOnReceiver(startAt) {
   const id = receiverAdvanceId; receiverAdvanceId = null;
+  if (typeof toastOver === 'function') toastOver('tv-wait');
   if (!id) return;
   if (id === STOPPED_ON_TV) { soda.player.pause(); toast('Stopped on the TV, so the next episode is paused here', 4000, 'info'); return; }
   const r = receiverTargets.find((t) => t.id === id);
@@ -2428,6 +2433,15 @@ function waitHere(from, holdTv) {
 function leaveReceiverForCast() {
   receiverPicked = ''; receiverAdvanceId = null; ++receiverSelection; tvRequest.end('replaced');
   if (engine === 'receiver') waitHere(activeReceiver, true);
+}
+// A Spritz TV picked in the cast menu. While a film is still opening, the main process has the film before it, and sent
+// that one (LG 2026-12-23: a torrent opened, the TV picked a second later). The new film goes there once it has loaded,
+// as one that a TV asked for does.
+function pickReceiver(r) {
+  if (!filmOpening || resumeReady) { receiverAdvanceId = null; playOnReceiver(r); return; }
+  castAdvanceHost = null; dlnaAdvanceRef = null; airplayAdvance = false; // no other screen gets it as well
+  receiverAdvanceId = receiverPicked = r.id;
+  toast('It will play on ' + (r.name || 'the TV') + ' as soon as it has opened', 4000, 'info', 'tv-wait');
 }
 async function playOnReceiver(r, opts) {
   const from = engine === 'receiver' && activeReceiver.id !== r.id ? activeReceiver : null;
@@ -2513,7 +2527,7 @@ function renderReceivers() {
       li.appendChild(detail);
       li.title = SpritzRouteHints.routeTooltip('receiver');
       if (r.status === 'online') {
-        li.addEventListener('click', () => { closeMenus(); receiverAdvanceId = null; playOnReceiver(r); });
+        li.addEventListener('click', () => { closeMenus(); pickReceiver(r); });
       } else {
         li.title = 'This television is not connected to Spritz right now.'; // .offline: dashed frame, dimmed row
       }
