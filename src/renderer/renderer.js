@@ -63,7 +63,7 @@ function ownsSubtitle(owner) { return owner.source === sourceIntent && owner.tar
 let currentKey = null, currentTitle = '', lastSaveT = 0, resumeTimer = null, resumeReady = false; // watch-history / resume
 let lastRemotePos = 0, lastRemoteDur = 0; // the TV's last reported place, for flushProgress() during a cast
 // pendingResume: the source a Continue Watching card opened, resumed without asking.
-// resumeFloor: a resume offer's position; no history save goes below it until the user seeks.
+// resumeFloor: a resume offer's position; no history save goes below it until the user seeks, or the film plays on a TV.
 let pendingResume = null, pendingFresh = null, resumeFloor = 0;
 // filmOpening: currentKey was asked for and has neither loaded, failed nor been stopped. Read with !resumeReady, which
 // ends the wait. currentKey alone says nothing: it outlives a Stop, and is set before anything is open.
@@ -316,6 +316,9 @@ function dispatch(ev) {
 
 function onEnded(genuine) {
   if (genuine && advancing) return; // a stray end-file during a handoff must not double-advance
+  // The film before ran out while the one asked for is still opening (a torrent, a site link): that is not this one's
+  // end. It used to remove this one's saved place, and to count it as open, so a TV picked then got the film before.
+  if (genuine && typeof filmOpening !== 'undefined' && filmOpening && !resumeReady) return;
   // Only a genuine EOF (eof-reached property) clears resume + auto-advances; the end-file
   // EVENT also fires on stop/replace, which must not count as finishing the file.
   if (genuine && currentKey) soda.history.remove(currentKey, true); // finished → no resume next time
@@ -342,6 +345,7 @@ function showEnded() {
   advancing = false; tvAdvance = null; // not going on: a TV that finished the last file is let go
   releaseTvUpNext();
   if (filmOpening) tvRequest.end('open'); // it never opened
+  if (filmOpening && !resumeReady) receiverAdvanceId = null; // and no TV waits for it: the next film opened is not sent there unasked
   st.ended = true; filmOpening = false; showIcon('replay'); hideSpinner(); paintNext();
   controls.classList.remove('idle'); document.body.style.cursor = 'default';
   if (st.fs) soda.fullscreen.toggle();
@@ -562,9 +566,13 @@ async function maybeOfferResume() {
   else if (typeof pendingFresh !== 'undefined' && pendingFresh === key) { fresh = true; pendingFresh = null; }
   if (fresh) return 0;
   if (!e || !e.pos || handBackNote && handBackNote.moving) return; // moving: it is at its place already, on its way to another screen
-  const dur = st.duration || e.dur || 0;
-  if (e.pos < 30 || (dur && e.pos > dur - 20) || (!direct && e.finished === 'known')) return; // skip if near the start, the end, or in the credits
-  if (direct) { soda.player.seek(e.pos); st.currentTime = e.pos; updateNowPlaying(); return e.pos; } // the card already said "Resume"; a TV hand-off starts here
+  const dur = e.dur || st.duration || 0; // its own length, saved with the place: st.duration can still be the film before's
+  // On its way to a Spritz TV (CH+, Episodes, Next episode, Up next) nobody sees an offer here, and the TV's saves would
+  // write over the place: it starts there, as a card that said "Resume" does. Not in its credits, known or guessed: an
+  // episode left with Next episode would come back at its end.
+  const going = !direct && typeof handOffTo === 'function' && !!handOffTo();
+  if (e.pos < 30 || (dur && e.pos > dur - 20) || (!direct && e.finished === 'known') || (going && e.finished)) return; // skip if near the start, the end, or in the credits
+  if (direct || going) { soda.player.seek(e.pos); st.currentTime = e.pos; updateNowPlaying(); return e.pos; }
   resumeFloor = e.pos; // until the user answers (or seeks), playing from 0 must not overwrite this place
   showResume(e.pos);
 }
@@ -599,11 +607,14 @@ function showResume(pos) {
   resumeTimer = setTimeout(hideResume, 8000); // dismiss after a few seconds if ignored
 }
 function hideResume() { clearTimeout(resumeTimer); resumeOwner = null; resumeBtn.classList.add('hidden'); }
-resumeBtn.addEventListener('click', () => {
-  const p = parseFloat(resumeBtn.dataset.pos);
-  if (p > 0 && resumeOwner && ownsSubtitle(resumeOwner) && engine === 'mpv') { soda.player.seek(p); st.currentTime = p; }
+resumeBtn.addEventListener('click', () => { takeResumeOffer(); });
+// The offer is taken: by its button, or by picking a TV while it shows. Returns the place the film went to, if it did.
+function takeResumeOffer() {
+  const p = parseFloat(resumeBtn.dataset.pos), ok = p > 0 && resumeOwner && ownsSubtitle(resumeOwner) && engine === 'mpv';
+  if (ok) { soda.player.seek(p); st.currentTime = p; }
   hideResume();
-});
+  return ok ? p : undefined;
+}
 
 // ---- open / load / stop ----
 // The TV waiting for the file about to open (an episode change there). Main keeps the old episode playing on it meanwhile.
@@ -635,7 +646,7 @@ function stop() {
   clearHandBack();
   closeUpNext(); releaseTvUpNext(); // a menu-bar Stop reaches no key or click handler: let a held TV go here
   clearTorrentNotice();
-  clearErrorStop(); hideResume();
+  clearErrorStop(); hideResume(); if (typeof toastOver === 'function') toastOver('tv-wait');
   if (engine === 'receiver') leaveReceiver(false);
   ++sourceIntent; ++folderIntent;
   replacingLive = false; // a Stop's own end-file still ends on Replay, as before
@@ -686,6 +697,7 @@ playpause.addEventListener('click', () => {
   if (!st.loaded) return;
   if (!icReplay.classList.contains('hidden')) { // ended → replay
     st.ended = false; showIcon('pause'); soda.player.seek(0); soda.player.play(); soda.power.block(); // showEnded let it go
+    resumeFloor = 0; // from the start, on purpose: that answers the resume offer, as a seek does
   } else if (!icPlay.classList.contains('hidden')) {
     soda.player.play();
   } else {
@@ -1010,7 +1022,7 @@ function onTrackList(tracks) {
     li.textContent = trackLabel(t, 'Audio');
     li.classList.toggle('active', !!t.selected);
     // aid/sid set as STRINGS — mpv's track-id properties want "2"/"no", not a double.
-    li.addEventListener('click', () => { soda.player.setProperty('aid', String(t.id)); recordLangPref('audio', t.lang); closeMenus(); });
+    li.addEventListener('click', () => { soda.player.setProperty('aid', String(t.id)); recordLangPref('audio', t.lang); manualLangChoice.macAudio = true; closeMenus(); });
     audioList.appendChild(li);
   });
   btnAudio.classList.toggle('hidden', audio.length < 2);
@@ -1060,6 +1072,23 @@ async function receiverSubLang() {
   const pref = await Promise.resolve().then(() => soda.prefs.get(key)).catch(() => null);
   return pref && typeof pref.subLang === 'string' && pref.subLang ? pref.subLang : undefined;
 }
+// The same for the audio language (2026-12-23). Picked on the TV, or in this window's menu during the cast, it was
+// never saved, and each next episode went to the TV on the track the Mac's player opens every file on.
+// macAudio: this file's track was picked in the Mac's own player, and not on a TV since. That track goes to the TV as
+// it is (main reads it from mpv), whatever the show's saved language; both resets above clear it.
+// One language under its different codes: the TV's list comes from the server's probe, which can say 'fre' where mpv
+// says 'fr' for the same track (as main/receiver-audio-plan.js langKey).
+function audioLangKey(code) {
+  const c = typeof code === 'string' ? code.trim().toLowerCase() : '';
+  if (!c || c === 'und') return null;
+  try { return new Intl.Locale(c).language || c; } catch (e) { return c; }
+}
+function noteReceiverAudioChoice(lang) { if (typeof lang === 'string' && lang) { recordLangPref('audio', lang); manualLangChoice.macAudio = false; } }
+async function receiverAudioLang() {
+  const key = showKeyOf(); if (!key || manualLangChoice.macAudio) return undefined;
+  const pref = await Promise.resolve().then(() => soda.prefs.get(key)).catch(() => null);
+  return pref && typeof pref.audioLang === 'string' && pref.audioLang ? pref.audioLang : undefined;
+}
 async function applyLangPref(audio, subs) {
   const key = showKeyOf(); if (!key) return;
   if (!prefAppliedFor || prefAppliedFor.intent !== sourceIntent || prefAppliedFor.target !== playbackTargetIntent || prefAppliedFor.key !== key) {
@@ -1072,7 +1101,7 @@ async function applyLangPref(audio, subs) {
   if (state !== prefAppliedFor || state.intent !== sourceIntent || state.target !== playbackTargetIntent || showKeyOf() !== key || engine !== 'mpv' || !pref) return;
   audio = state.audio; subs = state.subs;
   if (!state.audioDone && !manualLangChoice.audio && pref.audioLang) {
-    const m = audio.find((t) => (t.lang || '').toLowerCase() === pref.audioLang);
+    const want = audioLangKey(pref.audioLang), m = audio.find((t) => (t.lang || '').toLowerCase() === pref.audioLang) || (want && audio.find((t) => audioLangKey(t.lang) === want));
     if (m) { state.audioDone = true; if (!m.selected) soda.player.setProperty('aid', String(m.id)); }
   }
   if (!state.subDone && !manualLangChoice.sub && pref.subLang) {
@@ -1669,11 +1698,10 @@ soda.player.onNotice(({ message }) => {
 
 // Torrent episode order (natural). Built once: localeCompare with options builds a fresh ICU collator per
 // comparison, ~10k of them when a 1,000-episode pack's metadata arrives.
-const torrentFileOrder = new Intl.Collator(undefined, { numeric: true });
 soda.torrent.onMetadata((m) => {
   if (!torrentActive) return; // a retired torrent's metadata must not open the picker over the next source
   const playable = (m.files || []).filter((f) => f.playable)
-    .sort((a, b) => torrentFileOrder.compare(a.name, b.name));
+    .sort(SpritzPackOrder.compare); // by folder, then name: a pack with a folder per season
   // Remember all episodes as a torrent playlist so the user can switch/auto-advance between them.
   torrentQueue = playable.map((f) => ({ index: f.index, name: f.name }));
   torrentIdx = -1;
@@ -1915,7 +1943,7 @@ function updateRemoteTime(cur, dur) {
   // Persist resume position during a cast too (was mpv-only) — otherwise time spent watching on a TV
   // never reaches Continue-Watching. Same throttle/guards as local playback. (Audit M6)
   if (resumeReady && currentKey && engine !== 'mpv' && dur > 0 && cur > 1 && Date.now() - lastSaveT > 5000) {
-    lastSaveT = Date.now();
+    lastSaveT = Date.now(); resumeFloor = 0; // this writes over the place an unanswered offer was holding: nothing is left to hold back for
     soda.history.save(currentKey, cur, dur, currentTitle);
   }
 }
@@ -2170,7 +2198,8 @@ async function leaveReceiver(resumeLocal, holdTv) {
   refreshCast();
   if (resumeLocal && owner.source === sourceIntent) {
     if (typeof restoreLocalTrackMenus === 'function') restoreLocalTrackMenus();
-    restoreReceiverPosition(position, true); saveProgress(position, true); // its place, now: the saves on the way are up to 5 s apart, and none follows while it is paused here
+    restoreReceiverPosition(position, true); if (owner.confirmed && position > 1) resumeFloor = 0; // it played there: that answered any offer
+    saveProgress(position, true); // its place, now: the saves on the way are up to 5 s apart, and none follows while it is paused here
   }
 }
 // The receiver is already idle, so this is Return to Mac without the Stop command. A Return to Mac
@@ -2185,7 +2214,8 @@ function releaseFromReceiver(lost = false) {
   refreshCast();
   if (owner.source === sourceIntent) {
     if (typeof restoreLocalTrackMenus === 'function') restoreLocalTrackMenus();
-    restoreReceiverPosition(owner.position, false, lost); saveProgress(owner.position, true);
+    restoreReceiverPosition(owner.position, false, lost); if (owner.confirmed && owner.position > 1) resumeFloor = 0; // as Return to Mac
+    saveProgress(owner.position, true);
   }
 }
 // The receiver app was quit on the TV mid-film: it closed its session, so no idle report will come. Same as
@@ -2408,6 +2438,7 @@ function tvCancel(ev) {
 }
 async function continueOnReceiver(startAt) {
   const id = receiverAdvanceId; receiverAdvanceId = null;
+  if (typeof toastOver === 'function') toastOver('tv-wait');
   if (!id) return;
   if (id === STOPPED_ON_TV) { soda.player.pause(); toast('Stopped on the TV, so the next episode is paused here', 4000, 'info'); return; }
   const r = receiverTargets.find((t) => t.id === id);
@@ -2429,6 +2460,21 @@ function leaveReceiverForCast() {
   receiverPicked = ''; receiverAdvanceId = null; ++receiverSelection; tvRequest.end('replaced');
   if (engine === 'receiver') waitHere(activeReceiver, true);
 }
+// A Spritz TV picked in the cast menu. While a film is still opening, the main process has the film before it, and sent
+// that one (LG 2026-12-23: a torrent opened, the TV picked a second later). The new film goes there once it has loaded,
+// as one that a TV asked for does.
+function pickReceiver(r) {
+  if (!filmOpening || resumeReady) {
+    receiverAdvanceId = null;
+    // "Resume from…" still showing: picking a TV takes the offer (decided 2026-12-23). The film started there on the
+    // first seconds, the offer stayed on a screen nobody was watching, and the TV's saves wrote over the place.
+    const at = resumeBtn.classList.contains('hidden') ? undefined : takeResumeOffer();
+    playOnReceiver(r, typeof at === 'number' ? { startSec: at } : undefined); return;
+  }
+  castAdvanceHost = null; dlnaAdvanceRef = null; airplayAdvance = false; // no other screen gets it as well
+  receiverAdvanceId = receiverPicked = r.id;
+  toast('It will play on ' + (r.name || 'the TV') + ' as soon as it has opened', 4000, 'info', 'tv-wait');
+}
 async function playOnReceiver(r, opts) {
   const from = engine === 'receiver' && activeReceiver.id !== r.id ? activeReceiver : null;
   if (from) { waitHere(from); opts = { startSec: from.position }; }
@@ -2442,9 +2488,9 @@ async function playOnReceiver(r, opts) {
   const owner = subtitleOwner(), request = ++receiverSelection;
   const req = tvRequest.preparing(r.id);
   if (req !== undefined) opts = Object.assign({}, opts, { req }); // the TV's number, when it asked for this film
-  const subLang = await receiverSubLang();
+  const subLang = await receiverSubLang(), audioLang = typeof receiverAudioLang === 'function' ? await receiverAudioLang() : undefined;
   if (!ownsSubtitle(owner) || request !== receiverSelection) return;
-  const res = await soda.receiver.play(r.id, subLang ? Object.assign({}, opts, { subLang }) : opts);
+  const res = await soda.receiver.play(r.id, subLang || audioLang ? Object.assign({}, opts, subLang && { subLang }, audioLang && { audioLang }) : opts);
   if (!ownsSubtitle(owner) || request !== receiverSelection || res && res.elsewhere) return; // elsewhere: AirPlay took it, and says so itself
   if (!res || !res.ok) {
     tvRequest.end('prepare'); toast((res && res.why) || 'Could not send to that receiver', 3500, 'error'); flashCastError();
@@ -2513,7 +2559,7 @@ function renderReceivers() {
       li.appendChild(detail);
       li.title = SpritzRouteHints.routeTooltip('receiver');
       if (r.status === 'online') {
-        li.addEventListener('click', () => { closeMenus(); receiverAdvanceId = null; playOnReceiver(r); });
+        li.addEventListener('click', () => { closeMenus(); pickReceiver(r); });
       } else {
         li.title = 'This television is not connected to Spritz right now.'; // .offline: dashed frame, dimmed row
       }
@@ -2683,6 +2729,7 @@ async function initReceivers() {
     else if (ev.type === 'carryon') carryOnFromTv(ev);
     else if (ev.type === 'cancel') tvCancel(ev);
     else if (ev.type === 'subtitle-choice' && engine === 'receiver' && activeReceiver && activeReceiver.id === ev.receiverId) noteReceiverSubtitleChoice(ev.lang);
+    else if (ev.type === 'audio-choice' && engine === 'receiver' && activeReceiver && activeReceiver.id === ev.receiverId) noteReceiverAudioChoice(ev.lang);
     else if (ev.type === 'pairing') { ++receiverPairingRevision; receiverPending = ev.pending || []; renderReceivers(); renderHomeDevices(); refreshCast(); }
     else if (ev.type === 'position') {
       if (!ev.position || !Number.isFinite(ev.position.currentTime) || ev.position.currentTime < 0) return;

@@ -9,7 +9,6 @@ const path = require('path');
 const fs = require('fs');
 const { createHash } = require('crypto');
 const { app } = require('electron');
-const { bufferHealth } = require('./buffer-plan');                 // runway, in seconds (the window itself is critical-aim's)
 const { findMoov, isMp4Name } = require('./mp4-index');             // where the MP4 index actually lives
 const { seekWindow, seekReadiness } = require('./seek-window');       // serving a range that has not arrived yet
 const { createCriticalAim } = require('./critical-aim');              // who the critical window follows
@@ -27,9 +26,8 @@ function tlog(m) { if (!DBG) return; const s = '[' + new Date().toISOString().sl
 const VIDEO_EXT = /\.(mp4|mkv|webm|mov|avi|m4v|flv|ts|wmv|mpg|mpeg|ogv|m2ts)$/i;
 const IGNORE = /sample/i;
 const MIN_LEN = 10 * 1024 * 1024; // 10MB — keep short clips/episodes visible (old app used 40MB)
-// Episode order (natural, case/accent-insensitive). Built once: localeCompare with options builds a fresh ICU
-// collator per comparison, ~10k of them when a 1,000-episode pack's metadata arrives (25 ms vs 1 ms measured).
-const fileOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+// Episode order: src/renderer/pack-order.js, shared with the window (one collator, built once: a fresh one per
+// comparison cost 25 ms against 1 ms on a 1,000-episode pack).
 
 const META_TIMEOUT = 45000;  // no torrent metadata in this long → dead magnet / no peers
 const STALL_TIMEOUT = 40000; // metadata OK but zero bytes downloaded this long → no data peers
@@ -278,7 +276,7 @@ module.exports = function createTorrent(send, opts = {}) {
 
   const msg = (e) => String((e && e.message) || e);
   const isPlayable = (f) => VIDEO_EXT.test(f.name) && f.length >= MIN_LEN && !IGNORE.test(f.name);
-  const natSort = (a, b) => fileOrder.compare(a.name, b.name);
+  const natSort = require('../renderer/pack-order').compare; // by folder, then name, as the window's list
 
   // Peers actually sending us data right now (vs idle/choked connections) — a truer "will this sustain" signal.
   function activeSenders() {
@@ -302,6 +300,7 @@ module.exports = function createTorrent(send, opts = {}) {
   // underran mpv. Then it followed playFrac every tick. Now it follows whoever criticalAuthority
   // says — which for plain playback is still the viewer, exactly as before.
   const aim = createCriticalAim();
+  const pace = require('./download-pace').createPace();
   // For the log: the file whose length is known. The player goes on reporting the old film while the next one is fetched, so
   // a length counts only once the player has the file open. The buffer estimate takes the last one it heard.
   let timed = null;
@@ -349,11 +348,10 @@ module.exports = function createTorrent(send, opts = {}) {
     // Reported, not acted on. Knowing "this stalls in about 20 seconds" is worth telling the user;
     // reacting by widening the urgent set would add contention exactly when the swarm is short of
     // it, which is the wrong direction.
-    const health = bufferHealth({
-      bufferedBytesAhead: ahead,
-      downloadBps: active.downloadSpeed,
-      fileBytes: activeFile && activeFile.length,
-      durationSec: aim.duration()
+    // The pace of the last half minute of this file, against this file's own length (download-pace.js).
+    const health = pace.health({
+      file: activeFile, downloaded: activeFile ? activeFile.downloaded : 0, instantBps: active.downloadSpeed,
+      bufferedBytesAhead: ahead, durationSec: aim.duration(), timedFile: timed, now: Date.now()
     });
     send('torrent:progress', {
       peers: active.numPeers, senders: activeSenders(), speed: active.downloadSpeed,
@@ -499,7 +497,7 @@ module.exports = function createTorrent(send, opts = {}) {
         tlog('metadata "' + torrent.name + '" files=' + torrent.files.length + ' playable=' + playable.length + ' peers=' + torrent.numPeers);
         send('torrent:metadata', {
           name: torrent.name,
-          files: torrent.files.map((f, i) => ({ index: i, name: f.name, length: f.length, playable: isPlayable(f) }))
+          files: torrent.files.map((f, i) => ({ index: i, name: f.name, path: String(f.path || f.name).split(path.sep).join('/'), length: f.length, playable: isPlayable(f) }))
         });
         progressTimer = setInterval(() => { if (gen === generation && active === torrent) emitProgress(); }, 1000);
         if (playable.length === 1) { armStall(torrent, playable[0]); startServerAndPlay(playable[0]); }

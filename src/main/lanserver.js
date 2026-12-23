@@ -1657,7 +1657,7 @@ module.exports = function createLanServer(opts) {
         const probeFinishedMs = Date.now() - hlsStartedAt;
         let sourceAudio = null;
         if (opts && opts.sourceSelectedAudio) {
-          try { sourceAudio = require('./receiver-audio-plan').selectSourceAudio(info, opts.audioTrack, opts.audioHint); }
+          try { sourceAudio = require('./receiver-audio-plan').selectSourceAudio(info, opts.audioTrack, opts.audioHint, opts.audioLang); }
           catch (e) { clog('serveHls: ' + e.message); return cb(null); }
           info = sourceAudio.info;
         }

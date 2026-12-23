@@ -57,3 +57,36 @@ test('an explicit request is still strict and wins over the hint', () => {
   assert.strictEqual(selectSourceAudio(info, 0, 1).index, 0);
   assert.throws(() => selectSourceAudio(info, 5, 1), /unavailable/);
 });
+
+// The show's saved audio language (2026-12-23): the Mac's player opens every file on its first track, so the hint
+// alone sent each next episode to the TV in that one.
+test('the saved language picks its first track, over a hinted track in another language', () => {
+  const { selectSourceAudio } = require('../src/main/receiver-audio-plan');
+  const info = { audio: [{ idx: 0, lang: 'eng' }, { idx: 1, lang: 'FRE' }, { idx: 2, lang: 'fre' }, { idx: 3 }] };
+  assert.strictEqual(selectSourceAudio(info, null, null, 'fre').index, 1);
+  assert.strictEqual(selectSourceAudio(info, null, 0, 'fre').index, 1);
+  assert.strictEqual(selectSourceAudio(info, null, 3, 'Fre').index, 1);
+  assert.ok(selectSourceAudio(info, null, 0, 'fre').catalog[1].selected);
+});
+test('a hinted track already in the saved language stays: the one the Mac plays', () => {
+  const { selectSourceAudio } = require('../src/main/receiver-audio-plan');
+  const info = { audio: [{ idx: 0, lang: 'eng' }, { idx: 1, lang: 'fre' }, { idx: 2, lang: 'fre' }] };
+  assert.strictEqual(selectSourceAudio(info, null, 2, 'fre').index, 2);
+});
+test('a language the source does not have, or none, changes nothing; an explicit request still wins', () => {
+  const { selectSourceAudio } = require('../src/main/receiver-audio-plan');
+  const info = { audio: [{ idx: 0, lang: 'eng' }, { idx: 1, lang: 'und' }, { idx: 2 }] };
+  assert.strictEqual(selectSourceAudio(info, null, 1, 'fre').index, 1);
+  assert.strictEqual(selectSourceAudio(info, null, null, 'fre').index, 0);
+  for (const none of [undefined, null, '', 'und', 7]) assert.strictEqual(selectSourceAudio(info, null, 2, none).index, 2, String(none));
+  assert.strictEqual(selectSourceAudio({ audio: [{ idx: 0, lang: 'eng' }, { idx: 1, lang: 'fre' }] }, 0, null, 'fre').index, 0);
+  assert.strictEqual(selectSourceAudio({ audio: [] }, null, null, 'fre').index, 0);
+});
+// mpv and the server's probe can name one language differently: measured 2026-12-23 on an MKV with an IETF language
+// element, mpv 'fr' and ffprobe 'fre'. A language saved from the Mac's menu must still find its track here.
+test('fr, fre and fra are one language; so are en and eng, de, ger and deu', () => {
+  const { selectSourceAudio } = require('../src/main/receiver-audio-plan');
+  const info = { audio: [{ idx: 0, lang: 'eng' }, { idx: 1, lang: 'fre' }, { idx: 2, lang: 'ger' }] };
+  for (const [saved, want] of [['fr', 1], ['fra', 1], ['FR', 1], ['fr-CA', 1], ['de', 2], ['deu', 2], ['en', 0], ['it', 0], ['zz-not a code', 0]]) assert.strictEqual(selectSourceAudio(info, null, null, saved).index, want, saved);
+  assert.strictEqual(selectSourceAudio(info, null, 1, 'fr').index, 1, 'the hinted track is in the saved language already');
+});

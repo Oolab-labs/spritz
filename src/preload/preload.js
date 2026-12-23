@@ -160,7 +160,7 @@ contextBridge.exposeInMainWorld('soda', {
     // nothing — it only proves the person can see both screens. See receiver-registry.
     pair: (code) => ipcRenderer.invoke('receiver:pair', { code }),
     forget: (receiverId) => ipcRenderer.invoke('receiver:forget', { receiverId }),
-    play: (receiverId, opts) => ipcRenderer.invoke('receiver:play', { receiverId, startSec: opts && opts.startSec, subLang: opts && opts.subLang, req: opts && opts.req }),
+    play: (receiverId, opts) => ipcRenderer.invoke('receiver:play', { receiverId, startSec: opts && opts.startSec, subLang: opts && opts.subLang, audioLang: opts && opts.audioLang, req: opts && opts.req }),
     command: (receiverId, command, arg) => ipcRenderer.invoke('receiver:command', { receiverId, command, arg }),
     // "You stopped here": the film now playing on this TV, by its history key (main/receiver-last.js).
     noteLast: (receiverId, key, title, next, pack) => ipcRenderer.send('receiver:note-last', { receiverId, key, title, next, pack }),
