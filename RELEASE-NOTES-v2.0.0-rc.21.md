@@ -42,10 +42,10 @@ on the TV. Most of the new TV features need rc.21 on the Mac.
 
 ### What was tested
 <!-- BEFORE PUBLISHING: do these things, then delete this comment.
-     1. The app of this release, as people download it, was only installed and started on the Mac, where it
-        found the TV. No check on the TV was run with it. Run the full check on that app with TV app 0.7.0, or
-        at least the five checks of the afternoon of 23 December 2026, and bring this section up to date. If
-        another app is published in its place, do the same with that one.
+     1. The app of this release, as people download it, was installed on the Mac and passed the five checks
+        of the afternoon of 23 December 2026 on the TV, with TV app 0.7.0. The full check was not run with
+        it. If another app is published in its place, run the five checks with that one and bring this
+        section up to date.
      2. For the seven changes made after the full check, these were not tried on the TV: Google Cast, DLNA and
         AirPlay; a film moved back from Google Cast or DLNA to the Spritz TV app; CH+ in a real season pack to
         an episode already begun; the Episodes list, Next episode and Up next to such an episode; Return to Mac
@@ -95,8 +95,8 @@ were test torrents sent by a second program on the same Mac, not torrents from t
   to an episode left partway, in a folder, started it there and kept its place. An audio language picked on the Mac
   while the film played on the TV was there again in the next episode. A TV picked while *Resume from…* showed
   started at the saved place. The first four of these checks had failed on the earlier copy that morning.
-- **The app as you download it** was installed on the Mac. It starts and it finds the TV. None of the checks on the
-  TV was run with it.
+- **The same five checks then passed with the app as you download it**, installed on the Mac, with TV app 0.7.0.
+  That was later the same day. The full check was not run with it.
 - **How it was done.** No hand touched the remote or the Mac. A program sent the TV its key presses and worked the
   Mac, often by giving the app its orders directly instead of clicking. The connection was broken by a test program
   placed between TV and Mac; the TV was never switched off or taken off Wi-Fi. Leaving Spritz was done with a
