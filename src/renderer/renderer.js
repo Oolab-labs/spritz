@@ -562,9 +562,13 @@ async function maybeOfferResume() {
   else if (typeof pendingFresh !== 'undefined' && pendingFresh === key) { fresh = true; pendingFresh = null; }
   if (fresh) return 0;
   if (!e || !e.pos || handBackNote && handBackNote.moving) return; // moving: it is at its place already, on its way to another screen
-  const dur = st.duration || e.dur || 0;
-  if (e.pos < 30 || (dur && e.pos > dur - 20) || (!direct && e.finished === 'known')) return; // skip if near the start, the end, or in the credits
-  if (direct) { soda.player.seek(e.pos); st.currentTime = e.pos; updateNowPlaying(); return e.pos; } // the card already said "Resume"; a TV hand-off starts here
+  const dur = e.dur || st.duration || 0; // its own length, saved with the place: st.duration can still be the film before's
+  // On its way to a Spritz TV (CH+, Episodes, Next episode, Up next) nobody sees an offer here, and the TV's saves would
+  // write over the place: it starts there, as a card that said "Resume" does. Not in its credits, known or guessed: an
+  // episode left with Next episode would come back at its end.
+  const going = !direct && typeof handOffTo === 'function' && !!handOffTo();
+  if (e.pos < 30 || (dur && e.pos > dur - 20) || (!direct && e.finished === 'known') || (going && e.finished)) return; // skip if near the start, the end, or in the credits
+  if (direct || going) { soda.player.seek(e.pos); st.currentTime = e.pos; updateNowPlaying(); return e.pos; }
   resumeFloor = e.pos; // until the user answers (or seeks), playing from 0 must not overwrite this place
   showResume(e.pos);
 }
