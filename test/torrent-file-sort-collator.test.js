@@ -13,34 +13,35 @@ const rendererSrc = fs.readFileSync(path.join(__dirname, '../src/renderer/render
 const NAMES = ['Show S01E10.mkv', 'show s01e2.mkv', 'Show S01E1.mkv', 'Show S01E03.mkv', 'Ébauche 2.mp4',
   'ebauche 10.mp4', 'Ebauche 1.mp4', 'Show S01E2.mkv', 'Show S02E1.mkv', 'a.mkv', 'A.mkv', 'Á.mkv'];
 
-// A sandbox whose localeCompare is counted, with the module-scope collators the code may rely on.
-function sandbox(src) {
+// Since 2026-12-23 both sort through one rule, src/renderer/pack-order.js (folder first, then name), with the order of
+// names the window's list always had.
+const orderSrc = fs.readFileSync(path.join(__dirname, '../src/renderer/pack-order.js'), 'utf8');
+function sandbox() {
   const calls = { localeCompare: 0 };
-  const ctx = vm.createContext({ Intl, __count: () => calls.localeCompare++ });
+  const ctx = vm.createContext({ Intl, __count: () => calls.localeCompare++, module: { exports: {} } });
   vm.runInContext('const lc = String.prototype.localeCompare; String.prototype.localeCompare = function (...a) { __count(); return lc.apply(this, a); };', ctx);
-  for (const m of src.matchAll(/^const (\w+) = new Intl\.Collator\([^\n]*\);/gm)) vm.runInContext(m[0], ctx);
+  vm.runInContext(orderSrc, ctx);
+  ctx.require = () => ctx.module.exports; ctx.SpritzPackOrder = ctx.module.exports;
   return { ctx, calls };
 }
+const EXPECTED = (names) => names.slice().sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
-test('main: torrent natSort uses a shared collator and keeps the case/accent-insensitive natural order', () => {
-  const line = torrentSrc.match(/^\s*const natSort = [^\n]*;$/m);
+test('main: torrent natSort sorts through the shared rule, with no collator built per comparison', () => {
+  const line = torrentSrc.match(/^\s*const natSort = [^\n]*;.*$/m);
   assert.ok(line, 'natSort exists');
-  const { ctx, calls } = sandbox(torrentSrc);
+  const { ctx, calls } = sandbox();
   vm.runInContext(line[0], ctx);
-  const files = NAMES.map((name) => ({ name }));
-  const sorted = vm.runInContext('(f) => f.slice().sort(natSort).map((x) => x.name)', ctx)(files);
+  const sorted = vm.runInContext('(f) => f.slice().sort(natSort).map((x) => x.name)', ctx)(NAMES.map((name) => ({ name })));
   assert.equal(calls.localeCompare, 0, 'no localeCompare-with-options per comparison');
-  const expected = NAMES.slice().sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
-  assert.deepEqual([...sorted], expected);
+  assert.deepEqual([...sorted], EXPECTED(NAMES));
 });
 
-test('renderer: onMetadata sorts playable files with a shared collator and keeps the same natural order', () => {
-  const stmt = rendererSrc.match(/const playable = \(m\.files \|\| \[\]\)\.filter\(\(f\) => f\.playable\)[\s\S]*?;\n/);
+test('renderer: onMetadata sorts playable files through the same rule and keeps the natural order of names', () => {
+  const stmt = rendererSrc.match(/const playable = \(m\.files \|\| \[\]\)\.filter\(\(f\) => f\.playable\)[\s\S]*?;.*\n/);
   assert.ok(stmt, 'onMetadata playable sort exists');
-  const { ctx, calls } = sandbox(rendererSrc);
+  const { ctx, calls } = sandbox();
   const m = { files: NAMES.map((name, index) => ({ name, index, playable: index !== 4 })) };
   const sorted = vm.runInContext('(m) => { ' + stmt[0] + ' return playable.map((f) => f.name); }', ctx)(m);
   assert.equal(calls.localeCompare, 0, 'no localeCompare-with-options per comparison');
-  const expected = NAMES.filter((_, i) => i !== 4).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  assert.deepEqual([...sorted], expected);
+  assert.deepEqual([...sorted], EXPECTED(NAMES.filter((_, i) => i !== 4)));
 });

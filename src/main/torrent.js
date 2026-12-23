@@ -27,9 +27,8 @@ function tlog(m) { if (!DBG) return; const s = '[' + new Date().toISOString().sl
 const VIDEO_EXT = /\.(mp4|mkv|webm|mov|avi|m4v|flv|ts|wmv|mpg|mpeg|ogv|m2ts)$/i;
 const IGNORE = /sample/i;
 const MIN_LEN = 10 * 1024 * 1024; // 10MB — keep short clips/episodes visible (old app used 40MB)
-// Episode order (natural, case/accent-insensitive). Built once: localeCompare with options builds a fresh ICU
-// collator per comparison, ~10k of them when a 1,000-episode pack's metadata arrives (25 ms vs 1 ms measured).
-const fileOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+// Episode order: src/renderer/pack-order.js, shared with the window (one collator, built once: a fresh one per
+// comparison cost 25 ms against 1 ms on a 1,000-episode pack).
 
 const META_TIMEOUT = 45000;  // no torrent metadata in this long → dead magnet / no peers
 const STALL_TIMEOUT = 40000; // metadata OK but zero bytes downloaded this long → no data peers
@@ -278,7 +277,7 @@ module.exports = function createTorrent(send, opts = {}) {
 
   const msg = (e) => String((e && e.message) || e);
   const isPlayable = (f) => VIDEO_EXT.test(f.name) && f.length >= MIN_LEN && !IGNORE.test(f.name);
-  const natSort = (a, b) => fileOrder.compare(a.name, b.name);
+  const natSort = require('../renderer/pack-order').compare; // by folder, then name, as the window's list
 
   // Peers actually sending us data right now (vs idle/choked connections) — a truer "will this sustain" signal.
   function activeSenders() {
@@ -499,7 +498,7 @@ module.exports = function createTorrent(send, opts = {}) {
         tlog('metadata "' + torrent.name + '" files=' + torrent.files.length + ' playable=' + playable.length + ' peers=' + torrent.numPeers);
         send('torrent:metadata', {
           name: torrent.name,
-          files: torrent.files.map((f, i) => ({ index: i, name: f.name, length: f.length, playable: isPlayable(f) }))
+          files: torrent.files.map((f, i) => ({ index: i, name: f.name, path: String(f.path || f.name).split(path.sep).join('/'), length: f.length, playable: isPlayable(f) }))
         });
         progressTimer = setInterval(() => { if (gen === generation && active === torrent) emitProgress(); }, 1000);
         if (playable.length === 1) { armStall(torrent, playable[0]); startServerAndPlay(playable[0]); }

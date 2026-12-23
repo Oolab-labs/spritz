@@ -21,7 +21,7 @@ function fixture() {
   const handlers = {};
   const calls = { load: [], cancel: 0, add: [], stop: 0, opened: [], langReset: 0 };
   const on = (name) => (fn) => { handlers[name] = fn; };
-  const ctx = {
+  const ctx = { SpritzPackOrder: require('../src/renderer/pack-order'), // its own script in the page
     engine: 'mpv', sourceIntent: 0, folderIntent: 0, torrentActive: false, mpvLive: false, replacingLive: false, settings: {}, st: {},
     playQueue: [], torrentQueue: [], torrentIdx: -1, pendingTorrentFile: null, torrentBase: null,
     resetLangPrefForNewFile: () => { calls.langReset++; },
