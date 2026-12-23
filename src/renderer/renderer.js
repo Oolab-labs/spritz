@@ -63,7 +63,7 @@ function ownsSubtitle(owner) { return owner.source === sourceIntent && owner.tar
 let currentKey = null, currentTitle = '', lastSaveT = 0, resumeTimer = null, resumeReady = false; // watch-history / resume
 let lastRemotePos = 0, lastRemoteDur = 0; // the TV's last reported place, for flushProgress() during a cast
 // pendingResume: the source a Continue Watching card opened, resumed without asking.
-// resumeFloor: a resume offer's position; no history save goes below it until the user seeks.
+// resumeFloor: a resume offer's position; no history save goes below it until the user seeks, or the film plays on a TV.
 let pendingResume = null, pendingFresh = null, resumeFloor = 0;
 // filmOpening: currentKey was asked for and has neither loaded, failed nor been stopped. Read with !resumeReady, which
 // ends the wait. currentKey alone says nothing: it outlives a Stop, and is set before anything is open.
@@ -686,6 +686,7 @@ playpause.addEventListener('click', () => {
   if (!st.loaded) return;
   if (!icReplay.classList.contains('hidden')) { // ended → replay
     st.ended = false; showIcon('pause'); soda.player.seek(0); soda.player.play(); soda.power.block(); // showEnded let it go
+    resumeFloor = 0; // from the start, on purpose: that answers the resume offer, as a seek does
   } else if (!icPlay.classList.contains('hidden')) {
     soda.player.play();
   } else {
@@ -1915,7 +1916,7 @@ function updateRemoteTime(cur, dur) {
   // Persist resume position during a cast too (was mpv-only) — otherwise time spent watching on a TV
   // never reaches Continue-Watching. Same throttle/guards as local playback. (Audit M6)
   if (resumeReady && currentKey && engine !== 'mpv' && dur > 0 && cur > 1 && Date.now() - lastSaveT > 5000) {
-    lastSaveT = Date.now();
+    lastSaveT = Date.now(); resumeFloor = 0; // this writes over the place an unanswered offer was holding: nothing is left to hold back for
     soda.history.save(currentKey, cur, dur, currentTitle);
   }
 }
@@ -2170,7 +2171,8 @@ async function leaveReceiver(resumeLocal, holdTv) {
   refreshCast();
   if (resumeLocal && owner.source === sourceIntent) {
     if (typeof restoreLocalTrackMenus === 'function') restoreLocalTrackMenus();
-    restoreReceiverPosition(position, true); saveProgress(position, true); // its place, now: the saves on the way are up to 5 s apart, and none follows while it is paused here
+    restoreReceiverPosition(position, true); if (owner.confirmed && position > 1) resumeFloor = 0; // it played there: that answered any offer
+    saveProgress(position, true); // its place, now: the saves on the way are up to 5 s apart, and none follows while it is paused here
   }
 }
 // The receiver is already idle, so this is Return to Mac without the Stop command. A Return to Mac
@@ -2185,7 +2187,8 @@ function releaseFromReceiver(lost = false) {
   refreshCast();
   if (owner.source === sourceIntent) {
     if (typeof restoreLocalTrackMenus === 'function') restoreLocalTrackMenus();
-    restoreReceiverPosition(owner.position, false, lost); saveProgress(owner.position, true);
+    restoreReceiverPosition(owner.position, false, lost); if (owner.confirmed && owner.position > 1) resumeFloor = 0; // as Return to Mac
+    saveProgress(owner.position, true);
   }
 }
 // The receiver app was quit on the TV mid-film: it closed its session, so no idle report will come. Same as
