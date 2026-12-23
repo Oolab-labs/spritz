@@ -124,7 +124,7 @@ const MESSAGES = `(() => {
 // The dialogs, opened by the window's own scripts (layout-preload.js).
 const DIALOGS = `(async () => {
   const $ = (s) => document.querySelector(s), problems = [];
-  const rect = (el) => el.getBoundingClientRect(), frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const rect = (el) => el.getBoundingClientRect(), settled = () => new Promise((r) => setTimeout(r, 30)); // not a frame: a hidden window on GitHub's Mac draws about one a second
   const scrolls = (el) => /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1;
   const NAME = (i) => 'A.Show.With.A.Very.Long.Name.Indeed.S01E' + String(i).padStart(2, '0') + '.The.Name.Of.The.Episode.1080p.WEB.H264-GROUP.mkv';
   const OPEN = {
@@ -133,7 +133,7 @@ const DIALOGS = `(async () => {
   };
   for (const [id, open] of Object.entries(OPEN)) {
     const say = (what) => problems.push(id + ': ' + what), modal = $(id);
-    open(); await frame();
+    open(); await settled();
     if (modal.classList.contains('hidden')) { say('did not open'); continue; }
     const box = modal.querySelector('.modal-box'), b = rect(box), inner = [box, ...box.querySelectorAll('*')];
     $('.controls').classList.add('idle'); // the player's controls have faded, and the window buttons with them
@@ -151,7 +151,7 @@ const DIALOGS = `(async () => {
       if (r.bottom > low + 0.5 || r.top < rect(box).top) hidden.add(stops.indexOf(el) + 1);
     }
     if (hidden.size) say(hidden.size + ' of ' + stops.length + ' controls are not in full view when Tab reaches them (' + [...hidden].slice(0, 6) + ')');
-    box.scrollTop = 0; await frame();
+    box.scrollTop = 0; await settled();
     if (b.top < 28) say('its top is level with the window buttons and a message (' + Math.round(b.top) + 'px)');
     if (b.bottom > innerHeight - 8 || b.left < 8 || b.right > innerWidth - 8) say('it touches the edge of the window');
     if (b.height < innerHeight - 80 && Math.abs(b.top - (innerHeight - b.bottom)) > 2) say('not centred, with room to spare: ' + Math.round(b.top) + ' above, ' + Math.round(innerHeight - b.bottom) + ' below');
@@ -159,7 +159,9 @@ const DIALOGS = `(async () => {
     if (inner.some((el) => /auto|scroll/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1)) say('scrolls sideways');
     for (const act of box.querySelectorAll('.modal-actions button')) if (rect(act).bottom > innerHeight || rect(act).bottom > b.bottom) say(act.textContent + ' is out of sight');
     if (id === '#settings-modal') {
+      box.style.letterSpacing = '0.15px'; // another macOS draws the letters a little wider: 1 % on GitHub's Mac
       if (innerWidth >= 950 && scrolls(box)) say('the settings do not all fit: ' + box.scrollHeight + 'px in ' + box.clientHeight + 'px');
+      box.style.letterSpacing = '';
       const f = $('#set-cast-hosts'), g = document.createElement('canvas').getContext('2d'), c = getComputedStyle(f); g.font = c.font;
       const room = f.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), need = g.measureText(f.placeholder).width;
       if (need > room) say('the example address is cut off (' + Math.round(need) + 'px in ' + Math.round(room) + 'px)');
