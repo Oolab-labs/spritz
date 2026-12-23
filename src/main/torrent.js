@@ -82,6 +82,21 @@ const SEEK_AHEAD_SECONDS = 20;
 const SEEK_TIMEOUT = 25000;
 const SEEK_POLL_MS = 200;
 
+// Anyone connected can say "I have piece 399,999,999" of a film with 3,000. WebTorrent believes it: its count of who has what
+// becomes that long, and the next time somebody joins or leaves, filling it in uses up all the memory and Spritz closes.
+// Such a person is sent away, as other torrent apps do. Before the file list is here the number of pieces is not known, and
+// nothing is counted yet.
+function refuseBadPieceNumbers(torrent) {
+  torrent.on('wire', (wire) => {
+    const onHave = wire._onHave;
+    wire._onHave = function (index) {
+      if (!torrent.pieces.length || index < torrent.pieces.length) return onHave.call(this, index);
+      tlog('sent someone away: they say they have piece ' + index + ' of ' + torrent.pieces.length);
+      wire.destroy();
+    };
+  });
+}
+
 module.exports = function createTorrent(send, opts = {}) {
   let WT = null, client = null, active = null, server = null, progressTimer = null;
   let metaTimer = null, stallTimer = null, activeFile = null;
@@ -491,6 +506,7 @@ module.exports = function createTorrent(send, opts = {}) {
         else if (playable.length === 0) send('torrent:error', { message: 'No playable video found in this torrent.' });
         // >1 → wait for selectFile from the renderer's file picker
       }
+      refuseBadPieceNumbers(t);
       if (pre && pre.src === src) pre.publish = publishMetadata;
       // webtorrent emits 'error' only from _destroy(err): the torrent is already dead. Sending the error
       // alone left `active` on the corpse, with the progress poll and stall timer reading it until a
