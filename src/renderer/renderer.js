@@ -1019,7 +1019,7 @@ function onTrackList(tracks) {
     li.textContent = trackLabel(t, 'Audio');
     li.classList.toggle('active', !!t.selected);
     // aid/sid set as STRINGS — mpv's track-id properties want "2"/"no", not a double.
-    li.addEventListener('click', () => { soda.player.setProperty('aid', String(t.id)); recordLangPref('audio', t.lang); closeMenus(); });
+    li.addEventListener('click', () => { soda.player.setProperty('aid', String(t.id)); recordLangPref('audio', t.lang); manualLangChoice.macAudio = true; closeMenus(); });
     audioList.appendChild(li);
   });
   btnAudio.classList.toggle('hidden', audio.length < 2);
@@ -1069,6 +1069,23 @@ async function receiverSubLang() {
   const pref = await Promise.resolve().then(() => soda.prefs.get(key)).catch(() => null);
   return pref && typeof pref.subLang === 'string' && pref.subLang ? pref.subLang : undefined;
 }
+// The same for the audio language (2026-12-23). Picked on the TV, or in this window's menu during the cast, it was
+// never saved, and each next episode went to the TV on the track the Mac's player opens every file on.
+// macAudio: this file's track was picked in the Mac's own player, and not on a TV since. That track goes to the TV as
+// it is (main reads it from mpv), whatever the show's saved language; both resets above clear it.
+// One language under its different codes: the TV's list comes from the server's probe, which can say 'fre' where mpv
+// says 'fr' for the same track (as main/receiver-audio-plan.js langKey).
+function audioLangKey(code) {
+  const c = typeof code === 'string' ? code.trim().toLowerCase() : '';
+  if (!c || c === 'und') return null;
+  try { return new Intl.Locale(c).language || c; } catch (e) { return c; }
+}
+function noteReceiverAudioChoice(lang) { if (typeof lang === 'string' && lang) { recordLangPref('audio', lang); manualLangChoice.macAudio = false; } }
+async function receiverAudioLang() {
+  const key = showKeyOf(); if (!key || manualLangChoice.macAudio) return undefined;
+  const pref = await Promise.resolve().then(() => soda.prefs.get(key)).catch(() => null);
+  return pref && typeof pref.audioLang === 'string' && pref.audioLang ? pref.audioLang : undefined;
+}
 async function applyLangPref(audio, subs) {
   const key = showKeyOf(); if (!key) return;
   if (!prefAppliedFor || prefAppliedFor.intent !== sourceIntent || prefAppliedFor.target !== playbackTargetIntent || prefAppliedFor.key !== key) {
@@ -1081,7 +1098,7 @@ async function applyLangPref(audio, subs) {
   if (state !== prefAppliedFor || state.intent !== sourceIntent || state.target !== playbackTargetIntent || showKeyOf() !== key || engine !== 'mpv' || !pref) return;
   audio = state.audio; subs = state.subs;
   if (!state.audioDone && !manualLangChoice.audio && pref.audioLang) {
-    const m = audio.find((t) => (t.lang || '').toLowerCase() === pref.audioLang);
+    const want = audioLangKey(pref.audioLang), m = audio.find((t) => (t.lang || '').toLowerCase() === pref.audioLang) || (want && audio.find((t) => audioLangKey(t.lang) === want));
     if (m) { state.audioDone = true; if (!m.selected) soda.player.setProperty('aid', String(m.id)); }
   }
   if (!state.subDone && !manualLangChoice.sub && pref.subLang) {
@@ -2463,9 +2480,9 @@ async function playOnReceiver(r, opts) {
   const owner = subtitleOwner(), request = ++receiverSelection;
   const req = tvRequest.preparing(r.id);
   if (req !== undefined) opts = Object.assign({}, opts, { req }); // the TV's number, when it asked for this film
-  const subLang = await receiverSubLang();
+  const subLang = await receiverSubLang(), audioLang = typeof receiverAudioLang === 'function' ? await receiverAudioLang() : undefined;
   if (!ownsSubtitle(owner) || request !== receiverSelection) return;
-  const res = await soda.receiver.play(r.id, subLang ? Object.assign({}, opts, { subLang }) : opts);
+  const res = await soda.receiver.play(r.id, subLang || audioLang ? Object.assign({}, opts, subLang && { subLang }, audioLang && { audioLang }) : opts);
   if (!ownsSubtitle(owner) || request !== receiverSelection || res && res.elsewhere) return; // elsewhere: AirPlay took it, and says so itself
   if (!res || !res.ok) {
     tvRequest.end('prepare'); toast((res && res.why) || 'Could not send to that receiver', 3500, 'error'); flashCastError();
@@ -2704,6 +2721,7 @@ async function initReceivers() {
     else if (ev.type === 'carryon') carryOnFromTv(ev);
     else if (ev.type === 'cancel') tvCancel(ev);
     else if (ev.type === 'subtitle-choice' && engine === 'receiver' && activeReceiver && activeReceiver.id === ev.receiverId) noteReceiverSubtitleChoice(ev.lang);
+    else if (ev.type === 'audio-choice' && engine === 'receiver' && activeReceiver && activeReceiver.id === ev.receiverId) noteReceiverAudioChoice(ev.lang);
     else if (ev.type === 'pairing') { ++receiverPairingRevision; receiverPending = ev.pending || []; renderReceivers(); renderHomeDevices(); refreshCast(); }
     else if (ev.type === 'position') {
       if (!ev.position || !Number.isFinite(ev.position.currentTime) || ev.position.currentTime < 0) return;

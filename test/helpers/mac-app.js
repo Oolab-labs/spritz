@@ -18,7 +18,7 @@ const beat = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise((
 const soon = (f) => setImmediate(() => setImmediate(f));
 
 // mpv takes a command at once; its clock and its events follow only when it has done it.
-function pretendMpv(opens) {
+function pretendMpv(opens, tracks) {
   let say = () => {};
   const film = { file: null, paused: false, at: 0 }, set = {};
   const prop = (name, value) => say({ type: 'property-change', name, value });
@@ -27,14 +27,14 @@ function pretendMpv(opens) {
   const seek = (at) => { if (film.file) { film.at = at; prop('time-pos', at); } };
   return { film, seek, set,
     attachTestSurface() {}, startPlayer: () => ({}), detach() {}, mediaStats: () => null, setEventListener: (f) => { say = f; },
-    playerStat: () => ({ timePos: film.at, duration: film.file ? LENGTH : 0, paused: film.paused, aid: '1', sid: 'no' }),
+    playerStat: () => ({ timePos: film.at, duration: film.file ? LENGTH : 0, paused: film.paused, aid: set.aid === undefined ? '1' : String(set.aid), sid: 'no' }),
     setProperty(name, value) { set[name] = value; if (name === 'pause') soon(() => pause(value)); if (name === 'time-pos') soon(() => seek(value)); },
     command(name, url, _how, _index, opts) {
       if (name === 'stop') soon(end);
       if (name === 'loadfile') opens(() => {
-        end(); pause(/pause=yes/.test(opts)); film.file = url;
+        end(); pause(/pause=yes/.test(opts)); film.file = url; delete set.aid; // every file opens on its first audio track (load-opts.js)
         say({ type: 'file-loaded' }); prop('duration', LENGTH); prop('seekable', true);
-        prop('track-list', JSON.stringify([{ type: 'audio', id: 1, lang: 'en', selected: true }, { type: 'audio', id: 2, lang: 'fr' }]));
+        prop('track-list', JSON.stringify(tracks || [{ type: 'audio', id: 1, lang: 'en', selected: true }, { type: 'audio', id: 2, lang: 'fr' }]));
         seek(Number((/start=\+([\d.]+)/.exec(opts) || [0, 0])[1]));
       });
     }
@@ -54,14 +54,14 @@ function pretendAirplay() {
     play() { air.plays = true; }, pause() { air.plays = false; }, seek(t) { air.at = t; soon(tick); }, stopAirplay: empty, stat: () => ({ cur: air.at }) };
 }
 
-async function macApp({ file = '/Film.mkv', torrent = {} } = {}) {
+async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks = null } = {}) {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'mac-app-')), timers = [];
   let now = Date.UTC(2026, 0, 1);
   const later = (fn, ms = 0, every = 0) => { const t = { fn, at: now + ms, every, unref: () => t, ref: () => t }; timers.push(t); return t; };
   const clear = (t) => { if (t) t.dead = true; };
   class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(now); } static now() { return now; } }
   const held = { what: null, go: null, spritz: null }; // what waits for the test: see hold() and ready()
-  const mpv = pretendMpv((go) => { if (held.what === 'mpv') held.go = go; else soon(go); }), airplay = pretendAirplay(), { film } = mpv, { air } = airplay;
+  const mpv = pretendMpv((go) => { if (held.what === 'mpv') held.go = go; else soon(go); }, tracks), airplay = pretendAirplay(), { film } = mpv, { air } = airplay;
 
   // Google Cast and DLNA. A TV answers a LOAD when the test says so, and says nothing more once it is told to stop.
   const pretendTv = () => Object.assign(new EventEmitter(), { told: [], where: null, url: null, answer: null, on_: false,
@@ -77,7 +77,16 @@ async function macApp({ file = '/Film.mkv', torrent = {} } = {}) {
   const lanserver = Object.assign((opts) => {
     if (!opts.onAirplayHlsGone) {
       const t = { open: true, teardown() { t.open = false; }, vodEpoch: () => null, airplayMediaPlaylist: () => null, avCompatible: () => true };
-      t.serveHls = t.prepareCast = (_f, cb) => { held.spritz = () => cb('http://mac/tv/film', [], { audio: [] }); return () => {}; };
+      // With `audio`, the track is chosen as lanserver chooses it (receiver-audio-plan.js), from what main asked for.
+      t.serveHls = t.prepareCast = (f, cb, o) => {
+        t.asked = { file: f, opts: o || {} };
+        held.spritz = () => {
+          if (!audio) return cb('http://mac/tv/film', [], { audio: [] });
+          const plan = require(path.join(MAIN, 'receiver-audio-plan')).selectSourceAudio({ audio }, t.asked.opts.audioTrack, t.asked.opts.audioHint, t.asked.opts.audioLang);
+          t.audio = plan.index; cb('http://mac/tv/film' + streams.indexOf(t), [], { audio: plan.catalog, selectedAudio: plan.index });
+        };
+        return () => {};
+      };
       streams.push(t); return loose(t);
     }
     let origin = 0;
@@ -92,7 +101,7 @@ async function macApp({ file = '/Film.mkv', torrent = {} } = {}) {
 
   // Spritz TVs. As the real service (receiver-service.js), a Stop also clears the server it was given.
   const told = [], tvs = { den: { name: 'Den' }, lounge: { name: 'Lounge' } };
-  let serviceLan = null;
+  let serviceLan = null, service = null;
   const list = () => Object.entries(tvs).map(([id, t]) => ({ id, name: t.name, status: t.offline ? 'offline' : 'online', playback: t.playback || null }));
   const svc = loose(Object.assign(new EventEmitter(), { targets: list, pending: () => [], profile: () => ({}), subtitleSelection: () => 'off',
     play(id, plan) { if (refuses === id) return { ok: false, why: 'receiver is not connected' }; told.push([id, 'load', plan.startSec]); Object.assign(tvs[id], { film: plan.mediaId, on: true }); return { ok: true }; },
@@ -103,12 +112,12 @@ async function macApp({ file = '/Film.mkv', torrent = {} } = {}) {
     constructor() { super(); this.webContents = loose(Object.assign(new EventEmitter(), { session: loose({}), send: (channel, p) => { const c = clone(p); setImmediate(() => (listeners[channel] || []).forEach((h) => h({}, c))); } })); return loose(this); }
     static getAllWindows() { return []; } isDestroyed() { return false; }
   }
-  const area = { x: 0, y: 0, width: 1920, height: 1080 }, past = {};
+  const area = { x: 0, y: 0, width: 1920, height: 1080 }, past = {}, prefs = {};
   const fake = {
     electron: { BrowserWindow: Win, ipcMain: { on: (n, f) => { on[n] = f; }, handle: (n, f) => { handle[n] = f; } }, Menu: loose({}), shell: loose({}), dialog: loose({}), clipboard: loose({}), powerSaveBlocker: loose({ start: () => 1 }),
       screen: loose({ getAllDisplays: () => [{ workArea: area, bounds: area }] }), app: loose(Object.assign(new EventEmitter(), { commandLine: loose({}), requestSingleInstanceLock: () => true, getPath: () => data, getVersion: () => '0', isReady: () => true, whenReady: () => Promise.resolve() })) },
-    './torrent': () => loose({ registerProducer: () => null, completeFile: () => null, ensureIndexForCast: (go) => { go(); }, ...torrent }), './lanserver': lanserver, './cast': () => loose(tv), './dlna': () => loose(dl), './receiver-service': (opts) => { serviceLan = opts.lan; return svc; },
-    './history': () => loose({ get: (k) => past[k] || null, save: (src, pos, dur) => { past[src] = { src, pos, dur }; }, recents: () => [], getPref: () => null }),
+    './torrent': () => loose({ registerProducer: () => null, completeFile: () => null, ensureIndexForCast: (go) => { go(); }, ...torrent }), './lanserver': lanserver, './cast': () => loose(tv), './dlna': () => loose(dl), './receiver-service': (opts) => { serviceLan = opts.lan; service = opts; return svc; },
+    './history': () => loose({ get: (k) => past[k] || null, save: (src, pos, dur) => { past[src] = { src, pos, dur }; }, recents: () => [], getPref: (k) => prefs[k] || null, setPref: (k, p) => { prefs[k] = Object.assign({}, prefs[k], p); } }),
     './device-memory-store': () => loose({ keyFor: () => null, profileFor: (_k, c) => c }), './computer-name': { computerName: async () => 'Mac' }, './mpv-log': { createMpvLog: () => ({ handle: () => false }) },
     './credits': { createWatcher: () => () => {}, find: async () => null, onThisMac: async () => false }, child_process: { spawn() { throw new Error('no programs in a test'); } }
   };
@@ -149,7 +158,9 @@ async function macApp({ file = '/Film.mkv', torrent = {} } = {}) {
   };
   // A TV needs a second to say whether it takes the film.
   const answer = (t) => async (err) => { await pass(1000); const cb = t.answer; t.answer = null; if (cb) { t.on_ = !err; cb(err || null); } await settle(); };
-  const app = Object.assign(m, { film, mpvSet: mpv.set, air, tv, dl, told, tvs, streams, svc, pass, settle,
+  const app = Object.assign(m, { film, mpvSet: mpv.set, air, tv, dl, told, tvs, streams, svc, pass, settle, prefs,
+    // The remote on a Spritz TV: an audio track picked there, by its place in the film.
+    tvAudio: then((id, index) => { service.onSelectTrack(id, { mediaId: tvs[id].film, epoch: null, kind: 'audio', trackId: 'source-audio-' + index }); }),
     main: (what) => ctx.module.exports(what), served, // what the shared server holds, by address
     screens: () => [!!film.file && !film.paused && 'Mac', ...Object.values(tvs).map((t) => t.on && t.name), tv.on_ && 'Google Cast', dl.on_ && 'DLNA', air.on && !!air.item && !air.broken && 'AirPlay'].filter(Boolean),
     open: async (at) => { m.run('routeSource(' + JSON.stringify(file) + ')'); await settle(); await pass(1500); await m.tick(200); mpv.seek(at); await settle(); }, // the window repaints its clock ten times a second at most

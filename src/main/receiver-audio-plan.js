@@ -5,10 +5,27 @@
 // `hint` is the track the Mac is playing at the first cast. It is advisory: an explicit `requested`
 // wins and stays strict, but a hint the source does not have (external audio file, stale id) falls
 // back to track 0 rather than failing the cast.
-function selectSourceAudio(info, requested, hint) {
+//
+// `lang` is the show's saved audio language (2026-12-23). The Mac's player opens every file on its first
+// track, so the hint alone sent each next episode back to that one. A hinted track in another language
+// gives way to the first track in the saved one; a hinted track in that language stays (two English
+// tracks: the one the Mac plays). A language the source does not have changes nothing.
+//
+// Languages are compared as languages, not as text: mpv and the probe can name one differently (measured on an MKV
+// with an IETF language element: mpv 'fr', ffprobe 'fre'), and the saved one may come from either.
+function langOf(track) { const l = track && typeof track.lang === 'string' ? track.lang.trim().toLowerCase() : ''; return l && l !== 'und' ? l : null; }
+// 'fre', 'fra', 'fr' and 'fr-CA' are all 'fr'. A code Intl does not know stands for itself.
+function langKey(code) {
+  const c = typeof code === 'string' ? code.trim().toLowerCase() : '';
+  if (!c || c === 'und') return null;
+  try { return new Intl.Locale(c).language || c; } catch (e) { return c; }
+}
+function selectSourceAudio(info, requested, hint, lang) {
   const audio = info && Array.isArray(info.audio) ? info.audio : [];
-  const hinted = requested == null && Number.isInteger(hint) && audio.some(track => track.idx === hint);
-  const index = requested != null ? requested : hinted ? hint : 0;
+  const hinted = requested == null && Number.isInteger(hint) ? audio.find(track => track.idx === hint) : null;
+  const want = requested == null ? langKey(lang) : null;
+  const spoken = want && !(hinted && langKey(hinted.lang) === want) ? audio.find(track => langKey(track.lang) === want) : null;
+  const index = requested != null ? requested : spoken ? spoken.idx : hinted ? hint : 0;
   if (!Number.isInteger(index) || index < 0 || index > 31) throw new Error('Invalid source audio index');
   if (!audio.length) {
     if (requested != null) throw new Error('Source audio inventory unavailable');
@@ -39,4 +56,4 @@ function audioOrdinalFromAid(aid) {
   return Number.isInteger(n) && n >= 1 ? n - 1 : null;
 }
 
-module.exports = { selectSourceAudio, audioOrdinalFromAid };
+module.exports = { selectSourceAudio, audioOrdinalFromAid, langOf, langKey };
