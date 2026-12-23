@@ -55,8 +55,8 @@ test('file-loaded hands to the TV only after the resume decision', () => {
 
 test('the Mac takes a given start point, else where mpv is', () => {
   const main = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
-  assert.match(main, /ipcMain\.handle\('receiver:play', \(_e, \{ receiverId, startSec, subLang, req \} = \{\}\) =>/);
+  assert.match(main, /ipcMain\.handle\('receiver:play', \(_e, \{ receiverId, startSec, subLang, audioLang, req \} = \{\}\) =>/);
   assert.match(main, /const startSec = Number\.isFinite\(opts && opts\.startSec\) && opts\.startSec >= 0 \? opts\.startSec : \(mpvPos\(\) \|\| lastAvTime \|\| 0\);/);
   const preload = fs.readFileSync(path.join(__dirname, '../src/preload/preload.js'), 'utf8');
-  assert.match(preload, /play: \(receiverId, opts\) => ipcRenderer\.invoke\('receiver:play', \{ receiverId, startSec: opts && opts\.startSec, subLang: opts && opts\.subLang, req: opts && opts\.req \}\)/);
+  assert.match(preload, /play: \(receiverId, opts\) => ipcRenderer\.invoke\('receiver:play', \{ receiverId, startSec: opts && opts\.startSec, subLang: opts && opts\.subLang, audioLang: opts && opts\.audioLang, req: opts && opts\.req \}\)/);
 });

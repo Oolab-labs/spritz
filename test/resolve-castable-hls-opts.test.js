@@ -21,7 +21,8 @@ function resolveWith(env, extra) {
 }
 
 test('a receiver preparation sideloads receiver subtitles and, by default, selects source audio from its start', () => {
-  const opts = resolveWith({}, { startSec: 12, receiver: true, receiverSubtitles: true, audioHint: 2 });
+  const opts = resolveWith({}, { startSec: 12, receiver: true, receiverSubtitles: true, audioHint: 2, audioLang: 'fre' });
+  assert.equal(opts.audioLang, 'fre'); // the show's saved audio language (2026-12-23)
   assert.equal(opts.sideloadSubs, true);
   assert.equal(opts.receiverSubtitles, true);
   assert.equal(opts.sourceSelectedAudio, true);
@@ -46,4 +47,6 @@ test('a non-receiver cast gets none of the receiver options', () => {
   assert.equal(opts.sourceSelectedAudio, false);
   assert.equal('receiverStartSec' in opts, false);
   assert.equal('audioHint' in opts, false);
+  assert.equal('audioLang' in opts, false);
+  assert.equal('audioLang' in resolveWith({}, { receiver: true, audioLang: '' }), false);
 });

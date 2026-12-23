@@ -913,10 +913,12 @@ if (!gotLock) {
     }
     catch (e) { return { ok: false, why: e.message }; }
   });
-  ipcMain.handle('receiver:play', (_e, { receiverId, startSec, subLang, req } = {}) => {
+  ipcMain.handle('receiver:play', (_e, { receiverId, startSec, subLang, audioLang, req } = {}) => {
     // subLang: the show's saved subtitle language, which the film starts with on the TV (2026-12-17).
+    // audioLang: its saved audio language, the same (2026-12-23).
     const lang = typeof subLang === 'string' && subLang.length <= 16 ? subLang : undefined;
-    try { return playToReceiver(String(receiverId || ''), { startSec: Number(startSec), subLang: lang, req }); } catch (e) { return { ok: false, why: e.message }; }
+    const spoken = typeof audioLang === 'string' && audioLang.length <= 16 ? audioLang : undefined;
+    try { return playToReceiver(String(receiverId || ''), { startSec: Number(startSec), subLang: lang, audioLang: spoken, req }); } catch (e) { return { ok: false, why: e.message }; }
   });
   ipcMain.handle('receiver:command', (_e, { receiverId, command, arg } = {}) => {
     try {
@@ -1524,6 +1526,7 @@ if (!gotLock) {
       return {
         ...(sourceAudio && Number.isFinite(extra.startSec) ? { receiverStartSec: () => extra.startSec } : {}),
         ...(extra && Number.isInteger(extra.audioHint) ? { audioHint: extra.audioHint } : {}),
+        ...(extra && typeof extra.audioLang === 'string' && extra.audioLang ? { audioLang: extra.audioLang } : {}),
         receiverSourceWaiting: () => receiverSourceWaiting(s, resolutionGen),
         sourceSelectedAudio: sourceAudio,
         sideloadSubs: receiver,
@@ -2063,7 +2066,7 @@ if (!gotLock) {
           });
         }
         finish(played);
-      }), svc.profile(receiverId), true, { startSec, receiver: true, audioHint: macAudioOrdinal(), transport: mediaLan });
+      }), svc.profile(receiverId), true, { startSec, receiver: true, audioHint: macAudioOrdinal(), audioLang: opts && opts.audioLang, transport: mediaLan });
       if (finished && failed) disposePreparation();
       })();
     });
@@ -2303,8 +2306,13 @@ if (!gotLock) {
         if (receiverPlan.retirePrevious && (p.seeking || Math.abs(out.currentTime - arrivalTarget) >= 2)) return;
         receiverPlan.autoplay = !p.paused; receiverPlan.position = out.currentTime;
         if (pendingReceiverOperation && pendingReceiverOperation.sourceAudio && pendingReceiverOperation.receiverId === p.receiverId) pendingReceiverOperation.autoplay = !p.paused;
-        if (receiverPlan.retirePrevious) { const retire = receiverPlan.retirePrevious; receiverPlan.retirePrevious = null; receiverPlan.previous = null;
-          clearTimeout(receiverPlan.pendingClockTimer); receiverPlan.pendingClockTimer = null; retire(); }
+        if (receiverPlan.retirePrevious) { const retire = receiverPlan.retirePrevious, was = receiverPlan.previous; receiverPlan.retirePrevious = null; receiverPlan.previous = null;
+          clearTimeout(receiverPlan.pendingClockTimer); receiverPlan.pendingClockTimer = null; retire();
+          // The TV plays another audio track now, picked on its remote or in the Mac's menu: the viewer's choice for the
+          // show, as a subtitle is (2026-12-23). Not a seek that rebuilt the same track, nor a track with no language.
+          const track = was && was.selectedAudio !== receiverPlan.selectedAudio && (receiverPlan.audioCatalog || []).find(t => t.id === 'source-audio-' + receiverPlan.selectedAudio);
+          const lang = track ? require('./receiver-audio-plan').langOf(track) : null;
+          if (lang) send('receiver-event', { type: 'audio-choice', receiverId: p.receiverId, lang }); }
       }
       send('receiver-event', { type: 'position', position: out });
     });
