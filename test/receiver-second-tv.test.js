@@ -65,7 +65,7 @@ const shown = (m) => ({
   casting: up(m, 'casting-overlay') ? m.el('casting-overlay').querySelector('.cast-text').textContent : null,
   controls: m.run('engine') === 'receiver' ? m.run('activeReceiver.id') : 'this Mac', paused: m.run('st.paused'), at: Math.round(m.run('st.currentTime')),
   button: m.run("castBtn.classList.contains('casting')") ? 'lit' : 'plain', icon: m.run("icPlay.classList.contains('hidden')") ? 'pause' : 'play',
-  scrubber: !m.el('seek').disabled, note: up(m, 'handback') ? m.el('handback-text').textContent : null, message: up(m, 'torrent-status') ? m.el('torrent-status').textContent : null, player: up(m, 'player')
+  scrubber: !m.el('seek').disabled, note: up(m, 'handback') ? m.el('handback-text').textContent : null, message: m.el('toast').textContent || null, player: up(m, 'player')
 });
 const ON_LOUNGE = { casting: 'Playing on Lounge', controls: 'lounge', paused: false, at: THERE, button: 'lit', icon: 'pause', scrubber: true, note: null, message: null, player: true };
 const WAITING = { casting: null, controls: 'this Mac', paused: true, at: THERE, button: 'plain', icon: 'play', scrubber: true, note: null, message: null, player: true };

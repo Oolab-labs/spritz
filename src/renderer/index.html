@@ -25,6 +25,8 @@
   <div id="torrent-notice" class="torrent-notice hidden" role="alert">
     <span id="torrent-notice-text"></span><button class="btn" id="torrent-notice-dismiss" type="button">Dismiss</button>
   </div>
+  <!-- What Spritz has to say, over every screen. Always in the page and empty in between, so that VoiceOver reads each message. -->
+  <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <!-- Welcome screen (opaque). Hidden while media is loaded; hiding it reveals
        the transparent web layer and the native video underneath. -->
   <section id="home">
@@ -213,7 +215,7 @@
       <div class="menu-action" id="pl-add">Add files…</div>
     </div>
 
-    <div id="torrent-status" class="hidden" role="status" aria-live="polite"></div>
+    <div id="torrent-status" class="hidden"></div>
     <div id="stats-panel" class="hidden"></div>
 
     <button id="resume-btn" class="hidden" title="Resume playback">
