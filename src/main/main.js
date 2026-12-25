@@ -408,7 +408,10 @@ if (!gotLock) {
     if (gone) send('receiver-event', { type: 'moving' });
   }
 
-  function setCastable(url, subs) {
+  // unprepared: no stream is made for AirPlay and none will be (there is no AirPlay here), yet the film can be
+  // cast: Google Cast, DLNA and a Spritz TV each make their own when picked (castable-unprepared.js). The page
+  // shows its one Cast button on this report, so it is told "castable" while castUrl stays empty.
+  function setCastable(url, subs, unprepared) {
     url = url || null;
     castSubs = Array.isArray(subs) ? subs : [];
     const changed = url !== castUrl;
@@ -425,7 +428,7 @@ if (!gotLock) {
         setTimeout(adoptAlreadyEngagedRoute, 1200);
       }
     } catch (e) { console.error('[airplay] prepare err', e.message); }
-    send('airplay-event', { type: 'castable', castable: !!castUrl });
+    send('airplay-event', { type: 'castable', castable: !!castUrl || !!unprepared });
   }
   function resumeLocalFromAirplay(skipRearm) {
     setEngine('mpv');
@@ -2504,7 +2507,13 @@ if (!gotLock) {
         if (av) { setCastable(av, subs); return; }
         if (isTor && tries++ < 40) castResolveRetry = setTimeout(() => { castResolveRetry = null; if (gen === loadGen && !(receiverPlan && receiverPlan.src === url)) tryResolve(); }, 3000); // fast bounded retry (~2 min)
       });
-      tryResolve();
+      // No AirPlay here (Windows, or a Mac whose add-on did not load): that preparation would be an ffmpeg remux
+      // or transcode of the whole film, beside local playback, for a route that does not exist. A local file or
+      // a torrent needs none of it to go to Google Cast, DLNA or a Spritz TV, which each make their own stream
+      // when picked, so the page is told at once that it can be cast (castable-unprepared.js). Everything else
+      // goes on as before: for a web address that starts nothing, and gives Google Cast its castUrl.
+      if (!apAddon && require('./castable-unprepared').castableUnprepared(url, process.platform)) setCastable(null, null, true);
+      else tryResolve();
     } catch (e) { console.error('[player:load]', e.message); }
   });
   // Defense-in-depth: the renderer drives mpv via these, but a COMPROMISED renderer must not be able
