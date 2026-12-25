@@ -386,6 +386,12 @@ jobs:
         shell: bash
         run: node build/verify-package-win.js
 
+      # The Windows window buttons, menus and dialogs, measured in Electron with Windows' fonts. The fast job has no
+      # Electron, so this is the one place the test runs.
+      - name: The Windows layout fits
+        timeout-minutes: 4
+        run: node --test test/windows-layout.test.js
+
       # The app itself, opened with a film the way Windows opens a file with a program. build/win-smoke.js checked
       # the video surface with the addon alone; this checks what is around it (see build/win-app-smoke.js).
       - name: The unpacked app plays a film given on its command line

@@ -19,7 +19,9 @@ const noDisplay = process.platform === 'linux' && !process.env.DISPLAY && !proce
 const asRoot = process.platform === 'linux' && typeof process.getuid === 'function' && process.getuid() === 0;
 
 test('on Windows the window buttons, messages, menus and dialogs fit and keep clear of each other; the Mac\'s are where they were',
-  { skip: !electronBin ? 'Electron binary not installed' : noDisplay ? 'no display to draw on' : false, timeout: 90000 }, () => {
+  // Windows only: it starts Electron, and on the Mac's slow CI runner that load pushed an unrelated, already slow
+  // test file past its 60 s limit. CI's Windows packaging job has Electron and runs this file by name.
+  { skip: process.platform !== 'win32' ? 'measured on Windows, with its fonts' : !electronBin ? 'Electron binary not installed' : noDisplay ? 'no display to draw on' : false, timeout: 90000 }, () => {
     const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
     const r = spawnSync(electronBin, [...(asRoot ? ['--no-sandbox'] : []), path.join(__dirname, 'helpers', 'windows-layout.js')], { env, encoding: 'utf8', timeout: 80000 });
     const json = (r.stdout || '').slice((r.stdout || '').indexOf('{'));
