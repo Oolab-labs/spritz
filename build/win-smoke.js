@@ -28,7 +28,7 @@ const FILM = (process.env.SPRITZ_SMOKE_COLOR || '0,200,0').split(',').map(Number
 const OUT = process.env.SPRITZ_SMOKE_OUT || '';
 const BAR = [200, 30, 30];       // an opaque strip of page along the bottom
 const VEIL = [0, 0, 255];        // a half-clear box of page in the top-left corner
-const W = 960, H = 540, BAR_H = 120;
+const W = 800, H = 450, BAR_H = 120; // small: a hosted runner's desktop is 1024x768, and a point off the screen cannot be read
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
@@ -59,7 +59,7 @@ async function main() {
 
   // The window options that decide the layering, as createMainWindow() in src/main/main.js has them.
   const win = new BrowserWindow({
-    x: 40, y: 40, width: W, height: H, useContentSize: true,
+    x: 20, y: 20, width: W, height: H, useContentSize: true,
     transparent: true, frame: true, titleBarStyle: 'hidden', backgroundColor: '#00000000',
     show: false, title: 'Spritz smoke',
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
@@ -109,13 +109,16 @@ async function main() {
   const veil = await pixel(addon, 120, 70, veilWant, 45);
   check('a half-clear part of the page is blended over the film', near(veil, veilWant, 45), { read: veil, want: veilWant });
 
-  // 4. The video follows the window when it changes size.
-  win.setContentSize(1180, 700);
+  // 4. The video follows the window when it changes size. The new size is the largest that still fits the
+  // screen with the window where it is, so that the points read below are on it.
+  const area = screen.getPrimaryDisplay().workArea;
+  const W2 = Math.min(area.width - 40, 1180), H2 = Math.min(area.height - 40, 700);
+  win.setContentSize(W2, H2);
   await sleep(1200);
   info = addon.surfaceInfo();
   const [cw2, ch2] = info.client || [0, 0];
   const r2 = info.mpvWindowRect || [0, 0, 0, 0];
-  check('the window took its new size', cw2 === 1180 && ch2 === 700, { client: info.client });
+  check('the window took its new size', cw2 === W2 && ch2 === H2 && (W2 > W + 80 || H2 > H + 80), { client: info.client, asked: [W2, H2], workArea: area });
   check('the video window followed the new size', Math.abs(r2[2] - cw2) <= 1 && Math.abs(r2[3] - ch2) <= 1 && info.hostIsBottom === true, { client: info.client, mpvWindowRect: r2, hostIsBottom: info.hostIsBottom });
   const film2 = await pixel(addon, cw2 - 60, (ch2 - BAR_H) / 2, FILM, 40); // a point that was outside the old window
   check('the film fills the part of the window that is new', near(film2, FILM, 40), { read: film2, want: FILM });
