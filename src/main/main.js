@@ -469,9 +469,10 @@ if (!gotLock) {
   // A source (file path or magnet/URL) opened via Finder, the dock, a magnet link, or
   // the CLI is funneled to the renderer's routeSource. Opens that arrive before the
   // renderer is ready are queued and flushed on first request.
+  // Which links the system hands to Spritz (url-schemes.js): magnet: and spritz: on the Mac, as ever. On Windows
+  // spritz: only, unless magnet: is nobody's: there asking for it takes it from the torrent program that has it.
+  try { require('./url-schemes').registerSchemes(app, process); } catch (e) { console.error('[schemes]', e && e.message); }
   let pendingOpen = null, rendererReady = false;
-  app.setAsDefaultProtocolClient('magnet');
-  app.setAsDefaultProtocolClient('spritz');
   function openSource(src) {
     if (!src) return;
     if (rendererReady) send('open-source', { src });
@@ -482,15 +483,16 @@ if (!gotLock) {
     // flushes it. Before app ready the whenReady handler makes the window instead (BrowserWindow throws).
     else if (app.isReady()) createMainWindow();
   }
-  const isOpenable = (a) => a && (/^(magnet:|spritz:|https?:)/i.test(a) || /\.(mp4|mkv|webm|mov|avi|m4v|flv|ts|wmv|mpg|mpeg|m3u8|m3u|pls|torrent)$/i.test(a));
-  const fromArgv = (argv) => (argv || []).find(isOpenable);
+  // What a command line asks to be opened (open-args.js). On Windows this is how every file and link arrives:
+  // there is no open-file or open-url event there. cwd: the folder that launch was made in.
+  const fromArgv = (argv, cwd) => require('./open-args').fromArgv(argv, { platform: process.platform, cwd });
   app.on('open-file', (e, p) => { e.preventDefault(); openSource(p); });   // macOS Finder/dock file
   app.on('open-url', (e, url) => { e.preventDefault(); openSource(url); }); // macOS magnet:/spritz:
   ipcMain.on('renderer:ready', () => { rendererReady = true; if (pendingOpen) { send('open-source', { src: pendingOpen }); pendingOpen = null; } });
 
-  app.on('second-instance', (_event, argv) => {
+  app.on('second-instance', (_event, argv, cwd) => {
     if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); }
-    const a = fromArgv(argv.slice(1)); if (a) openSource(a); // a 2nd launch carrying a file/magnet
+    const a = fromArgv(argv.slice(1), cwd); if (a) openSource(a); // a 2nd launch carrying a file/magnet
   });
 
   function createMainWindow() {
@@ -2358,7 +2360,7 @@ if (!gotLock) {
     return receivers;
   }
 
-  app.whenReady().then(() => { buildMenu(); createMainWindow(); startReceivers(); const a = fromArgv(process.argv.slice(1)); if (a) openSource(a); });
+  app.whenReady().then(() => { buildMenu(); createMainWindow(); startReceivers(); const a = fromArgv(process.argv.slice(1), () => process.cwd()); if (a) openSource(a); });
 
   // Parse a local .m3u/.m3u8(non-HLS)/.pls playlist → ordered list of entries {url,title}.
   ipcMain.handle('playlist:parse', (_e, { path: p } = {}) => {
