@@ -1565,6 +1565,31 @@ function applySettings() {
   soda.player.setProperty('sub-codepage', 'auto'); // uchardet: auto-detect external-subtitle charset (no more mojibake)
   try { soda.cast.setManualHosts(settings.castHosts || ''); } catch (e) {} // manual TV addresses active from launch
 }
+// Windows: which program opens magnet links, and a button that gives them to Spritz. (On the Mac the app's own
+// declaration does it and there is nothing to choose here.) `asked`: the answer to a press of the button.
+function showMagnetState(s, asked) {
+  const row = $('#row-magnet'), state = $('#magnet-state'), button = $('#set-magnet');
+  if (!row || !state || !button) return;
+  button.disabled = false;
+  if (!s || !s.known) { state.textContent = 'Windows did not say which program opens magnet links.'; button.classList.remove('hidden'); return; }
+  if (s.ours) { state.textContent = 'Spritz opens magnet links.'; button.classList.add('hidden'); return; }
+  button.classList.remove('hidden');
+  const who = s.handler ? s.handler + ' opens magnet links now.' : 'No program opens magnet links yet.';
+  state.textContent = !asked ? who
+    : s.settings ? who + ' Windows keeps to that choice until you change it: its Settings are open. Find MAGNET there (on Windows 10, under “Choose default apps by protocol”) and pick Spritz.'
+      : who + ' Open Windows Settings, then Apps, then Default apps, find MAGNET and pick Spritz.';
+}
+function refreshMagnetState() {
+  if (PLATFORM !== 'win32' || !soda.magnet) return;
+  $('#row-magnet').classList.remove('hidden');
+  soda.magnet.status().then((s) => showMagnetState(s, false), () => showMagnetState(null, false));
+}
+function claimMagnet() {
+  if (PLATFORM !== 'win32' || !soda.magnet) return;
+  $('#set-magnet').disabled = true;
+  soda.magnet.claim().then((s) => showMagnetState(s, true), () => showMagnetState(null, true));
+}
+
 function openSettings() {
   $('#set-interp').checked = settings.interpolation; $('#set-anime4k').value = settings.anime4k; $('#set-sponsors').checked = settings.skipSponsors;
   $('#set-subsize').value = String(settings.subSize); $('#set-subbg').checked = settings.subBg; $('#set-requirevpn').checked = settings.requireVpn; $('#set-prefetch').checked = !!settings.resumePrefetch;
@@ -1573,6 +1598,7 @@ function openSettings() {
   $('#set-stillwatching').checked = settings.stillWatching !== false;
   $('#set-cast-hosts').value = settings.castHosts || '';
   refreshVpnState();
+  refreshMagnetState();
   closeMenus(); // the AirPlay picker would lie on top of the dialog and take its clicks
   settingsReturn = document.activeElement;
   settingsModal.classList.remove('hidden');
@@ -1592,6 +1618,9 @@ $('#set-subsize').addEventListener('change', (e) => setSubSize(e.target.value));
 $('#set-subbg').addEventListener('change', (e) => setSubBg(e.target.checked));
 $('#set-stillwatching').addEventListener('change', (e) => setStillWatching(e.target.checked));
 $('#set-requirevpn').addEventListener('change', (e) => setRequireVpn(e.target.checked));
+$('#set-magnet').addEventListener('click', claimMagnet);
+// Back from Windows' Settings with the choice made: the row says so without the dialog being opened again.
+window.addEventListener('focus', () => { if (!$('#settings-modal').classList.contains('hidden')) refreshMagnetState(); });
 $('#set-prefetch').addEventListener('change', (e) => setResumePrefetch(e.target.checked));
 $('#set-nextahead').addEventListener('change', (e) => setNextEpisodeAhead(e.target.checked));
 $('#set-continuetv').addEventListener('change', (e) => setContinueOnTv(e.target.checked));

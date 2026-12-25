@@ -116,6 +116,23 @@ async function home(page, port, output) {
   let player = null;
   try { player = await page.evaluate('window.soda.player.stat()'); } catch (e) { player = { error: e.message }; }
   report.player = player;
+  // Windows calls this program by the name the app compares with (url-schemes.js). On a machine where no program
+  // had magnet links, a start has taken them, so the answer is "ours"; where one had, it is named.
+  let magnet = null;
+  try { magnet = await page.evaluate('window.soda.magnet.status()'); } catch (e) { magnet = { error: e.message }; }
+  report.magnet = magnet;
+  console.log('MAGNET ' + JSON.stringify(magnet));
+  check('the app can say which program has magnet links', !!magnet && magnet.known === true && (magnet.ours === true || magnet.handler.length > 0), magnet);
+  // The Settings dialog: its magnet row is there on Windows and says the same.
+  const row = await page.evaluate(`(async () => {
+    openSettings(); await new Promise((r) => setTimeout(r, 800));
+    const q = (s) => document.querySelector(s), shown = (el) => !!el && getComputedStyle(el).display !== 'none';
+    const out = { row: shown(q('#row-magnet')), text: q('#magnet-state').textContent, button: shown(q('#set-magnet')) };
+    q('#settings-close').click(); await new Promise((r) => setTimeout(r, 300));
+    return out;
+  })()`).catch((e) => ({ error: e.message }));
+  report.magnetRow = row;
+  check('Settings shows the magnet links row, saying who has them', row.row === true && (magnet && magnet.ours ? row.text === 'Spritz opens magnet links.' && row.button === false : row.button === true), row);
   // How Chromium draws on this machine: with a graphics card or in software. Written down, not judged.
   try {
     const version = await (await fetch('http://127.0.0.1:' + port + '/json/version')).json();

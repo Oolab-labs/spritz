@@ -440,11 +440,26 @@ jobs:
           New-Item -ItemType Directory -Force smoke\installed | Out-Null
           node build\win-app-smoke.js --exe $exe.FullName --clip (Resolve-Path smoke\green.mp4).Path --color "0,200,0" --out (Resolve-Path smoke\installed).Path
           if ($LASTEXITCODE -ne 0) { throw "the installed app's smoke test failed" }
+          # Having run once, Spritz has declared itself to Windows as a program for magnet links (win-registration.js).
+          $open = (Get-ItemProperty 'HKCU:\Software\Classes\Spritz.magnet\shell\open\command').'(default)'
+          $want = '"' + $exe.FullName + '" "%1"'
+          if ($open -ne $want) { throw "Spritz.magnet opens [$open], not [$want]" }
+          if ((Get-ItemProperty 'HKCU:\Software\Classes\Spritz.magnet').'URL Protocol' -ne '') { throw "Spritz.magnet is not a link type" }
+          if ((Get-ItemProperty 'HKCU:\Software\RegisteredApplications').Spritz -ne 'Software\Spritz\Capabilities') { throw "Spritz is not among the registered applications" }
+          if ((Get-ItemProperty 'HKCU:\Software\Spritz\Capabilities\URLAssociations').magnet -ne 'Spritz.magnet') { throw "Spritz does not offer itself for magnet links" }
+          $own = (Get-ItemProperty 'HKCU:\Software\Classes\spritz\shell\open\command').'(default)'
+          if ($own -ne $want) { throw "spritz: opens [$own], not [$want]" }
+          Write-Host "registered: $open"
           $uninstall = Get-ChildItem $exe.DirectoryName -Filter 'Uninstall*.exe' | Select-Object -First 1
           if (-not $uninstall) { throw "the installed app has no uninstaller" }
           Start-Process -FilePath $uninstall.FullName -ArgumentList '/S' -Wait
           Start-Sleep -Seconds 5
           if (Test-Path $exe.FullName) { throw "the uninstaller left Spritz.exe behind" }
+          foreach ($key in 'HKCU:\Software\Classes\Spritz.magnet', 'HKCU:\Software\Spritz\Capabilities', 'HKCU:\Software\Classes\spritz') {
+            if (Test-Path $key) { throw "the uninstaller left $key behind" }
+          }
+          if ($null -ne (Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue).Spritz) { throw "the uninstaller left Spritz among the registered applications" }
+          Write-Host "unregistered"
           if (Get-Process -Name Spritz -ErrorAction SilentlyContinue) { throw "a Spritz process is still running after uninstall" }
 
       # For trying on a PC. The name says what it is: no release, and never run by anyone.

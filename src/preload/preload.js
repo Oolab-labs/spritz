@@ -184,5 +184,7 @@ contextBridge.exposeInMainWorld('soda', {
   pathForFile: (file) => webUtils.getPathForFile(file), // drag-drop → absolute path
   // Magnet/link auto-paste. The clipboard is read in the main process: a sandboxed preload cannot touch it.
   readClipboard: () => ipcRenderer.invoke('clipboard:readText').then((t) => String(t || ''), () => ''),
-  vpnStatus: () => ipcRenderer.invoke('vpn:status') // {active, name} — kill-switch check
+  vpnStatus: () => ipcRenderer.invoke('vpn:status'), // {active, name} — kill-switch check
+  // Windows: {handler, ours, known} for magnet links, and the Settings button that asks for them ({..., settings}).
+  magnet: { status: () => ipcRenderer.invoke('magnet:status'), claim: () => ipcRenderer.invoke('magnet:claim') }
 });

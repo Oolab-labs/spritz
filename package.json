@@ -181,7 +181,8 @@
       "oneClick": true,
       "perMachine": false,
       "artifactName": "${productName}-${version}-windows-${arch}-setup.${ext}",
-      "differentialPackage": false
+      "differentialPackage": false,
+      "include": "build/installer.nsh"
     }
   },
   "devDependencies": {

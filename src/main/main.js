@@ -472,6 +472,10 @@ if (!gotLock) {
   // Which links the system hands to Spritz (url-schemes.js): magnet: and spritz: on the Mac, as ever. On Windows
   // spritz: only, unless magnet: is nobody's: there asking for it takes it from the torrent program that has it.
   try { require('./url-schemes').registerSchemes(app, process); } catch (e) { console.error('[schemes]', e && e.message); }
+  // Windows: Spritz declared as a program that can be chosen for magnet links (win-registration.js).
+  if (process.platform === 'win32') {
+    try { require('./win-registration').ensureRegistered({ userData: app.getPath('userData'), log: (m) => console.error('[schemes]', m) }); } catch (e) { console.error('[schemes]', e && e.message); }
+  }
   let pendingOpen = null, rendererReady = false;
   function openSource(src) {
     if (!src) return;
@@ -1185,6 +1189,9 @@ if (!gotLock) {
     return { active: false, name: null };
   }
   ipcMain.handle('vpn:status', () => vpnStatus());
+  // Windows: which program has magnet links, and the Settings button that gives them to Spritz (url-schemes.js).
+  ipcMain.handle('magnet:status', () => require('./url-schemes').magnetStatus(app, process));
+  ipcMain.handle('magnet:claim', () => require('./url-schemes').claimMagnet(app, { proc: process, shell }));
 
   // ---- SponsorBlock (YouTube) ----
   // Fetch crowd-sourced skip segments for a video id. Returns [] on any failure (offline,

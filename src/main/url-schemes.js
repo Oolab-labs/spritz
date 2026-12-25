@@ -37,4 +37,46 @@ function registerSchemes(app, proc = process) {
   return { magnet, spritz };
 }
 
-module.exports = { registerSchemes };
+// ---- Windows: who has magnet links, and giving them to Spritz when the person asks (Settings) ----
+
+const checkoutOf = (proc) => {
+  const argv = proc.argv || [];
+  return proc.defaultApp && argv.length >= 2 ? [proc.execPath, [path.win32.resolve(typeof proc.cwd === 'function' ? proc.cwd() : '', argv[1])]] : [];
+};
+const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+
+// handler: the program Windows opens a magnet link with now, by the name Windows shows ('' for none).
+// ours: that program is this one. Windows names a program by its file's description: "Spritz" as installed,
+// "Electron" from a checkout, where the command under the magnet key is looked at as well.
+// known: false when Windows could not be asked.
+function magnetStatus(app, proc = process) {
+  if (proc.platform !== 'win32') return { windows: false, handler: '', ours: false, known: false };
+  try {
+    const handler = String(app.getApplicationNameForProtocol('magnet://') || '');
+    const ours = !!handler && (sameName(handler, app.getName()) || (!!proc.defaultApp && app.isDefaultProtocolClient('magnet', ...checkoutOf(proc))));
+    return { windows: true, handler, ours, known: true };
+  } catch (e) { return { windows: true, handler: '', ours: false, known: false }; }
+}
+
+// The Settings page where the person chooses. Windows 11 (build 22000 on) has a page for one program; Windows 10
+// has the list of all of them.
+function defaultAppsPage(release) {
+  const build = +(String(release || '').split('.')[2] || 0);
+  return build >= 22000 ? 'ms-settings:defaultapps?registeredAppUser=Spritz' : 'ms-settings:defaultapps';
+}
+
+// The person asked for magnet links (the button in Settings). Unlike a start, this writes the magnet key over
+// another program's: where nobody has made a choice in Windows' own Settings, that is enough. Where somebody has,
+// Windows keeps to the choice and only the person can change it: its Settings are opened for them.
+// Resolves to the status afterwards, with settings: true when Windows' Settings were opened.
+async function claimMagnet(app, { proc = process, shell, release = require('os').release() } = {}) {
+  if (proc.platform !== 'win32') return { windows: false, handler: '', ours: false, known: false, settings: false };
+  try { app.setAsDefaultProtocolClient('magnet', ...checkoutOf(proc)); } catch (e) { /* the status below says how it stands */ }
+  const now = magnetStatus(app, proc);
+  if (now.ours) return { ...now, settings: false };
+  let settings = false;
+  try { await shell.openExternal(defaultAppsPage(release)); settings = true; } catch (e) { /* said in the window instead */ }
+  return { ...now, settings };
+}
+
+module.exports = { registerSchemes, magnetStatus, claimMagnet, defaultAppsPage };
