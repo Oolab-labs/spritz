@@ -787,7 +787,9 @@ if (!gotLock) {
   // TV thought was whether a resume marker survived — evidence destroyed by the very failure being
   // diagnosed. Appends to the same file lanserver writes, so the stream's life and the receiver's
   // view of it read as one timeline.
-  const CASTLOG = '/tmp/spritz-cast.log';
+  // In /tmp on the Mac, as ever; Windows has no /tmp, and there nothing was written at all (debug-log.js).
+  const CASTLOG = require('./debug-log').debugLogPath('spritz-cast.log', { platform: process.platform });
+  const TORRENT_LOG = require('./debug-log').debugLogPath('spritz-torrent.log', { platform: process.platform });
   const castLog = (m) => { if (!process.env.SPRITZ_DEBUG) return; try { fs.appendFileSync(CASTLOG, '[' + new Date().toISOString().slice(11, 23) + '] ' + m + '\n'); } catch (e) {} };
   let lastPlayerState = null;
   // Why the receiver last went IDLE, for this cast. Recovery reads it: see castRecovery.endedByViewer.
@@ -1176,14 +1178,10 @@ if (!gotLock) {
   // ---- VPN kill-switch status ----
   // A tunnel interface (utun/ppp/tun/tap/wg) that's up with an IPv4 ≈ an active VPN. Used by the
   // renderer's optional "only torrent over VPN" guard — honest detection, no bundled VPN.
+  // Windows does not name its adapters that way, and the rule above never saw a VPN there: vpn-adapters.js has
+  // the Mac's rule as it was and one for Windows. Whatever goes wrong, the answer is "no VPN".
   function vpnStatus() {
-    try {
-      const ifaces = os.networkInterfaces();
-      for (const name of Object.keys(ifaces)) {
-        if (!/^(utun|ppp|tun|tap|wg|ipsec)/i.test(name)) continue;
-        for (const a of ifaces[name] || []) if (a.family === 'IPv4' && !a.internal) return { active: true, name };
-      }
-    } catch (e) {}
+    try { return require('./vpn-adapters').vpnStatus(os.networkInterfaces(), process.platform); } catch (e) {}
     return { active: false, name: null };
   }
   ipcMain.handle('vpn:status', () => vpnStatus());
@@ -1746,7 +1744,7 @@ if (!gotLock) {
         // Temp torrent diag: log mpv's load lifecycle for a torrent URL so we can see whether mpv actually
         // opened the stream (file-loaded) or failed (end-file reason=4=ERROR). Remove once "press twice" is solved.
         if (process.env.SPRITZ_DEBUG && ev && (ev.type === 'file-loaded' || ev.type === 'end-file') && isTorrentSource(mpvLastUrl)) {
-          try { fs.appendFileSync('/tmp/spritz-torrent.log', '[' + new Date().toISOString().slice(11, 23) + '] mpv ' + ev.type + (ev.type === 'end-file' ? ' reason=' + ev.reason : '') + '\n'); } catch (e) {}
+          try { fs.appendFileSync(TORRENT_LOG, '[' + new Date().toISOString().slice(11, 23) + '] mpv ' + ev.type + (ev.type === 'end-file' ? ' reason=' + ev.reason : '') + '\n'); } catch (e) {}
         }
         if (ev && ev.type === 'file-loaded') filmOpened();
         // Feed the play position to the torrent engine so it can keep its CRITICAL piece window
@@ -1774,8 +1772,11 @@ if (!gotLock) {
       try {
         mpvAddon.setProperty('sub-auto', 'fuzzy');
         mpvAddon.setProperty('audio-file-auto', 'fuzzy');
-        // Common subtitle subfolder names, relative to the media file.
-        mpvAddon.setProperty('sub-file-paths', 'Subs:subs:Subtitles:subtitles');
+        // Common subtitle subfolder names, relative to the media file. mpv separates the entries of a path list
+        // with ":" on the Mac and with ";" on Windows, where the whole Mac string was one folder with colons in
+        // its name and a Subs folder was never looked in. Windows file names ignore case, so each folder is
+        // named once there (two spellings would be the same folder twice).
+        mpvAddon.setProperty('sub-file-paths', process.platform === 'win32' ? 'Subs;Subtitles' : 'Subs:subs:Subtitles:subtitles');
       } catch (e) { console.error('[player] sidecar auto-load setup', e.message); }
       if (apAddon && apAddon.setEventListener) {
         apAddon.setEventListener((ev) => {            // listener BEFORE attachPicker (TSFN invariant)
@@ -2488,7 +2489,7 @@ if (!gotLock) {
     // 'index' slot was inserted before 'options', so pass '-1' (default) or the
     // opts land in the index slot and the file silently fails to load.
     const isTor = isTorrentSource(url);
-    if (isTor && process.env.SPRITZ_DEBUG) { try { fs.appendFileSync('/tmp/spritz-torrent.log', '[' + new Date().toISOString().slice(11, 23) + '] player:load -> mpv loadfile ' + String(url).slice(0, 90) + '\n'); } catch (e) {} }
+    if (isTor && process.env.SPRITZ_DEBUG) { try { fs.appendFileSync(TORRENT_LOG, '[' + new Date().toISOString().slice(11, 23) + '] player:load -> mpv loadfile ' + String(url).slice(0, 90) + '\n'); } catch (e) {} }
     try {
       mpvAddon.command('loadfile', url, 'replace', '-1', loadOpts());
       mpvLastUrl = url;
