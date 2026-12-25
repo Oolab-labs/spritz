@@ -11,7 +11,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { check } = require('../build/preflight-dist');
-const { native } = require('./helpers/host-path');
+// The preflight spells the files it names with '/', on every computer (printable() in build/preflight-dist.js).
+const native = (p) => p;
 
 function fixture({ bins = ['ffmpeg', 'ffprobe', 'yt-dlp'], addon = true, entitlements = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-preflight-'));

@@ -324,7 +324,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force smoke | Out-Null
           # One solid colour, so that a point of the screen can be compared with it.
-          & bin\ffmpeg.exe -hide_banner -loglevel error -y -f lavfi -i "color=c=0x00C800:s=640x360:r=30:d=8" -f lavfi -i "sine=frequency=440:duration=8" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest smoke\green.mp4
+          & bin\ffmpeg.exe -hide_banner -loglevel error -y -f lavfi -i "color=c=0x00C800:s=640x360:r=30:d=60" -f lavfi -i "sine=frequency=440:duration=60" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest smoke\green.mp4
           if ($LASTEXITCODE -ne 0) { throw "ffmpeg could not make the test clip" }
           $env:SPRITZ_SMOKE_CLIP = (Resolve-Path smoke\green.mp4).Path
           $env:SPRITZ_SMOKE_OUT = (Resolve-Path smoke).Path

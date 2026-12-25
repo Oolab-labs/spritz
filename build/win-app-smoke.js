@@ -135,7 +135,7 @@ async function main() {
 
     // 4. The screen shows the film inside the window. Points along a line a quarter of the way in, above
     // where the controls are; the pointer is not over the window, so the controls have hidden themselves.
-    await sleep(4000);
+    await sleep(1500);
     const [sx, sy, w, h, dpr] = dom.win;
     const pts = [0.3, 0.45, 0.6].map((f) => [(sx + w * 0.25) * dpr, (sy + h * f) * dpr]);
     const png = OUT ? path.join(OUT, 'win-app-smoke-screen.png') : null;
@@ -151,7 +151,7 @@ async function main() {
     const a = await page.evaluate('window.soda.player.stat()');
     await sleep(700);
     const b = await page.evaluate('window.soda.player.stat()');
-    check('pause from the page holds the film', a.paused === true && Math.abs(b.timePos - a.timePos) < 0.05, { a, b });
+    check('pause from the page holds the film', a.paused === true && a.duration > 0 && Math.abs(b.timePos - a.timePos) < 0.05, { a, b });
 
     // 6. Closing the window ends the program (on Windows the app does not outlive its window).
     page.evaluate('window.soda.window.close()').catch(() => {});
