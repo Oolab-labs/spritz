@@ -401,6 +401,23 @@ jobs:
           node build\win-app-smoke.js --exe dist\win-unpacked\Spritz.exe --clip (Resolve-Path smoke\green.mp4).Path --color "0,200,0" --out (Resolve-Path smoke).Path
           if ($LASTEXITCODE -ne 0) { throw "the app smoke test failed" }
 
+      # Started the ordinary way, with no film: the home screen is on the screen, not the video window over it.
+      - name: The unpacked app shows its home screen
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          node build\win-app-smoke.js --exe dist\win-unpacked\Spritz.exe --home --out (Resolve-Path smoke).Path
+          if ($LASTEXITCODE -ne 0) { throw "the home screen check failed" }
+
+      - name: Keep the app checks' pictures and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-app-smoke
+          path: smoke/*
+          if-no-files-found: ignore
+          retention-days: 14
+
       # From the app that was just checked, not a second build of it. Unsigned: there is no certificate.
       - name: Build the Windows installer
         timeout-minutes: 20
