@@ -20,6 +20,10 @@
     <button class="wc wc-close" id="wc-close" title="Close" aria-label="Close"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
     <button class="wc wc-min" id="wc-min" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M3 6h6"/></svg></button>
     <button class="wc wc-full" id="wc-full" title="Fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 12 12"><path d="M4 2H2v2M8 2h2v2M4 10H2V8M8 10h2V8"/></svg></button>
+    <!-- Windows only: not shown on the Mac (player.css, .wn). Windows draws no title bar and no menu bar for this window
+         either. There these buttons are its own, at the top right: the menu, minimize, maximize, close (body.win). -->
+    <button class="wn" id="wc-max" type="button" title="Maximize" aria-label="Maximize"></button>
+    <button class="wn" id="wc-menu" type="button" title="Menu" aria-label="Menu" aria-haspopup="menu"></button>
   </div>
 
   <div id="torrent-notice" class="torrent-notice hidden" role="alert">
@@ -333,6 +337,7 @@
     </div>
   </div>
 
+  <script src="./platform-words.js"></script>
   <script src="./route-hints.js"></script>
   <script src="./cast-routes.js"></script>
   <script src="./cast-icons.js"></script>
