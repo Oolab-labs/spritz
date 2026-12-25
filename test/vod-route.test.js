@@ -16,8 +16,9 @@ const http = require('http');
 const { execFileSync } = require('child_process');
 const createLanServer = require('../src/main/lanserver');
 
-const FFMPEG = ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'].find((p) => fs.existsSync(p));
-const FFPROBE = ['/opt/homebrew/bin/ffprobe', '/usr/local/bin/ffprobe', '/usr/bin/ffprobe'].find((p) => fs.existsSync(p));
+const { tool } = require('./helpers/ffmpeg'); // where this computer keeps one, if it has one
+const FFMPEG = tool('ffmpeg');
+const FFPROBE = tool('ffprobe');
 const SKIP = !FFMPEG && 'ffmpeg not installed';
 
 function fixture(dir) {

@@ -78,8 +78,9 @@ test('a segment path is derived in one place', () => {
 
 // ---- the one that would actually have caught it -----------------------------------------------
 
-const FFMPEG = ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'].find((p) => fs.existsSync(p));
-const FFPROBE = ['/opt/homebrew/bin/ffprobe', '/usr/local/bin/ffprobe', '/usr/bin/ffprobe'].find((p) => fs.existsSync(p));
+const { tool } = require('./helpers/ffmpeg'); // where this computer keeps one, if it has one
+const FFMPEG = tool('ffmpeg');
+const FFPROBE = tool('ffprobe');
 
 test('independently produced segments form a timeline that ADVANCES', { skip: (!FFMPEG || !FFPROBE) && 'ffmpeg not installed' }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-vod-test-'));

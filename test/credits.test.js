@@ -49,8 +49,8 @@ test('lines that overlap or arrive out of order', () => {
 });
 
 // ---- real films, small ones ----
-const bin = (n) => ['/opt/homebrew/bin/', '/usr/local/bin/', '/usr/bin/'].map((d) => d + n).find((p) => fs.existsSync(p));
-const ffmpeg = bin('ffmpeg'), ffprobe = bin('ffprobe'), skip = ffmpeg && ffprobe ? false : 'no ffmpeg here';
+const { tool } = require('./helpers/ffmpeg'); // where this computer keeps one, if it has one
+const ffmpeg = tool('ffmpeg'), ffprobe = tool('ffprobe'), skip = ffmpeg && ffprobe ? false : 'no ffmpeg here';
 const stamp = (s) => new Date(s * 1000).toISOString().slice(11, 23).replace('.', ',');
 // A moving picture, black from `black` for `blackFor` s, then "credits" (another moving picture), with subtitles.
 function film(dir, name, { dur = 480, black = 340, blackFor = 2, lines }) {
