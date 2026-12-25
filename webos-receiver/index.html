@@ -1064,7 +1064,12 @@ var RECEIVER_VERSION = null;      // read from appinfo.json at startup: one sour
 var retryTimer = null;
 var pairExpiresAt = 0, pairTimer = null, lastCodeRequestAt = 0;
 
+/* A TV that holds a credential asks nobody for a pairing code, whatever it was sent. Asking is what lets the
+ * answer (pair.accepted) replace the credential, and two things a stranger on the Wi-Fi could send made a paired TV
+ * ask by itself: a greeting with no nonce, and a pairing code that had already run out (2026-12 audit). The one way
+ * to a new credential is the person's: "Pair again" forgets the old one first. */
 function requestPairingCode() {
+  if (readToken()) return false;
   lastCodeRequestAt = Date.now();
   pairRequested = true;
   send('pair.request', { receiverId: RECEIVER_ID, name: NAME, platform: 'webos' });
@@ -1610,6 +1615,9 @@ function connect() {
       setConn(false, 'Connecting to ' + h + '\u2026');
     };
     sock.onmessage = function (ev) {
+      /* Only the line in use is heard. `authed` is the TV's, not a line's: a line given up but still open (a Mac
+       * that refused this TV, then left hanging) was obeyed once the real Mac had signed in (2026-12 audit). */
+      if (ws !== sock) return;
       var m = null;
       try { m = JSON.parse(ev.data); } catch (e) { return; }
       if (m && typeof m.v === 'number' && V_NEWER(m.v)) { showTvUpdate(h); try { sock.close(); } catch (e) {} return; }
@@ -1645,7 +1653,10 @@ function watchRemembered() {
 }
 
 function retry() {
+  /* The line given up is closed, not left open behind the search. Its close is not acted on (it is no longer `ws`). */
+  var old = ws;
   ws = null;
+  if (old) { try { old.close(); } catch (e) {} }
   strangers = {};
   clearTimeout(retryTimer);
   retryTimer = setTimeout(connect, backoff);
@@ -1756,7 +1767,7 @@ function connectedMoment(words) {
 function onMessage(m) {
   /* Nothing about playback, and no credential, is taken from a Mac that has not proved itself.
    * See receiver-trust.js for why, and for what this still does not cover. */
-  if (!SpritzReceiverTrust.accepts(m.type, { authed: authed, pairRequested: pairRequested })) return;
+  if (!SpritzReceiverTrust.accepts(m.type, { authed: authed, pairRequested: pairRequested, paired: !!readToken() })) return;
   if (m.type === 'hello') {
     sid = m.sid;
     NONCE = m.nonce || null;
@@ -1790,6 +1801,10 @@ function onMessage(m) {
     var token = readToken();
     if (token && NONCE) {
       send('auth', { receiverId: RECEIVER_ID, proof: window.SpritzHmac.hmacSha256Hex(token, NONCE), challenge: CHALLENGE });
+    } else if (token) {
+      /* Spritz always sends a nonce. Whatever this is, it is not the Mac this TV is paired with: nothing is asked
+       * of it, and the line is dropped so the search goes on. */
+      try { if (ws) ws.close(); } catch (e) {}
     } else {
       showPairing('Requesting a pairing code…');
       requestPairingCode();
@@ -1827,7 +1842,7 @@ function onMessage(m) {
   if (m.type === 'auth.failed') {
     /* Anything on the network can SAY auth.failed, so it is not a reason to throw the credential
      * away or to pair with whoever said it. The credential is kept and nothing is requested until
-     * the person in the room chooses "Get a new code" (if they removed this TV in Spritz, that is
+     * the person in the room chooses "Pair again" (if they removed this TV in Spritz, that is
      * what they want; if not, the real Mac will accept the credential on the next connection).
      * The video is NOT touched: losing the right to be commanded is not a reason to blank the screen. */
     authed = false;
@@ -1862,6 +1877,7 @@ function onMessage(m) {
   if (m.type === 'pair.accepted') {
     /* Reached only if this TV asked to pair on this socket (receiver-trust.js accepts). */
     pairRequested = false;
+    if (typeof m.token !== 'string' || !m.token) return;
     writeToken(m.token);
     authed = true; macAnswers = m.answers === true; /* as in auth.ok, which comes only after a reconnect */
     rememberMacName(m.macName);
