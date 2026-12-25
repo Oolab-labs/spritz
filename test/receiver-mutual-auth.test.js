@@ -97,10 +97,12 @@ test('before the Mac has proved itself the TV acts only on the handshake', () =>
   for (const type of ['load', 'play', 'pause', 'seek', 'stop', 'subtitles', 'select-track', 'pair.accepted']) {
     assert.equal(T.accepts(type, pre), false, type + ' accepted before authentication');
   }
-  for (const type of ['hello', 'auth.ok', 'auth.failed', 'pair.challenge', 'pair.declined']) {
+  for (const type of ['hello', 'auth.ok', 'auth.failed']) {
     assert.equal(T.accepts(type, pre), true, type + ' refused before authentication');
   }
-  assert.equal(T.accepts('pair.accepted', { authed: false, pairRequested: true }), true);
+  // A code, its refusal and the credential: only in answer to this TV's own request (receiver-takeover.test.js).
+  for (const type of ['pair.challenge', 'pair.declined']) assert.equal(T.accepts(type, pre), false, type + ' taken unasked');
+  for (const type of ['pair.challenge', 'pair.declined', 'pair.accepted']) assert.equal(T.accepts(type, { authed: false, pairRequested: true }), true, type);
   for (const type of ['load', 'play', 'pause', 'seek', 'stop', 'subtitles', 'select-track']) {
     assert.equal(T.accepts(type, { authed: true, pairRequested: false }), true);
   }
@@ -178,7 +180,11 @@ test('page: auth.failed keeps the credential and waits for the person, instead o
   // ...and a pair.accepted now, still unasked, is ignored.
   p.msg({ type: 'pair.accepted', receiverId: 'lg-1', token: 'attacker-token' });
   assert.equal(p.store.token, 'the-real-token');
-  // The person presses "Get a new code": now the TV asks, and the answer is accepted.
+  // Holding a credential, the TV asks nobody, whatever calls for a code (receiver-takeover.test.js).
+  p.ctx.requestPairingCode();
+  assert.equal(p.sent('pair.request').length, 0);
+  // The person presses "Pair again", which forgets the credential first: now the TV asks, and the answer is accepted.
+  p.ctx.clearToken();
   p.ctx.requestPairingCode();
   assert.equal(p.sent('pair.request').length, 1);
   p.msg({ type: 'pair.accepted', receiverId: 'lg-1', token: 'fresh-token' });

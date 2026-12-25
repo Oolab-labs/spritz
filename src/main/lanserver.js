@@ -438,6 +438,12 @@ const SUB_GRACE_MS = 3000;
 // which is right — and the consequence was that a profile-8 file, the recoverable kind, was sent to
 // a full 4K H.264 re-encode instead of a copy the receiver would have played. Nothing errored; the
 // picture simply never arrived. Ask for the fields whose absence changes the decision.
+// A track's language as a code: letters, digits and '-' only, 'und' when nothing is left. The tag is text from
+// inside the file, and it goes into ffmpeg's -var_stream_map, which splits on spaces and commas and has a
+// `name:` key that names the folder the HLS output is written to: a file's own metadata chose where ffmpeg
+// wrote (2026-12 audit). It also goes inside quotes in the playlists. vod-segment.js strips it the same way.
+function langCode(tag) { return String(tag == null ? '' : tag).replace(/[^A-Za-z0-9-]/g, '').slice(0, 35) || 'und'; }
+
 const PROBE_ENTRIES = 'stream=index,codec_type,codec_name,codec_tag_string,width,height,r_frame_rate,color_transfer,channels,channel_layout' +
   ':stream_side_data=side_data_type,dv_profile,dv_bl_signal_compatibility_id' +
   ':stream_tags=language,title:format=duration';
@@ -1552,7 +1558,7 @@ module.exports = function createLanServer(opts) {
         const audio = [], subs = []; let aN = 0, sN = 0, vcodec = null, width = 0, height = 0, hdr = false, fps = 0, dovi = false, doviProfile = null, doviCompat = null;
         const langCount = {}; // disambiguate duplicate languages in the menu (eng, eng → "English 2")
         for (const s of streams) {
-          const tg = s.tags || {}, lang = tg.language || 'und';
+          const tg = s.tags || {}, lang = langCode(tg.language);
           if (s.codec_type === 'video' && !vcodec) {
             vcodec = s.codec_name || null; width = +s.width || 0; height = +s.height || 0;
             const fr = /^(\d+)\/(\d+)$/.exec(s.r_frame_rate || ''); // "24000/1001" → 23.976
@@ -1877,7 +1883,7 @@ module.exports = function createLanServer(opts) {
             info.audio.forEach((a) => args.push('-map', '0:a:' + a.idx));
             args.push(...vArgs, ...aArgs, ...hlsOpts);
             const vm = ['v:0,agroup:aud'];
-            info.audio.forEach((a, i) => vm.push(`a:${i},agroup:aud,language:${a.lang}` + (i === 0 ? ',default:yes' : '')));
+            info.audio.forEach((a, i) => vm.push(`a:${i},agroup:aud,language:${langCode(a.lang)}` + (i === 0 ? ',default:yes' : '')));
             args.push('-var_stream_map', vm.join(' '), '-f', 'hls', '-master_pl_name', 'master.m3u8',
               '-hls_segment_filename', path.join(hlsDir, 'stream_%v/seg%05d.m4s'), path.join(hlsDir, 'stream_%v/index.m3u8'));
             return args;
@@ -3947,6 +3953,7 @@ function countSegs(dir) { // count .m4s segments (recursively) — drives the HL
 // copy or a needless 4K re-encode, and when a field is missing from it nothing errors — the picture
 // just never arrives. Worth pinning.
 module.exports.PROBE_ENTRIES = PROBE_ENTRIES;
+module.exports.langCode = langCode;
 module.exports.pictureSent = pictureSent;
 
 // Exported for the regression test. How many subtitle renditions a streamed source advertises is not
