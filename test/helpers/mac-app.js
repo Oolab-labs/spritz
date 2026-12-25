@@ -128,6 +128,9 @@ async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks =
   };
   // AirPlay and Now Playing are the Mac's own. Their add-ons are not built for Windows, and main.js learns that here as
   // it does there: by failing to load them.
+  // main.js asks local-path.js what a file on this computer looks like. The module answers for the machine the suite runs on;
+  // here it answers for the platform the app is told it is on, so that a Windows path is a file on any of them.
+  if (platform !== 'darwin') { const lp = require(path.join(MAIN, 'local-path')); fake['./local-path'] = Object.fromEntries(Object.entries(lp).map(([k, f]) => [k, (s) => f(s, platform)])); }
   const macOnly = (addon) => { if (platform === 'win32') throw new Error('this add-on is not built for Windows'); return addon; };
   const addons = [[/mpv_render\.node$/, () => mpv], [/airplay\.node$/, () => { if (!withAirplay) throw new Error('no AirPlay add-on'); return macOnly(airplay); }], [/nowplaying\.node$/, () => macOnly({})]];
   const ctx = { console: { log() {}, warn() {}, error() {} }, Buffer, URL, URLSearchParams, setImmediate, queueMicrotask, Date: Clock, __dirname: MAIN, module: { exports: {} },
