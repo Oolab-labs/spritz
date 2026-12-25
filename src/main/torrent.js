@@ -414,7 +414,7 @@ module.exports = function createTorrent(send, opts = {}) {
       try { active.critical(file._startPiece, headEnd - 1); } catch (e) {}
       const port = server.server.address().port;
       const rel = file.streamURL ||
-        ('/webtorrent/' + active.infoHash + '/' + file.path.split('/').map(encodeURIComponent).join('/'));
+        ('/webtorrent/' + active.infoHash + '/' + file.path.split(/[/\\]/).map(encodeURIComponent).join('/')); // either separator: a pack's path is pack\file on Windows
       const url = 'http://localhost:' + port + rel;
       tlog('prebuffer start: "' + file.name + '" head=' + (headEnd - file._startPiece) + 'pc pieceLen=' + active.pieceLength + ' freshServer=' + fresh + ' port=' + port);
       // Hand to mpv once the head is on disk (instant open), or after PREBUFFER_TIMEOUT regardless.

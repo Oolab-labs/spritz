@@ -16,7 +16,7 @@
 // logic in it, and it is the part that has to be right.
 
 const path = require('path');
-const { pathToFileURL } = require('url');
+const { pathToFileURL, fileURLToPath } = require('url');
 
 // The one document allowed to occupy the window. Compared by resolved file path rather than by
 // string, so ./x, //x and percent-encoded spellings of the same file all agree.
@@ -28,14 +28,22 @@ function appDocumentUrl(indexPath) {
 //
 // Note that a same-document fragment change ('#foo') does not raise will-navigate, so refusing
 // anything with a hash here costs nothing and avoids reasoning about it.
-function isAllowedNavigation(target, indexPath) {
+//
+// `platform` is a parameter so that the Windows rule can be tested on a Mac and the Mac's on Windows.
+function isAllowedNavigation(target, indexPath, platform = process.platform) {
   if (typeof target !== 'string' || !target) return false;
   let u;
   try { u = new URL(target); } catch (e) { return false; }
   if (u.protocol !== 'file:') return false;   // http(s), data:, blob:, javascript: — all refused
   if (u.hash || u.search) return false;
   try {
-    return path.resolve(decodeURIComponent(u.pathname)) === path.resolve(indexPath);
+    if (platform === 'win32') {
+      // A Windows file: URL carries the drive in its path ("/C:/Program Files/…") or a server as its host,
+      // so the pathname is not the path; and the same file may be spelled with either case.
+      const p = path.win32;
+      return p.resolve(fileURLToPath(u, { windows: true })).toLowerCase() === p.resolve(indexPath).toLowerCase();
+    }
+    return path.posix.resolve(decodeURIComponent(u.pathname)) === path.posix.resolve(indexPath);
   } catch (e) {
     return false;                              // malformed percent-encoding
   }

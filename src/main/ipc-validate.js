@@ -30,7 +30,9 @@ function localMediaPath(p) {
   if (!path.isAbsolute(p)) return null;            // no cwd-relative resolution
   // A URL is not a path. Rejected explicitly rather than left to statSync, so the intent is clear:
   // these channels are for local media, and anything with a scheme belongs to a different route.
-  if (/^[a-z][a-z0-9+.-]*:/i.test(p)) return null;
+  // Two characters or more before the colon: one letter and a colon is a Windows drive ("C:\Films\a.mkv"),
+  // which is exactly a local file. (Off Windows such a string is not absolute and was refused above.)
+  if (/^[a-z][a-z0-9+.-]+:/i.test(p)) return null;
   try {
     const st = fs.statSync(p);
     return st.isFile() ? p : null;                 // not a directory, socket, fifo or device

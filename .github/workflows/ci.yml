@@ -260,3 +260,69 @@ jobs:
       - env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node build/fetch-win-deps.js --discover
+
+  # Builds the Windows video addon and checks, on a real Windows desktop, the one thing nothing else can: that
+  # a film shows UNDER the page. The video is a child window mpv draws into by itself, placed under Chromium's
+  # own, in a transparent BrowserWindow; a build where that fails still starts and still "plays". The smoke
+  # test reads the screen (build/win-smoke.js). The runner has no GPU: Direct3D runs on WARP, in software.
+  windows-package:
+    if: ${{ inputs.only == '' || inputs.only == 'all' || inputs.only == 'windows' || inputs.only == 'windows-package' }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        timeout-minutes: 8
+        run: npm ci --ignore-scripts
+
+      - name: Build node-datachannel
+        timeout-minutes: 3
+        run: npm rebuild node-datachannel
+
+      # libmpv, ffmpeg and yt-dlp by exact URL and SHA-256 (build/win-deps.json). Cached under the manifest's
+      # hash: 150 MB that does not change between runs.
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/spritz-win-deps
+          key: win-deps-${{ hashFiles('build/win-deps.json') }}
+
+      - name: Fetch libmpv, ffmpeg and yt-dlp
+        timeout-minutes: 10
+        run: node build/fetch-win-deps.js
+
+      # `npm ci --ignore-scripts` skipped Electron's own download.
+      - name: Download Electron
+        timeout-minutes: 5
+        run: node node_modules/electron/install.js
+
+      - name: Build the video addon
+        timeout-minutes: 10
+        run: node build/rebuild-win.js
+
+      - name: A film shows under the page
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          # One solid colour, so that a point of the screen can be compared with it.
+          & bin\ffmpeg.exe -hide_banner -loglevel error -y -f lavfi -i "color=c=0x00C800:s=640x360:r=30:d=8" -f lavfi -i "sine=frequency=440:duration=8" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest smoke\green.mp4
+          if ($LASTEXITCODE -ne 0) { throw "ffmpeg could not make the test clip" }
+          $env:SPRITZ_SMOKE_CLIP = (Resolve-Path smoke\green.mp4).Path
+          $env:SPRITZ_SMOKE_OUT = (Resolve-Path smoke).Path
+          $env:SPRITZ_SMOKE_COLOR = "0,200,0"
+          & node_modules\electron\dist\electron.exe build\win-smoke.js | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "the smoke test failed" }
+
+      - name: Keep the smoke test's screenshot and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-smoke
+          path: smoke/
+          if-no-files-found: ignore
