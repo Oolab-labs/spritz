@@ -532,11 +532,14 @@ if (!gotLock) {
     // (`mini`, declared with the window:toggleMini handler): macOS clamps its setSize to the minimum above, so
     // a size threshold cannot tell it from a normal window, and saving it made the next launch open small in
     // the mini player's corner. The last normal-mode bounds stay on disk instead.
+    // Nor in full screen that the window does not report (`fullScreenKept`, declared there too): on Windows its
+    // "normal" bounds are then the whole display, and the next launch opened covering it. And a window maximized
+    // by the page's button (`maximizedFrom`) is remembered as the frame it goes back to.
     let windowStateTimer = null;
     const rememberWindow = () => {
       try {
-        if (!mainWindow || mainWindow.isDestroyed() || mini) return;
-        const b = mainWindow.getNormalBounds();
+        if (!mainWindow || mainWindow.isDestroyed() || mini || fullScreenKept) return;
+        const b = maximizedFrom && mainWindow.isMaximized() ? maximizedFrom : mainWindow.getNormalBounds();
         if (b.width >= windowState.MIN_W && b.height >= windowState.MIN_H) windowState.save(windowStateFile, b);
       } catch (e) { /* never let bookkeeping disturb playback */ }
     };
@@ -593,8 +596,13 @@ if (!gotLock) {
 
     // OS fullscreen → renderer (KEEP these channel names; the renderer swaps the
     // fullscreen icon + re-arms control auto-hide on them).
-    mainWindow.on('enter-full-screen', () => { send('enter-full-screen'); buildMenu(); }); // menu reads Exit Full Screen
-    mainWindow.on('leave-full-screen', () => { send('leave-full-screen'); buildMenu(); });
+    // fullScreenKept: true once the window has entered full screen and does not say so itself (Windows; see
+    // where it is declared, with the window:toggleMini handler). On macOS the window says so, and it stays false.
+    mainWindow.on('enter-full-screen', () => { fullScreenKept = !mainWindow.isFullScreen(); send('enter-full-screen'); buildMenu(); }); // menu reads Exit Full Screen
+    mainWindow.on('leave-full-screen', () => { fullScreenKept = false; send('leave-full-screen'); buildMenu(); });
+    // Maximized or put back → renderer, for the maximize button the page draws on Windows.
+    mainWindow.on('maximize', () => windowMaximized(true));
+    mainWindow.on('unmaximize', () => windowMaximized(false));
 
     mainWindow.on('closed', () => {
       try { if (mpvAddon && mpvAddon.detach) mpvAddon.detach(); } catch (e) {}
@@ -617,6 +625,8 @@ if (!gotLock) {
       // A window closed in mini mode takes the mini state with it: a window re-created on dock activate is
       // normal-sized, and must not inherit a flag that stops it being remembered (or a stale restore target).
       mini = false; prevBounds = null;
+      // The same for a window closed in full screen or maximized: the next one is neither.
+      fullScreenKept = false; maximizedFrom = null;
       // Same for Float on Top: the re-created window is not on top, and a stale onTop=true made the first
       // Cmd+Shift+T on it set false (a no-op), so it took a second press to float it.
       onTop = false;
@@ -1682,9 +1692,14 @@ if (!gotLock) {
     }
   }
 
+  // On Windows this menu has no bar to sit in (the window has no frame): its accelerators still work, and the
+  // page's menu button pops it up (window:showMenu). So what is Mac-shaped in it is given its Windows form:
+  // the Window menu (app-menu.js), the Help menu's wording and its crash-reports folder (help-menu.js).
   function buildMenu() {
-    const isMac = process.platform === 'darwin';
+    const isMac = process.platform === 'darwin', isWin = process.platform === 'win32';
     const act = (a) => () => send('menu-action', a);
+    const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+    const fullScreen = !!(win && inFullScreen());
     const template = [
       ...(isMac ? [{ role: 'appMenu' }] : []),
       {
@@ -1697,11 +1712,13 @@ if (!gotLock) {
         ]
       },
       { role: 'editMenu' }, // undo/cut/copy/PASTE/selectAll — needed for Cmd+V in text fields
-      ...require('./app-menu').playbackAndViewMenus({ isMac, act, fullScreen: !!(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()),
+      ...require('./app-menu').playbackAndViewMenus({ isMac, act, fullScreen,
         showDevTools: !app.isPackaged || !!process.env.SPRITZ_DEBUG }),
-      { role: 'windowMenu' },
+      require('./app-menu').windowMenu({ platform: process.platform, fullScreen, maximized: !!(isWin && win && win.isMaximized()), toggleMaximize }),
       require('./help-menu').helpMenu({
-        checkForUpdates, shell, userDataDir: app.getPath('userData'), logsDir: path.join(app.getPath('home'), 'Library', 'Logs', 'DiagnosticReports'),
+        platform: process.platform, checkForUpdates, shell, userDataDir: app.getPath('userData'),
+        // macOS files a report here for any app that crashes. Windows has no such folder for Spritz: no item there.
+        logsDir: isWin ? null : path.join(app.getPath('home'), 'Library', 'Logs', 'DiagnosticReports'),
         exists: fs.existsSync, version: app.getVersion(), licensesDir: path.join(process.resourcesPath, 'licenses'),
         installer: require('./receiver-installer').findInstaller({ resourcesPath: process.resourcesPath, root: path.join(__dirname, '..', '..') })
       })
@@ -2941,12 +2958,25 @@ if (!gotLock) {
     openDir.remember(res);
     return { canceled: res.canceled, filePaths: res.filePaths };
   });
-  ipcMain.on('window:toggleFullScreen', () => { if (mainWindow) mainWindow.setFullScreen(!mainWindow.isFullScreen()); });
+  ipcMain.on('window:toggleFullScreen', () => { if (mainWindow) mainWindow.setFullScreen(!inFullScreen()); });
   ipcMain.on('window:minimize', () => { if (mainWindow) mainWindow.minimize(); });
   // Float-on-top + mini-player (compact always-on-top window)
   // floatBeforeMini: leaving mini used to setFloat(false) outright, silently dropping a Float on Top the person
   // had turned on before entering it. Leaving now restores whatever Float on Top was when mini was entered.
   let onTop = false, mini = false, prevBounds = null, floatBeforeMini = false;
+  // fullScreenKept: full screen that the window itself does not report. On Windows Electron makes a transparent
+  // window full screen by giving it the display's bounds, and its isFullScreen() goes on answering false
+  // (Electron 45, NativeWindowViews::SetFullScreen). Asked through isFullScreen() alone, the toggle entered full
+  // screen again every time and nothing could leave it; the menu never read Exit Full Screen; the mini player
+  // took the display-sized frame for the normal one; and that frame was saved as the window's size. So the
+  // window's two full-screen events keep the answer here (createMainWindow): true when it has entered full
+  // screen and says it has not. On macOS it says so and this stays false, so there the window alone is asked,
+  // as it always was (also while it is still animating out of full screen, when the two would not agree).
+  let fullScreenKept = false;
+  const inFullScreen = () => fullScreenKept || mainWindow.isFullScreen();
+  // maximizedFrom: the frame the window had when the page's maximize button maximized it (toggleMaximize below),
+  // until that button puts it back. null at every other time, and always on the Mac, whose page has no such button.
+  let maximizedFrom = null;
   function setFloat(v) { onTop = v; if (mainWindow) mainWindow.setAlwaysOnTop(v, 'floating'); }
   ipcMain.on('window:toggleFloat', () => setFloat(!onTop));
   // Ignored in fullscreen: it captured the screen-sized fullscreen frame as the pre-mini bounds and set mini
@@ -2956,7 +2986,7 @@ if (!gotLock) {
   ipcMain.on('window:toggleMini', () => {
     if (!mainWindow) return;
     if (!mini) {
-      if (mainWindow.isFullScreen()) return;
+      if (inFullScreen()) return;
       prevBounds = mainWindow.getBounds(); floatBeforeMini = onTop; mainWindow.setSize(480, 270, true); setFloat(true); mini = true;
     } else {
       if (prevBounds) {
@@ -2968,11 +2998,64 @@ if (!gotLock) {
     }
   });
   ipcMain.on('window:close', () => { if (mainWindow) mainWindow.close(); });
+  // Maximize, or put back: the maximize button the page draws on Windows, where this window has no title bar to
+  // double-click and Electron swallows the system's own maximize for a transparent window. Not in full screen
+  // and not in the mini player: each has its own way back to the normal window.
+  //
+  // Electron maximizes a transparent window on Windows by setting its bounds, and keeps ONE frame to go back to
+  // for maximize and full screen alike (Electron 45, restore_bounds_). Maximize, full screen, back, and
+  // unmaximize() "restores" the window to the maximized frame it already has: the normal size was gone for good.
+  // So the frame is kept here as well, and used when unmaximize() has left the window maximized. It goes through
+  // the same display clamp as the mini player's: the display it was on may have been unplugged since.
+  function toggleMaximize() {
+    if (!mainWindow || mini || inFullScreen()) return;
+    if (!mainWindow.isMaximized()) { maximizedFrom = mainWindow.getBounds(); mainWindow.maximize(); return; }
+    const from = maximizedFrom, windowState = require('./window-state'); maximizedFrom = null;
+    // "Maximized" with no press of this button behind it: on Windows that is a window whose bounds happen to be
+    // the work area, and Electron has no frame to go back to for it. Its unmaximize() would set an empty one, and
+    // the window would shrink to its minimum in the corner of the screen. Left as it is.
+    if (!from) { const n = mainWindow.getNormalBounds(); if (!n || !(n.width >= windowState.MIN_W && n.height >= windowState.MIN_H)) return; }
+    mainWindow.unmaximize();
+    if (from && mainWindow.isMaximized()) {
+      const b = windowState.restore(from, screen.getAllDisplays(), from);
+      if (b.x != null) mainWindow.setBounds(b);
+      else { mainWindow.setSize(b.width, b.height); mainWindow.center(); }
+    }
+  }
+  ipcMain.on('window:toggleMaximize', toggleMaximize);
+  // The window's 'maximize' and 'unmaximize' events (createMainWindow) end here. The page is told, for its button;
+  // and on Windows the Window menu, which names the same choice, is rebuilt. The Mac's menu does not change with it.
+  function windowMaximized(on) {
+    send('window-maximized', { on });
+    if (process.platform === 'win32') buildMenu();
+  }
+  // The application menu, popped up at a point of the window. Windows draws no menu bar for a window without a
+  // frame, so there the page's menu button opens the same menu this way: Settings, Float on Top, Mini Player and
+  // every Help item have no other door. x and y come from the page; unless both are numbers the menu opens at
+  // the pointer, which is where Electron puts it when it is given no place.
+  ipcMain.on('window:showMenu', (_e, { x, y } = {}) => {
+    const menu = mainWindow && Menu.getApplicationMenu();
+    if (!menu) return;
+    menu.popup(Number.isFinite(x) && Number.isFinite(y) ? { window: mainWindow, x: Math.round(x), y: Math.round(y) } : { window: mainWindow });
+  });
   // manual window dragging (-webkit-app-region is unreliable on the transparent window)
-  let dragOrigin = null;
-  ipcMain.on('window:beginDrag', () => { if (mainWindow) dragOrigin = mainWindow.getPosition(); });
+  // Not in full screen that the window does not report (Windows): that window is an ordinary one at the
+  // display's bounds, and a drag moved it off its display. Nor while the page's button has it maximized: moved,
+  // it no longer counts as maximized, and the next press maximized it again from the wrong frame.
+  // dragSize, Windows only: setPosition() re-applies the size it reads back, which is rounded to whole points,
+  // so at 125% or 150% display scaling a drag (one setPosition per mouse move) can creep the window's size.
+  // There the size is read once, when the drag begins, and set with each move.
+  let dragOrigin = null, dragSize = null;
+  ipcMain.on('window:beginDrag', () => {
+    if (!mainWindow) return;
+    dragOrigin = fullScreenKept || (maximizedFrom && mainWindow.isMaximized()) ? null : mainWindow.getPosition();
+    dragSize = dragOrigin && process.platform === 'win32' ? mainWindow.getSize() : null;
+  });
   ipcMain.on('window:dragTo', (_e, { dx, dy } = {}) => {
-    if (mainWindow && dragOrigin) mainWindow.setPosition(Math.round(dragOrigin[0] + dx), Math.round(dragOrigin[1] + dy));
+    if (!mainWindow || !dragOrigin) return;
+    const x = Math.round(dragOrigin[0] + dx), y = Math.round(dragOrigin[1] + dy);
+    if (dragSize) mainWindow.setBounds({ x, y, width: dragSize[0], height: dragSize[1] });
+    else mainWindow.setPosition(x, y);
   });
   ipcMain.on('window:setTitle', (_e, { title } = {}) => { if (mainWindow && title != null) mainWindow.setTitle(title); });
   ipcMain.on('power:block', () => { if (psbId < 0) psbId = powerSaveBlocker.start('prevent-display-sleep'); });
