@@ -5,8 +5,11 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path'), vm = require('vm'), { EventEmitter } = require('events');
+const { native } = require('./helpers/host-path');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/lanserver.js'), 'utf8');
 const slice = (from, to) => source.slice(source.indexOf(from), source.indexOf(to));
+// The track's file: remuxRoot, 'subs' and the token, joined by the path module of the computer the server runs on.
+const VTT = native('/tmp/test/subs/old-origin.vtt');
 
 function fixture(kind) {
   const children = { ffmpeg: [], ffprobe: [] };
@@ -42,7 +45,7 @@ test('extraction finishing after the origin moved does not publish old-origin cu
   assert.equal(f.ctx.mkvEntry.origin, 196);
   extract.emit('close', 0);
   assert.equal(f.ctx.mkvEntry.subCache.s, undefined, 'stale .vtt was stored under the new origin');
-  assert.ok(f.unlinked.includes('/tmp/test/subs/old-origin.vtt'), 'stale .vtt left on disk');
+  assert.ok(f.unlinked.includes(VTT), 'stale .vtt left on disk');
   assert.deepEqual(f.served, []);
   assert.equal(f.counts().done, 1);
 });
@@ -50,8 +53,8 @@ test('extraction finishing after the origin moved does not publish old-origin cu
 test('extraction whose origin is unchanged still publishes and serves', () => {
   const f = fixture('embedded');
   f.children.ffmpeg[0].emit('close', 0);
-  assert.equal(f.ctx.mkvEntry.subCache.s, '/tmp/test/subs/old-origin.vtt');
-  assert.deepEqual(f.served, ['/tmp/test/subs/old-origin.vtt']);
+  assert.equal(f.ctx.mkvEntry.subCache.s, VTT);
+  assert.deepEqual(f.served, [VTT]);
 });
 
 test('external subtitle (not cut at the origin) still publishes after an origin change', () => {
@@ -59,5 +62,5 @@ test('external subtitle (not cut at the origin) still publishes after an origin 
   f.ctx.resolveOrigin(f.ctx.mkvEntry, 200, () => {});
   f.children.ffprobe[0].emit('close', 0);
   f.children.ffmpeg[0].emit('close', 0);
-  assert.equal(f.ctx.mkvEntry.subCache.s, '/tmp/test/subs/old-origin.vtt');
+  assert.equal(f.ctx.mkvEntry.subCache.s, VTT);
 });

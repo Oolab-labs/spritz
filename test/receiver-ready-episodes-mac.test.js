@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
 const ready = require('../src/main/receiver-ready-episodes');
+const { native } = require('./helpers/host-path'); // a row's key is its folder and its name, joined by the computer Spritz runs on
 
 const FILES = ['Show.S01E01.mkv', 'Show.S01E02.Pilot.mkv', 'Show.S01E03.mkv'];
 const sib = async (p) => (p === '/m/Show.S01E02.Pilot.mkv' ? { dir: '/m', files: FILES, index: 1 } : null);
@@ -17,7 +18,7 @@ test('a local file in a folder: the offer carries the labelled list, on that fil
 });
 
 test('a picked row is the key of that file; out of range, a lone file or a torrent is nothing', async () => {
-  assert.equal(await ready.keyForRow('/m/Show.S01E02.Pilot.mkv', 2, sib), '/m/Show.S01E03.mkv');
+  assert.equal(await ready.keyForRow('/m/Show.S01E02.Pilot.mkv', 2, sib), native('/m/Show.S01E03.mkv'));
   assert.equal(await ready.keyForRow('/m/Show.S01E02.Pilot.mkv', 7, sib), null);
   assert.equal(await ready.listForKey('/m/other.mkv', sib), null);
   assert.equal(await ready.listForKey('magnet:?xt=urn:btih:abc#3', sib), null);
@@ -41,7 +42,7 @@ test('a torrent pack: the list comes from the noted files, on the stopped file',
 test('a torrent pack: a picked row is that file of the same torrent, with its name', async () => {
   assert.deepEqual(await ready.pickRow(KEY.make(MAG, 2), 2, sib, PACK), { key: KEY.make(MAG, 7), title: 'Show.S01E03.mkv' });
   assert.equal(await ready.pickRow(KEY.make(MAG, 2), 3, sib, PACK), null);
-  assert.deepEqual(await ready.pickRow('/m/Show.S01E02.Pilot.mkv', 0, sib, null), { key: '/m/Show.S01E01.mkv', title: 'Show.S01E01.mkv' });
+  assert.deepEqual(await ready.pickRow('/m/Show.S01E02.Pilot.mkv', 0, sib, null), { key: native('/m/Show.S01E01.mkv'), title: 'Show.S01E01.mkv' });
 });
 
 test('the store keeps a valid pack with the TV last film, and drops a bad one', () => {
@@ -77,7 +78,7 @@ test('a pick plays the row that was shown, even after the folder changed', async
   const o = await ready.offerFor('/m/Show.S01E02.Pilot.mkv', sib);
   assert.equal(o.list.items.length, 4);
   files = files.slice(1);                      // E01 deleted after the TV showed the list
-  assert.deepEqual(ready.pickOffered(o, '/m/Show.S01E02.Pilot.mkv', 2), { key: '/m/Show.S01E03.mkv', title: 'Show.S01E03.mkv' });
+  assert.deepEqual(ready.pickOffered(o, '/m/Show.S01E02.Pilot.mkv', 2), { key: native('/m/Show.S01E03.mkv'), title: 'Show.S01E03.mkv' });
   assert.equal(ready.pickOffered(o, '/m/Other.mkv', 2), null, 'an offer for another film is not used');
   assert.equal(ready.pickOffered(o, '/m/Show.S01E02.Pilot.mkv', 4), null);
   assert.equal(ready.pickOffered(o, '/m/Show.S01E02.Pilot.mkv', 1.5), null);

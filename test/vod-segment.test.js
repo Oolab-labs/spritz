@@ -14,6 +14,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { segmentArgs, segmentRunArgs, runSegmentReady, presegmentArgs, keyframeArgs, parseKeyframes, segmentPath } = require('../src/main/vod-segment');
 const { segmentsFromKeyframes } = require('../src/main/hls-vod');
+const { native } = require('./helpers/host-path');
 
 const args = (over) => segmentArgs(Object.assign({
   input: '/movies/Film.mkv', span: { start: 30, duration: 6 }, out: '/tmp/3.ts'
@@ -69,7 +70,7 @@ test('the keyframe probe decodes nothing', () => {
 });
 
 test('a segment path is derived in one place', () => {
-  assert.equal(segmentPath('/tmp/vod', 3), '/tmp/vod/3.ts');
+  assert.equal(segmentPath('/tmp/vod', 3), native('/tmp/vod/3.ts')); // joined by the computer it runs on
   assert.equal(segmentPath('/tmp/vod', -1), null);
   assert.equal(segmentPath('/tmp/vod', 1.5), null);
   assert.equal(segmentPath(null, 0), null);
