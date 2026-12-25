@@ -142,7 +142,11 @@ contextBridge.exposeInMainWorld('soda', {
     beginDrag: () => ipcRenderer.send('window:beginDrag'),
     dragTo: (dx, dy) => ipcRenderer.send('window:dragTo', { dx, dy }),
     toggleFloat: () => ipcRenderer.send('window:toggleFloat'),
-    toggleMini: () => ipcRenderer.send('window:toggleMini')
+    toggleMini: () => ipcRenderer.send('window:toggleMini'),
+    // Windows draws no title bar and no menu bar for this window, so the page's own buttons ask for these.
+    toggleMaximize: () => ipcRenderer.send('window:toggleMaximize'),
+    showMenu: (x, y) => ipcRenderer.send('window:showMenu', { x, y }), // the application menu, opened at this point of the window (CSS pixels)
+    onMaximized: (cb) => { const h = (_e, p) => cb(!!(p && p.on)); ipcRenderer.on('window-maximized', h); return () => ipcRenderer.removeListener('window-maximized', h); }
   },
   power: {
     block: () => ipcRenderer.send('power:block'),

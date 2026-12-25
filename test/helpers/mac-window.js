@@ -5,6 +5,7 @@
 //   answers.platform = 'win32'                      the computer the preload says this is (default: 'darwin', a Mac)
 //   calls('player.load')                           what the window asked for, as plain data
 //   emit('cast.onEvent', ev)                       the main process speaking
+//   macWindow(answers, 'win32')                    the same window where the preload says it runs on Windows (soda.platform)
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const DIR = path.join(__dirname, '../../src/renderer');
 const html = fs.readFileSync(path.join(DIR, 'index.html'), 'utf8');
@@ -90,13 +91,13 @@ function page() {
   return doc;
 }
 
-function macWindow(answers = {}) {
+function macWindow(answers = {}, platform) {
   const document = page(), log = [], on = {}, timers = [], store = {};
   let now = Date.UTC(2026, 0, 1);
   const soda = (function at(name) {
     return new Proxy(function () {}, {
       // soda.platform is the one plain value on the bridge: a string, where everything else is something to call.
-      get: (_, k) => typeof k === 'symbol' || k === 'then' ? undefined : !name && k === 'platform' ? (typeof answers.platform === 'string' ? answers.platform : 'darwin') : at(name ? name + '.' + k : k),
+      get: (_, k) => typeof k === 'symbol' || k === 'then' ? undefined : !name && k === 'platform' ? (platform || (typeof answers.platform === 'string' ? answers.platform : 'darwin')) : at(name ? name + '.' + k : k),
       apply: (_, self, args) => {
         if (/(^|\.)on[A-Z]/.test(name)) { on[name] = args[0]; return () => {}; }
         log.push([name, ...plain(args)]);

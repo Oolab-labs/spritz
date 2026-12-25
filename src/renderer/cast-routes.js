@@ -17,6 +17,7 @@
   function describeRoutes(input) {
     var casts = (input && input.casts) || [], dlnas = (input && input.dlnas) || [];
     var failures = (input && input.failures) || {}, now = (input && input.now) || Date.now();
+    var platform = input ? input.platform : undefined; // whose words a row uses (route-hints.js); left out, the page's own
     var castHosts = {};
     casts.forEach(function (c) { if (c.host) castHosts[c.host] = true; });
 
@@ -31,7 +32,7 @@
       var failedAt = failures[c.host];
       var failed = typeof failedAt === 'number' && now - failedAt < FAILURE_MEMORY_MS;
       return { kind: 'chromecast', name: c.name, ref: c.host, host: c.host, dual: false, failed: failed,
-        detail: failed ? 'Google Cast · didn’t connect last time' : H.routeDetail('chromecast'), tooltip: H.routeTooltip('chromecast') };
+        detail: failed ? 'Google Cast · didn’t connect last time' : H.routeDetail('chromecast', false, platform), tooltip: H.routeTooltip('chromecast', false, platform) };
     });
 
     // Best first: dual-capable DLNA, then working Cast, then single-protocol DLNA, then Cast that just failed.

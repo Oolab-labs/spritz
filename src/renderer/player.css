@@ -78,6 +78,8 @@
   --wc-close: #ff5f57;
   --wc-full: #28c840;
   --wc-min: #febc2e;
+  --wc-win-close: #c42b1c;        /* Windows: its close button under the pointer, and pressed */
+  --wc-win-close-press: #a1251a;
   /* Type */
   --font-ui: -apple-system, system-ui, sans-serif;
   --font-mono: ui-monospace, monospace;
@@ -126,6 +128,8 @@ html, body {
 body:has(.controls.idle) #winctl { opacity: 0; pointer-events: none; transition: opacity .2s; }
 /* A dialog dims the page, not the window buttons: they are above it (z 31 over 30) and still work. */
 body:has(.modal:not(.hidden)) #winctl { opacity: 1; pointer-events: auto; }
+/* Windows' own buttons (the menu, maximize) are in the markup too. Not on the Mac: see "Windows" at the end. */
+#winctl .wn { display: none; }
 
 /* ---------- welcome ---------- */
 /* A scrolling column, not a centred grid with a fixed footer: the hero, Devices and Continue Watching are
@@ -604,3 +608,79 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
   #casting-overlay.connecting .ci-badge { opacity: .6; }
   .ci-dot { opacity: .6; }
 }
+
+/* ---------- Windows ----------
+   renderer.js puts class "win" on <body> when the preload says the page runs on Windows, and never on a Mac.
+   Every rule from here on starts at body.win, so nothing below can move or resize what a Mac shows. */
+body.win {
+  --font-ui: "Segoe UI", system-ui, sans-serif; /* by name: system-ui alone is the system's language font on a Chinese or Japanese Windows, Latin letters too */
+  --winctl-w: 188px; /* four buttons of 46px, and 4px of air before a message */
+}
+/* The window's own buttons, as Windows draws them: top right, 46 by 32 with a thin glyph, in the order the menu,
+   minimize, maximize, close. No title bar is drawn for this window, so these are all it has. They fade with the
+   controls and stay above a dialog by the rules for #winctl further up. */
+body.win #winctl { top: 0; left: auto; right: 0; gap: 0; }
+body.win #winctl button { display: grid; place-items: center; width: 46px; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 0;
+  background: transparent; color: var(--text-strong); cursor: default; transition: background .1s;
+  filter: drop-shadow(0 0 1px var(--black-85)) drop-shadow(0 0 1px var(--black-60)); } /* a dark edge: over a bright picture a glyph has nothing behind it */
+body.win #winctl .wc svg { display: none; } /* the Mac's glyphs */
+body.win #winctl #wc-full { display: none; } /* full screen is the control bar's button and F11 here */
+/* The glyphs: ten pixels, one-pixel lines. */
+body.win #winctl button::before { content: ''; width: 10px; height: 10px; background: currentColor; }
+body.win #winctl #wc-menu { order: 1; }
+body.win #winctl #wc-min { order: 2; }
+body.win #winctl #wc-max { order: 3; }
+body.win #winctl #wc-close { order: 4; }
+body.win #winctl #wc-menu::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black'%3E%3Cpath d='M0 2.5h10M0 5.5h10M0 8.5h10'/%3E%3C/svg%3E") center / contain no-repeat; }
+body.win #winctl #wc-min::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black'%3E%3Cpath d='M0 5.5h10'/%3E%3C/svg%3E") center / contain no-repeat; }
+body.win #winctl #wc-max::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black'%3E%3Cpath d='M.5 .5h9v9h-9z'/%3E%3C/svg%3E") center / contain no-repeat; }
+/* Maximized, or in full screen (where the button leaves it): two windows, one behind the other. */
+body.win.maximized #winctl #wc-max::before, html.fullscreen body.win #winctl #wc-max::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black'%3E%3Cpath d='M2.5 2.5v-2h7v7h-2M.5 2.5h7v7h-7z'/%3E%3C/svg%3E") center / contain no-repeat; }
+body.win #winctl #wc-close::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black'%3E%3Cpath d='M0 0l10 10M10 0L0 10'/%3E%3C/svg%3E") center / contain no-repeat; }
+body.win #winctl button:hover { background: var(--white-10); }
+body.win #winctl button:active { background: var(--white-06); }
+body.win #winctl #wc-close:hover { background: var(--wc-win-close); color: var(--text-strong); }
+body.win #winctl #wc-close:active { background: var(--wc-win-close-press); color: var(--text-strong); }
+body.win #winctl button:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+/* They fade with the controls while a film plays. Tab still reaches them then, so the one with the focus brings them back. */
+body.win #winctl:focus-within { opacity: 1; pointer-events: auto; }
+/* Under a Windows contrast theme the page's colours are replaced, but a glyph that is a mask over a background keeps
+   the colour it was given, white, on whatever the theme's background is. It takes the theme's own colour for a button's text. */
+@media (forced-colors: active) {
+  body.win #winctl button { filter: none; }
+  body.win #winctl button::before { background: ButtonText; forced-color-adjust: none; }
+}
+
+/* A window here has no frame and no shadow of its own, so on a dark desktop the dark home screen had no edge to see or
+   to take hold of. One line inside the edge; not when the window fills the screen. Clicks go through it. */
+body.win::after { content: ''; position: fixed; inset: 0; z-index: 40; border: 1px solid var(--white-10); pointer-events: none; }
+body.win.maximized::after, html.fullscreen body.win::after { display: none; }
+
+/* A message keeps clear of the buttons, which are now on the right and wider. With room for both it stays in the middle of
+   the window (the same rule as on the Mac, with the wider --winctl-w); in a narrower window it takes the free left side. */
+@media (max-width: 899px) {
+  body.win #toast { left: 12px; max-width: min(700px, calc(100vw - 12px - var(--winctl-w))); }
+}
+/* Narrower than the app lets its window be (the layout check measures down to 400px): the longest message needs a sixth line. */
+@media (max-width: 479px) { body.win .toast-text { -webkit-line-clamp: 7; } }
+
+/* The cast menu is anchored to the bottom right and may be taller than the others: in a short window its top would
+   reach under the buttons. It ends 4px below them. */
+body.win #menu-cast { max-height: min(400px, calc(100vh - 100px)); }
+
+/* Segoe UI's lines are 2px taller than the Mac's, and so is the bar with Done / Cancel. Tab keeps clear of that bar by
+   --dialog-bar: 62px of bar in 62px left no room at all, and in a short window the bar (47px) was a pixel over (46px). */
+body.win .modal { --dialog-bar: 64px; }
+@media (max-height: 459px) { body.win .modal { --dialog-bar: 48px; } }
+
+/* Scroll bars on Windows take room and are light by default. Thin and quiet here, like the rest of the window.
+   The home screen's own bar starts under the window's buttons, which lie over its top corner. */
+body.win ::-webkit-scrollbar { width: 12px; height: 12px; }
+body.win ::-webkit-scrollbar-track, body.win ::-webkit-scrollbar-corner { background: transparent; }
+body.win ::-webkit-scrollbar-thumb { min-height: 32px; min-width: 32px; border: 3px solid transparent; border-radius: var(--r-pill); background: var(--white-20) padding-box; }
+body.win ::-webkit-scrollbar-thumb:hover { background-color: var(--white-30); }
+body.win #home::-webkit-scrollbar-track { margin-top: 32px; }
+
+/* The Mac's logo is the bubbles emoji. Windows 10 has no such glyph (it shows an empty box), so Windows draws the app's
+   own mark in its place, in the same 56px. */
+body.win .logo { height: 56px; font-size: 0; background: url("./bubbles.svg") center / contain no-repeat; }

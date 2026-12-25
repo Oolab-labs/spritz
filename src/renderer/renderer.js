@@ -803,7 +803,7 @@ soda.fullscreen.onChange((on) => {
   icFsEnter.classList.toggle('hidden', on);
   icFsLeave.classList.toggle('hidden', !on);
   document.documentElement.classList.toggle('fullscreen', on);
-  armIdle(); repositionPicker();
+  armIdle(); repositionPicker(); paintWindowButtons();
 });
 
 // ---- keybindings ----
@@ -831,12 +831,18 @@ function trapModalTab(e) {
 }
 document.addEventListener('keydown', trapModalTab, true);
 document.addEventListener('keydown', (e) => {
+  // Windows: Alt+Enter is full screen in most players there. It is not Next episode, nor Enter on the button with the focus.
+  if (PLATFORM === 'win32' && e.keyCode === 13 && e.altKey && !e.ctrlKey) { e.preventDefault(); soda.fullscreen.toggle(); return; }
   // A focused button or role=button handles Space/Enter itself; the global shortcuts must not ALSO fire
   // (Space on a focused "Stop" would otherwise toggle play/pause and press Stop).
   if ((e.keyCode === 32 || e.keyCode === 13) && e.target.closest && e.target.closest('button, [role="button"]')) return;
   const tag = (e.target.tagName || '').toUpperCase();
+  // Windows: a key pressed with Ctrl, Alt or the Windows key belongs to a menu or to Windows (Ctrl+M minimizes, Ctrl+.
+  // stops, Alt+F4 closes, Win+M shows the desktop), so the single keys below leave it alone, as they leave a key typed
+  // into a field. On the Mac those are on Command, which was never looked at here, and still is not.
   const typing = tag === 'TEXTAREA' || (tag === 'INPUT' &&
-    !['range', 'button', 'checkbox', 'radio'].includes((e.target.type || '').toLowerCase()));
+    !['range', 'button', 'checkbox', 'radio'].includes((e.target.type || '').toLowerCase())) ||
+    (PLATFORM === 'win32' && (e.ctrlKey || e.altKey || e.metaKey));
   switch (e.keyCode) {
     case 32: if (typing || !st.loaded) return; e.preventDefault(); playpause.click(); break;        // Space
     case 37: if (typing || !st.loaded) return; e.preventDefault(); seekBy(-10); break;               // ←
@@ -849,7 +855,7 @@ document.addEventListener('keydown', (e) => {
     case 190: if (!typing && st.loaded && engine === 'mpv') soda.player.command('frame-step'); break; // . → step one frame forward
     case 27: if (!settingsModal.classList.contains('hidden')) closeSettings(); else if (!torrentModal.classList.contains('hidden')) torrentCancel.click(); else if ([menuAudio, menuSubs, menuCast, menuPlayback, menuPlaylist].some((m) => !m.classList.contains('hidden'))) closeMenus(); else if (st.fs) soda.fullscreen.toggle(); break; // Esc
     case 70: if (!typing && !e.metaKey && !e.ctrlKey) { e.preventDefault(); soda.fullscreen.toggle(); } break; // f → fullscreen (Cmd+F is Find; Ctrl+Cmd+F is the menu's)
-    case 72: if (e.ctrlKey && engine === 'mpv') { const m = st.hwdec === 'no' ? 'auto-copy' : 'no'; soda.player.setHwdec(m); st.hwdec = m; } break; // Ctrl+H
+    case 72: if (e.ctrlKey && engine === 'mpv') { const m = st.hwdec === 'no' ? (PLATFORM === 'win32' ? 'auto-safe' : 'auto-copy') : 'no'; soda.player.setHwdec(m); st.hwdec = m; } break; // Ctrl+H: off, or back to what the player starts with (the Windows one: auto-safe)
     case 68: if (e.ctrlKey) { debug.classList.toggle('hidden'); updateDebug(); } break;              // Ctrl+D
     case 221: if (!typing && st.loaded && engine === 'mpv') setSubDelay(st.subDelay + 0.1); break;   // ]
     case 219: if (!typing && st.loaded && engine === 'mpv') setSubDelay(st.subDelay - 0.1); break;   // [
@@ -862,7 +868,7 @@ document.addEventListener('keydown', (e) => {
     case 48: case 49: case 50: case 51: // Ctrl+0/1/2/3 → Anime4K off / A / B / C (local engine only)
       if (e.ctrlKey && st.loaded && engine === 'mpv') setAnime4k(['', 'A', 'B', 'C'][e.keyCode - 48], true);
       break;
-    case 188: if (e.metaKey) { e.preventDefault(); openSettings(); } else if (!typing && st.loaded && engine === 'mpv') soda.player.command('frame-back-step'); break; // Cmd+, Settings / , step one frame back
+    case 188: if (PLATFORM === 'win32' ? e.ctrlKey && !e.altKey : e.metaKey) { e.preventDefault(); openSettings(); } else if (!typing && st.loaded && engine === 'mpv') soda.player.command('frame-back-step'); break; // Cmd+, (Ctrl+, on Windows) Settings / , step one frame back
   }
 });
 
@@ -1482,10 +1488,11 @@ const SPONSOR_LABEL = { sponsor: 'sponsor', selfpromo: 'self-promo', interaction
 // It stays for `ms`, or longer when it takes longer to read. Whatever is opened or stopped meanwhile, it runs its time,
 // unless it is `about` something that is over: toastOver('link') takes down the reason a link failed, and no other message.
 // kind ('error' | 'warning' | 'info' | 'success') leads the text with a severity icon; plain toasts have none.
+// A message that names the Mac is said in Windows' words there (platform-words.js).
 const toastEl = $('#toast'), TOAST_MS_PER_LETTER = 60, TOAST_MAX_MS = 10000;
 let toastTimer = null, toastAbout = null;
 function toast(msg, ms, kind, about) {
-  toastAbout = about || null;
+  toastAbout = about || null; msg = SpritzPlatformWords.say(msg);
   const text = document.createElement('span'); text.className = 'toast-text'; text.textContent = msg;
   toastEl.replaceChildren(...(kind ? [toastIcon(kind)] : []), text);
   clearTimeout(toastTimer);
@@ -1840,6 +1847,7 @@ function followPicker() {
   placePicker(); requestAnimationFrame(followPicker);
 }
 function showPicker(show) {
+  if (PLATFORM === 'win32') return; // no AirPlay there: its row is hidden, and no native picker is ever placed or asked for
   pickerShown = show; pickerAt = '';
   if (show) requestAnimationFrame(followPicker); else { airRow.classList.remove('native-glyph'); soda.airplay.hideButton(); }
 }
@@ -1864,7 +1872,7 @@ function setCastOverlayState(state) { // 'playing' | 'finished' | 'error'
 const castStopIc = $('#cast-stop-ic'), castStopLabel = $('#cast-stop-label');
 function setStopControl(route) {
   const ret = route === 'receiver';
-  castStopLabel.textContent = ret ? 'Return to Mac' : route === 'airplay' ? 'Stop AirPlay' : 'Stop Casting';
+  castStopLabel.textContent = ret ? SpritzPlatformWords.say('Return to Mac') : route === 'airplay' ? 'Stop AirPlay' : 'Stop Casting';
   castStopIc.innerHTML = SpritzCastIcons.svg(ret ? 'return-mac' : 'stop');
   castStop.classList.toggle('return', ret);
 }
@@ -2354,7 +2362,11 @@ async function episodeList() {
   if (!currentLocalPath) return null;
   const info = await soda.fsSiblings(currentLocalPath).catch(() => null);
   if (!info || !Array.isArray(info.files) || info.files.length < 2 || !(info.index >= 0)) return null;
-  return { names: info.files.slice(), now: info.index, go: (i) => routeSource(info.dir + '/' + info.files[i], false, { autoNext: true }) };
+  // On Windows the folder and the name are joined as main joins them (path.join): with "\", the folder's own "/" made
+  // "\" and doubled ones single. A file picked here then has the key it has when main names it as the next episode.
+  const fileIn = (name) => PLATFORM !== 'win32' ? info.dir + '/' + name
+    : info.dir.replace(/\//g, '\\').replace(/(?!^)\\+/g, '\\').replace(/\\$/, '') + '\\' + name;
+  return { names: info.files.slice(), now: info.index, go: (i) => routeSource(fileIn(info.files[i]), false, { autoNext: true }) };
 }
 // Sent once the TV holds the film. Nothing for a single file: the TV then shows no Episodes button.
 async function sendEpisodeList(r, mediaId) {
@@ -2644,7 +2656,7 @@ function renderHomeDevices() {
   if (addr && window.soda && soda.receiver && soda.receiver.macAddress && Date.now() - homeAddressAt >= 30000) {
     homeAddressAt = Date.now();
     soda.receiver.macAddress().then((ip) => {
-      addr.textContent = ip ? 'If your TV can\u2019t find this Mac, type this address on the TV: ' + ip : '';
+      addr.textContent = ip ? SpritzPlatformWords.say('If your TV can\u2019t find this Mac, type this address on the TV: ') + ip : '';
     }).catch(() => { homeAddressAt = -Infinity; });
   }
 
@@ -3132,7 +3144,7 @@ function showHandBack() {
   st.paused = true; showIcon('play');
   try { soda.player.playbackActive(false); } catch (e) {}
   if (n.moving) return; // it waits here for another screen: there is something to say only if that one cannot take it
-  handBackText.textContent = (n.byUser ? 'Back on this Mac. ' : n.lost ? 'Lost contact with the TV. ' : n.failed ? "The TV couldn't play it. " : n.away ? 'The TV left Spritz. ' : 'The TV stopped. ') + 'Paused here at ' + toPlayerTime(n.at) + '.';
+  handBackText.textContent = (n.byUser ? SpritzPlatformWords.say('Back on this Mac. ') : n.lost ? 'Lost contact with the TV. ' : n.failed ? "The TV couldn't play it. " : n.away ? 'The TV left Spritz. ' : 'The TV stopped. ') + 'Paused here at ' + toPlayerTime(n.at) + '.';
   // Chosen (a laptop, arrow home) and unexpected (the TV with a stop badge) look different, not just read different.
   if (handBackIc) handBackIc.innerHTML = SpritzCastIcons.svg(n.byUser ? 'return-mac' : 'device-stopped');
   handBackEl.classList.remove('hidden');
@@ -3175,6 +3187,59 @@ $('#wc-full').addEventListener('click', (e) => { e.stopPropagation(); soda.fulls
 $('#winctl').addEventListener('mousedown', (e) => { e.stopPropagation(); e.preventDefault(); }); // the focus stays where it is, such as in the address field
 window.addEventListener('mousemove', (e) => { if (dragAnchor) soda.window.dragTo(e.screenX - dragAnchor.x, e.screenY - dragAnchor.y); });
 window.addEventListener('mouseup', () => { dragAnchor = null; });
+
+// ---- Windows ----
+// What the page does on Windows only. On the Mac, and in a window that is not told where it runs, none of it happens:
+// paintWindowButtons() returns at once and setUpWindows() is never called.
+// Windows draws no title bar and no menu bar for this window, so its buttons there are the page's own: the menu,
+// minimize, maximize, close (#wc-menu and #wc-max are in the markup, not shown on the Mac; player.css draws them all
+// under body.win). The middle one is named for what it will do.
+let winMaximized = false;
+function paintWindowButtons() {
+  if (PLATFORM !== 'win32') return;
+  const label = st.fs ? 'Exit Full Screen' : winMaximized ? 'Restore Down' : 'Maximize', b = $('#wc-max');
+  b.title = label; b.setAttribute('aria-label', label);
+  document.body.classList.toggle('maximized', winMaximized);
+}
+function setUpWindows() {
+  document.body.classList.add('win'); // every Windows rule in player.css hangs on this
+  st.hwdec = 'auto-safe'; // what the Windows player starts with, until mpv says what it chose (hwdec-current)
+
+  // AirPlay is Apple's (AVFoundation) and Windows has none. Its row stays in the markup, out of sight and out of the
+  // Tab order; showPicker() places no picker. The menu then lists what discovery finds, or says that it found nothing.
+  airRow.classList.add('hidden');
+
+  // What the markup says for the Mac, said for Windows: its texts, and the names read out for its controls.
+  const say = SpritzPlatformWords.say;
+  for (const el of document.querySelectorAll('body *')) {
+    for (const name of ['title', 'aria-label']) { const v = el.getAttribute(name); if (v && say(v) !== v) el.setAttribute(name, say(v)); }
+    if (!el.querySelector('*')) { const t = el.textContent.trim(); if (t && say(t) !== t) el.textContent = say(t); }
+  }
+
+  // The window's buttons. The Mac's third one is full screen, which Windows keeps on the control bar and on F11, so it
+  // goes; the others are put in the order they are read in, which is then the order Tab takes them in.
+  const winctl = $('#winctl'), wcMax = $('#wc-max'), wcMenu = $('#wc-menu');
+  $('#wc-full').remove();
+  winctl.prepend(wcMenu); winctl.append(wcMax, $('#wc-close'));
+  // In full screen there is nothing to maximize: the middle button leaves it.
+  const maximizeOrLeave = () => { if (st.fs) soda.fullscreen.toggle(); else soda.window.toggleMaximize(); };
+  wcMax.addEventListener('click', (e) => { e.stopPropagation(); maximizeOrLeave(); });
+  // The application menu, which has no bar to open from: the one place its commands and their keys can be read, and the
+  // only way to those without a key (Help, the logs, Check for Updates).
+  wcMenu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const r = wcMenu.getBoundingClientRect();
+    soda.window.showMenu(Math.round(r.left), Math.round(r.bottom)); // it opens under the button
+  });
+  soda.window.onMaximized((on) => { winMaximized = !!on; paintWindowButtons(); });
+  paintWindowButtons();
+
+  // A double click where the window is dragged from does what it does on a Windows title bar. On the strip over the
+  // picture it must not also reach the picture's own double click, which is full screen.
+  dragbar.addEventListener('dblclick', (e) => { e.stopPropagation(); maximizeOrLeave(); });
+  home.addEventListener('dblclick', (e) => { if (!e.target.closest('button, .btn, a, input, [role="button"], #winctl')) maximizeOrLeave(); });
+}
+if (PLATFORM === 'win32') setUpWindows();
 
 // ---- init ----
 soda.player.onEvent(dispatch);
