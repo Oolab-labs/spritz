@@ -13,16 +13,30 @@ const VOID = /^(meta|link|img|input|br|hr)$/;
 const plain = (v) => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
 
 // "a, .b c" → does this element match? Tags, ids, classes, attributes and descendants: all this window uses.
+// A selector is read once and kept: the page asks the same few hundred, thousands of times, and reading them
+// again each time was most of what a test that opens this window cost (a slow CI machine ran one file past its limit).
+const SELECTORS = new Map();
+function compound(s) {
+  return (s.match(/[#.]?[\w-]+|\[[^\]]+\]|\*/g) || []).map((p) => {
+    if (p === '*') return () => true;
+    if (p[0] === '#') { const id = p.slice(1); return (e) => e.id === id; }
+    if (p[0] === '.') { const c = p.slice(1); return (e) => e.classList.contains(c); }
+    if (p[0] === '[') { const [, k, v] = p.match(/^\[([\w-]+)(?:="([^"]*)")?\]$/) || []; return v === undefined ? (e) => e.hasAttribute(k) : (e) => e.getAttribute(k) === v; }
+    const tag = p.toUpperCase(); return (e) => e.tagName === tag;
+  });
+}
+function parsed(selector) {
+  let alts = SELECTORS.get(selector);
+  if (!alts) { alts = selector.split(',').map((s) => s.replace(/:not\([^)]*\)/g, '').trim().split(/\s+/).map(compound)); SELECTORS.set(selector, alts); }
+  return alts;
+}
 function matches(el, selector) {
-  const one = (e, s) => (s.match(/[#.]?[\w-]+|\[[^\]]+\]|\*/g) || []).every((p) => p === '*' ? true : p[0] === '#' ? e.id === p.slice(1)
-    : p[0] === '.' ? e.classList.contains(p.slice(1))
-      : p[0] === '[' ? (([, k, v]) => v === undefined ? e.hasAttribute(k) : e.getAttribute(k) === v)(p.match(/^\[([\w-]+)(?:="([^"]*)")?\]$/) || [])
-        : e.tagName === p.toUpperCase());
-  return selector.split(',').some((s) => {
-    const parts = s.replace(/:not\([^)]*\)/g, '').trim().split(/\s+/);
-    if (!one(el, parts.pop())) return false;
-    for (let e = el.parentNode; parts.length && e; e = e.parentNode) if (one(e, parts[parts.length - 1])) parts.pop();
-    return !parts.length;
+  const one = (e, tests) => tests.every((t) => t(e));
+  return parsed(selector).some((parts) => {
+    let n = parts.length - 1;
+    if (!one(el, parts[n])) return false;
+    for (let e = el.parentNode; n > 0 && e; e = e.parentNode) if (one(e, parts[n - 1])) n--;
+    return n === 0;
   });
 }
 
