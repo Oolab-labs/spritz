@@ -15,11 +15,13 @@ const { createCriticalAim } = require('./critical-aim');              // who the
 const storage = require('./torrent-storage');
 const { guardTorrentServer } = require('./torrent-http-guard');
 const { containedPath } = require('./ipc-validate');
+const { removeDirSync, removeOptions } = require('./remove-dir'); // Windows will not delete a file another program has open
 
 // Opt-in plain-file diagnostic log (set SPRITZ_DEBUG=1 to enable; open /tmp/spritz-torrent.log in Finder).
 // Off by default so a public build never writes magnet links / filenames to world-readable /tmp.
+// (On Windows the file is in the user's temp folder: see debug-log.js.)
 const DBG = !!process.env.SPRITZ_DEBUG;
-const TLOG = '/tmp/spritz-torrent.log';
+const TLOG = require('./debug-log').debugLogPath('torrent');
 if (DBG) { try { fs.writeFileSync(TLOG, '[torrent] log started ' + new Date().toISOString() + '\n'); } catch (e) {} }
 function tlog(m) { if (!DBG) return; const s = '[' + new Date().toISOString().slice(11, 23) + '] ' + m; try { fs.appendFileSync(TLOG, s + '\n'); } catch (e) {} try { console.log('[torrent]', m); } catch (e) {} }
 
@@ -146,9 +148,12 @@ module.exports = function createTorrent(send, opts = {}) {
     }
     return true;
   }
+  // The removes below are one try each on macOS, as they always were. On Windows a file that a virus
+  // scanner or the indexer is reading cannot be deleted, and a film's worth of pieces stayed until
+  // the next launch: there they are tried again for a short while (remove-dir.js).
   function cleanInstance() {
     if (instanceDir && disposed && retiring.size === 0 && !cleanupFailed) {
-      try { fs.rmSync(instanceDir, { recursive: true, force: true }); } catch (e) { console.warn('[torrent] cleanup', msg(e)); }
+      try { removeDirSync(instanceDir, { fs }); } catch (e) { console.warn('[torrent] cleanup', msg(e)); }
     }
   }
   const roomToKeep = () => { try { return availableBytes(ensureInstance()) > KEEP_FREE_BYTES; } catch (e) { return false; } };
@@ -157,9 +162,9 @@ module.exports = function createTorrent(send, opts = {}) {
   function removeSession(dir) {
     if (!disposed && roomToKeep()) {
       const gone = path.join(path.dirname(dir), '.gone-' + path.basename(dir));
-      try { fs.renameSync(dir, gone); fs.promises.rm(gone, { recursive: true, force: true }).catch((e) => console.warn('[torrent] cleanup', msg(e))); return; } catch (e) {}
+      try { fs.renameSync(dir, gone); fs.promises.rm(gone, removeOptions()).catch((e) => console.warn('[torrent] cleanup', msg(e))); return; } catch (e) {}
     }
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { console.warn('[torrent] cleanup', msg(e)); }
+    try { removeDirSync(dir, { fs }); } catch (e) { console.warn('[torrent] cleanup', msg(e)); }
   }
   // What a source is, so that the same one can be recognised later. A .torrent by its contents: another one may have been
   // saved under its name since. Null for a link, which can serve a different torrent tomorrow; those are not kept.
@@ -414,7 +419,7 @@ module.exports = function createTorrent(send, opts = {}) {
       try { active.critical(file._startPiece, headEnd - 1); } catch (e) {}
       const port = server.server.address().port;
       const rel = file.streamURL ||
-        ('/webtorrent/' + active.infoHash + '/' + file.path.split('/').map(encodeURIComponent).join('/'));
+        ('/webtorrent/' + active.infoHash + '/' + file.path.split(/[/\\]/).map(encodeURIComponent).join('/')); // either separator: a pack's path is pack\file on Windows
       const url = 'http://localhost:' + port + rel;
       tlog('prebuffer start: "' + file.name + '" head=' + (headEnd - file._startPiece) + 'pc pieceLen=' + active.pieceLength + ' freshServer=' + fresh + ' port=' + port);
       // Hand to mpv once the head is on disk (instant open), or after PREBUFFER_TIMEOUT regardless.

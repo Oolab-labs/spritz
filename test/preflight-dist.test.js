@@ -11,6 +11,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { check } = require('../build/preflight-dist');
+// The preflight spells the files it names with '/', on every computer (printable() in build/preflight-dist.js).
+const native = (p) => p;
 
 function fixture({ bins = ['ffmpeg', 'ffprobe', 'yt-dlp'], addon = true, entitlements = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-preflight-'));
@@ -31,6 +33,10 @@ function fixture({ bins = ['ffmpeg', 'ffprobe', 'yt-dlp'], addon = true, entitle
 }
 const cleanup = (d) => fs.rmSync(d, { recursive: true, force: true });
 const mentions = (problems, re) => problems.some((p) => re.test(p.what));
+// Where a message names a file, the preflight spells it as the computer it runs on does (path.relative): the test
+// writes that name through native(), and the words around it as they are.
+const says = (problems, text) => problems.some((p) => p.what.includes(text));
+const ADDON = native('native/airplay/build/Release/airplay.node');
 
 test('a complete tree passes', () => {
   const root = fixture();
@@ -348,7 +354,7 @@ test('an add-on older than its source is refused', () => {
   const m = nativeModule(root);
   age(m.file, 60); // the source was edited after the last build
   const problems = check(root);
-  assert.ok(mentions(problems, /native\/airplay\/build\/Release\/airplay\.node is older than native\/airplay\/airplay_addon\.mm/), JSON.stringify(problems));
+  assert.ok(says(problems, ADDON + ' is older than ' + native('native/airplay/airplay_addon.mm')), JSON.stringify(problems));
   assert.ok(problems.every((p) => !/is older/.test(p.what) || /npm run rebuild/.test(p.fix)));
   cleanup(root);
 });
@@ -359,7 +365,7 @@ test('an add-on missing a function its source exports is refused, even when it i
   const m = nativeModule(root, { built: ['play'] });
   for (const f of fs.readdirSync(m.dir)) if (!fs.statSync(path.join(m.dir, f)).isDirectory()) age(path.join(m.dir, f), 60);
   const problems = check(root);
-  assert.ok(mentions(problems, /native\/airplay\/build\/Release\/airplay\.node lacks rejoinRoute/), JSON.stringify(problems));
+  assert.ok(says(problems, ADDON + ' lacks rejoinRoute'), JSON.stringify(problems));
   cleanup(root);
 });
 

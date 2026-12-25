@@ -81,3 +81,9 @@ build/Makefile
 build/Spritz.iconset/
 dist-receiver/
 !build/icon.icns
+
+# Windows build products. The icon is drawn by build/render-win-icon.js; build/fetch-win-deps.js keeps the
+# licence files that came inside its downloads, and a note of which builds it put in bin/ and vendor/mpv/.
+build/icon.ico
+vendor/win-licenses/
+vendor/win-deps.stamp.json

@@ -6,6 +6,9 @@
 //   await m.device('Cast TV'); await m.castAnswers()      Google Cast is picked, and the TV takes the film (or not: an Error)
 //   m.screens()                                           who is playing the film now
 //   m.main('castEngine')                                  a look inside main.js
+// The app is the Mac's, on whatever computer the suite runs: AirPlay and the Mac's menus are part of what is tested.
+// macApp({ platform: 'win32' }) is the Windows app instead, for a test that plays real files of a Windows computer:
+// a path there starts with a drive ("C:\…"), and by the Mac's rule that is not a file on this computer at all.
 const fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm'), { EventEmitter } = require('events');
 const { macWindow } = require('./mac-window');
 const ROOT = path.join(__dirname, '../..'), MAIN = path.join(ROOT, 'src/main');
@@ -54,7 +57,7 @@ function pretendAirplay() {
     play() { air.plays = true; }, pause() { air.plays = false; }, seek(t) { air.at = t; soon(tick); }, stopAirplay: empty, stat: () => ({ cur: air.at }) };
 }
 
-async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks = null } = {}) {
+async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks = null, platform = 'darwin', airplay: withAirplay = platform !== 'win32' } = {}) {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'mac-app-')), timers = [];
   let now = Date.UTC(2026, 0, 1);
   const later = (fn, ms = 0, every = 0) => { const t = { fn, at: now + ms, every, unref: () => t, ref: () => t }; timers.push(t); return t; };
@@ -72,7 +75,7 @@ async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks =
   const dl = Object.assign(pretendTv(), idle, { at: 0, asked: false, position: (cb) => { dl.asked = true; cb(dl.on_ ? { cur: dl.at, dur: LENGTH } : null); }, transportState: (cb) => cb(dl.on_ ? 'PLAYING' : null) });
 
   // The server main shares between AirPlay, Google Cast and DLNA. A Spritz TV's cast has one of its own (streams).
-  const served = new Set(), streams = [];
+  const served = new Set(), streams = [], made = []; // made: [how, from what] for every stream the shared server was asked for
   let refuses = null; // the Spritz TV that takes no film, or 'cast' or 'dlna': no stream can be made for it
   const lanserver = Object.assign((opts) => {
     if (!opts.onAirplayHlsGone) {
@@ -93,9 +96,11 @@ async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks =
     const HLS = 'http://mac/hls/film.m3u8';
     const give = (what, url, cb, ...rest) => { const go = () => { if (refuses === what) return cb(null); served.add(url); cb(url, ...rest); }; if (held.what === what) held.go = go; else setImmediate(go); };
     const hlsGone = () => { if (served.delete(HLS)) opts.onAirplayHlsGone(); };
-    return loose({ serveVod: (_f, _o, cb) => { cb(null); }, serveHls: (_f, cb) => give('hls', HLS, cb, []), prepareCast: (_f, cb) => give('file', 'http://mac/file/film.mp4', cb, []), serve: (_f, cb) => give('dlna', 'http://mac/file/film.mkv', cb),
-      serveDlna: (url, _type, cb) => give('dlna', 'http://mac/dlna/' + url.split('/').pop(), cb), // a torrent's film, as it is
-      serveMkv: (_f, o, cb) => { origin = o.startSec; give('cast', 'http://mac/mkv/film', cb, [], [], 0, LENGTH, []); }, castOrigin: () => origin, castMime: () => 'video/mp4', vodEpoch: () => null, vodLogical: null, vodSourceDuration: null,
+    const asked = (how, f) => { made.push([how, f]); };
+    return loose({ serveVod: (f, _o, cb) => { asked('serveVod', f); cb(null); }, serveHls: (f, cb) => { asked('serveHls', f); give('hls', HLS, cb, []); }, prepareCast: (f, cb) => { asked('prepareCast', f); give('file', 'http://mac/file/film.mp4', cb, []); },
+      serve: (f, cb) => { asked('serve', f); give('dlna', 'http://mac/file/film.mkv', cb); },
+      serveDlna: (url, _type, cb) => { asked('serveDlna', url); give('dlna', 'http://mac/dlna/' + url.split('/').pop(), cb); }, // a torrent's film, as it is
+      serveMkv: (f, o, cb) => { asked('serveMkv', f); origin = o.startSec; give('cast', 'http://mac/mkv/film', cb, [], [], 0, LENGTH, []); }, castOrigin: () => origin, castMime: () => 'video/mp4', vodEpoch: () => null, vodLogical: null, vodSourceDuration: null,
       airplayMediaPlaylist: () => served.has(HLS) ? PLAYLIST : null, avCompatible: () => true, lanAddress: () => 'mac', hasLiveCastStream: () => false, holdReadyAirplayPrep: () => () => {}, retireReceiverHls: hlsGone, cancelActive() { hlsGone(); served.clear(); } });
   }, { receiverSubPick: () => null });
 
@@ -121,11 +126,17 @@ async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks =
     './device-memory-store': () => loose({ keyFor: () => null, profileFor: (_k, c) => c }), './computer-name': { computerName: async () => 'Mac' }, './mpv-log': { createMpvLog: () => ({ handle: () => false }) },
     './credits': { createWatcher: () => () => {}, find: async () => null, onThisMac: async () => false }, child_process: { spawn() { throw new Error('no programs in a test'); } }
   };
-  const addons = [[/mpv_render\.node$/, mpv], [/airplay\.node$/, airplay], [/nowplaying\.node$/, {}]];
+  // AirPlay and Now Playing are the Mac's own. Their add-ons are not built for Windows, and main.js learns that here as
+  // it does there: by failing to load them.
+  // main.js asks local-path.js what a file on this computer looks like. The module answers for the machine the suite runs on;
+  // here it answers for the platform the app is told it is on, so that a Windows path is a file on any of them.
+  if (platform !== 'darwin') { const lp = require(path.join(MAIN, 'local-path')); fake['./local-path'] = Object.fromEntries(Object.entries(lp).map(([k, f]) => [k, (s) => f(s, platform)])); }
+  const macOnly = (addon) => { if (platform === 'win32') throw new Error('this add-on is not built for Windows'); return addon; };
+  const addons = [[/mpv_render\.node$/, () => mpv], [/airplay\.node$/, () => { if (!withAirplay) throw new Error('no AirPlay add-on'); return macOnly(airplay); }], [/nowplaying\.node$/, () => macOnly({})]];
   const ctx = { console: { log() {}, warn() {}, error() {} }, Buffer, URL, URLSearchParams, setImmediate, queueMicrotask, Date: Clock, __dirname: MAIN, module: { exports: {} },
-    process: { env: {}, argv: [], platform: 'darwin', arch: 'arm64', versions: {}, on() {}, resourcesPath: '/none' },
+    process: { env: {}, argv: [], platform, arch: 'arm64', versions: {}, on() {}, resourcesPath: '/none' },
     setTimeout: (f, ms) => later(f, ms), setInterval: (f, ms) => later(f, ms, Math.max(1, ms)), clearTimeout: clear, clearInterval: clear,
-    require: (n) => (addons.find(([re]) => re.test(n)) || [])[1] || fake[n] || require(n.startsWith('.') ? path.join(MAIN, n) : n) };
+    require: (n) => { const addon = addons.find(([re]) => re.test(n)); return addon ? addon[1]() : fake[n] || require(n.startsWith('.') ? path.join(MAIN, n) : n); } };
   vm.createContext(ctx);
   // main.js keeps everything in one block, so the look inside is added at the end of it.
   const source = fs.readFileSync(path.join(MAIN, 'main.js'), 'utf8'), last = source.lastIndexOf('}');
@@ -133,12 +144,14 @@ async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks =
   await beat();
 
   let api = null;
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'src/preload/preload.js'), 'utf8'), { require: () => ({ webUtils: {}, contextBridge: { exposeInMainWorld: (_n, a) => { api = a; } }, ipcRenderer: {
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'src/preload/preload.js'), 'utf8'), { process: { platform }, require: () => ({ webUtils: {}, contextBridge: { exposeInMainWorld: (_n, a) => { api = a; } }, ipcRenderer: {
     send: (n, p) => { const c = clone(p); setImmediate(() => { if (on[n]) on[n]({}, c); }); },
     invoke: (n, p) => { const c = clone(p); return new Promise((done) => setImmediate(done)).then(() => handle[n] ? handle[n]({}, c) : undefined).then(clone); },
     on: (n, h) => (listeners[n] = listeners[n] || []).push(h), removeListener() {} } }) });
   const answers = {}, hears = [];
-  (function walk(o, at) { for (const [k, v] of Object.entries(o)) { if (typeof v !== 'function') walk(v, at + k + '.'); else if (/^on[A-Z]/.test(k)) hears.push([at + k, v]); else answers[at + k] = v; } })(api, '');
+  // Functions are what the window may call; an object holds more of them. Anything else on the bridge (platform, a string) is a plain value.
+  (function walk(o, at) { for (const [k, v] of Object.entries(o)) { if (v && typeof v === 'object') walk(v, at + k + '.'); else if (typeof v !== 'function') continue; else if (/^on[A-Z]/.test(k)) hears.push([at + k, v]); else answers[at + k] = v; } })(api, '');
+  answers.platform = api.platform; // the window is told which computer it is on by the preload, as shipped
   const m = macWindow(answers);
   for (const [name, listen] of hears) listen((p) => { m.emit(name, p); });
 
@@ -158,7 +171,7 @@ async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks =
   };
   // A TV needs a second to say whether it takes the film.
   const answer = (t) => async (err) => { await pass(1000); const cb = t.answer; t.answer = null; if (cb) { t.on_ = !err; cb(err || null); } await settle(); };
-  const app = Object.assign(m, { film, mpvSet: mpv.set, air, tv, dl, told, tvs, streams, svc, pass, settle, prefs,
+  const app = Object.assign(m, { film, mpvSet: mpv.set, air, tv, dl, told, tvs, streams, made, svc, pass, settle, prefs,
     // The remote on a Spritz TV: an audio track picked there, by its place in the film.
     tvAudio: then((id, index) => { service.onSelectTrack(id, { mediaId: tvs[id].film, epoch: null, kind: 'audio', trackId: 'source-audio-' + index }); }),
     main: (what) => ctx.module.exports(what), served, // what the shared server holds, by address

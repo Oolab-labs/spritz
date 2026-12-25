@@ -11,6 +11,10 @@
 // and purely an optimisation — wrapped because a failure here must never stop the app booting.
 try { require('module').enableCompileCache?.(); } catch (e) {}
 
+// Windows: the programs Spritz starts (ffmpeg, ffprobe, yt-dlp) must not each open a console window. Before
+// anything else is loaded, because the modules below keep their own reference to spawn (win-hide-children.js).
+if (process.platform === 'win32') { try { require('./win-hide-children').install(require('child_process')); } catch (e) { console.error('[win-hide-children]', e && e.message); } }
+
 const { app, BrowserWindow, ipcMain, dialog, powerSaveBlocker, Menu, shell, screen, clipboard } = require('electron');
 const { nextInSeries, previousInFolder } = require('./series-next');
 // fs:siblings episode order (natural, case/accent-insensitive). Built once: see the handler.
@@ -31,6 +35,7 @@ const { finishedOnTv } = require('./dlna-end'); // a DLNA TV stopping at the end
 const { dlnaStartGate } = require('./dlna-start'); // a mid-film DLNA cast: hold the TV's clock until it reaches the start
 const { dlnaFrozenWatch } = require('./dlna-frozen'); // an LG on its home screen says PLAYING with a frozen clock
 const { isAllowedNavigation } = require('./nav-guard'); // window navigation policy
+const { isLocalPath, sourceFilePath, baseName } = require('./local-path'); // what a file on this computer looks like, Mac or Windows
 
 // Safety net: the main process continuously parses UNTRUSTED LAN input (mDNS/SSDP/DLNA/cast
 // packets). A single malformed packet that throws deep in a 3rd-party parser would otherwise put
@@ -403,7 +408,10 @@ if (!gotLock) {
     if (gone) send('receiver-event', { type: 'moving' });
   }
 
-  function setCastable(url, subs) {
+  // unprepared: no stream is made for AirPlay and none will be (there is no AirPlay here), yet the film can be
+  // cast: Google Cast, DLNA and a Spritz TV each make their own when picked (castable-unprepared.js). The page
+  // shows its one Cast button on this report, so it is told "castable" while castUrl stays empty.
+  function setCastable(url, subs, unprepared) {
     url = url || null;
     castSubs = Array.isArray(subs) ? subs : [];
     const changed = url !== castUrl;
@@ -420,7 +428,7 @@ if (!gotLock) {
         setTimeout(adoptAlreadyEngagedRoute, 1200);
       }
     } catch (e) { console.error('[airplay] prepare err', e.message); }
-    send('airplay-event', { type: 'castable', castable: !!castUrl });
+    send('airplay-event', { type: 'castable', castable: !!castUrl || !!unprepared });
   }
   function resumeLocalFromAirplay(skipRearm) {
     setEngine('mpv');
@@ -461,9 +469,14 @@ if (!gotLock) {
   // A source (file path or magnet/URL) opened via Finder, the dock, a magnet link, or
   // the CLI is funneled to the renderer's routeSource. Opens that arrive before the
   // renderer is ready are queued and flushed on first request.
+  // Which links the system hands to Spritz (url-schemes.js): magnet: and spritz: on the Mac, as ever. On Windows
+  // spritz: only, unless magnet: is nobody's: there asking for it takes it from the torrent program that has it.
+  try { require('./url-schemes').registerSchemes(app, process); } catch (e) { console.error('[schemes]', e && e.message); }
+  // Windows: Spritz declared as a program that can be chosen for magnet links (win-registration.js).
+  if (process.platform === 'win32') {
+    try { require('./win-registration').ensureRegistered({ userData: app.getPath('userData'), log: (m) => console.error('[schemes]', m) }); } catch (e) { console.error('[schemes]', e && e.message); }
+  }
   let pendingOpen = null, rendererReady = false;
-  app.setAsDefaultProtocolClient('magnet');
-  app.setAsDefaultProtocolClient('spritz');
   function openSource(src) {
     if (!src) return;
     if (rendererReady) send('open-source', { src });
@@ -474,15 +487,16 @@ if (!gotLock) {
     // flushes it. Before app ready the whenReady handler makes the window instead (BrowserWindow throws).
     else if (app.isReady()) createMainWindow();
   }
-  const isOpenable = (a) => a && (/^(magnet:|spritz:|https?:)/i.test(a) || /\.(mp4|mkv|webm|mov|avi|m4v|flv|ts|wmv|mpg|mpeg|m3u8|m3u|pls|torrent)$/i.test(a));
-  const fromArgv = (argv) => (argv || []).find(isOpenable);
+  // What a command line asks to be opened (open-args.js). On Windows this is how every file and link arrives:
+  // there is no open-file or open-url event there. cwd: the folder that launch was made in.
+  const fromArgv = (argv, cwd) => require('./open-args').fromArgv(argv, { platform: process.platform, cwd });
   app.on('open-file', (e, p) => { e.preventDefault(); openSource(p); });   // macOS Finder/dock file
   app.on('open-url', (e, url) => { e.preventDefault(); openSource(url); }); // macOS magnet:/spritz:
   ipcMain.on('renderer:ready', () => { rendererReady = true; if (pendingOpen) { send('open-source', { src: pendingOpen }); pendingOpen = null; } });
 
-  app.on('second-instance', (_event, argv) => {
+  app.on('second-instance', (_event, argv, cwd) => {
     if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); }
-    const a = fromArgv(argv.slice(1)); if (a) openSource(a); // a 2nd launch carrying a file/magnet
+    const a = fromArgv(argv.slice(1), cwd); if (a) openSource(a); // a 2nd launch carrying a file/magnet
   });
 
   function createMainWindow() {
@@ -527,11 +541,14 @@ if (!gotLock) {
     // (`mini`, declared with the window:toggleMini handler): macOS clamps its setSize to the minimum above, so
     // a size threshold cannot tell it from a normal window, and saving it made the next launch open small in
     // the mini player's corner. The last normal-mode bounds stay on disk instead.
+    // Nor in full screen that the window does not report (`fullScreenKept`, declared there too): on Windows its
+    // "normal" bounds are then the whole display, and the next launch opened covering it. And a window maximized
+    // by the page's button (`maximizedFrom`) is remembered as the frame it goes back to.
     let windowStateTimer = null;
     const rememberWindow = () => {
       try {
-        if (!mainWindow || mainWindow.isDestroyed() || mini) return;
-        const b = mainWindow.getNormalBounds();
+        if (!mainWindow || mainWindow.isDestroyed() || mini || fullScreenKept) return;
+        const b = maximizedFrom && mainWindow.isMaximized() ? maximizedFrom : mainWindow.getNormalBounds();
         if (b.width >= windowState.MIN_W && b.height >= windowState.MIN_H) windowState.save(windowStateFile, b);
       } catch (e) { /* never let bookkeeping disturb playback */ }
     };
@@ -588,8 +605,13 @@ if (!gotLock) {
 
     // OS fullscreen → renderer (KEEP these channel names; the renderer swaps the
     // fullscreen icon + re-arms control auto-hide on them).
-    mainWindow.on('enter-full-screen', () => { send('enter-full-screen'); buildMenu(); }); // menu reads Exit Full Screen
-    mainWindow.on('leave-full-screen', () => { send('leave-full-screen'); buildMenu(); });
+    // fullScreenKept: true once the window has entered full screen and does not say so itself (Windows; see
+    // where it is declared, with the window:toggleMini handler). On macOS the window says so, and it stays false.
+    mainWindow.on('enter-full-screen', () => { fullScreenKept = !mainWindow.isFullScreen(); send('enter-full-screen'); buildMenu(); }); // menu reads Exit Full Screen
+    mainWindow.on('leave-full-screen', () => { fullScreenKept = false; send('leave-full-screen'); buildMenu(); });
+    // Maximized or put back → renderer, for the maximize button the page draws on Windows.
+    mainWindow.on('maximize', () => windowMaximized(true));
+    mainWindow.on('unmaximize', () => windowMaximized(false));
 
     mainWindow.on('closed', () => {
       try { if (mpvAddon && mpvAddon.detach) mpvAddon.detach(); } catch (e) {}
@@ -612,6 +634,8 @@ if (!gotLock) {
       // A window closed in mini mode takes the mini state with it: a window re-created on dock activate is
       // normal-sized, and must not inherit a flag that stops it being remembered (or a stale restore target).
       mini = false; prevBounds = null;
+      // The same for a window closed in full screen or maximized: the next one is neither.
+      fullScreenKept = false; maximizedFrom = null;
       // Same for Float on Top: the re-created window is not on top, and a stale onTop=true made the first
       // Cmd+Shift+T on it set false (a no-op), so it took a second press to float it.
       onTop = false;
@@ -718,7 +742,7 @@ if (!gotLock) {
     find: (file) => credits.find(file, { ffmpeg: FFMPEG, ffprobe: binPath('ffprobe') }),
     fileOf: async (key) => {
       const k = require('../renderer/episode-key').split(key), download = torrent.completeFile(k.src, k.fileIndex);
-      if (download || !k.src.startsWith('/') || /\.torrent$/i.test(k.src)) return download;
+      if (download || !isLocalPath(k.src) || /\.torrent$/i.test(k.src)) return download;
       return await credits.onThisMac(k.src) ? k.src : false;
     }
   });
@@ -767,7 +791,9 @@ if (!gotLock) {
   // TV thought was whether a resume marker survived — evidence destroyed by the very failure being
   // diagnosed. Appends to the same file lanserver writes, so the stream's life and the receiver's
   // view of it read as one timeline.
-  const CASTLOG = '/tmp/spritz-cast.log';
+  // In /tmp on the Mac, as ever; Windows has no /tmp, and there nothing was written at all (debug-log.js).
+  const CASTLOG = require('./debug-log').debugLogPath('spritz-cast.log', { platform: process.platform });
+  const TORRENT_LOG = require('./debug-log').debugLogPath('spritz-torrent.log', { platform: process.platform });
   const castLog = (m) => { if (!process.env.SPRITZ_DEBUG) return; try { fs.appendFileSync(CASTLOG, '[' + new Date().toISOString().slice(11, 23) + '] ' + m + '\n'); } catch (e) {} };
   let lastPlayerState = null;
   // Why the receiver last went IDLE, for this cast. Recovery reads it: see castRecovery.endedByViewer.
@@ -989,8 +1015,8 @@ if (!gotLock) {
   function dlnaLocalPath(url) {
     const s = String(url || '');
     if (/^https?:\/\//i.test(s)) return null; // torrent proxy or remote stream
-    const p = decodeURIComponent(s.replace(/^file:\/\//, ''));
-    return /^\//.test(p) ? p : null;
+    const p = sourceFilePath(s);
+    return isLocalPath(p) ? p : null;
   }
   const safeFileSize = (p) => { try { return fs.statSync(p).size || 0; } catch (e) { return 0; } };
   // MIME for the DIDL protocolInfo — derived from the served file's extension so the LG knows the
@@ -1075,7 +1101,7 @@ if (!gotLock) {
       // the request sent to OpenSubtitles. In practice the renderer never passes one, so this is
       // shutting a door nobody has walked through — but the channel accepts the argument.
       const want = /^[a-z]{2,3}$/i.test(String(lang || '')) ? String(lang).toLowerCase() : 'eng';
-      const base = String(file).split('/').pop().replace(/\.[^.]+$/, '');
+      const base = baseName(file).replace(/\.[^.]+$/, '');
       const query = base.replace(/[._]+/g, ' ').replace(/[<>&'"]/g, ' ').trim();
       const mem = (n, v) => `<member><name>${n}</name><value><string>${v}</string></value></member>`;
       const struct = (m) => `<value><struct>${m}</struct></value>`;
@@ -1156,17 +1182,16 @@ if (!gotLock) {
   // ---- VPN kill-switch status ----
   // A tunnel interface (utun/ppp/tun/tap/wg) that's up with an IPv4 ≈ an active VPN. Used by the
   // renderer's optional "only torrent over VPN" guard — honest detection, no bundled VPN.
+  // Windows does not name its adapters that way, and the rule above never saw a VPN there: vpn-adapters.js has
+  // the Mac's rule as it was and one for Windows. Whatever goes wrong, the answer is "no VPN".
   function vpnStatus() {
-    try {
-      const ifaces = os.networkInterfaces();
-      for (const name of Object.keys(ifaces)) {
-        if (!/^(utun|ppp|tun|tap|wg|ipsec)/i.test(name)) continue;
-        for (const a of ifaces[name] || []) if (a.family === 'IPv4' && !a.internal) return { active: true, name };
-      }
-    } catch (e) {}
+    try { return require('./vpn-adapters').vpnStatus(os.networkInterfaces(), process.platform); } catch (e) {}
     return { active: false, name: null };
   }
   ipcMain.handle('vpn:status', () => vpnStatus());
+  // Windows: which program has magnet links, and the Settings button that gives them to Spritz (url-schemes.js).
+  ipcMain.handle('magnet:status', () => require('./url-schemes').magnetStatus(app, process));
+  ipcMain.handle('magnet:claim', () => require('./url-schemes').claimMagnet(app, { proc: process, shell }));
 
   // ---- SponsorBlock (YouTube) ----
   // Fetch crowd-sourced skip segments for a video id. Returns [] on any failure (offline,
@@ -1554,8 +1579,8 @@ if (!gotLock) {
     // Local file. MP4/MOV → direct serve (prepareCast). Foreign containers (MKV/AVI/TS/…)
     // → live HLS so embedded subtitles + multi-audio survive the cast (sidecar WebVTT +
     // selectable audio renditions), instead of the subtitle-dropping remux-to-MP4 path.
-    const filePath = decodeURIComponent(s.replace(/^file:\/\//, ''));
-    if (/^\//.test(filePath)) {
+    const filePath = sourceFilePath(s);
+    if (isLocalPath(filePath)) {
       if (/\.(mkv|avi|ts|m2ts|webm|wmv|flv|mpg|mpeg|ogv)$/i.test(filePath)) {
         // Try the SEEKABLE VOD playlist first, and fall back to live HLS when it declines.
         //
@@ -1617,9 +1642,9 @@ if (!gotLock) {
     const s = String(url || '');
     if (/^https:\/\//i.test(s)) return cb(lan.avCompatible(s) ? s : null, { subs: [], audioTracks: [], dur: 0, isMkv: false });
     const tor = isTorrentSource(s);
-    const filePath = decodeURIComponent(s.replace(/^file:\/\//, ''));
+    const filePath = sourceFilePath(s);
     const input = tor ? s : filePath;
-    if (!tor && !/^\//.test(filePath)) return cb(null);
+    if (!tor && !isLocalPath(filePath)) return cb(null);
     const serve = () => {
       lan.serveMkv(input, { caps, extraSubs: externalSubs, audioTrack, startSec }, (u, sideloadSubs, audioTracks, aTrack, dur, menuSubs, sent, direct) => {
         if (!u) return cb(null);
@@ -1651,8 +1676,8 @@ if (!gotLock) {
       // connects and seeks. (Local files already go through our own range-served /file/ endpoint.)
       return lan.serveDlna(s, dlnaContentType(s), cb);
     }
-    const filePath = decodeURIComponent(s.replace(/^file:\/\//, ''));
-    if (/^\//.test(filePath)) return lan.serve(filePath, cb); // serve the original file untouched (native quality)
+    const filePath = sourceFilePath(s);
+    if (isLocalPath(filePath)) return lan.serve(filePath, cb); // serve the original file untouched (native quality)
     cb(null);
   }
 
@@ -1677,9 +1702,14 @@ if (!gotLock) {
     }
   }
 
+  // On Windows this menu has no bar to sit in (the window has no frame): its accelerators still work, and the
+  // page's menu button pops it up (window:showMenu). So what is Mac-shaped in it is given its Windows form:
+  // the Window menu (app-menu.js), the Help menu's wording and its crash-reports folder (help-menu.js).
   function buildMenu() {
-    const isMac = process.platform === 'darwin';
+    const isMac = process.platform === 'darwin', isWin = process.platform === 'win32';
     const act = (a) => () => send('menu-action', a);
+    const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+    const fullScreen = !!(win && inFullScreen());
     const template = [
       ...(isMac ? [{ role: 'appMenu' }] : []),
       {
@@ -1692,11 +1722,13 @@ if (!gotLock) {
         ]
       },
       { role: 'editMenu' }, // undo/cut/copy/PASTE/selectAll — needed for Cmd+V in text fields
-      ...require('./app-menu').playbackAndViewMenus({ isMac, act, fullScreen: !!(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()),
+      ...require('./app-menu').playbackAndViewMenus({ isMac, act, fullScreen,
         showDevTools: !app.isPackaged || !!process.env.SPRITZ_DEBUG }),
-      { role: 'windowMenu' },
+      require('./app-menu').windowMenu({ platform: process.platform, fullScreen, maximized: !!(isWin && win && win.isMaximized()), toggleMaximize }),
       require('./help-menu').helpMenu({
-        checkForUpdates, shell, userDataDir: app.getPath('userData'), logsDir: path.join(app.getPath('home'), 'Library', 'Logs', 'DiagnosticReports'),
+        platform: process.platform, checkForUpdates, shell, userDataDir: app.getPath('userData'),
+        // macOS files a report here for any app that crashes. Windows has no such folder for Spritz: no item there.
+        logsDir: isWin ? null : path.join(app.getPath('home'), 'Library', 'Logs', 'DiagnosticReports'),
         exists: fs.existsSync, version: app.getVersion(), licensesDir: path.join(process.resourcesPath, 'licenses'),
         installer: require('./receiver-installer').findInstaller({ resourcesPath: process.resourcesPath, root: path.join(__dirname, '..', '..') })
       })
@@ -1719,7 +1751,7 @@ if (!gotLock) {
         // Temp torrent diag: log mpv's load lifecycle for a torrent URL so we can see whether mpv actually
         // opened the stream (file-loaded) or failed (end-file reason=4=ERROR). Remove once "press twice" is solved.
         if (process.env.SPRITZ_DEBUG && ev && (ev.type === 'file-loaded' || ev.type === 'end-file') && isTorrentSource(mpvLastUrl)) {
-          try { fs.appendFileSync('/tmp/spritz-torrent.log', '[' + new Date().toISOString().slice(11, 23) + '] mpv ' + ev.type + (ev.type === 'end-file' ? ' reason=' + ev.reason : '') + '\n'); } catch (e) {}
+          try { fs.appendFileSync(TORRENT_LOG, '[' + new Date().toISOString().slice(11, 23) + '] mpv ' + ev.type + (ev.type === 'end-file' ? ' reason=' + ev.reason : '') + '\n'); } catch (e) {}
         }
         if (ev && ev.type === 'file-loaded') filmOpened();
         // Feed the play position to the torrent engine so it can keep its CRITICAL piece window
@@ -1747,8 +1779,11 @@ if (!gotLock) {
       try {
         mpvAddon.setProperty('sub-auto', 'fuzzy');
         mpvAddon.setProperty('audio-file-auto', 'fuzzy');
-        // Common subtitle subfolder names, relative to the media file.
-        mpvAddon.setProperty('sub-file-paths', 'Subs:subs:Subtitles:subtitles');
+        // Common subtitle subfolder names, relative to the media file. mpv separates the entries of a path list
+        // with ":" on the Mac and with ";" on Windows, where the whole Mac string was one folder with colons in
+        // its name and a Subs folder was never looked in. Windows file names ignore case, so each folder is
+        // named once there (two spellings would be the same folder twice).
+        mpvAddon.setProperty('sub-file-paths', process.platform === 'win32' ? 'Subs;Subtitles' : 'Subs:subs:Subtitles:subtitles');
       } catch (e) { console.error('[player] sidecar auto-load setup', e.message); }
       if (apAddon && apAddon.setEventListener) {
         apAddon.setEventListener((ev) => {            // listener BEFORE attachPicker (TSFN invariant)
@@ -2333,7 +2368,7 @@ if (!gotLock) {
     return receivers;
   }
 
-  app.whenReady().then(() => { buildMenu(); createMainWindow(); startReceivers(); const a = fromArgv(process.argv.slice(1)); if (a) openSource(a); });
+  app.whenReady().then(() => { buildMenu(); createMainWindow(); startReceivers(); const a = fromArgv(process.argv.slice(1), () => process.cwd()); if (a) openSource(a); });
 
   // Parse a local .m3u/.m3u8(non-HLS)/.pls playlist → ordered list of entries {url,title}.
   ipcMain.handle('playlist:parse', (_e, { path: p } = {}) => {
@@ -2344,7 +2379,7 @@ if (!gotLock) {
       const txt = readTextCapped(p, 4 * 1024 * 1024);
       if (txt === null) return null;
       const dir = path.dirname(p);
-      const resolve = (e) => /^(https?|magnet|spritz):/i.test(e) ? e : (e.startsWith('/') ? e : path.join(dir, e));
+      const resolve = (e) => /^(https?|magnet|spritz):/i.test(e) ? e : (isLocalPath(e) ? e : path.join(dir, e));
       const out = [];
       if (/\.pls$/i.test(p)) {
         const files = {}, titles = {};
@@ -2461,12 +2496,14 @@ if (!gotLock) {
     // 'index' slot was inserted before 'options', so pass '-1' (default) or the
     // opts land in the index slot and the file silently fails to load.
     const isTor = isTorrentSource(url);
-    if (isTor && process.env.SPRITZ_DEBUG) { try { fs.appendFileSync('/tmp/spritz-torrent.log', '[' + new Date().toISOString().slice(11, 23) + '] player:load -> mpv loadfile ' + String(url).slice(0, 90) + '\n'); } catch (e) {} }
+    if (isTor && process.env.SPRITZ_DEBUG) { try { fs.appendFileSync(TORRENT_LOG, '[' + new Date().toISOString().slice(11, 23) + '] player:load -> mpv loadfile ' + String(url).slice(0, 90) + '\n'); } catch (e) {} }
     try {
       mpvAddon.command('loadfile', url, 'replace', '-1', loadOpts());
       mpvLastUrl = url;
       if (mainWindow && url) {
-        const base = decodeURIComponent(String(url).split('/').pop().split('?')[0] || '');
+        // A Windows path's last part is its file name as it is: "\\" separates, and nothing in it is percent-encoded.
+        const base = process.platform === 'win32' && isLocalPath(url) ? baseName(url)
+          : decodeURIComponent(String(url).split('/').pop().split('?')[0] || '');
         if (base) { mainWindow.setTitle(base); lastCastTitle = base; }
       }
       // AirPlay-castable for https, torrent (via LAN IP), or local files (via LAN server).
@@ -2480,7 +2517,13 @@ if (!gotLock) {
         if (av) { setCastable(av, subs); return; }
         if (isTor && tries++ < 40) castResolveRetry = setTimeout(() => { castResolveRetry = null; if (gen === loadGen && !(receiverPlan && receiverPlan.src === url)) tryResolve(); }, 3000); // fast bounded retry (~2 min)
       });
-      tryResolve();
+      // No AirPlay here (Windows, or a Mac whose add-on did not load): that preparation would be an ffmpeg remux
+      // or transcode of the whole film, beside local playback, for a route that does not exist. A local file or
+      // a torrent needs none of it to go to Google Cast, DLNA or a Spritz TV, which each make their own stream
+      // when picked, so the page is told at once that it can be cast (castable-unprepared.js). Everything else
+      // goes on as before: for a web address that starts nothing, and gives Google Cast its castUrl.
+      if (!apAddon && require('./castable-unprepared').castableUnprepared(url, process.platform)) setCastable(null, null, true);
+      else tryResolve();
     } catch (e) { console.error('[player:load]', e.message); }
   });
   // Defense-in-depth: the renderer drives mpv via these, but a COMPROMISED renderer must not be able
@@ -2934,12 +2977,25 @@ if (!gotLock) {
     openDir.remember(res);
     return { canceled: res.canceled, filePaths: res.filePaths };
   });
-  ipcMain.on('window:toggleFullScreen', () => { if (mainWindow) mainWindow.setFullScreen(!mainWindow.isFullScreen()); });
+  ipcMain.on('window:toggleFullScreen', () => { if (mainWindow) mainWindow.setFullScreen(!inFullScreen()); });
   ipcMain.on('window:minimize', () => { if (mainWindow) mainWindow.minimize(); });
   // Float-on-top + mini-player (compact always-on-top window)
   // floatBeforeMini: leaving mini used to setFloat(false) outright, silently dropping a Float on Top the person
   // had turned on before entering it. Leaving now restores whatever Float on Top was when mini was entered.
   let onTop = false, mini = false, prevBounds = null, floatBeforeMini = false;
+  // fullScreenKept: full screen that the window itself does not report. On Windows Electron makes a transparent
+  // window full screen by giving it the display's bounds, and its isFullScreen() goes on answering false
+  // (Electron 45, NativeWindowViews::SetFullScreen). Asked through isFullScreen() alone, the toggle entered full
+  // screen again every time and nothing could leave it; the menu never read Exit Full Screen; the mini player
+  // took the display-sized frame for the normal one; and that frame was saved as the window's size. So the
+  // window's two full-screen events keep the answer here (createMainWindow): true when it has entered full
+  // screen and says it has not. On macOS it says so and this stays false, so there the window alone is asked,
+  // as it always was (also while it is still animating out of full screen, when the two would not agree).
+  let fullScreenKept = false;
+  const inFullScreen = () => fullScreenKept || mainWindow.isFullScreen();
+  // maximizedFrom: the frame the window had when the page's maximize button maximized it (toggleMaximize below),
+  // until that button puts it back. null at every other time, and always on the Mac, whose page has no such button.
+  let maximizedFrom = null;
   function setFloat(v) { onTop = v; if (mainWindow) mainWindow.setAlwaysOnTop(v, 'floating'); }
   ipcMain.on('window:toggleFloat', () => setFloat(!onTop));
   // Ignored in fullscreen: it captured the screen-sized fullscreen frame as the pre-mini bounds and set mini
@@ -2949,7 +3005,7 @@ if (!gotLock) {
   ipcMain.on('window:toggleMini', () => {
     if (!mainWindow) return;
     if (!mini) {
-      if (mainWindow.isFullScreen()) return;
+      if (inFullScreen()) return;
       prevBounds = mainWindow.getBounds(); floatBeforeMini = onTop; mainWindow.setSize(480, 270, true); setFloat(true); mini = true;
     } else {
       if (prevBounds) {
@@ -2961,11 +3017,64 @@ if (!gotLock) {
     }
   });
   ipcMain.on('window:close', () => { if (mainWindow) mainWindow.close(); });
+  // Maximize, or put back: the maximize button the page draws on Windows, where this window has no title bar to
+  // double-click and Electron swallows the system's own maximize for a transparent window. Not in full screen
+  // and not in the mini player: each has its own way back to the normal window.
+  //
+  // Electron maximizes a transparent window on Windows by setting its bounds, and keeps ONE frame to go back to
+  // for maximize and full screen alike (Electron 45, restore_bounds_). Maximize, full screen, back, and
+  // unmaximize() "restores" the window to the maximized frame it already has: the normal size was gone for good.
+  // So the frame is kept here as well, and used when unmaximize() has left the window maximized. It goes through
+  // the same display clamp as the mini player's: the display it was on may have been unplugged since.
+  function toggleMaximize() {
+    if (!mainWindow || mini || inFullScreen()) return;
+    if (!mainWindow.isMaximized()) { maximizedFrom = mainWindow.getBounds(); mainWindow.maximize(); return; }
+    const from = maximizedFrom, windowState = require('./window-state'); maximizedFrom = null;
+    // "Maximized" with no press of this button behind it: on Windows that is a window whose bounds happen to be
+    // the work area, and Electron has no frame to go back to for it. Its unmaximize() would set an empty one, and
+    // the window would shrink to its minimum in the corner of the screen. Left as it is.
+    if (!from) { const n = mainWindow.getNormalBounds(); if (!n || !(n.width >= windowState.MIN_W && n.height >= windowState.MIN_H)) return; }
+    mainWindow.unmaximize();
+    if (from && mainWindow.isMaximized()) {
+      const b = windowState.restore(from, screen.getAllDisplays(), from);
+      if (b.x != null) mainWindow.setBounds(b);
+      else { mainWindow.setSize(b.width, b.height); mainWindow.center(); }
+    }
+  }
+  ipcMain.on('window:toggleMaximize', toggleMaximize);
+  // The window's 'maximize' and 'unmaximize' events (createMainWindow) end here. The page is told, for its button;
+  // and on Windows the Window menu, which names the same choice, is rebuilt. The Mac's menu does not change with it.
+  function windowMaximized(on) {
+    send('window-maximized', { on });
+    if (process.platform === 'win32') buildMenu();
+  }
+  // The application menu, popped up at a point of the window. Windows draws no menu bar for a window without a
+  // frame, so there the page's menu button opens the same menu this way: Settings, Float on Top, Mini Player and
+  // every Help item have no other door. x and y come from the page; unless both are numbers the menu opens at
+  // the pointer, which is where Electron puts it when it is given no place.
+  ipcMain.on('window:showMenu', (_e, { x, y } = {}) => {
+    const menu = mainWindow && Menu.getApplicationMenu();
+    if (!menu) return;
+    menu.popup(Number.isFinite(x) && Number.isFinite(y) ? { window: mainWindow, x: Math.round(x), y: Math.round(y) } : { window: mainWindow });
+  });
   // manual window dragging (-webkit-app-region is unreliable on the transparent window)
-  let dragOrigin = null;
-  ipcMain.on('window:beginDrag', () => { if (mainWindow) dragOrigin = mainWindow.getPosition(); });
+  // Not in full screen that the window does not report (Windows): that window is an ordinary one at the
+  // display's bounds, and a drag moved it off its display. Nor while the page's button has it maximized: moved,
+  // it no longer counts as maximized, and the next press maximized it again from the wrong frame.
+  // dragSize, Windows only: setPosition() re-applies the size it reads back, which is rounded to whole points,
+  // so at 125% or 150% display scaling a drag (one setPosition per mouse move) can creep the window's size.
+  // There the size is read once, when the drag begins, and set with each move.
+  let dragOrigin = null, dragSize = null;
+  ipcMain.on('window:beginDrag', () => {
+    if (!mainWindow) return;
+    dragOrigin = fullScreenKept || (maximizedFrom && mainWindow.isMaximized()) ? null : mainWindow.getPosition();
+    dragSize = dragOrigin && process.platform === 'win32' ? mainWindow.getSize() : null;
+  });
   ipcMain.on('window:dragTo', (_e, { dx, dy } = {}) => {
-    if (mainWindow && dragOrigin) mainWindow.setPosition(Math.round(dragOrigin[0] + dx), Math.round(dragOrigin[1] + dy));
+    if (!mainWindow || !dragOrigin) return;
+    const x = Math.round(dragOrigin[0] + dx), y = Math.round(dragOrigin[1] + dy);
+    if (dragSize) mainWindow.setBounds({ x, y, width: dragSize[0], height: dragSize[1] });
+    else mainWindow.setPosition(x, y);
   });
   ipcMain.on('window:setTitle', (_e, { title } = {}) => { if (mainWindow && title != null) mainWindow.setTitle(title); });
   ipcMain.on('power:block', () => { if (psbId < 0) psbId = powerSaveBlocker.start('prevent-display-sleep'); });

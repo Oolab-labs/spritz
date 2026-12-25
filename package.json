@@ -8,12 +8,16 @@
   "license": "GPL-3.0-or-later",
   "scripts": {
     "test": "SPRITZ_SOAP_TIMEOUT_SCALE=0.02 node --test --test-timeout=60000 \"test/**/*.test.js\"",
+    "test:win": "node --env-file=test/test.env --test --test-timeout=60000 \"test/**/*.test.js\"",
     "start": "electron .",
     "check:torrent": "node build/check-torrent-runtime.js",
     "start:trace": "electron . --enable-logging",
     "rebuild": "for d in native/*/; do (cd \"$d\" && npx node-gyp rebuild --target=$(node -p \"require('electron/package.json').version\") --arch=arm64 --dist-url=https://electronjs.org/headers) || exit 1; done",
+    "fetch:win": "node build/fetch-win-deps.js",
+    "rebuild:win": "node build/rebuild-win.js",
     "package:receiver": "node build/package-receiver.js",
     "dist": "node build/package-receiver.js && node build/collect-licenses.js && node build/preflight-dist.js && node build/check-torrent-runtime.js && electron-builder --mac --arm64 && node build/verify-package.js",
+    "dist:win": "node build/package-receiver.js && electron build/render-win-icon.js && node build/collect-licenses.js && node build/preflight-win.js && node build/check-torrent-runtime.js && electron-builder --win --x64 --publish never -c.npmRebuild=false && node build/verify-package-win.js",
     "postinstall": "electron-builder install-app-deps || true",
     "lint": "eslint .",
     "audit:gate": "node build/audit-gate.js"
@@ -133,6 +137,52 @@
     },
     "dmg": {
       "writeUpdateInfo": false
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "fileAssociations": [
+        {
+          "ext": [
+            "mp4",
+            "mkv",
+            "webm",
+            "mov",
+            "avi",
+            "m4v",
+            "flv",
+            "wmv",
+            "mpg",
+            "mpeg",
+            "m3u",
+            "m3u8",
+            "pls"
+          ],
+          "name": "Spritz.Video",
+          "description": "Video"
+        },
+        {
+          "ext": [
+            "torrent"
+          ],
+          "name": "Spritz.Torrent",
+          "description": "Torrent"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "${productName}-${version}-windows-${arch}-setup.${ext}",
+      "differentialPackage": false,
+      "include": "build/installer.nsh"
     }
   },
   "devDependencies": {

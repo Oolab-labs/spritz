@@ -20,6 +20,10 @@
     <button class="wc wc-close" id="wc-close" title="Close" aria-label="Close"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
     <button class="wc wc-min" id="wc-min" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M3 6h6"/></svg></button>
     <button class="wc wc-full" id="wc-full" title="Fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 12 12"><path d="M4 2H2v2M8 2h2v2M4 10H2V8M8 10h2V8"/></svg></button>
+    <!-- Windows only: not shown on the Mac (player.css, .wn). Windows draws no title bar and no menu bar for this window
+         either. There these buttons are its own, at the top right: the menu, minimize, maximize, close (body.win). -->
+    <button class="wn" id="wc-max" type="button" title="Maximize" aria-label="Maximize"></button>
+    <button class="wn" id="wc-menu" type="button" title="Menu" aria-label="Menu" aria-haspopup="menu"></button>
   </div>
 
   <div id="torrent-notice" class="torrent-notice hidden" role="alert">
@@ -316,6 +320,11 @@
           <div class="setting-desc">Start fetching a torrent as soon as the TV offers to resume it, before you press anything. Off by default.</div></div>
         <label class="switch"><input type="checkbox" id="set-prefetch" aria-label="Get ready for Resume on the TV" /><span class="switch-track"></span></label>
       </div>
+      <div class="setting-row hidden" id="row-magnet">
+        <div class="setting-text"><div class="setting-name">Magnet links</div>
+          <div class="setting-desc"><span id="magnet-state" role="status">Checking…</span></div></div>
+        <button class="btn hidden" id="set-magnet" type="button">Use Spritz</button>
+      </div>
       <div class="setting-row wide">
         <div class="setting-text"><div class="setting-name">TV addresses (manual)</div>
           <div class="setting-desc">For a TV that never shows up on its own. Separate addresses with commas.</div></div>
@@ -333,12 +342,14 @@
     </div>
   </div>
 
+  <script src="./platform-words.js"></script>
   <script src="./route-hints.js"></script>
   <script src="./cast-routes.js"></script>
   <script src="./cast-icons.js"></script>
   <script src="./discovery-status.js"></script>
   <script src="./torrent-status.js"></script>
   <script src="./episode-key.js"></script>
+  <script src="./local-path.js"></script>
   <script src="./pack-order.js"></script>
   <script src="./tv-request.js"></script>
   <script src="./renderer.js"></script>

@@ -16,8 +16,9 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const { createEpochs, epochArgs } = require('../src/main/transport-epoch');
 
-const FFMPEG = ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'].find((p) => fs.existsSync(p));
-const FFPROBE = ['/opt/homebrew/bin/ffprobe', '/usr/local/bin/ffprobe', '/usr/bin/ffprobe'].find((p) => fs.existsSync(p));
+const { tool } = require('./helpers/ffmpeg'); // where this computer keeps one, if it has one
+const FFMPEG = tool('ffmpeg');
+const FFPROBE = tool('ffprobe');
 const SKIP = (!FFMPEG || !FFPROBE) && 'ffmpeg/ffprobe not installed';
 
 // 400 seconds, so an epoch at 300 is materially distant from one at 0. Keyframes every 2s (50 frames

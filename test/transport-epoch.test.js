@@ -241,7 +241,8 @@ test('the epoch command seeks the input, keeps source timestamps, copies streams
   assert.ok(args.includes('-c:v') && args[args.indexOf('-c:v') + 1] === 'copy');
   assert.equal(args[args.indexOf('-f') + 1], 'hls');
   assert.ok(args.includes('temp_file') || args.some((a) => /temp_file/.test(a)), 'segments become visible only when complete — the muxer\'s own rule, not ours');
-  assert.equal(args[args.length - 1], path.join('/d/epoch-2', 'media.m3u8'));
+  // ffmpeg is handed forward slashes on Windows too: its HLS muxer finds the folder by the last '/'.
+  assert.equal(args[args.length - 1].replace(/\\/g, '/'), '/d/epoch-2/media.m3u8');
 });
 
 test('no forced-boundary arguments appear in epoch packaging', () => {

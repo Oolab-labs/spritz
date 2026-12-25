@@ -1441,7 +1441,7 @@ test('a TV lost for two minutes hands back with one true note: lost contact, pau
   const shown = (note) => {
     const el = { textContent: '', classList: { remove() {} } };
     const c = { handBackNote: note, st: {}, showIcon() {}, soda: { player: { playbackActive() {} } }, handBackText: el, handBackIc: null,
-      handBackEl: { classList: { remove() {} } }, toPlayerTime: (t) => '0:02:21', SpritzCastIcons: { svg: () => '' } };
+      handBackEl: { classList: { remove() {} } }, toPlayerTime: (t) => '0:02:21', SpritzCastIcons: { svg: () => '' }, SpritzPlatformWords: require('../src/renderer/platform-words') };
     vm.createContext(c); vm.runInContext(fn('showHandBack') + 'showHandBack()', c);
     return el.textContent;
   };

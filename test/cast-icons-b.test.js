@@ -189,7 +189,7 @@ test('the toolbar Cast button stays visible while casting and shows the route', 
 
 test('Stop and Return to Mac: their own icons; Return to Mac does not turn red', () => {
   const stop = element('button'), ic = element('span'), label = element('span');
-  const ctx = { castStop: stop, castStopIc: ic, castStopLabel: label, SpritzCastIcons: icons };
+  const ctx = { castStop: stop, castStopIc: ic, castStopLabel: label, SpritzCastIcons: icons, SpritzPlatformWords: require('../src/renderer/platform-words') };
   vm.createContext(ctx);
   vm.runInContext(slice('function setStopControl(', '\n}\n') + '\n}\n', ctx);
   vm.runInContext("setStopControl('receiver')", ctx);
@@ -210,7 +210,7 @@ test('hand-back notes differ: back by choice vs the TV stopped', () => {
 test('toasts carry a severity icon, and cast failures say error / warning', () => {
   const status = element('div'); status.replaceChildren = (...c) => { status.children = c; };
   const ctx = { $: () => status, clearTimeout() {}, setTimeout() {},
-    SpritzCastIcons: icons, document: { createElement: element } };
+    SpritzCastIcons: icons, SpritzPlatformWords: require('../src/renderer/platform-words'), document: { createElement: element } };
   vm.createContext(ctx);
   vm.runInContext(slice('const toastEl = ', 'function showSponsorToast') + slice('function toastIcon(', '\n}\n') + '\n}\n', ctx);
   vm.runInContext("toast('DLNA: failed', 2000, 'error')", ctx);

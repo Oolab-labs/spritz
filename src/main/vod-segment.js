@@ -44,6 +44,12 @@
 // exact boundaries, which is the expensive path this whole design exists to avoid.
 
 const path = require('path');
+const { ffmpegOutput } = require('./ffmpeg-output');   // how an output path is spelled for ffmpeg on Windows
+
+// A playlist or segment pattern inside `dir`, as ffmpeg must be given it on `platform`. The platform is
+// a parameter of every builder below that names one, so that the Windows spelling can be tested on a
+// Mac; left out, it is this machine's.
+const outputIn = (dir, name, platform) => ffmpegOutput((platform === 'win32' ? path.win32 : path.posix).join(dir, name), platform);
 
 // The container for a produced segment. MPEG-TS rather than fMP4: it needs no initialisation
 // segment, so a segment fetched after a seek is independently decodable with nothing fetched first.
@@ -158,7 +164,7 @@ function segmentArgs({ input, span, out, copyAudio = true, kind = 'muxed', audio
 // dir       — where segments land; they are named by segmentPath, so the run writes exactly the
 //             paths the route serves.
 function segmentRunArgs({ input, spans, fromIndex, count, dir, prefix = '', kind = 'muxed',
-  audioTrack = 0, copyAudio = true } = {}) {
+  audioTrack = 0, copyAudio = true, platform = process.platform } = {}) {
   if (!input || !dir || !Array.isArray(spans) || !spans.length) return null;
   if (kind !== 'muxed' && kind !== 'video' && kind !== 'audio') return null;
   const from = Number(fromIndex);
@@ -206,7 +212,7 @@ function segmentRunArgs({ input, spans, fromIndex, count, dir, prefix = '', kind
     '-reset_timestamps', '0',
     '-segment_start_number', String(from),
     '-segment_format', 'mpegts',
-    path.join(dir, prefix + '%d' + SEGMENT_EXT)
+    outputIn(dir, prefix + '%d' + SEGMENT_EXT, platform)
   ];
 }
 
@@ -251,7 +257,7 @@ function runSegmentReady({ index, has, runEnded } = {}) {
 // The playlist ffmpeg writes here is complete, with ENDLIST, before playback starts — so a seek to
 // minute 80 still works immediately, which was the property the on-demand design existed to protect.
 function presegmentArgs({ input, dir, targetSec = DEFAULT_TARGET_SEC, copyAudio = true,
-  kind = 'muxed', audioTrack = 0 } = {}) {
+  kind = 'muxed', audioTrack = 0, platform = process.platform } = {}) {
   if (!input || !dir) return null;
   if (kind !== 'muxed' && kind !== 'video' && kind !== 'audio') return null;
   const target = Number(targetSec);
@@ -287,8 +293,8 @@ function presegmentArgs({ input, dir, targetSec = DEFAULT_TARGET_SEC, copyAudio 
     // Keep every segment. The default rolling window would delete the film behind the playhead,
     // which is precisely the seeking this route exists to provide.
     '-hls_list_size', '0',
-    '-hls_segment_filename', path.join(dir, '%d' + SEGMENT_EXT),
-    path.join(dir, 'media.m3u8')
+    '-hls_segment_filename', outputIn(dir, '%d' + SEGMENT_EXT, platform),
+    outputIn(dir, 'media.m3u8', platform)
   ];
 }
 
@@ -306,7 +312,7 @@ function presegmentArgs({ input, dir, targetSec = DEFAULT_TARGET_SEC, copyAudio 
 // the prefix scheme segmentPath already implements, and the picture writes `v_<i>.ts`. ffmpeg
 // expands %v to a variant's name.
 function presegmentPackageArgs({ input, dir, targetSec = DEFAULT_TARGET_SEC, copyAudio = true,
-  audioTracks = [] } = {}) {
+  audioTracks = [], platform = process.platform } = {}) {
   if (!input || !dir) return null;
   const target = Number(targetSec);
   if (!Number.isFinite(target) || target <= 0) return null;
@@ -347,8 +353,8 @@ function presegmentPackageArgs({ input, dir, targetSec = DEFAULT_TARGET_SEC, cop
     // (it also carries the subtitle renditions, which this pass knows nothing about), so this one
     // is written and never served — named distinctly so it cannot be mistaken for the real one.
     '-master_pl_name', 'ff_master.m3u8',
-    '-hls_segment_filename', path.join(dir, '%v_%d' + SEGMENT_EXT),
-    path.join(dir, '%v.m3u8')
+    '-hls_segment_filename', outputIn(dir, '%v_%d' + SEGMENT_EXT, platform),
+    outputIn(dir, '%v.m3u8', platform)
   ];
 }
 

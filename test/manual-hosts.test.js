@@ -71,7 +71,7 @@ test('lan-hosts: lanSubnets keeps physical private IPv4 only; parseHosts keeps u
     en1: [{ family: 4, address: '172.20.0.3' }, { family: 'IPv4', address: '8.8.8.8' }],
     eth0: [{ family: 'IPv4', address: '10.0.0.9' }],
     utun3: [{ family: 'IPv4', address: '10.8.0.2' }],
-  }), ['192.168.1.5', '172.20.0.3', '10.0.0.9']);
+  }, 'darwin'), ['192.168.1.5', '172.20.0.3', '10.0.0.9']);
   assert.deepEqual(parseHosts(' 10.0.0.2, tv.local,10.0.0.2 ,, 192.168.1.40'), ['10.0.0.2', '192.168.1.40']);
   assert.deepEqual(parseHosts(undefined), []);
 });

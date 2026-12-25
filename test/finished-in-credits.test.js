@@ -176,6 +176,7 @@ test('the finder is given the finished download, or a file on this Mac\'s own dr
   const stubs = { './finished': require('../src/main/finished'), './credits-store': { createStore: () => ({ has() {}, set() {}, at: () => null }) }, '../renderer/episode-key': require('../src/renderer/episode-key'),
     './credits': { createWatcher: (o) => { given = o; return () => {}; }, onThisMac: async (f) => { asked.push(f); return !f.startsWith('/Volumes/NAS'); } } };
   vm.runInNewContext(main.slice(a, b), { require: (n) => stubs[n], path, app: { getPath: () => '/data' }, binPath: (n) => n, FFMPEG: 'ffmpeg', console: { log() {} },
+    isLocalPath: require('../src/main/local-path').isLocalPath,
     torrent: { completeFile: (src, i) => (src === 'magnet:x' && i === 4 ? '/dl/E05.mkv' : null) } });
   assert.equal(await given.fileOf('magnet:x#spritz-file=4'), '/dl/E05.mkv');
   assert.equal(await given.fileOf('magnet:x#spritz-file=5'), null, 'still downloading: ask again');

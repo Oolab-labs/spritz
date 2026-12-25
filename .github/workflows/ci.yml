@@ -1,8 +1,9 @@
 name: CI
 
-# Runs on macOS because that is the only platform Spritz targets, and because the tests exercise
+# Runs on macOS because that is the only platform Spritz is released for, and because the tests exercise
 # real sockets: the DLNA fakes bind loopback HTTP servers and the discovery paths walk the machine's
-# network interfaces. A Linux runner would pass for the wrong reasons.
+# network interfaces. A Linux runner would pass for the wrong reasons. (A Windows build is being made; its
+# jobs are at the end of this file. Nothing has been released for Windows.)
 #
 # Two jobs. `check` is the fast gate on every push: lint and the full test suite, no native build.
 #
@@ -17,16 +18,26 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      # A manual run of one part. The Mac jobs wait on runners that are often short (see `check`), and someone
+      # working on the Windows build should not have to wait for them, nor take those runners from others.
+      only:
+        description: Which jobs to run
+        type: choice
+        default: all
+        options: [all, windows, windows-check, windows-package, win-deps-discover]
 
 # A newer push to the same PR or branch cancels the older run: on 2026-12-08 runs for commits that had already been
 # replaced queued ahead of the newest main for over an hour while macOS runners were short. On main, the newest
 # commit's run tests everything the cancelled ones would have.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # inputs.only: two manual runs of different parts of the same branch do not cancel each other.
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ inputs.only }}
   cancel-in-progress: true
 
 jobs:
   check:
+    if: ${{ inputs.only == '' || inputs.only == 'all' }}
     # Intel macOS, not macos-15: on 2026-12-08 the arm64 pool ran out ("jobs targeting macOS arm64 runners
     # may experience longer queue times") and every check job was cancelled unstarted after ~23 min. This job
     # builds nothing for the app, so it needs macOS (see above), not Apple Silicon. `package` stays on arm64.
@@ -70,6 +81,7 @@ jobs:
   # published advisory shows up as its own red job rather than blocking unrelated work; exceptions live in
   # .audit-accepted.json with a reason and a review date.
   audit:
+    if: ${{ inputs.only == '' || inputs.only == 'all' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -118,7 +130,7 @@ jobs:
   package:
     needs: changes
     # !cancelled(): on a push `changes` is skipped, and a skipped need would otherwise skip this job too.
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.package == 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.package == 'true') && (inputs.only == '' || inputs.only == 'all') }}
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -203,3 +215,260 @@ jobs:
           node build/check-torrent-runtime.js
           npx electron-builder --mac --dir --arm64
           node build/verify-package.js
+
+  # ---- Windows ----
+  # The same test suite on Windows. The suite needs neither the native addon nor Electron, as on the Mac.
+  # Windows runners are plentiful, so this runs on every pull request.
+  windows-check:
+    if: ${{ inputs.only == '' || inputs.only == 'all' || inputs.only == 'windows' || inputs.only == 'windows-check' }}
+    # A named image, like the Mac jobs: windows-latest moves to the next Windows by itself.
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        timeout-minutes: 8
+        run: npm ci --ignore-scripts
+
+      - name: Build node-datachannel
+        timeout-minutes: 3
+        run: npm rebuild node-datachannel
+
+      # package.json's "test" script sets its environment variable the POSIX way, which cmd.exe (what npm
+      # runs scripts with on Windows) does not read. Same command, with the variable set here.
+      - name: Test
+        timeout-minutes: 12
+        env:
+          SPRITZ_SOAP_TIMEOUT_SCALE: '0.02'
+        run: node --test --test-timeout=60000 "test/**/*.test.js"
+
+  # Lists the newest upstream builds of what build/win-deps.json pins (libmpv, ffmpeg, yt-dlp), for whoever
+  # moves a pin forward. Manual only; it changes nothing.
+  win-deps-discover:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.only == 'win-deps-discover' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node build/fetch-win-deps.js --discover
+
+  # Builds the Windows video addon and checks, on a real Windows desktop, the one thing nothing else can: that
+  # a film shows UNDER the page. The video is a child window mpv draws into by itself, placed under Chromium's
+  # own, in a transparent BrowserWindow; a build where that fails still starts and still "plays". The smoke
+  # test reads the screen (build/win-smoke.js). The runner has no GPU: Direct3D runs on WARP, in software.
+  #
+  # Then it makes what a person would install: the unpacked app, checked file by file
+  # (build/verify-package-win.js, for the reason `package` exists), and the installer, kept as an artifact
+  # so that it can be tried on a PC. Nobody has done that yet, and nothing here starts the packaged app.
+  windows-package:
+    if: ${{ inputs.only == '' || inputs.only == 'all' || inputs.only == 'windows' || inputs.only == 'windows-package' }}
+    # This image and no other: Windows Server 2025 with Visual Studio 2026, the one the addon and the smoke
+    # test were first run on. node-gyp knows Visual Studio up to 2026 (12.4, which is installed, and 13.2,
+    # its newest in December 2026, alike). The runner images have announced Visual Studio 2027 and the
+    # retirement of the 2026 labels (actions/runner-images#15373). On an image that has only 2027, node-gyp
+    # finds no compiler and the addon does not build, with nothing changed here. windows-latest would get
+    # there by itself one day; this label will be refused instead, which says what happened. Then:
+    # windows-2022 (Visual Studio 2022), until a node-gyp knows the newer one.
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        timeout-minutes: 8
+        run: npm ci --ignore-scripts
+
+      - name: Build node-datachannel
+        timeout-minutes: 3
+        run: npm rebuild node-datachannel
+
+      # libmpv, ffmpeg and yt-dlp by exact URL and SHA-256 (build/win-deps.json). Cached under the manifest's
+      # hash: 150 MB that does not change between runs.
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/spritz-win-deps
+          key: win-deps-${{ hashFiles('build/win-deps.json') }}
+
+      - name: Fetch libmpv, ffmpeg and yt-dlp
+        timeout-minutes: 10
+        run: node build/fetch-win-deps.js
+
+      # `npm ci --ignore-scripts` skipped Electron's own download.
+      - name: Download Electron
+        timeout-minutes: 5
+        run: node node_modules/electron/install.js
+
+      - name: Build the video addon
+        timeout-minutes: 10
+        run: node build/rebuild-win.js
+
+      - name: A film shows under the page
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          # One solid colour, so that a point of the screen can be compared with it.
+          & bin\ffmpeg.exe -hide_banner -loglevel error -y -f lavfi -i "color=c=0x00C800:s=640x360:r=30:d=60" -f lavfi -i "sine=frequency=440:duration=60" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest smoke\green.mp4
+          if ($LASTEXITCODE -ne 0) { throw "ffmpeg could not make the test clip" }
+          $env:SPRITZ_SMOKE_CLIP = (Resolve-Path smoke\green.mp4).Path
+          $env:SPRITZ_SMOKE_OUT = (Resolve-Path smoke).Path
+          $env:SPRITZ_SMOKE_COLOR = "0,200,0"
+          & node_modules\electron\dist\electron.exe build\win-smoke.js | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "the smoke test failed" }
+
+      - name: Keep the smoke test's screenshot and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-smoke
+          path: smoke/
+          if-no-files-found: ignore
+
+      # ---- the package ----
+      # From here on the steps are those of `npm run dist:win`, one by one and in its order, so that a step
+      # that hangs or fails is named. bash, as in the Mac job: PowerShell reads the @ in a package name
+      # as an operator of its own.
+
+      # The Windows app carries the Spritz Receiver installer (.ipk) as the Mac app does. The webOS CLI is
+      # named by version: the Mac job above installs whichever is newest, which was 3.2.6 when this was
+      # written, and a build should not change because LG published something.
+      - name: Package the TV receiver for the Windows app
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -e
+          npm i -g @webos-tools/cli@3.2.6
+          node build/package-receiver.js
+
+      # build/icon.ico is drawn, not committed. Without it electron-builder stops: package.json names it,
+      # so that the Mac's icon, with its margin, is never converted in its place.
+      - name: Draw the Windows icon
+        timeout-minutes: 3
+        shell: bash
+        run: node node_modules/electron/cli.js build/render-win-icon.js
+
+      - name: Collect the licences and check what goes into the Windows app
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -e
+          node build/collect-licenses.js
+          node build/preflight-win.js
+          # The torrent client must import and start in Electron, as in `package`.
+          node build/check-torrent-runtime.js
+
+      # npmRebuild=false: left to itself electron-builder compiles two optional helpers of the WebSocket
+      # library from source (bufferutil, utf-8-validate) and packages those. Each already ships a prebuilt
+      # N-API binary for Windows, which is what the test suite and the step above ran; so that is what goes in.
+      - name: Stage the Windows app
+        timeout-minutes: 10
+        shell: bash
+        run: npx electron-builder --win --x64 --dir --publish never -c.npmRebuild=false
+
+      - name: Check what the Windows app contains
+        timeout-minutes: 5
+        shell: bash
+        run: node build/verify-package-win.js
+
+      # The Windows window buttons, menus and dialogs, measured in Electron with Windows' fonts. The fast job has no
+      # Electron, so this is the one place the test runs.
+      - name: The Windows layout fits
+        timeout-minutes: 4
+        run: node --test test/windows-layout.test.js
+
+      # The app itself, opened with a film the way Windows opens a file with a program. build/win-smoke.js checked
+      # the video surface with the addon alone; this checks what is around it (see build/win-app-smoke.js).
+      - name: The unpacked app plays a film given on its command line
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          node build\win-app-smoke.js --exe dist\win-unpacked\Spritz.exe --clip (Resolve-Path smoke\green.mp4).Path --color "0,200,0" --out (Resolve-Path smoke).Path
+          if ($LASTEXITCODE -ne 0) { throw "the app smoke test failed" }
+
+      # Started the ordinary way, with no film: the home screen is on the screen, not the video window over it.
+      - name: The unpacked app shows its home screen
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          node build\win-app-smoke.js --exe dist\win-unpacked\Spritz.exe --home --out (Resolve-Path smoke).Path
+          if ($LASTEXITCODE -ne 0) { throw "the home screen check failed" }
+
+      - name: Keep the app checks' pictures and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-app-smoke
+          path: smoke/*
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # From the app that was just checked, not a second build of it. Unsigned: there is no certificate.
+      - name: Build the Windows installer
+        timeout-minutes: 20
+        shell: bash
+        run: npx electron-builder --win --x64 --prepackaged dist/win-unpacked --publish never
+
+      # And the installer people would download: install it without questions, play the same film with the
+      # installed program, then uninstall and check nothing is left running.
+      - name: The installer installs an app that plays a film, and uninstalls
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist -Filter *.exe | Where-Object { $_.Name -notmatch '^Uninstall' -and $_.Name -notmatch 'blockmap' } | Select-Object -First 1
+          if (-not $setup) { throw "electron-builder made no installer in dist\" }
+          Write-Host "installer: $($setup.Name) $([math]::Round($setup.Length / 1MB)) MB"
+          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Filter Spritz.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "the installer left no Spritz.exe under $env:LOCALAPPDATA\Programs" }
+          Write-Host "installed: $($exe.FullName)"
+          New-Item -ItemType Directory -Force smoke\installed | Out-Null
+          node build\win-app-smoke.js --exe $exe.FullName --clip (Resolve-Path smoke\green.mp4).Path --color "0,200,0" --out (Resolve-Path smoke\installed).Path
+          if ($LASTEXITCODE -ne 0) { throw "the installed app's smoke test failed" }
+          # Having run once, Spritz has declared itself to Windows as a program for magnet links (win-registration.js).
+          $open = (Get-ItemProperty 'HKCU:\Software\Classes\Spritz.magnet\shell\open\command').'(default)'
+          $want = '"' + $exe.FullName + '" "%1"'
+          if ($open -ne $want) { throw "Spritz.magnet opens [$open], not [$want]" }
+          if ((Get-ItemProperty 'HKCU:\Software\Classes\Spritz.magnet').'URL Protocol' -ne '') { throw "Spritz.magnet is not a link type" }
+          if ((Get-ItemProperty 'HKCU:\Software\RegisteredApplications').Spritz -ne 'Software\Spritz\Capabilities') { throw "Spritz is not among the registered applications" }
+          if ((Get-ItemProperty 'HKCU:\Software\Spritz\Capabilities\URLAssociations').magnet -ne 'Spritz.magnet') { throw "Spritz does not offer itself for magnet links" }
+          $own = (Get-ItemProperty 'HKCU:\Software\Classes\spritz\shell\open\command').'(default)'
+          if ($own -ne $want) { throw "spritz: opens [$own], not [$want]" }
+          Write-Host "registered: $open"
+          $uninstall = Get-ChildItem $exe.DirectoryName -Filter 'Uninstall*.exe' | Select-Object -First 1
+          if (-not $uninstall) { throw "the installed app has no uninstaller" }
+          Start-Process -FilePath $uninstall.FullName -ArgumentList '/S' -Wait
+          Start-Sleep -Seconds 5
+          if (Test-Path $exe.FullName) { throw "the uninstaller left Spritz.exe behind" }
+          foreach ($key in 'HKCU:\Software\Classes\Spritz.magnet', 'HKCU:\Software\Spritz\Capabilities', 'HKCU:\Software\Classes\spritz') {
+            if (Test-Path $key) { throw "the uninstaller left $key behind" }
+          }
+          if ($null -ne (Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue).Spritz) { throw "the uninstaller left Spritz among the registered applications" }
+          Write-Host "unregistered"
+          if (Get-Process -Name Spritz -ErrorAction SilentlyContinue) { throw "a Spritz process is still running after uninstall" }
+
+      # For trying on a PC. The name says what it is: no release, and never run by anyone.
+      - name: Keep the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: spritz-windows-x64-installer-UNTESTED-development-build
+          path: dist/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+          # An installer is compressed already.
+          compression-level: 0

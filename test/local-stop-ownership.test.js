@@ -16,6 +16,7 @@ function fixture() {
     setCastable: (url) => publications.push(url),
     mpvAddon: { command() {} }, loadOpts: () => '',
     resolveCastable: (url, callback) => callbacks.push({ url, callback }),
+    apAddon: {}, // a Mac with AirPlay: the stream for it is prepared at load (without one nothing is: castable-unprepared.js)
     setTimeout: (fn) => { timers.set(++id, fn); return id; },
     clearTimeout: (key) => timers.delete(key),
     process: { env: {} }, console, isTorrentSource: require('../src/main/receiver-playhead').isTorrentSource,
