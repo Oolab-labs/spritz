@@ -2,6 +2,7 @@
 // The whole Mac window, run as shipped: its own markup and every script it loads, over a small stand-in for the browser.
 // The test is everything outside it: mpv, the main process and the TVs (`soda`), the viewer, and the clock.
 //   answers['history.get'] = (...args) => value    what the main process answers (default: undefined)
+//   answers.platform = 'win32'                      the computer the preload says this is (default: 'darwin', a Mac)
 //   calls('player.load')                           what the window asked for, as plain data
 //   emit('cast.onEvent', ev)                       the main process speaking
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -94,7 +95,8 @@ function macWindow(answers = {}) {
   let now = Date.UTC(2026, 0, 1);
   const soda = (function at(name) {
     return new Proxy(function () {}, {
-      get: (_, k) => typeof k === 'symbol' || k === 'then' ? undefined : at(name ? name + '.' + k : k),
+      // soda.platform is the one plain value on the bridge: a string, where everything else is something to call.
+      get: (_, k) => typeof k === 'symbol' || k === 'then' ? undefined : !name && k === 'platform' ? (typeof answers.platform === 'string' ? answers.platform : 'darwin') : at(name ? name + '.' + k : k),
       apply: (_, self, args) => {
         if (/(^|\.)on[A-Z]/.test(name)) { on[name] = args[0]; return () => {}; }
         log.push([name, ...plain(args)]);

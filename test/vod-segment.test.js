@@ -14,6 +14,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { segmentArgs, segmentRunArgs, runSegmentReady, presegmentArgs, keyframeArgs, parseKeyframes, segmentPath } = require('../src/main/vod-segment');
 const { segmentsFromKeyframes } = require('../src/main/hls-vod');
+const { native } = require('./helpers/host-path');
 
 const args = (over) => segmentArgs(Object.assign({
   input: '/movies/Film.mkv', span: { start: 30, duration: 6 }, out: '/tmp/3.ts'
@@ -69,7 +70,7 @@ test('the keyframe probe decodes nothing', () => {
 });
 
 test('a segment path is derived in one place', () => {
-  assert.equal(segmentPath('/tmp/vod', 3), '/tmp/vod/3.ts');
+  assert.equal(segmentPath('/tmp/vod', 3), native('/tmp/vod/3.ts')); // joined by the computer it runs on
   assert.equal(segmentPath('/tmp/vod', -1), null);
   assert.equal(segmentPath('/tmp/vod', 1.5), null);
   assert.equal(segmentPath(null, 0), null);
@@ -77,8 +78,9 @@ test('a segment path is derived in one place', () => {
 
 // ---- the one that would actually have caught it -----------------------------------------------
 
-const FFMPEG = ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'].find((p) => fs.existsSync(p));
-const FFPROBE = ['/opt/homebrew/bin/ffprobe', '/usr/local/bin/ffprobe', '/usr/bin/ffprobe'].find((p) => fs.existsSync(p));
+const { tool } = require('./helpers/ffmpeg'); // where this computer keeps one, if it has one
+const FFMPEG = tool('ffmpeg');
+const FFPROBE = tool('ffprobe');
 
 test('independently produced segments form a timeline that ADVANCES', { skip: (!FFMPEG || !FFPROBE) && 'ffmpeg not installed' }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-vod-test-'));

@@ -51,7 +51,12 @@ test('revocation survives a restart', () => {
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
 
-test('the store is written 0600', () => {
+// Windows keeps no such mode: stat answers 0666 for every file that can be written, whatever it was created with.
+// There the store is out of other accounts' reach because of where it is: the user's own profile, which only that
+// user, the system and administrators may open.
+const NO_FILE_MODES = process.platform === 'win32' && 'Windows has no file modes (stat says 0666 for any writable file); the user profile\'s own access list protects the store there';
+
+test('the store is written 0600', { skip: NO_FILE_MODES }, () => {
   const d = tmp(); const f = path.join(d, 'r.json');
   try {
     store.save(f, paired('lg-1').reg);

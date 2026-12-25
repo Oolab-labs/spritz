@@ -14,6 +14,7 @@ const os = require('os');
 const path = require('path');
 const vm = require('vm');
 const { createRequire } = require('module');
+const { pathToFileURL } = require('url');
 const { EventEmitter } = require('events');
 const filename = path.join(process.env.SPRITZ_TEST_APP_ROOT || path.join(__dirname, '..'), 'src/main/torrent.js');
 const localRequire = createRequire(filename);
@@ -21,7 +22,8 @@ const source = fs.readFileSync(filename, 'utf8');
 
 async function fixture(t) {
   // The real webtorrent Selections, so the stream/non-stream remove rules are the library's own.
-  const { Selections } = await import(localRequire.resolve('webtorrent/lib/selections.js'));
+  // By its file: URL: import() reads what it is given as a URL, and takes a Windows path ("D:\…") for one with the scheme "d:".
+  const { Selections } = await import(pathToFileURL(localRequire.resolve('webtorrent/lib/selections.js')).href);
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-pack-switch-'));
   const clients = [], timers = new Map(); let seq = 0;
   class Client extends EventEmitter {

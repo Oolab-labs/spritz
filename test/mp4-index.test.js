@@ -87,10 +87,7 @@ test('garbage in place of a box header is rejected', async () => {
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const FFMPEG = [
-  '/Applications/Spritz.app/Contents/Resources/bin/ffmpeg',
-  path.join(__dirname, '..', 'bin', 'ffmpeg')
-].find((p) => { try { return fs.existsSync(p); } catch (e) { return false; } });
+const FFMPEG = require('./helpers/ffmpeg').bundled('ffmpeg'); // the installed app's or the checkout's; on Windows the checkout's bin\ffmpeg.exe
 
 function buildMp4(out, faststart) {
   const args = ['-y', '-f', 'lavfi', '-i', 'testsrc=d=2:s=160x120', '-c:v', 'libx264', '-pix_fmt', 'yuv420p'];

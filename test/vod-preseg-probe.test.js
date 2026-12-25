@@ -27,7 +27,8 @@ const assert = require('assert');
 const child = require('child_process');
 const { execFileSync } = child;
 
-const FFMPEG = ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'].find((p) => fs.existsSync(p));
+const { tool } = require('./helpers/ffmpeg'); // where this computer keeps one, if it has one
+const FFMPEG = tool('ffmpeg');
 const SKIP = !FFMPEG && 'ffmpeg not installed';
 
 // Record every spawn, then hand through to the real one — the run must still actually work, so a
