@@ -34,6 +34,8 @@
 
 const fs = require('fs');
 const path = require('path');
+const { ffmpegOutput } = require('./ffmpeg-output');   // how an output path is spelled for ffmpeg on Windows
+const { removeDirSoon } = require('./remove-dir');     // Windows will not delete what a dying ffmpeg still has open
 
 const finite = (n) => typeof n === 'number' && Number.isFinite(n);
 
@@ -61,7 +63,10 @@ const DEFAULT_TARGET_SEC = 6;
 // the duration before ENDLIST gets none — that is inherent to producing on demand, not a defect.
 //
 // NOT -f segment, NOT -segment_times, NOT -reset_timestamps. See the module comment.
-function epochArgs({ input, dir, logicalStart = 0, targetSec = DEFAULT_TARGET_SEC, copyAudio = true, audioTrack = 0, playlistType = 'event' } = {}) {
+//
+// `platform`: the two output paths are spelled as ffmpeg needs them on that system (ffmpeg-output.js).
+// A parameter so that the Windows spelling can be tested on a Mac; it is this machine's otherwise.
+function epochArgs({ input, dir, logicalStart = 0, targetSec = DEFAULT_TARGET_SEC, copyAudio = true, audioTrack = 0, playlistType = 'event', platform = process.platform } = {}) {
   if (!input || !dir) return null;
   // 'event' is append-only and finished with ENDLIST at exit. Measured on the LG: with no ENDLIST at
   // fetch time it is treated as LIVE and playback starts at the edge. 'vod' is the alternative to
@@ -73,6 +78,7 @@ function epochArgs({ input, dir, logicalStart = 0, targetSec = DEFAULT_TARGET_SE
   if (!finite(start) || start < 0) return null;
   const target = Number(targetSec);
   if (!finite(target) || target <= 0) return null;
+  const out = (name) => ffmpegOutput((platform === 'win32' ? path.win32 : path.posix).join(dir, name), platform);
   return [
     '-loglevel', 'error', '-y',
     ...(start > 0 ? ['-ss', String(start)] : []),
@@ -88,8 +94,8 @@ function epochArgs({ input, dir, logicalStart = 0, targetSec = DEFAULT_TARGET_SE
     '-hls_playlist_type', playlistType,
     '-hls_list_size', '0',
     '-hls_flags', 'temp_file',
-    '-hls_segment_filename', path.join(dir, '%d.ts'),
-    path.join(dir, 'media.m3u8')
+    '-hls_segment_filename', out('%d.ts'),
+    out('media.m3u8')
   ];
 }
 
@@ -287,7 +293,10 @@ function createEpochs({ spawn, ffmpeg, root, namespace = null, probeFirstPts = (
     const e = epochs.get(id);
     if (!e) return;
     stop(id);
-    try { fs.rmSync(e.dir, { recursive: true, force: true }); } catch (er) {}
+    // stop() has just killed the run. On Windows its files cannot be deleted for a moment yet, and the
+    // epoch's folder used to stay until the whole session went: there, what is left is removed in the
+    // background (remove-dir.js). On macOS this is the one fs.rmSync it always was.
+    try { removeDirSoon(e.dir, { fs }); } catch (er) {}
     epochs.delete(id);
     if (e.measurement) e.measurement.cancel();
     // Retiring the current epoch is abandoning a seek that never got as far as the receiver (it was
