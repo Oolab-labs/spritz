@@ -1,0 +1,26 @@
+{
+  "libmpv": {
+    "what": "libmpv-2.dll, mpv's player library for x86-64 Windows (GPL build)",
+    "repo": "shinchiro/mpv-winbuild-cmake",
+    "asset": "^mpv-dev-x86_64-\\d{8}-git-[0-9a-f]+\\.7z$",
+    "version": "",
+    "url": "",
+    "sha256": ""
+  },
+  "ffmpeg": {
+    "what": "ffmpeg.exe and ffprobe.exe with their libraries, for x86-64 Windows (GPL v3 full build: libass, zimg, x264, x265)",
+    "repo": "GyanD/codexffmpeg",
+    "asset": "full_build-shared\\.(zip|7z)$",
+    "version": "",
+    "url": "",
+    "sha256": ""
+  },
+  "yt-dlp": {
+    "what": "yt-dlp.exe",
+    "repo": "yt-dlp/yt-dlp",
+    "asset": "^(yt-dlp\\.exe|SHA2-256SUMS)$",
+    "version": "",
+    "url": "",
+    "sha256": ""
+  }
+}

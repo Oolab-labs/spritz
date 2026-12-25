@@ -17,16 +17,26 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      # A manual run of one part. The Mac jobs wait on runners that are often short (see `check`), and someone
+      # working on the Windows build should not have to wait for them, nor take those runners from others.
+      only:
+        description: Which jobs to run
+        type: choice
+        default: all
+        options: [all, windows, windows-check, windows-package, win-deps-discover]
 
 # A newer push to the same PR or branch cancels the older run: on 2026-12-08 runs for commits that had already been
 # replaced queued ahead of the newest main for over an hour while macOS runners were short. On main, the newest
 # commit's run tests everything the cancelled ones would have.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # inputs.only: two manual runs of different parts of the same branch do not cancel each other.
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ inputs.only }}
   cancel-in-progress: true
 
 jobs:
   check:
+    if: ${{ inputs.only == '' || inputs.only == 'all' }}
     # Intel macOS, not macos-15: on 2026-12-08 the arm64 pool ran out ("jobs targeting macOS arm64 runners
     # may experience longer queue times") and every check job was cancelled unstarted after ~23 min. This job
     # builds nothing for the app, so it needs macOS (see above), not Apple Silicon. `package` stays on arm64.
@@ -70,6 +80,7 @@ jobs:
   # published advisory shows up as its own red job rather than blocking unrelated work; exceptions live in
   # .audit-accepted.json with a reason and a review date.
   audit:
+    if: ${{ inputs.only == '' || inputs.only == 'all' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -118,7 +129,7 @@ jobs:
   package:
     needs: changes
     # !cancelled(): on a push `changes` is skipped, and a skipped need would otherwise skip this job too.
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.package == 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.package == 'true') && (inputs.only == '' || inputs.only == 'all') }}
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -203,3 +214,49 @@ jobs:
           node build/check-torrent-runtime.js
           npx electron-builder --mac --dir --arm64
           node build/verify-package.js
+
+  # ---- Windows ----
+  # The same test suite on Windows. The suite needs neither the native addon nor Electron, as on the Mac.
+  # Windows runners are plentiful, so this runs on every pull request.
+  windows-check:
+    if: ${{ inputs.only == '' || inputs.only == 'all' || inputs.only == 'windows' || inputs.only == 'windows-check' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        timeout-minutes: 8
+        run: npm ci --ignore-scripts
+
+      - name: Build node-datachannel
+        timeout-minutes: 3
+        run: npm rebuild node-datachannel
+
+      # package.json's "test" script sets its environment variable the POSIX way, which cmd.exe (what npm
+      # runs scripts with on Windows) does not read. Same command, with the variable set here.
+      - name: Test
+        timeout-minutes: 12
+        env:
+          SPRITZ_SOAP_TIMEOUT_SCALE: '0.02'
+        run: node --test --test-timeout=60000 "test/**/*.test.js"
+
+  # Lists the newest upstream builds of what build/win-deps.json pins (libmpv, ffmpeg, yt-dlp), for whoever
+  # moves a pin forward. Manual only; it changes nothing.
+  win-deps-discover:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.only == 'win-deps-discover' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node build/fetch-win-deps.js --discover

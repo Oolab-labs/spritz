@@ -1,0 +1,8 @@
+# LF in the working tree on every platform, Windows included. Tests read source files as text and match
+# across lines, and the TV app's files go into its package exactly as they are checked out.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.icns binary
+*.ico binary
