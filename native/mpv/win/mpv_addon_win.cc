@@ -1,5 +1,8 @@
 // Spritz — libmpv Node-API addon for Windows (C++ / Win32).
 //
+// In win/, not beside mpv_addon.mm: build/preflight-dist.js takes every source file directly inside native/mpv
+// for an input of the Mac addon (its age, and the names it exports), and this file is neither.
+//
 // The same JavaScript surface as the macOS addon (mpv_addon.mm), so src/main/main.js drives both alike:
 //
 //   attachTestSurface(handle)     create the video host window UNDER the web contents

@@ -30,7 +30,7 @@
           }
         } ],
         [ "OS=='win'", {
-          "sources": [ "mpv_addon_win.cc" ],
+          "sources": [ "win/mpv_addon_win.cc" ],
           "include_dirs": [
             "win/include"
           ],
