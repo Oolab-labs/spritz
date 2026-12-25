@@ -41,4 +41,19 @@ function playbackAndViewMenus({ isMac, act, fullScreen, showDevTools }) {
     }
   ];
 }
-module.exports = { playbackAndViewMenus };
+
+// The Window menu. The Mac's is the system's own (Minimize, Zoom, Bring All to Front). That role gives Windows
+// "Zoom" too, a word Windows does not use: there a window is maximized and restored, by the same toggle as the
+// page's own maximize button, and not while it is in full screen (the app ignores it then).
+function windowMenu({ platform, maximized, fullScreen, toggleMaximize }) {
+  if (platform !== 'win32') return { role: 'windowMenu' };
+  return {
+    label: 'Window',
+    submenu: [
+      { role: 'minimize' },
+      { label: maximized ? 'Restore' : 'Maximize', enabled: !fullScreen, click: () => toggleMaximize() },
+      { role: 'close' }
+    ]
+  };
+}
+module.exports = { playbackAndViewMenus, windowMenu };

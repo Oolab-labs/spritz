@@ -6,6 +6,8 @@
 //   await m.device('Cast TV'); await m.castAnswers()      Google Cast is picked, and the TV takes the film (or not: an Error)
 //   m.screens()                                           who is playing the film now
 //   m.main('castEngine')                                  a look inside main.js
+//   macApp({ airplay: false, platform: 'win32' })         the app as on Windows: no AirPlay add-on to load, and main.js,
+//                                                         the page and what main.js asks of a path all told 'win32'
 const fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm'), { EventEmitter } = require('events');
 const { macWindow } = require('./mac-window');
 const ROOT = path.join(__dirname, '../..'), MAIN = path.join(ROOT, 'src/main');
@@ -54,7 +56,7 @@ function pretendAirplay() {
     play() { air.plays = true; }, pause() { air.plays = false; }, seek(t) { air.at = t; soon(tick); }, stopAirplay: empty, stat: () => ({ cur: air.at }) };
 }
 
-async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks = null } = {}) {
+async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks = null, airplay: withAirplay = true, platform = 'darwin' } = {}) {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'mac-app-')), timers = [];
   let now = Date.UTC(2026, 0, 1);
   const later = (fn, ms = 0, every = 0) => { const t = { fn, at: now + ms, every, unref: () => t, ref: () => t }; timers.push(t); return t; };
@@ -121,11 +123,16 @@ async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks =
     './device-memory-store': () => loose({ keyFor: () => null, profileFor: (_k, c) => c }), './computer-name': { computerName: async () => 'Mac' }, './mpv-log': { createMpvLog: () => ({ handle: () => false }) },
     './credits': { createWatcher: () => () => {}, find: async () => null, onThisMac: async () => false }, child_process: { spawn() { throw new Error('no programs in a test'); } }
   };
-  const addons = [[/mpv_render\.node$/, mpv], [/airplay\.node$/, airplay], [/nowplaying\.node$/, {}]];
+  // Without AirPlay its add-on is not there to load, as on Windows, where it is never built. (Never the real one: a Mac that has built it would load it.)
+  const addons = [[/mpv_render\.node$/, mpv], [/airplay\.node$/, withAirplay ? airplay : null], [/nowplaying\.node$/, {}]];
+  const addon = (n) => { const found = addons.find(([re]) => re.test(n)); if (found && !found[1]) throw new Error("Cannot find module '" + n + "'"); return found && found[1]; };
+  // main.js asks local-path.js what a file on this computer looks like. The module answers for the machine the suite runs on;
+  // here it answers for the platform the app is told it is on, so that a Windows path is a file on any of them.
+  if (platform !== 'darwin') { const lp = require(path.join(MAIN, 'local-path')); fake['./local-path'] = Object.fromEntries(Object.entries(lp).map(([k, f]) => [k, (s) => f(s, platform)])); }
   const ctx = { console: { log() {}, warn() {}, error() {} }, Buffer, URL, URLSearchParams, setImmediate, queueMicrotask, Date: Clock, __dirname: MAIN, module: { exports: {} },
-    process: { env: {}, argv: [], platform: 'darwin', arch: 'arm64', versions: {}, on() {}, resourcesPath: '/none' },
+    process: { env: {}, argv: [], platform, arch: 'arm64', versions: {}, on() {}, resourcesPath: '/none' },
     setTimeout: (f, ms) => later(f, ms), setInterval: (f, ms) => later(f, ms, Math.max(1, ms)), clearTimeout: clear, clearInterval: clear,
-    require: (n) => (addons.find(([re]) => re.test(n)) || [])[1] || fake[n] || require(n.startsWith('.') ? path.join(MAIN, n) : n) };
+    require: (n) => addon(n) || fake[n] || require(n.startsWith('.') ? path.join(MAIN, n) : n) };
   vm.createContext(ctx);
   // main.js keeps everything in one block, so the look inside is added at the end of it.
   const source = fs.readFileSync(path.join(MAIN, 'main.js'), 'utf8'), last = source.lastIndexOf('}');
@@ -133,7 +140,7 @@ async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks =
   await beat();
 
   let api = null;
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'src/preload/preload.js'), 'utf8'), { process: { platform: 'darwin' }, require: () => ({ webUtils: {}, contextBridge: { exposeInMainWorld: (_n, a) => { api = a; } }, ipcRenderer: {
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'src/preload/preload.js'), 'utf8'), { process: { platform }, require: () => ({ webUtils: {}, contextBridge: { exposeInMainWorld: (_n, a) => { api = a; } }, ipcRenderer: {
     send: (n, p) => { const c = clone(p); setImmediate(() => { if (on[n]) on[n]({}, c); }); },
     invoke: (n, p) => { const c = clone(p); return new Promise((done) => setImmediate(done)).then(() => handle[n] ? handle[n]({}, c) : undefined).then(clone); },
     on: (n, h) => (listeners[n] = listeners[n] || []).push(h), removeListener() {} } }) });
