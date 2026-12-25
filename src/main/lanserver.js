@@ -42,32 +42,17 @@ const { segmentArgs, segmentRunArgs, runSegmentReady, presegmentArgs, presegment
 
 const { isTorrentSource } = require('./receiver-playhead'); // the one definition of a torrent stream URL
 const { binPath: findBin } = require('./bin-path'); // packaged → bundled only
+const { lanAddress: lanAddressAmong } = require('./lan-hosts'); // which network adapter is the home network: one rule, shared with the sweeps
+const { ffmpegOutput } = require('./ffmpeg-output');             // how a playlist's path must be spelled for ffmpeg on Windows
+const { removeDirSync, removeDirSoon } = require('./remove-dir'); // Windows will not delete what a dying ffmpeg still has open
 const FFPROBE = findBin('ffprobe');
 const FFMPEG = findBin('ffmpeg');
 
-// The private-LAN IPv4 the TV can route to. Prefer physical NICs (en/eth) on a private
-// subnet — a Mac with an active VPN exposes utun/ppp interfaces whose address the TV can't
-// reach, and returning that breaks every LAN-served cast (AirPlay-HLS, DLNA, Chromecast).
-function isPrivate(a) {
-  const o = a.split('.').map(Number);
-  return o[0] === 10 || (o[0] === 192 && o[1] === 168) || (o[0] === 172 && o[1] >= 16 && o[1] <= 31);
-}
+// The private-LAN IPv4 the TV can route to: the address every URL handed to a TV names. Which of
+// this computer's addresses that is differs by system and is decided in lan-hosts.js, by the same
+// rule the discovery sweeps use.
 function lanAddress() {
-  const ifaces = os.networkInterfaces();
-  const phys = []; // private IPv4 on a physical NIC: {name, addr}
-  let fallback = null;
-  for (const name of Object.keys(ifaces)) {
-    for (const ni of ifaces[name] || []) {
-      if (ni.family !== 'IPv4' || ni.internal || !isPrivate(ni.address)) continue;
-      if (/^(en|eth)/i.test(name)) phys.push({ name, addr: ni.address });
-      else if (!fallback) fallback = ni.address; // bridge/other private, not VPN-public
-    }
-  }
-  // Prefer the PRIMARY NIC (lowest en/eth index) — the TV is on the main Wi-Fi/Ethernet, not a
-  // secondary en5/en7 (Thunderbolt-bridge / iPhone-USB) which is a different segment the TV can't
-  // reach. Returning that address makes the receiver's HTTP GET fail → cast connects but no video.
-  phys.sort((a, b) => (parseInt((a.name.match(/\d+/) || [99])[0], 10)) - (parseInt((b.name.match(/\d+/) || [99])[0], 10)));
-  return phys.length ? phys[0].addr : fallback;
+  return lanAddressAmong(os.networkInterfaces());
 }
 
 // Quick extension gate (https/direct path still uses this — no probe for remote URLs).
@@ -446,8 +431,9 @@ const PROBE_ENTRIES = 'stream=index,codec_type,codec_name,codec_tag_string,width
 // The cast path had no voice at all: ffmpeg's stderr went into an empty handler, so a transcode that
 // died before emitting a byte looked identical to one still starting up — a receiver on its idle
 // screen and nothing else. Every hypothesis about that screen was unfalsifiable as a result.
+// (On Windows the file is in the user's temp folder: see debug-log.js.)
 const CDBG = !!process.env.SPRITZ_DEBUG;
-const CLOG = '/tmp/spritz-cast.log';
+const CLOG = require('./debug-log').debugLogPath('cast');
 if (CDBG) { try { fs.writeFileSync(CLOG, '[cast] log started ' + new Date().toISOString() + '\n'); } catch (e) {} }
 function clog(m) {
   if (!CDBG) return;
@@ -658,13 +644,29 @@ function sweepDeadOwners(parent) {
 // `reusing`: the caller recreates `dir` straight after. If the rename failed, a background remove of
 // `dir` itself would delete the fresh directory out from under whatever is now writing into it, so
 // that one case stays synchronous.
+//
+// On Windows the rename fails as a matter of course when this follows a kill: a folder cannot be
+// renamed, nor a file in it deleted, while a program has one of its files open, and the ffmpeg killed
+// a moment ago still has until Windows finishes closing it (remove-dir.js has the detail). So there
+// the remove is tried again for a short while: in the background by fs.promises.rm's own retries;
+// and when the folder is about to be used again, here and now, up to ten tries 50 ms apart, because
+// a relaunch into the old attempt's playlist and segments would be judged ready on them.
+// (`typeof process`: tests run this function on its own, where there is no `process`. remove-dir.js
+// is the same rule for the callers that can reach a module.)
 function discardDir(dir, reusing) {
+  const windows = typeof process !== 'undefined' && process.platform === 'win32';
   let doomed = path.join(path.dirname(dir), '.dead-' + path.basename(dir) + '-' + Date.now());
   try { fs.renameSync(dir, doomed); } catch (e) {
-    if (reusing) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (x) {} return; }
+    if (reusing) {
+      for (let left = windows ? 10 : 1; left > 0; left--) {
+        try { fs.rmSync(dir, { recursive: true, force: true }); break; }
+        catch (x) { if (left > 1) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50); } catch (w) {} } }
+      }
+      return;
+    }
     doomed = dir;
   }
-  fs.promises.rm(doomed, { recursive: true, force: true }).catch(() => {});
+  fs.promises.rm(doomed, { recursive: true, force: true, ...(windows ? { maxRetries: 10, retryDelay: 100 } : {}) }).catch(() => {});
 }
 // How many produced segments to keep. A segment is a few MB and a film is hundreds of them, so this
 // is the difference between a cache and a second copy of the movie. Generous enough that ordinary
@@ -1878,15 +1880,17 @@ module.exports = function createLanServer(opts) {
             args.push(...vArgs, ...aArgs, ...hlsOpts);
             const vm = ['v:0,agroup:aud'];
             info.audio.forEach((a, i) => vm.push(`a:${i},agroup:aud,language:${a.lang}` + (i === 0 ? ',default:yes' : '')));
+            // ffmpegOutput: on Windows the hls muxer needs these two with forward slashes, or init.mp4 lands
+            // in the app's working folder and the TV gets 404 for it (ffmpeg-output.js). Unchanged on macOS.
             args.push('-var_stream_map', vm.join(' '), '-f', 'hls', '-master_pl_name', 'master.m3u8',
-              '-hls_segment_filename', path.join(hlsDir, 'stream_%v/seg%05d.m4s'), path.join(hlsDir, 'stream_%v/index.m3u8'));
+              '-hls_segment_filename', ffmpegOutput(path.join(hlsDir, 'stream_%v/seg%05d.m4s')), ffmpegOutput(path.join(hlsDir, 'stream_%v/index.m3u8')));
             return args;
           }
           // single audio. EXPLICIT maps so ffmpeg doesn't also segment a subtitle stream as junk
           // per-segment WebVTT (we carry subs via sidecar renditions). NO -ac 2 → channel layout survives.
           return ['-loglevel', 'error', '-y', ...originSeekArgs(mode), ...inOpts, '-i', producerInput, '-map', '0:v:0', '-map', '0:a:' + (sourceAudio ? sourceAudio.index : 0),
             ...vArgs, ...aArgs, ...hlsOpts, '-f', 'hls',
-            '-hls_segment_filename', path.join(hlsDir, 'seg%05d.m4s'), path.join(hlsDir, 'index.m3u8')];
+            '-hls_segment_filename', ffmpegOutput(path.join(hlsDir, 'seg%05d.m4s')), ffmpegOutput(path.join(hlsDir, 'index.m3u8'))];
         }
 
         const playlist = multi ? 'master.m3u8' : 'index.m3u8';
@@ -1983,6 +1987,11 @@ module.exports = function createLanServer(opts) {
         // with the software transcoder — which both fixes hardware hiccups AND decodes VP9/AV1/Xvid.
         // Every failure/wedge path routes through fail() so the caller ALWAYS gets a cb (never hangs).
         function launch(mode) {
+          // Windows has no VideoToolbox. Asked for it, ffmpeg there refuses its arguments and exits, and
+          // the one retry this ladder has was spent before any encoding began. So on Windows a transcode
+          // is the software encoder from the start, and is reported as such. (`typeof process`: a test
+          // runs this function on its own, with a stand-in for `process` that has no platform.)
+          if (mode === 'hw' && typeof process !== 'undefined' && process.platform === 'win32') mode = 'sw';
           const ff = hlsProc = spawn(FFMPEG, buildArgs(mode));
           if (hlsSuspended) { try { process.kill(ff.pid, 'SIGSTOP'); } catch (e) {} } // see suspendAirplayPrep
           if (typeof hlsProducer !== 'undefined' && hlsProducer) hlsProducer.setActive(true);
@@ -2178,7 +2187,11 @@ module.exports = function createLanServer(opts) {
     const aArgs = (at && at.action === 'copy') ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-b:a', (at && at.bitrate) || '160k'];
     // Video ENCODER for the transcode/burn-in paths: hardware videotoolbox normally, software libx264 as
     // the fallback when a videotoolbox encode of an exotic source (VP9/AV1/VC-1) fails to emit any output.
-    const vEnc = swEncode
+    // On Windows, which has no VideoToolbox, software is the first choice: starting with the hardware
+    // arguments there only starts an ffmpeg that exits at once, at every start, seek and re-request.
+    // (`typeof process`: tests run this function on its own, where there may be no `process`.)
+    const software = swEncode || (typeof process !== 'undefined' && process.platform === 'win32');
+    const vEnc = software
       ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-profile:v', 'high']
       : ['-c:v', 'h264_videotoolbox', '-prio_speed', '1', '-b:v', '8M', '-maxrate', '12M', '-bufsize', '16M', '-pix_fmt', 'yuv420p', '-profile:v', 'high'];
     const inOpts = /^https?:\/\//i.test(input)
@@ -2495,10 +2508,17 @@ module.exports = function createLanServer(opts) {
     // download, so those cues come out at disk speed. The cues are cut from the same keyframe the video
     // stream starts on (subSeekArgs), so both clocks read zero at the same film time.
     const origin = Number.isFinite(mkvEntry.origin) ? mkvEntry.origin : Math.max(0, Math.floor((mkvEntry.startSec || 0)));
+    // Windows has no signal that asks a program to finish: the SIGTERM at the deadline below ends ffmpeg
+    // on the spot, like SIGKILL, with every cue still in its buffer. Measured (ffmpeg 6.1.1, a paced
+    // read stopped after 6 s): a hard stop leaves an empty file; with -flush_packets 1, which writes
+    // each cue out as it is made, it leaves 7 cues of 8. So on Windows the flag is what the deadline
+    // salvages. Not on macOS, where SIGTERM lets ffmpeg flush and the arguments stay as they were.
+    // (`typeof process`: tests run this function on its own, where there is no `process`.)
+    const flush = typeof process !== 'undefined' && process.platform === 'win32' ? ['-flush_packets', '1'] : [];
     const args = sub.kind === 'external'
-      ? ['-loglevel', 'error', '-y', '-sub_charenc', sniffCharenc(sub.ref), '-i', sub.ref, '-c:s', 'webvtt', '-f', 'webvtt', out]
+      ? ['-loglevel', 'error', '-y', '-sub_charenc', sniffCharenc(sub.ref), '-i', sub.ref, '-c:s', 'webvtt', ...flush, '-f', 'webvtt', out]
       : ['-loglevel', 'error', '-y', ...subSeekArgs(origin),
-        '-i', mkvEntry.input, '-map', '0:s:' + sub.ref, '-c:s', 'webvtt', '-f', 'webvtt', out];
+        '-i', mkvEntry.input, '-map', '0:s:' + sub.ref, '-c:s', 'webvtt', ...flush, '-f', 'webvtt', out];
     let ff;
     try { ff = spawn(FFMPEG, args); } catch (e) {
       try { fs.unlinkSync(out); } catch (x) {}
@@ -2528,7 +2548,8 @@ module.exports = function createLanServer(opts) {
     // so a killed run loses everything it had. Measured on a fixture: the same extraction killed
     // yields an empty file, terminated yields eleven cues. The first version of this used SIGKILL and
     // destroyed precisely what the deadline existed to salvage — every track came back size=0.
-    // (-flush_packets changes nothing; the signal is what matters.)
+    // (-flush_packets changes nothing; the signal is what matters. Windows has no such signal: see
+    // `flush` above.)
     let timedOut = false, grace = null, producerFailed = false, producerClosed = false;
     const budget = setTimeout(() => {
       if (!producerClosed && !producerFailed && ff.exitCode === null && !ff.killed) {
@@ -2908,7 +2929,9 @@ module.exports = function createLanServer(opts) {
     for (const cancel of [...lateSubtitleProbes]) cancel();
     for (const { subtitles, dir } of lateSubtitleSets.values()) {
       try { subtitles.destroy(); } catch (e) {}
-      try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
+      // destroy() has just killed the extractors, whose files Windows will not delete for a moment yet:
+      // there, what cannot be removed now is removed in the background (remove-dir.js).
+      try { removeDirSoon(dir, { fs }); } catch (e) {}
     }
     lateSubtitleSets.clear();
   }
@@ -3013,8 +3036,11 @@ module.exports = function createLanServer(opts) {
     files.clear(); dlnaProxies.clear(); // drop all token→path / proxy entries (were leaking until quit)
     // This instance's roots only. NOT the parents: those are shared with every other Spritz on the
     // machine, and removing them is the bug above.
+    // removeDirSync: one fs.rmSync on macOS, as before. On Windows the ffmpegs killed a few lines up
+    // still have their files open for a moment, and a film's worth of segments stayed behind at every
+    // quit until the next launch swept it; there the remove is tried again for up to half a second.
     for (const root of [remuxRoot, hlsRoot, vodRoot]) {
-      try { fs.rmSync(root, { recursive: true, force: true }); } catch (e) {}
+      try { removeDirSync(root, { fs }); } catch (e) {}
     }
   }
 
