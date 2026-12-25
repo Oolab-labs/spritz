@@ -386,11 +386,43 @@ jobs:
         shell: bash
         run: node build/verify-package-win.js
 
+      # The app itself, opened with a film the way Windows opens a file with a program. build/win-smoke.js checked
+      # the video surface with the addon alone; this checks what is around it (see build/win-app-smoke.js).
+      - name: The unpacked app plays a film given on its command line
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          node build\win-app-smoke.js --exe dist\win-unpacked\Spritz.exe --clip (Resolve-Path smoke\green.mp4).Path --color "0,200,0" --out (Resolve-Path smoke).Path
+          if ($LASTEXITCODE -ne 0) { throw "the app smoke test failed" }
+
       # From the app that was just checked, not a second build of it. Unsigned: there is no certificate.
       - name: Build the Windows installer
         timeout-minutes: 20
         shell: bash
         run: npx electron-builder --win --x64 --prepackaged dist/win-unpacked --publish never
+
+      # And the installer people would download: install it without questions, play the same film with the
+      # installed program, then uninstall and check nothing is left running.
+      - name: The installer installs an app that plays a film, and uninstalls
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist -Filter *.exe | Where-Object { $_.Name -notmatch '^Uninstall' -and $_.Name -notmatch 'blockmap' } | Select-Object -First 1
+          if (-not $setup) { throw "electron-builder made no installer in dist\" }
+          Write-Host "installer: $($setup.Name) $([math]::Round($setup.Length / 1MB)) MB"
+          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Filter Spritz.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "the installer left no Spritz.exe under $env:LOCALAPPDATA\Programs" }
+          Write-Host "installed: $($exe.FullName)"
+          New-Item -ItemType Directory -Force smoke\installed | Out-Null
+          node build\win-app-smoke.js --exe $exe.FullName --clip (Resolve-Path smoke\green.mp4).Path --color "0,200,0" --out (Resolve-Path smoke\installed).Path
+          if ($LASTEXITCODE -ne 0) { throw "the installed app's smoke test failed" }
+          $uninstall = Get-ChildItem $exe.DirectoryName -Filter 'Uninstall*.exe' | Select-Object -First 1
+          if (-not $uninstall) { throw "the installed app has no uninstaller" }
+          Start-Process -FilePath $uninstall.FullName -ArgumentList '/S' -Wait
+          Start-Sleep -Seconds 5
+          if (Test-Path $exe.FullName) { throw "the uninstaller left Spritz.exe behind" }
+          if (Get-Process -Name Spritz -ErrorAction SilentlyContinue) { throw "a Spritz process is still running after uninstall" }
 
       # For trying on a PC. The name says what it is: no release, and never run by anyone.
       - name: Keep the installer

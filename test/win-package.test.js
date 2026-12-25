@@ -86,9 +86,10 @@ test('Windows gets the Mac\'s file types under class names of its own, without .
 // them under `win` would look like a registration and be none. On Windows the app registers them itself.
 test('the link types the Mac declares are registered on Windows by the app itself', () => {
   assert.ok(!('protocols' in win), 'a declaration the installer ignores');
-  const main = read('src/main/main.js');
+  // main.js hands the registration to url-schemes.js, which decides what Windows gets (magnet: only where it is nobody's).
+  const main = read('src/main/main.js') + read('src/main/url-schemes.js');
   const calls = [...main.matchAll(/setAsDefaultProtocolClient\(/g)].map((m) => main.slice(Math.max(0, m.index - 200), m.index + 200)).join('\n');
-  assert.ok(calls.length > 0, 'main.js registers protocols');
+  assert.ok(calls.length > 0, 'the app registers protocols');
   for (const scheme of mac.protocols.flatMap((p) => p.schemes)) assert.match(calls, new RegExp("['\"]" + scheme + "['\"]"), scheme);
 });
 
