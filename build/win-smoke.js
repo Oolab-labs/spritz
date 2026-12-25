@@ -95,7 +95,7 @@ async function main() {
   for (let i = 0; i < 40 && !info.mpvWindow; i++) { await sleep(250); info = addon.surfaceInfo(); }
   note('surface', info);
   check('mpv made its window inside the host', info.mpvWindow === true, { mpvWindowClass: info.mpvWindowClass });
-  check('the host is the bottom child of the window', info.hostIsBottom === true, { children: (info.children || []).map((c) => c.className) });
+  check('the video window is a window of its own, directly behind the app window', info.hostIsBelow === true && info.hostIsChild === false && info.hostVisible === true, { hostIsBelow: info.hostIsBelow, hostIsChild: info.hostIsChild, hostVisible: info.hostVisible });
   const [cw, ch] = info.client || [0, 0];
   const r = info.mpvWindowRect || [0, 0, 0, 0];
   check('the video window covers the whole client area', r[0] === 0 && r[1] === 0 && Math.abs(r[2] - cw) <= 1 && Math.abs(r[3] - ch) <= 1, { client: info.client, mpvWindowRect: r });
@@ -119,7 +119,7 @@ async function main() {
   const [cw2, ch2] = info.client || [0, 0];
   const r2 = info.mpvWindowRect || [0, 0, 0, 0];
   check('the window took its new size', cw2 === W2 && ch2 === H2 && (W2 > W + 80 || H2 > H + 80), { client: info.client, asked: [W2, H2], workArea: area });
-  check('the video window followed the new size', Math.abs(r2[2] - cw2) <= 1 && Math.abs(r2[3] - ch2) <= 1 && info.hostIsBottom === true, { client: info.client, mpvWindowRect: r2, hostIsBottom: info.hostIsBottom });
+  check('the video window followed the new size', Math.abs(r2[2] - cw2) <= 1 && Math.abs(r2[3] - ch2) <= 1 && info.hostIsBelow === true, { client: info.client, mpvWindowRect: r2, hostIsBelow: info.hostIsBottom });
   const film2 = await pixel(addon, cw2 - 60, (ch2 - BAR_H) / 2, FILM, 40); // a point that was outside the old window
   check('the film fills the part of the window that is new', near(film2, FILM, 40), { read: film2, want: FILM });
   const bar2 = await pixel(addon, cw2 - 60, ch2 - BAR_H / 2, BAR, 12);

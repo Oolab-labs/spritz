@@ -17,11 +17,17 @@
 //   screenPixel(x, y)             the colour the screen shows at a point of the window's client area
 //
 // What differs from the Mac. There is no render API here and no OpenGL: mpv draws for itself, with its own
-// Direct3D 11 output, into a child window that this addon creates (mpv's "wid" embedding). That child (the
-// "host") is a child of the BrowserWindow, sits at the BOTTOM of its z-order and is disabled. Chromium's own
-// child windows are above it, and because the BrowserWindow is transparent the page is composited over the
-// video with per-pixel alpha: where the page is transparent, the film shows. Being disabled and at the
-// bottom, the host never takes the mouse or the keyboard from the page.
+// Direct3D 11 output, into a window that this addon creates (mpv's "wid" embedding). That window (the "host")
+// is a window of its own on the desktop, with no frame, kept exactly under the BrowserWindow: same place, same
+// size, next below it in the z-order. The BrowserWindow is transparent, so the desktop compositor draws the
+// page over the video with per-pixel alpha: where the page is transparent, the film shows. The host is
+// disabled and never activated, so it never takes the mouse or the keyboard from the page.
+//
+// Why not a child window of the BrowserWindow, under Chromium's own child windows. That was the first design,
+// and it passed every check on a machine that draws in software (Microsoft Basic Render Driver). On the first
+// real graphics card it met (Intel UHD 620, Windows 10 22H2) the film showed and the page never did: no home
+// screen, no controls. How sibling child windows that each present for themselves are layered is up to the
+// driver and the compositor; how two windows of the desktop are layered is not.
 //
 // libmpv is not linked: libmpv-2.dll is loaded at run time from this addon's own folder, so a package with
 // the DLL missing still loads the addon and startPlayer() says exactly what is missing.
@@ -227,6 +233,8 @@ LRESULT CALLBACK HostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   switch (msg) {
     case WM_NCHITTEST:
       return HTTRANSPARENT; // never a target for the mouse: the page above owns all input
+    case WM_MOUSEACTIVATE:
+      return MA_NOACTIVATE;
     case WM_ERASEBKGND: {
       RECT r;
       GetClientRect(hwnd, &r);
@@ -238,13 +246,21 @@ LRESULT CALLBACK HostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   }
 }
 
-// Keep the host covering the BrowserWindow's client area, and under everything else in it. New child
-// windows (Chromium creates its own lazily) are added at the top of the z-order, so the bottom stays ours.
+// Keep the host exactly under the BrowserWindow: over its client area, next below it in the z-order, and
+// out of sight whenever the BrowserWindow is (hidden, or minimized). Called on every change of the
+// BrowserWindow's place, size, order or visibility.
 void FitHost() {
   if (!gParent || !gHost || !IsWindow(gParent) || !IsWindow(gHost)) return;
+  if (!IsWindowVisible(gParent) || IsIconic(gParent)) {
+    if (IsWindowVisible(gHost)) ShowWindow(gHost, SW_HIDE);
+    return;
+  }
   RECT rc;
   if (!GetClientRect(gParent, &rc)) return;
-  SetWindowPos(gHost, HWND_BOTTOM, 0, 0, rc.right - rc.left, rc.bottom - rc.top, SWP_NOACTIVATE);
+  POINT tl = { 0, 0 };
+  if (!ClientToScreen(gParent, &tl)) return;
+  // hWndInsertAfter = the BrowserWindow: the host goes directly behind it (and into its band, if it is topmost).
+  SetWindowPos(gHost, gParent, tl.x, tl.y, rc.right - rc.left, rc.bottom - rc.top, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
 }
 
 void DetachCore(); // fwd
@@ -263,10 +279,9 @@ LRESULT CALLBACK ParentProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, U
     return DefSubclassProc(hwnd, msg, wParam, lParam);
   }
   LRESULT r = DefSubclassProc(hwnd, msg, wParam, lParam);
-  if (msg == WM_WINDOWPOSCHANGED) {
-    const WINDOWPOS* wp = reinterpret_cast<const WINDOWPOS*>(lParam);
-    if (wp && !(wp->flags & SWP_NOSIZE)) FitHost();
-  }
+  // Moved, sized, raised (a click on it brings it up, and the host must come up behind it), shown, hidden,
+  // minimized or restored.
+  if (msg == WM_WINDOWPOSCHANGED || msg == WM_SHOWWINDOW || msg == WM_ACTIVATE || msg == WM_SIZE) FitHost();
   return r;
 }
 
@@ -469,11 +484,14 @@ Napi::Value AttachTestSurface(const Napi::CallbackInfo& info) {
   }
   RECT rc;
   GetClientRect(parent, &rc);
+  POINT tl = { 0, 0 };
+  ClientToScreen(parent, &tl);
+  // A window of the desktop with no frame and no owner. Made hidden: FitHost() shows it behind the BrowserWindow.
   // WS_DISABLED: no mouse or keyboard for this window or for mpv's window inside it.
   // WS_CLIPCHILDREN: its own (black) background never paints over mpv's window.
-  // No WS_CLIPSIBLINGS: Chromium's windows above are transparent to clipping and must not clip this one.
-  HWND host = CreateWindowExW(WS_EX_NOPARENTNOTIFY, kHostClass, L"", WS_CHILD | WS_VISIBLE | WS_DISABLED | WS_CLIPCHILDREN,
-                              0, 0, rc.right - rc.left, rc.bottom - rc.top, parent, nullptr, SelfModule(), nullptr);
+  // WS_EX_TOOLWINDOW: no button in the taskbar and no place in Alt+Tab. WS_EX_NOACTIVATE: never the active window.
+  HWND host = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, kHostClass, L"", WS_POPUP | WS_DISABLED | WS_CLIPCHILDREN,
+                              tl.x, tl.y, rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, SelfModule(), nullptr);
   if (!host) {
     Napi::Error::New(env, "could not create the video window (Windows error " + std::to_string(GetLastError()) + ")").ThrowAsJavaScriptException();
     return env.Null();
@@ -708,8 +726,9 @@ Napi::Array RectOf(Napi::Env env, HWND hwnd, HWND relativeTo) {
   return a;
 }
 
-// surfaceInfo() — where the video is among the BrowserWindow's child windows. `children` is in z-order,
-// top first, so the host belongs last. Read by the diagnostics overlay and by the Windows smoke test.
+// surfaceInfo() — where the video window is. `hostIsBelow`: it is the next window under the BrowserWindow on the
+// desktop. `children` are the BrowserWindow's own child windows (Chromium's), top first; the host is not one of
+// them. Read by the diagnostics overlay and by the Windows smoke test.
 Napi::Value SurfaceInfo(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   Napi::Object out = Napi::Object::New(env);
@@ -742,7 +761,9 @@ Napi::Value SurfaceInfo(const Napi::CallbackInfo& info) {
   }
   out.Set("children", children);
   if (gHost && IsWindow(gHost)) {
-    out.Set("hostIsBottom", Napi::Boolean::New(env, GetWindow(gHost, GW_HWNDNEXT) == nullptr));
+    out.Set("hostIsBelow", Napi::Boolean::New(env, GetWindow(gParent, GW_HWNDNEXT) == gHost));
+    out.Set("hostVisible", Napi::Boolean::New(env, IsWindowVisible(gHost) != 0));
+    out.Set("hostIsChild", Napi::Boolean::New(env, GetAncestor(gHost, GA_PARENT) == gParent));
     HWND video = GetWindow(gHost, GW_CHILD); // mpv's own window, once mpv has created it
     out.Set("mpvWindow", Napi::Boolean::New(env, video != nullptr));
     if (video) {
