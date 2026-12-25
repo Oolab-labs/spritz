@@ -11,6 +11,10 @@
 // and purely an optimisation — wrapped because a failure here must never stop the app booting.
 try { require('module').enableCompileCache?.(); } catch (e) {}
 
+// Windows: the programs Spritz starts (ffmpeg, ffprobe, yt-dlp) must not each open a console window. Before
+// anything else is loaded, because the modules below keep their own reference to spawn (win-hide-children.js).
+if (process.platform === 'win32') { try { require('./win-hide-children').install(require('child_process')); } catch (e) { console.error('[win-hide-children]', e && e.message); } }
+
 const { app, BrowserWindow, ipcMain, dialog, powerSaveBlocker, Menu, shell, screen, clipboard } = require('electron');
 const { nextInSeries, previousInFolder } = require('./series-next');
 // fs:siblings episode order (natural, case/accent-insensitive). Built once: see the handler.
