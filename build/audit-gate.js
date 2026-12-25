@@ -9,7 +9,7 @@
 // something no longer reported is flagged so the list cannot rot.
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { runTool } = require('./run-tool');
 
 const RANK = { info: 0, low: 1, moderate: 2, high: 3, critical: 4 };
 
@@ -32,7 +32,9 @@ function main() {
   const root = path.join(__dirname, '..');
   const accepted = JSON.parse(fs.readFileSync(path.join(root, '.audit-accepted.json'), 'utf8')).accepted || {};
   let out;
-  try { out = execFileSync('npm', ['audit', '--omit=dev', '--json'], { cwd: root, encoding: 'utf8', maxBuffer: 20e6 }); }
+  // runTool: on Windows npm is a .cmd file and has to be started through the command interpreter. The
+  // arguments are fixed words, so there is nothing in them for it to misread.
+  try { out = runTool('npm', ['audit', '--omit=dev', '--json'], { cwd: root, encoding: 'utf8', maxBuffer: 20e6 }); }
   catch (e) { out = e.stdout; }          // npm audit exits non-zero when it finds anything; the JSON is still on stdout
   const r = evaluate(JSON.parse(out), accepted, new Date());
   r.stale.forEach((s) => console.warn('stale: ' + s));

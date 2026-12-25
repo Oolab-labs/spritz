@@ -59,6 +59,7 @@ See [Acceptable use](#acceptable-use).
 - **macOS 27 or later.** The bundled media libraries are built for the Mac that builds the app, and that is macOS 27; it has not been run on anything older
 - **Apple Silicon (arm64)** — M1 and newer
 - **Intel Macs are not supported** — Spritz is a native arm64 build and won't run under Rosetta
+- **Windows: not yet.** A build for Windows 10 and 11 is being made and none has been published — see [Windows](#windows-experimental-not-released)
 
 ### Casts to
 Any device on the **same local network** (your Mac and the receiver must share the Wi-Fi/LAN):
@@ -263,6 +264,60 @@ On a torrent that is still downloading, subtitles, seeks and track changes only 
 - **Private torrents (since rc.21):** a `.torrent` file flagged private is announced only to the trackers inside it; Spritz's own list of public trackers, the DHT and peer exchange are left out. A **magnet link** carries no private flag, so Spritz cannot tell until the torrent's details arrive, and by then it has also asked its public trackers. Open private torrents from their `.torrent` file. Local network discovery (LSD) stays on for all torrents; it does not leave your network.
 
 Bug reports and PRs welcome.
+
+## Windows (experimental, not released)
+
+**There is no Windows build to download.** Spritz is being ported to Windows 10 and 11 (64-bit Intel/AMD, x64). The work is in this repository, and the project's CI builds an installer from it so that it can be tried. That installer is unsigned, nobody has yet installed it on a PC, and it is not a release. Nothing in this section promises one. Everything else in this README describes the Mac app.
+
+**What is there, by design**
+- Playing files, links and torrents with libmpv, as on the Mac, drawn with Direct3D 11.
+- Casting over Google Cast and DLNA, and to [Spritz Receiver](#spritz-receiver-for-lg-webos), with the same code as on the Mac.
+- A per-user installer (no administrator prompt). It offers Spritz for the video types the Mac app opens, except `.ts`, which on a PC is usually a TypeScript file, and for `.torrent` files. `magnet:` and `spritz:` links are registered by Spritz itself when it starts.
+
+**What has been checked, and how**
+- **The video surface, on a Windows runner** (GitHub's Windows Server 2025 machine, which has no graphics card). There the video addon builds with Visual Studio and loads in Electron, a film plays, and reading the screen shows the film where the window is clear, the window's own controls over the film, and half-clear parts blended. The picture follows the window when it changes size; pause and seek work.
+- **The unit test suite** is run on a Windows runner on every change. It needs neither the addon nor a TV, and at the time of writing it has not yet passed there in full.
+
+The same CI job goes on to build the app and its installer and to check, file by file, that the app holds its programs, the DLLs they load and its licence files. It does not start the installed app. That check was worked out on a package put together from the same pinned Windows programs on another system; on Windows itself it is new.
+
+**What nobody has done yet**
+- **Cast to a real TV from Windows.** Google Cast, DLNA and Spritz Receiver are all untested there.
+- Run the installer, or the installed app, on a PC. Nothing is known about real graphics cards, HDR screens, audio devices or more than one monitor.
+
+**What does not exist on Windows**
+- **AirPlay.** Spritz's AirPlay is macOS's own; Windows has none.
+- **Now Playing and the keyboard's media keys.**
+- **Hardware-accelerated conversion.** When a film has to be converted for a TV, the Mac uses its video hardware (VideoToolbox). On Windows FFmpeg's software encoders do it, which is slower and keeps the processor busy.
+- **A signed installer.** Windows SmartScreen warns about a program it does not know.
+
+**Windows Firewall.** Spritz listens on your network so that a TV can fetch the film from your PC. The first time it starts, Windows Firewall asks whether to allow Spritz on private networks. Allow it. If you refuse, a TV cannot fetch anything and casting fails without saying why; the choice can be changed in **Windows Security → Firewall & network protection → Allow an app through firewall**. (That path is Windows' own; it has not been walked through with Spritz.)
+
+**Build it from source on Windows.** You need Windows 10 or 11 (x64), [Node.js](https://nodejs.org) 22+, Git, and what node-gyp needs to compile the video addon: Visual Studio 2022 or its Build Tools with the *Desktop development with C++* workload, and Python 3.
+
+```sh
+git clone https://github.com/Oolab-labs/spritz.git
+cd spritz
+
+# 1. JS dependencies, without their install scripts (the project's own is written for a Unix shell);
+#    then the two things those scripts would have fetched.
+npm ci --ignore-scripts
+npm rebuild node-datachannel
+node node_modules/electron/install.js
+
+# 2. libmpv, ffmpeg and yt-dlp for Windows: three pinned downloads, each checked against its SHA-256
+#    (build/win-deps.json). They go to vendor\mpv and bin\, which are not in git.
+npm run fetch:win
+
+# 3. The video addon, against the Electron version in package.json.
+npm run rebuild:win
+
+# 4. Run it
+npm start
+```
+
+Steps 1 to 3 are what the CI job runs. Step 4, starting the app itself, is the part nobody has verified on Windows. `npm test` is written for a Unix shell; on Windows use `npm run test:win`. To build the installer, install LG's webOS CLI (`npm i -g @webos-tools/cli`) and run `npm run dist:win`: it packages the TV app, draws the icon, collects the licences, checks the inputs, builds `dist\Spritz-<version>-windows-x64-setup.exe` and checks the result (`build/verify-package-win.js`).
+
+**Licences.** A Windows package bundles other people's builds of libmpv, FFmpeg and yt-dlp, and the licence texts and source that would have to go with them are not all there yet. [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) lists what is missing. Until that is done a Windows build is for testing only: do not pass one on.
 
 ## Requirements
 
