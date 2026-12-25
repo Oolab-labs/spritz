@@ -31,6 +31,7 @@ const { finishedOnTv } = require('./dlna-end'); // a DLNA TV stopping at the end
 const { dlnaStartGate } = require('./dlna-start'); // a mid-film DLNA cast: hold the TV's clock until it reaches the start
 const { dlnaFrozenWatch } = require('./dlna-frozen'); // an LG on its home screen says PLAYING with a frozen clock
 const { isAllowedNavigation } = require('./nav-guard'); // window navigation policy
+const { isLocalPath, sourceFilePath, baseName } = require('./local-path'); // what a file on this computer looks like, Mac or Windows
 
 // Safety net: the main process continuously parses UNTRUSTED LAN input (mDNS/SSDP/DLNA/cast
 // packets). A single malformed packet that throws deep in a 3rd-party parser would otherwise put
@@ -718,7 +719,7 @@ if (!gotLock) {
     find: (file) => credits.find(file, { ffmpeg: FFMPEG, ffprobe: binPath('ffprobe') }),
     fileOf: async (key) => {
       const k = require('../renderer/episode-key').split(key), download = torrent.completeFile(k.src, k.fileIndex);
-      if (download || !k.src.startsWith('/') || /\.torrent$/i.test(k.src)) return download;
+      if (download || !isLocalPath(k.src) || /\.torrent$/i.test(k.src)) return download;
       return await credits.onThisMac(k.src) ? k.src : false;
     }
   });
@@ -989,8 +990,8 @@ if (!gotLock) {
   function dlnaLocalPath(url) {
     const s = String(url || '');
     if (/^https?:\/\//i.test(s)) return null; // torrent proxy or remote stream
-    const p = decodeURIComponent(s.replace(/^file:\/\//, ''));
-    return /^\//.test(p) ? p : null;
+    const p = sourceFilePath(s);
+    return isLocalPath(p) ? p : null;
   }
   const safeFileSize = (p) => { try { return fs.statSync(p).size || 0; } catch (e) { return 0; } };
   // MIME for the DIDL protocolInfo — derived from the served file's extension so the LG knows the
@@ -1075,7 +1076,7 @@ if (!gotLock) {
       // the request sent to OpenSubtitles. In practice the renderer never passes one, so this is
       // shutting a door nobody has walked through — but the channel accepts the argument.
       const want = /^[a-z]{2,3}$/i.test(String(lang || '')) ? String(lang).toLowerCase() : 'eng';
-      const base = String(file).split('/').pop().replace(/\.[^.]+$/, '');
+      const base = baseName(file).replace(/\.[^.]+$/, '');
       const query = base.replace(/[._]+/g, ' ').replace(/[<>&'"]/g, ' ').trim();
       const mem = (n, v) => `<member><name>${n}</name><value><string>${v}</string></value></member>`;
       const struct = (m) => `<value><struct>${m}</struct></value>`;
@@ -1554,8 +1555,8 @@ if (!gotLock) {
     // Local file. MP4/MOV → direct serve (prepareCast). Foreign containers (MKV/AVI/TS/…)
     // → live HLS so embedded subtitles + multi-audio survive the cast (sidecar WebVTT +
     // selectable audio renditions), instead of the subtitle-dropping remux-to-MP4 path.
-    const filePath = decodeURIComponent(s.replace(/^file:\/\//, ''));
-    if (/^\//.test(filePath)) {
+    const filePath = sourceFilePath(s);
+    if (isLocalPath(filePath)) {
       if (/\.(mkv|avi|ts|m2ts|webm|wmv|flv|mpg|mpeg|ogv)$/i.test(filePath)) {
         // Try the SEEKABLE VOD playlist first, and fall back to live HLS when it declines.
         //
@@ -1617,9 +1618,9 @@ if (!gotLock) {
     const s = String(url || '');
     if (/^https:\/\//i.test(s)) return cb(lan.avCompatible(s) ? s : null, { subs: [], audioTracks: [], dur: 0, isMkv: false });
     const tor = isTorrentSource(s);
-    const filePath = decodeURIComponent(s.replace(/^file:\/\//, ''));
+    const filePath = sourceFilePath(s);
     const input = tor ? s : filePath;
-    if (!tor && !/^\//.test(filePath)) return cb(null);
+    if (!tor && !isLocalPath(filePath)) return cb(null);
     const serve = () => {
       lan.serveMkv(input, { caps, extraSubs: externalSubs, audioTrack, startSec }, (u, sideloadSubs, audioTracks, aTrack, dur, menuSubs, sent, direct) => {
         if (!u) return cb(null);
@@ -1651,8 +1652,8 @@ if (!gotLock) {
       // connects and seeks. (Local files already go through our own range-served /file/ endpoint.)
       return lan.serveDlna(s, dlnaContentType(s), cb);
     }
-    const filePath = decodeURIComponent(s.replace(/^file:\/\//, ''));
-    if (/^\//.test(filePath)) return lan.serve(filePath, cb); // serve the original file untouched (native quality)
+    const filePath = sourceFilePath(s);
+    if (isLocalPath(filePath)) return lan.serve(filePath, cb); // serve the original file untouched (native quality)
     cb(null);
   }
 
@@ -2344,7 +2345,7 @@ if (!gotLock) {
       const txt = readTextCapped(p, 4 * 1024 * 1024);
       if (txt === null) return null;
       const dir = path.dirname(p);
-      const resolve = (e) => /^(https?|magnet|spritz):/i.test(e) ? e : (e.startsWith('/') ? e : path.join(dir, e));
+      const resolve = (e) => /^(https?|magnet|spritz):/i.test(e) ? e : (isLocalPath(e) ? e : path.join(dir, e));
       const out = [];
       if (/\.pls$/i.test(p)) {
         const files = {}, titles = {};
@@ -2466,7 +2467,9 @@ if (!gotLock) {
       mpvAddon.command('loadfile', url, 'replace', '-1', loadOpts());
       mpvLastUrl = url;
       if (mainWindow && url) {
-        const base = decodeURIComponent(String(url).split('/').pop().split('?')[0] || '');
+        // A Windows path's last part is its file name as it is: "\\" separates, and nothing in it is percent-encoded.
+        const base = process.platform === 'win32' && isLocalPath(url) ? baseName(url)
+          : decodeURIComponent(String(url).split('/').pop().split('?')[0] || '');
         if (base) { mainWindow.setTitle(base); lastCastTitle = base; }
       }
       // AirPlay-castable for https, torrent (via LAN IP), or local files (via LAN server).

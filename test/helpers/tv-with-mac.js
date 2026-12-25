@@ -38,7 +38,7 @@ function mainProcess({ lan, storePath, now, offer, toWindow, seekable }) {
     slice('  function playToReceiver(', '  function switchReceiverAudio(') + slice('  function startReceivers() {', '  app.whenReady()') +
     slice('  function endCastsForNewSource(', '\n  // ---- player control input') + slice("  ipcMain.on('player:load'", "  ipcMain.on('player:setProperty'") +
     slice("  ipcMain.on('player:command'", "  ipcMain.handle('player:stat'") + '\nstartReceivers();', ctx);
-  vm.runInNewContext(read('src/preload/preload.js'), { require: () => ({ webUtils: {}, contextBridge: { exposeInMainWorld: (_, api) => Object.assign(bridge, api) },
+  vm.runInNewContext(read('src/preload/preload.js'), { process: { platform: 'darwin' }, require: () => ({ webUtils: {}, contextBridge: { exposeInMainWorld: (_, api) => Object.assign(bridge, api) },
     ipcRenderer: { on() {}, send: (name, a) => { if (on[name]) on[name](null, a); }, invoke: async (name, a) => (on[name] ? on[name](null, a) : undefined) } }) });
   return { ctx, bridge };
 }

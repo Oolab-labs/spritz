@@ -6,7 +6,11 @@
 const fs = require('fs');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
+const { isLocalPath } = require('./local-path');
 
+// Decoding on the GPU where there is one: VideoToolbox on the Mac; on Windows whichever ffmpeg finds (it falls back
+// to the CPU by itself when none will do).
+const HWACCEL = process.platform === 'win32' ? 'auto' : 'videotoolbox';
 const MIN_FILM_SEC = 300;       // shorter than this is a clip
 const READ_SEC = 720;           // how much of the end is looked at: longer than nearly all credits
 const TAIL_SEC = 20, GAP_SEC = 60; // a silence that can hold credits: at the very end; before a late line or a last scene
@@ -51,7 +55,7 @@ function run(bin, args, timeout) {
 // Seconds into the file of the first cut to black in [from, from + len], or null. Stops at the first one.
 function firstBlack(ffmpeg, file, from, len) {
   return new Promise((resolve) => {
-    const ff = gently(spawn(ffmpeg, ['-hide_banner', '-nostats', '-nostdin', '-threads', '2', '-hwaccel', 'videotoolbox', '-ss', String(from), '-t', String(len), '-i', file,
+    const ff = gently(spawn(ffmpeg, ['-hide_banner', '-nostats', '-nostdin', '-threads', '2', '-hwaccel', HWACCEL, '-ss', String(from), '-t', String(len), '-i', file,
       '-map', '0:v:0', '-vf', 'scale=320:-2,blackdetect=d=0.4:pic_th=0.97:pix_th=0.03', '-f', 'null', '-'], { stdio: ['ignore', 'ignore', 'pipe'] }));
     let tail = '';
     const done = (v) => { clearTimeout(timer); try { ff.kill('SIGKILL'); } catch (e) {} resolve(v); };
@@ -68,7 +72,7 @@ function firstBlack(ffmpeg, file, from, len) {
 
 // { at, dur } in seconds, or null.
 async function find(file, { ffmpeg, ffprobe }) {
-  if (typeof file !== 'string' || !file.startsWith('/')) return null; // a path, never something ffmpeg would open another way
+  if (!isLocalPath(file)) return null; // a path, never something ffmpeg would open another way
   try {
     const info = JSON.parse(await run(ffprobe, ['-v', 'error', '-show_entries',
       'format=duration:stream=index,codec_type:stream_tags=title:stream_disposition=forced,hearing_impaired', '-of', 'json', file], 10000));
@@ -103,8 +107,23 @@ function onLocalDrive(file, mounts) {
   }
   return !!best && /(^|, )local(,|$)/.test(best[2]);
 }
+// Windows has no mount table to read. A share (\\server\...) is a network drive by its spelling; a drive letter is
+// one when `net use` lists it as mapped to a share. Anything else is this computer's own.
+function onLocalDriveWindows(file, netUse) {
+  if (/^\\\\/.test(file)) return false;
+  const drive = /^([A-Za-z]):/.exec(file);
+  if (!drive) return false;
+  return !new RegExp('(^|\\s)' + drive[1] + ':\\s+\\\\\\\\', 'im').test(String(netUse || ''));
+}
 async function onThisMac(file) {
-  if (typeof file !== 'string' || !file.startsWith('/')) return false;
+  if (!isLocalPath(file)) return false;
+  if (process.platform === 'win32') {
+    // Listing mapped drives touches no disk, so a dropped share cannot hang it. If it cannot be asked, a
+    // drive letter is taken as this computer's own.
+    let mapped = '';
+    try { mapped = await run('net', ['use'], 3000); } catch (e) { /* no answer: see above */ }
+    return onLocalDriveWindows(file, mapped);
+  }
   try {
     const mounts = await run('/sbin/mount', [], 3000);
     // The path as given first: a dropped network drive must not be touched. Then where it really is, past any link.
@@ -138,4 +157,4 @@ function createWatcher({ known, fileOf, find: look, found, log, now = Date.now }
   };
 }
 
-module.exports = { find, dialogueEnd, onLocalDrive, onThisMac, createWatcher };
+module.exports = { find, dialogueEnd, onLocalDrive, onLocalDriveWindows, onThisMac, createWatcher };

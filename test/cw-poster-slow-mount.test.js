@@ -26,7 +26,7 @@ test('Continue Watching shows a slow card but does not ask main for its poster',
   const cards = [], posters = [];
   const element = () => ({ style: {}, isConnected: true, classList: { add() {}, remove() {} }, setAttribute(k, v) { if (k === 'aria-label') cards.push(v); },
     appendChild() {}, addEventListener() {}, replaceChild() {} });
-  const ctx = { SpritzEpisodeKey: require('../src/renderer/episode-key'), continueWatching: element(), cwRow: element(), titleFromSrc: (s) => s,
+  const ctx = { SpritzEpisodeKey: require('../src/renderer/episode-key'), SpritzLocalPath: require('../src/renderer/local-path'), PLATFORM: '', continueWatching: element(), cwRow: element(), titleFromSrc: (s) => s,
     routeSource() {}, document: { createElement: element },
     soda: { history: { recents: async () => [
       { src: '/Volumes/nas/slow.mkv', title: 'Slow', pos: 60, dur: 600, slow: true },

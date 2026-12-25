@@ -13,7 +13,7 @@ const PACK = 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Sh
 
 function fixture(opts = {}) {
   const store = Object.assign({}, opts.store);
-  const ctx = { sourceIntent: 1, playbackTargetIntent: 1, currentLocalPath: opts.currentLocalPath || null,
+  const ctx = { SpritzLocalPath: require('../src/renderer/local-path'), PLATFORM: '', sourceIntent: 1, playbackTargetIntent: 1, currentLocalPath: opts.currentLocalPath || null,
     currentKey: opts.currentKey || null, SpritzEpisodeKey, engine: opts.engine || 'receiver', st: {},
     soda: { prefs: { get: async (k) => store[k] || null, save: (k, p) => { store[k] = Object.assign({}, store[k], p); } },
       player: { setProperty: () => {} } } };

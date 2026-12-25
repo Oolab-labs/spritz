@@ -6,6 +6,9 @@
 // through window.soda.player.* (→ IPC → main → addon).
 
 const $ = (sel, root = document) => root.querySelector(sel);
+// Where the app is running: 'darwin' or 'win32', from the preload. It decides what a local path looks like
+// (local-path.js). Anything else, or nothing, is treated as the Mac.
+const PLATFORM = typeof soda.platform === 'string' ? soda.platform : '';
 
 function toPlayerTime(s) {
   if (!isFinite(s) || s < 0) s = 0;
@@ -549,6 +552,8 @@ function titleFromSrc(s) {
   try {
     if (/^magnet:/i.test(s)) { const m = s.match(/dn=([^&]+)/i); return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : 'Torrent'; }
     if (/^https?:\/\//i.test(s)) { const u = new URL(s); return (decodeURIComponent(u.pathname.split('/').pop() || '') || u.hostname).replace(/\.[^.]+$/, ''); }
+    // A Windows path: its last part, as it is. ("\\" separates there, and a file's name is not percent-encoded.)
+    if (PLATFORM === 'win32' && SpritzLocalPath.isLocalPath(s, PLATFORM)) return SpritzLocalPath.baseName(s, PLATFORM).replace(/\.[^.]+$/, '');
     return decodeURIComponent(s.split('/').pop() || s).replace(/\.[^.]+$/, '');
   } catch (e) { return ''; }
 }
@@ -1048,7 +1053,7 @@ function onTrackList(tracks) {
 // stream has no show to group by, so it keeps no memory.
 function showKeyOf() {
   if (!currentLocalPath) { const ep = SpritzEpisodeKey.split(currentKey); return ep.fileIndex !== null ? ep.src : null; }
-  const i = currentLocalPath.lastIndexOf('/');
+  const i = SpritzLocalPath.lastSeparator(currentLocalPath, PLATFORM);
   return i > 0 ? currentLocalPath.slice(0, i) : null;
 }
 let prefAppliedFor = null; // owned preference lookup and per-kind reconciliation
@@ -1453,7 +1458,7 @@ async function renderContinueWatching() {
     cwRow.appendChild(card);
     // A slow entry's file check did not answer (stale network mount, sleeping disk); its poster request would stat
     // it synchronously on main and freeze the app, so it keeps the glyph.
-    if (/^\//.test(e.src) && !e.slow) posterQueue = posterQueue.then(async () => {
+    if (SpritzLocalPath.isLocalPath(e.src, PLATFORM) && !e.slow) posterQueue = posterQueue.then(async () => {
       if (revision !== continueWatchingRevision || !card.isConnected) return;
       const url = await soda.thumbAt(e.src, Math.max(1, e.pos), 'poster'); // poster = frame at resume point
       if (!url || revision !== continueWatchingRevision || !card.isConnected) return;
@@ -1655,7 +1660,7 @@ function routeSource(src, fromQueue, opts) {
   // nextTarget/playPrev took the torrent branch, selectFile went to the torrent cancelled above, and the spinner
   // never stopped while the queue never moved on.
   if (!isTorrentSrc(s)) { torrentQueue = []; torrentIdx = -1; }
-  currentLocalPath = /^\//.test(s) ? s : null; // folder auto-next only for local files
+  currentLocalPath = SpritzLocalPath.isLocalPath(s, PLATFORM) ? s : null; // folder auto-next only for local files
   currentKey = s; currentTitle = titleFromSrc(s); lastSaveT = 0; resumeReady = false; filmOpening = true; resumeFloor = 0; lastRemotePos = lastRemoteDur = 0; // key resume/history by original source
   // A Continue Watching card resumes without asking; for an episode of a pack, that episode's own key.
   const cardFile = opts && Number.isInteger(opts.fileIndex) ? opts.fileIndex : null;
@@ -2345,7 +2350,7 @@ async function episodeList() {
     return { names: q.map((f) => f.name), now: torrentIdx, go: (i) => { showSpinner(); selectTorrentFile(q[i].index); } };
   }
   const q = queueEpisodes();
-  if (q) return { names: q.srcs.map((s) => String(s).split('/').pop()), now: q.now, go: q.go };
+  if (q) return { names: q.srcs.map((s) => SpritzLocalPath.baseName(String(s), PLATFORM)), now: q.now, go: q.go };
   if (!currentLocalPath) return null;
   const info = await soda.fsSiblings(currentLocalPath).catch(() => null);
   if (!info || !Array.isArray(info.files) || info.files.length < 2 || !(info.index >= 0)) return null;

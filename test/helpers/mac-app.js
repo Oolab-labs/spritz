@@ -133,12 +133,13 @@ async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks =
   await beat();
 
   let api = null;
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'src/preload/preload.js'), 'utf8'), { require: () => ({ webUtils: {}, contextBridge: { exposeInMainWorld: (_n, a) => { api = a; } }, ipcRenderer: {
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'src/preload/preload.js'), 'utf8'), { process: { platform: 'darwin' }, require: () => ({ webUtils: {}, contextBridge: { exposeInMainWorld: (_n, a) => { api = a; } }, ipcRenderer: {
     send: (n, p) => { const c = clone(p); setImmediate(() => { if (on[n]) on[n]({}, c); }); },
     invoke: (n, p) => { const c = clone(p); return new Promise((done) => setImmediate(done)).then(() => handle[n] ? handle[n]({}, c) : undefined).then(clone); },
     on: (n, h) => (listeners[n] = listeners[n] || []).push(h), removeListener() {} } }) });
   const answers = {}, hears = [];
-  (function walk(o, at) { for (const [k, v] of Object.entries(o)) { if (typeof v !== 'function') walk(v, at + k + '.'); else if (/^on[A-Z]/.test(k)) hears.push([at + k, v]); else answers[at + k] = v; } })(api, '');
+  // Functions are what the window may call; an object holds more of them. Anything else on the bridge (platform, a string) is a plain value.
+  (function walk(o, at) { for (const [k, v] of Object.entries(o)) { if (v && typeof v === 'object') walk(v, at + k + '.'); else if (typeof v !== 'function') continue; else if (/^on[A-Z]/.test(k)) hears.push([at + k, v]); else answers[at + k] = v; } })(api, '');
   const m = macWindow(answers);
   for (const [name, listen] of hears) listen((p) => { m.emit(name, p); });
 

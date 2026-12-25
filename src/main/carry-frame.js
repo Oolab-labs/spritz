@@ -2,6 +2,7 @@
 // "You stopped here" on the TV: one small frame from the spot, for the card (mockup next/tv-next.html `carryon`).
 // Grabbed by ffmpeg from a LOCAL file only and sent inside the offer as a JPEG data URL, so the TV fetches nothing
 // and no new address is served. Any failure (no ffmpeg, a slow disk, not a JPEG, too large) is just no frame.
+const { isLocalPath } = require('./local-path');
 const MAX_BYTES = 48 * 1024;          // a 360-wide JPEG is ~15-30 KB
 const TIMEOUT_MS = 8000;
 const FRAME_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
@@ -9,7 +10,7 @@ const MAX_URL = 'data:image/jpeg;base64,'.length + Math.ceil(MAX_BYTES / 3) * 4;
 
 function grab(file, time, { spawn, ffmpeg, timeoutMs = TIMEOUT_MS } = {}) {
   return new Promise((resolve) => {
-    if (typeof file !== 'string' || !file.startsWith('/') || !Number.isFinite(time) || time < 0 || !spawn || !ffmpeg) return resolve(null);
+    if (!isLocalPath(file) || !Number.isFinite(time) || time < 0 || !spawn || !ffmpeg) return resolve(null);
     let ff;
     try {
       ff = spawn(ffmpeg, ['-ss', String(Math.floor(time)), '-i', file, '-frames:v', '1',

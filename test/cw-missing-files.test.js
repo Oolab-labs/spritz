@@ -36,7 +36,7 @@ test('Continue Watching leaves out entries whose file is missing', async () => {
   const cards = [];
   const element = () => ({ style: {}, isConnected: true, classList: { add() {}, remove() {} }, setAttribute(k, v) { if (k === 'aria-label') cards.push(v); },
     appendChild() {}, addEventListener() {}, replaceChild() {} });
-  const ctx = { SpritzEpisodeKey: require('../src/renderer/episode-key'), continueWatching: element(), cwRow: element(), titleFromSrc: (s) => s,
+  const ctx = { SpritzEpisodeKey: require('../src/renderer/episode-key'), SpritzLocalPath: require('../src/renderer/local-path'), PLATFORM: '', continueWatching: element(), cwRow: element(), titleFromSrc: (s) => s,
     routeSource() {}, document: { createElement: element },
     soda: { history: { recents: async () => [
       { src: '/gone.mp4', title: 'Gone', pos: 60, dur: 600, missing: true },

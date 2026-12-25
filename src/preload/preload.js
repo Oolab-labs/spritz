@@ -6,6 +6,9 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron'); // all available to a sandboxed preload
 
 contextBridge.exposeInMainWorld('soda', {
+  // 'darwin' or 'win32'. The page has no `process`: it needs this to know what a local path looks like here
+  // (local-path.js) and which of the Mac-only routes (AirPlay) exist.
+  platform: process.platform,
   player: {
     // url = absolute path or http(s) URL; opts.referer = optional Referer for hotlink-protected links
     load: (url, opts) => ipcRenderer.send('player:load', { url, referer: opts && opts.referer, forReceiver: opts && opts.forReceiver }), // forReceiver: the TV it goes on to
