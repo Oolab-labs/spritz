@@ -129,7 +129,7 @@ file in a signed bundle invalidates the ad hoc signature, so re-sign afterwards 
 
 ## 4. npm packages bundled in the app
 
-198 packages (the production dependency tree at 2.0.0-rc.21, from `package-lock.json`), all under permissive,
+198 packages (the production dependency tree at 2.0.0-rc.22, from `package-lock.json`), all under permissive,
 GPL-3.0-compatible licences. Their full texts are in `Contents/Resources/licenses/npm-licenses.txt`.
 
 | Licence | Packages |

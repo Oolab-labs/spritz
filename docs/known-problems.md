@@ -4,7 +4,7 @@
 
 ## Found while testing rc.21
 
-Each is explained in full in the [release notes](../RELEASE-NOTES-v2.0.0-rc.21.md#known-problems-more-in-the-readme).
+Each is explained in full in the [release notes of rc.21](https://github.com/Oolab-labs/spritz/releases/tag/v2.0.0-rc.21).
 
 - **Pick a TV only once the new film plays on the Mac.** On Google Cast, DLNA and AirPlay, a TV picked while a film is still opening can get the film that was open before.
 - **An episode you had already begun starts at 0:00** when the show moves on to it on Google Cast, DLNA or AirPlay, and the place you had is overwritten.
