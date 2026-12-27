@@ -96,7 +96,7 @@ echo "--- skipped here:"; grep -E '^ *ok .*# SKIP' "$OUT/mine.tap" | sed -E 's/^
 No test here plays a film on a TV, hears sound or sees the picture. If the change touches any of these, list it for the
 person as "not tried", with the exact steps to try:
 
-- Any route to a real TV. First make sure the TV is awake: README, "Testing casting on a real TV".
+- Any route to a real TV. First make sure the TV is awake: `docs/building.md`, "Testing casting on a real TV".
 - Sound, HDR, hardware decoding, picture quality.
 - The TV app. `git add` any new file first, or it is left out of the package. Then `npm run package:receiver`, install
   it on the TV, **close the app there** and open it again: a running app keeps the old code. The exact commands are at

@@ -1,7 +1,7 @@
 # Spritz
 
 A video player for the Mac (Electron, with libmpv drawing the film) that sends films to TVs over AirPlay, Google Cast,
-DLNA and Spritz Receiver, its own app for LG webOS TVs. `README.md` says how to build and run it. `RECEIVER-ARCH.md` is a
+DLNA and Spritz Receiver, its own app for LG webOS TVs. `docs/building.md` says how to build and run it. `RECEIVER-ARCH.md` is a
 dated design record of the TV app: good for the reasons, but the message list and limits are in
 `src/main/receiver-protocol.js`, and the code wins.
 
@@ -20,7 +20,7 @@ dated design record of the TV app: good for the reasons, but the message list an
 - `npm ci --ignore-scripts && npm rebuild node-datachannel`: enough to lint and test, as CI does.
 - `npm run lint`: errors fail CI, warnings do not.
 - `npm test`: the whole suite. One file: `node --test test/<name>.test.js`.
-- `npm start`: runs the app. Needs a Mac with the addons built (README, "Build & run from source").
+- `npm start`: runs the app. Needs a Mac with the addons built (`docs/building.md`, "Build & run from source").
 
 ## Things that catch people out
 

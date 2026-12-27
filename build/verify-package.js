@@ -85,7 +85,7 @@ function verify(app) {
     if (!/\.(node|dylib)$/.test(f) && !REQUIRED_BINS.includes(base(f))) continue;
     const leaks = homebrewRefs(f);
     if (leaks.length) {
-      problems.push({ what: `${path.relative(app, f)} links ${path.basename(leaks[0])} from Homebrew`, fix: './build/bundle-dylibs.sh — see README' });
+      problems.push({ what: `${path.relative(app, f)} links ${path.basename(leaks[0])} from Homebrew`, fix: './build/bundle-dylibs.sh — see docs/building.md' });
     }
   }
 
@@ -104,7 +104,7 @@ function verify(app) {
         problems.push({
           what: `${newer.length} bundled binar${newer.length === 1 ? 'y is' : 'ies are'} built for a newer macOS than the app declares (${declared}): ` +
             newer.slice(0, 4).map((n) => `${path.basename(n.file)} needs ${n.minos}`).join(', ') + (newer.length > 4 ? ', …' : ''),
-          fix: 'raise build.mac.minimumSystemVersion (and what the README, site and notes promise), or rebuild those libraries for an older target'
+          fix: 'raise build.mac.minimumSystemVersion (and what the README, docs/, site and notes promise), or rebuild those libraries for an older target'
         });
       }
     }

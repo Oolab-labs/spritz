@@ -270,7 +270,7 @@ jobs:
   #
   # Then it makes what a person would install: the unpacked app, checked file by file
   # (build/verify-package-win.js, for the reason `package` exists), and the installer, kept as an artifact
-  # so that it can be tried on a PC. Nobody has done that yet, and nothing here starts the packaged app.
+  # so that it can be tried on a PC. docs/windows.md says what has been checked.
   windows-package:
     if: ${{ inputs.only == '' || inputs.only == 'all' || inputs.only == 'windows' || inputs.only == 'windows-package' }}
     # This image and no other: Windows Server 2025 with Visual Studio 2026, the one the addon and the smoke
