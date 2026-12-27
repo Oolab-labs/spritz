@@ -49,11 +49,12 @@ function element(tag) {
 }
 
 // Pick a device from the real cast menu and return the delay the watchdog was armed with.
-function pick(device, { fourK = false, local = false, dlnaTwin = false } = {}) {
+// `again`: what the person does after the first pick, on the same page. The last pick's watchdog and route are returned.
+function pick(device, { fourK = false, local = false, dlnaTwin = false, again = [] } = {}) {
   const timers = new Map();
   let nextId = 1;
   const castList = element('ul');
-  const loads = [];
+  const loads = [], said = [];
   const ctx = {
     castList, receiverTargets: [], allDevices: () => [device], pickerShown: false,
     castDiscovery: { phase: 'done' }, dlnaDiscovery: { phase: 'done' },
@@ -61,22 +62,30 @@ function pick(device, { fourK = false, local = false, dlnaTwin = false } = {}) {
     spinner: { classList: { add() {}, remove() {} } },
     setTimeout: (fn, ms) => { const id = nextId++; timers.set(id, ms); return id; },
     clearTimeout: (id) => { timers.delete(id); },
-    toast() {}, closeMenus() {}, leaveReceiverForCast() {}, lastCastAttempt: null,
-    dlnaRefForHost: () => (dlnaTwin ? 'dlna-ref' : null), is4kSource: () => fourK, currentLocalPath: local ? '/m.mkv' : null,
+    toast: (m) => said.push(m), closeMenus() {}, leaveReceiverForCast() {}, lastCastAttempt: null,
+    URL, dlnaDevices: dlnaTwin ? [{ name: 'LG', location: 'http://10.0.0.5:1400/desc.xml' }] : [], is4kSource: () => fourK, currentLocalPath: local ? '/m.mkv' : null,
     soda: { dlna: { load: () => loads.push('dlna') }, cast: { load: () => loads.push('cast') } },
   };
   vm.createContext(withCastIcons(ctx));
   vm.runInContext(
     slice('const CAST_WATCHDOG_MS', 'const hideSpinner = ') +
     slice('const showSpinner = ', '\n// Cast/DLNA handoff watchdog') +
+    slice('const dlnaHostOf = ', '\n// ---- Spritz Receivers') +
     slice('function renderCastMenu() {', '\n// A line under each track menu') +
     '\nrenderCastMenu();', ctx);
   const li = castList.children.find((c) => c.listeners.click);
   assert.ok(li, 'no clickable device row');
   li.listeners.click();
+  for (const step of again) {
+    timers.clear();
+    if (step.film) ctx.currentLocalPath = step.film;
+    if (step.pick) { ctx.allDevices = () => [step.pick]; castList.children.length = 0; vm.runInContext('renderCastMenu()', ctx); castList.children.find((c) => c.listeners.click).listeners.click(); }
+    if (step.dlna) vm.runInContext(`loadOverDlna(${JSON.stringify(step.dlna)})`, ctx);
+  }
+  if (again.length && !again.at(-1).pick) return { loads };
   const armed = [...timers.values()];
   assert.equal(armed.length, 1, 'exactly one watchdog should be armed');
-  return { ms: armed[0], route: loads[0] };
+  return { ms: armed[0], route: loads.at(-1), loads, said };
 }
 
 test('main worst cases read from the source (sanity)', () => {
@@ -100,4 +109,35 @@ test('a Chromecast pick outlasts main’s worst-case connect, wake and retry', (
   const r = pick({ kind: 'cast', name: 'LG', ref: 'h', host: '10.0.0.5' });
   assert.equal(r.route, 'cast');
   assert.ok(r.ms > castWorstCaseMs() + 10000, `watchdog ${r.ms} ms fires before main’s cast connect can (${castWorstCaseMs()} ms)`);
+});
+
+// A TV may refuse a film over DLNA (some do with Dolby Vision) or leave out its image-based subtitles. Google Cast was the
+// way round that, and every pick of it on a TV that offers both was sent over DLNA again.
+const CAST = { kind: 'chromecast', name: 'LG', ref: '10.0.0.5', host: '10.0.0.5' };
+const DLNA = { kind: 'dlna', name: 'LG', ref: 'http://10.0.0.5:1400/desc.xml', host: '10.0.0.5' };
+const FOURK = { fourK: true, local: true, dlnaTwin: true };
+
+test('a 4K file: Google Cast picked again after DLNA has had it goes to Google Cast', () => {
+  const r = pick(CAST, { ...FOURK, again: [{ pick: CAST }] });
+  assert.deepEqual(r.loads, ['dlna', 'cast']);
+  assert.ok(r.said.some((m) => /pick it again/.test(m)), 'the first pick says how to get Google Cast');
+  assert.ok(r.ms < 70000, 'with the watchdog for Google Cast');
+});
+
+test('a 4K file sent over DLNA by its own row: Google Cast picked next goes to Google Cast', () => {
+  assert.deepEqual(pick(DLNA, { ...FOURK, again: [{ pick: CAST }] }).loads, ['dlna', 'cast']);
+});
+
+test('it stays Google Cast however often it is picked, until DLNA is chosen for another film', () => {
+  assert.deepEqual(pick(CAST, { ...FOURK, again: [{ pick: CAST }, { pick: CAST }] }).loads, ['dlna', 'cast', 'cast']);
+  assert.deepEqual(pick(CAST, { ...FOURK, again: [{ film: '/other.mkv', pick: CAST }] }).loads, ['dlna', 'dlna']);
+});
+
+test('what DLNA did on one TV says nothing about another', () => {
+  const bedroom = { kind: 'dlna', name: 'Bedroom', ref: 'http://10.0.0.9:1400/desc.xml', host: '10.0.0.9' };
+  assert.deepEqual(pick(bedroom, { ...FOURK, again: [{ pick: CAST }] }).loads, ['dlna', 'dlna']);
+});
+
+test('an episode the TV got over DLNA by itself counts too', () => {
+  assert.deepEqual(pick(DLNA, { ...FOURK, again: [{ film: '/e2.mkv', dlna: DLNA.ref }, { pick: CAST }] }).loads, ['dlna', 'dlna', 'cast']);
 });

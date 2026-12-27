@@ -63,7 +63,7 @@ These have not passed a hardware test, so treat them as unproven:
 - **DLNA is the reliable 4K path** — the original file is streamed untouched and the TV decodes it natively (4K HEVC / HDR10 / HDR10+).
 - **Chromecast** does native 4K HEVC + HDR10 on capable TVs.
 - **AirPlay is 1080p H.264 / SDR only** — 4K/HDR is converted down. HDR is now properly tone-mapped rather than simply flattened (the bundled ffmpeg is built with `zscale`/`tonemap`), but DLNA remains the better route for 4K HDR because it re-encodes nothing at all.
-- **Dolby Vision:** DLNA sends the Dolby Vision layer untouched, and some strict DLNA TVs reject such files ("file cannot be recognized"); use Google Cast for those, which plays the HDR10 base layer. A 4K file on your Mac goes over DLNA even then, if the TV offers it, so for that only AirPlay is left. AirPlay converts Dolby Vision to SDR.
+- **Dolby Vision:** DLNA sends the Dolby Vision layer untouched, and some strict DLNA TVs reject such files ("file cannot be recognized"); use Google Cast for those, which plays the HDR10 base layer. In 2.0.0-rc.21 and older, a 4K file on your Mac goes over DLNA even then, if the TV offers it, so for that only AirPlay is left; later versions use Google Cast once DLNA has been tried. AirPlay converts Dolby Vision to SDR.
 
 ## Audio and subtitle switching
 
