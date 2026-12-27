@@ -41,9 +41,10 @@ If more than one line fits, use the first.
 While the [Spritz TV app](lg-tv-app.md) is open on a TV, that TV comes first in the list; when the app is closed, its row is dimmed and says
 *offline*. **AirPlay** is one row and opens the Mac's own list of devices.
 
-**4K films stored on your Mac always go over DLNA if the TV offers it**, even when you pick Google Cast, because that keeps the full
-picture. So for such a film, Google Cast does not get round Dolby Vision or image-based subtitles. Use the TV's own subtitle menu,
-or try **AirPlay**, which plays in 1080p without HDR and without image-based subtitles.
+**A 4K film stored on your Mac goes over DLNA first if the TV offers it**, even when you pick Google Cast, because that keeps the full
+picture. If the TV refuses it or you miss the subtitles, pick **Google Cast** again: the second time, Spritz uses it. In 2.0.0-rc.21 and
+older the second pick goes over DLNA too. There, use the TV's own subtitle menu, or try **AirPlay**, which plays in 1080p without HDR and
+without image-based subtitles.
 
 ### Which way is which
 

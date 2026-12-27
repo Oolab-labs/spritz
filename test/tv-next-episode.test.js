@@ -32,7 +32,8 @@ function handlers(next) {
       dlna: { onEvent: (fn) => { on.dlna = fn; }, load: (r) => calls.push('dlna ' + r) },
       airplay: { onEvent: (fn) => { on.airplay = fn; }, rejoin: () => calls.push('rejoin') } } };
   vm.createContext(withTvRequest(withCastIcons(ctx)));
-  vm.runInContext(slice('let advanceWaits = null;', 'castStop.addEventListener') + slice('soda.dlna.onEvent((ev) => {', "window.addEventListener('resize', repositionPicker);"), ctx);
+  ctx.URL = URL; ctx.currentLocalPath = '/Show/Show.S01E02.mp4';
+  vm.runInContext(slice('const dlnaHostOf = ', '\n// ---- Spritz Receivers') + slice('let advanceWaits = null;', 'castStop.addEventListener') + slice('soda.dlna.onEvent((ev) => {', "window.addEventListener('resize', repositionPicker);"), ctx);
   const fire = (kind, ev, engine) => { if (engine) ctx.engine = engine; calls.length = 0; on[kind](ev); return calls.slice(); };
   return { ctx, calls, fire };
 }

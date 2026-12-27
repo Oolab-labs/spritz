@@ -2008,7 +2008,7 @@ let advanceWaits = null; // the next film is on its way to the TV that finished 
 function castAdvance() {
   advanceWaits = null;
   if (castAdvanceHost) { const h = castAdvanceHost; castAdvanceHost = null; showSpinner(); soda.cast.load(h); }
-  if (dlnaAdvanceRef) { const r = dlnaAdvanceRef; dlnaAdvanceRef = null; showSpinner(); soda.dlna.load(r); }
+  if (dlnaAdvanceRef) { const r = dlnaAdvanceRef; dlnaAdvanceRef = null; showSpinner(); loadOverDlna(r); }
   if (airplayAdvance) { airplayAdvance = false; soda.airplay.rejoin(); }
 }
 soda.airplay.onEvent((ev) => {
@@ -2153,10 +2153,17 @@ function paintCastButton() {
 // 4K source? (mpv reports the decoded size; 2160/3840 ≫ 1080p so a midpoint threshold is safe.)
 function is4kSource() { return st.vh >= 1500 || st.vw >= 2600; }
 // The DLNA endpoint for the SAME TV as a Chromecast host, if discovered (so we can prefer it).
+const dlnaHostOf = (ref) => { try { return new URL(ref).hostname; } catch (e) { return null; } };
 function dlnaRefForHost(host) {
-  const d = dlnaDevices.find((x) => { try { return new URL(x.location).hostname === host; } catch (e) { return false; } });
+  const d = dlnaDevices.find((x) => dlnaHostOf(x.location) === host);
   return d ? d.location : null;
 }
+// The film last sent over DLNA, and to which TV. A 4K file goes there even when Google Cast is picked, but only once:
+// whoever picks Google Cast after that has seen what DLNA did with this film (refused it, as some TVs do with Dolby
+// Vision, or left out its image-based subtitles), and sending it the same way again would leave no way to Google Cast.
+let dlnaTried = null; // { film: its path, host }
+function loadOverDlna(ref) { dlnaTried = { film: currentLocalPath, host: dlnaHostOf(ref) }; soda.dlna.load(ref); }
+const triedOverDlna = (host) => !!dlnaTried && dlnaTried.film === currentLocalPath && dlnaTried.host === host;
 // ---- Spritz Receivers --------------------------------------------------------------------------
 //
 // A receiver is another row in the same cast menu: to the viewer, choosing the LG in the living room
@@ -2883,15 +2890,16 @@ function renderCastMenu() {
     if (d.tooltip) li.title = d.tooltip;
     li.addEventListener('click', () => {
       closeMenus(); leaveReceiverForCast(); showSpinner(); armCastWatchdog(d.name);
-      if (d.kind === 'dlna') { armCastWatchdog(d.name, DLNA_WATCHDOG_MS); soda.dlna.load(d.ref); return; }
+      if (d.kind === 'dlna') { armCastWatchdog(d.name, DLNA_WATCHDOG_MS); loadOverDlna(d.ref); return; }
       lastCastAttempt = { name: d.name, host: d.host, hasDlna: !!dlnaRefForHost(d.host) };
       // Auto-prefer DLNA for a 4K LOCAL file when the SAME TV also exposes DLNA: the native route
       // plays it at full 4K/HDR/Dolby-Vision with no Mac-side transcode, where Chromecast downscales.
+      // Not when it has just been sent that way: then Google Cast is meant (triedOverDlna).
       const dref = dlnaRefForHost(d.host);
-      if (dref && is4kSource() && currentLocalPath) {
-        toast('4K: using DLNA for full quality (no downscale)', 3000, 'info');
+      if (dref && is4kSource() && currentLocalPath && !triedOverDlna(d.host)) {
+        toast('4K: using DLNA for full quality. To use Google Cast anyway, pick it again.', 5000, 'info');
         armCastWatchdog(d.name, DLNA_WATCHDOG_MS);
-        soda.dlna.load(dref);
+        loadOverDlna(dref);
       } else soda.cast.load(d.ref);
     });
     castList.appendChild(li);

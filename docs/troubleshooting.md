@@ -31,8 +31,9 @@ are [known problems](known-problems.md).
 
 ## The TV refuses the film
 
-- **"File cannot be recognized" on DLNA:** the film may have Dolby Vision, which some TVs reject. Pick **Google Cast**. That does not
-  help with a 4K file on your Mac if the TV also has a DLNA row, because Spritz then uses DLNA anyway: try **AirPlay** (1080p).
+- **"File cannot be recognized" on DLNA:** the film may have Dolby Vision, which some TVs reject. Pick **Google Cast**. If a
+  4K file on your Mac goes over DLNA even so, pick Google Cast once more. In 2.0.0-rc.21 and older that does not help: try **AirPlay**
+  (1080p).
 - **"Cannot Decode" on AirPlay:** try again. It has happened once, and starting again worked.
 - **"Can't play · Format error" in the Spritz TV app:** the Mac may have stopped answering. Check that it is awake, then start
   the film again.
