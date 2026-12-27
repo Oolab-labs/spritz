@@ -20,7 +20,7 @@ function fixture(kind) {
     mkvEntry: { token: 't', subs: [sub], subCache: {}, input: '/film', startSec: 100, origin: 98, originAt: 100, subDelay: 0 },
     mkvSubProcs: [], path, remuxRoot: '/tmp/test', newToken: () => 'old-origin', clog() {}, Date,
     fs: { mkdirSync() {}, unlinkSync: f => unlinked.push(f), unlink: (f, cb) => { unlinked.push(f); cb && cb(); } },
-    safeStat: () => ({ size: 20 }), shiftVtt() {}, sniffCharenc: () => 'UTF-8',
+    safeStat: () => ({ size: 20 }), shiftVtt() {}, subInput: (f) => ['-sub_charenc', 'UTF-8', '-i', f],
     subSeekArgs: o => ['-ss', String(o)], keyframeProbeArgs: () => [], originFromProbe: () => 196,
     FFMPEG: 'ffmpeg', FFPROBE: 'ffprobe', SUB_BUDGET_MS: 60000, SUB_GRACE_MS: 1000,
     spawn: bin => { const c = mk(); children[bin].push(c); return c; },
