@@ -7,6 +7,7 @@
 
 const path = require('path');
 const fs = require('fs');
+const dns = require('dns');
 const { createHash } = require('crypto');
 const { app } = require('electron');
 const { findMoov, isMp4Name } = require('./mp4-index');             // where the MP4 index actually lives
@@ -15,6 +16,7 @@ const { createCriticalAim } = require('./critical-aim');              // who the
 const storage = require('./torrent-storage');
 const { guardTorrentServer } = require('./torrent-http-guard');
 const { containedPath } = require('./ipc-validate');
+const trackerReplies = require('./tracker-replies');                  // loads webtorrent, with a fault of its tracker library repaired
 const { removeDirSync, removeOptions } = require('./remove-dir'); // Windows will not delete a file another program has open
 
 // Opt-in plain-file diagnostic log (set SPRITZ_DEBUG=1 to enable; open /tmp/spritz-torrent.log in Finder).
@@ -106,7 +108,7 @@ module.exports = function createTorrent(send, opts = {}) {
   // about it reaches the window: no picker, no progress, no error. add() for the same torrent adopts it.
   let pre = null; // { src, spec, quiet, t, metaArrived, expiry }
   let upcoming = null; // the episode after the one playing, until its opening has been asked for (fetchAhead below)
-  const loadWebTorrent = opts.loadWebTorrent || (() => import('webtorrent'));
+  const loadWebTorrent = opts.loadWebTorrent || trackerReplies.loadWebTorrent;
   const sessionPaths = new WeakMap(), sources = new WeakMap(), retiring = new Set();
   // The last torrent the viewer closed, with the pieces it had: { id, dir, torrentFile, bitfield, closed, dropped }, or null.
   // Opening the same one again carries on from them. They used to be deleted at every close, and on 2026-12-22, with one or
@@ -272,6 +274,10 @@ module.exports = function createTorrent(send, opts = {}) {
       // The public trackers are the client's DEFAULT list, not a per-torrent `announce` option: webtorrent
       // appends a per-torrent list even to a private torrent (BEP 27), but skips the client default list for
       // one, so a private torrent only ever talks to the trackers inside it (and, being private, never DHT/PEX).
+      // IPv4 addresses first, for the whole app from here on. The DHT library sends from an IPv4-only socket but takes the
+      // first address a name gives, so where IPv6 comes first its opening question went nowhere, unsaid. IPv6 is still
+      // tried where the connection can use it. Found by necronehru (#42).
+      dns.setDefaultResultOrder('ipv4first');
       client = new WT({ maxConns: 200, dht: true, utp: false, tracker: { announce: BEST_TRACKERS } });
       const owner = client;
       client.on('error', (e) => { if (!disposed && client === owner && active) send('torrent:error', { message: msg(e) }); });
