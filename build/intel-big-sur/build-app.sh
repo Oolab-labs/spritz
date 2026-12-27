@@ -59,7 +59,8 @@ const p = require('./build/verify-package.js').verify(require('path').resolve('d
 for (const x of p) console.error('  ✗ ' + x.what + '\n    → ' + x.fix);
 if (p.length) process.exit(1); console.log('package verified, macOS 11.0, x64');"
 # verify-package.js looks for Homebrew's Apple Silicon folder only. On this Mac Homebrew is in /usr/local.
+# (Electron's libEGL and libGLESv2 name themselves ./lib….)
 LEAKS=$(find dist/mac/Spritz.app -type f \( -name '*.dylib' -o -name '*.node' -o -perm -u+x \) -print0 | while IFS= read -r -d '' f; do
-  { otool -L "$f" 2>/dev/null || true; } | awk -v f="$f" '/^[[:space:]]/ && $1 !~ /^(\/usr\/lib\/|\/System\/|@rpath\/|@loader_path\/|@executable_path\/)/ {print f": "$1}'
+  { otool -L "$f" 2>/dev/null || true; } | awk -v f="$f" '/^[[:space:]]/ && $1 !~ /^(\/usr\/lib\/|\/System\/|@rpath\/|@loader_path\/|@executable_path\/|\.\/lib(EGL|GLESv2)\.dylib$)/ {print f": "$1}'
 done)
 [ -z "$LEAKS" ] || { echo "taken from outside the app:"; echo "$LEAKS"; exit 1; }
