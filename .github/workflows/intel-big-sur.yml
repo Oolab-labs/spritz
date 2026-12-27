@@ -87,7 +87,9 @@ jobs:
           for e in h264_videotoolbox hevc_videotoolbox; do $B -v error -f lavfi -i testsrc=s=1280x720 -t 2 -c:v $e -b:v 4M -f null - && echo "$e works here" || echo "$e does not work here"; done
           $B -hide_banner -filters | grep -E " (zscale|tonemap|subtitles|overlay) "
       - name: Start the app and play a film
-        run: node build/intel-big-sur/smoke.js dist/mac/Spritz.app green.mp4 smoke
+        run: |
+          clang -framework Cocoa -framework OpenGL build/intel-big-sur/gl-info.m -o "$RUNNER_TEMP/gl-info" && "$RUNNER_TEMP/gl-info"
+          node build/intel-big-sur/smoke.js dist/mac/Spritz.app green.mp4 smoke
       - if: always()
         uses: actions/upload-artifact@v4
         with:

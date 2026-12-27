@@ -108,7 +108,17 @@ static int CreateRenderContextCurrent() {
     NSOpenGLPFADoubleBuffer, NSOpenGLPFAAccelerated,
     NSOpenGLPFAColorSize, 24, NSOpenGLPFAAlphaSize, 8, 0
   };
-  return [[[NSOpenGLPixelFormat alloc] initWithAttributes:sdr] autorelease];
+  p = [[[NSOpenGLPixelFormat alloc] initWithAttributes:sdr] autorelease];
+  if (p) return p;
+  // No graphics hardware for OpenGL (a virtual machine): macOS's own software renderer. Slow, but without it the view
+  // has no context at all, and the film plays with sound and no picture.
+  NSOpenGLPixelFormatAttribute soft[] = {
+    NSOpenGLPFAOpenGLProfile, NSOpenGLProfileVersion3_2Core,
+    NSOpenGLPFADoubleBuffer,
+    NSOpenGLPFAColorSize, 24, NSOpenGLPFAAlphaSize, 8, 0
+  };
+  NSLog(@"[mpv] no accelerated OpenGL here: using the software renderer");
+  return [[[NSOpenGLPixelFormat alloc] initWithAttributes:soft] autorelease];
 }
 
 - (instancetype)initWithFrame:(NSRect)frame {
