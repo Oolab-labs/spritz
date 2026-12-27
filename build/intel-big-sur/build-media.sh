@@ -54,7 +54,7 @@ get dav1d https://github.com/videolan/dav1d c720f4d3556a01916324aea155555d3efba8
 get zimg https://github.com/sekrit-twc/zimg f819b14e8f39d1282400b0d9543e8ef73c1b2bbd           # 3.0.6
 get x264 https://github.com/mirror/x264 31e19f92f00c7003fa115047ce50978bc98c3a0d               # stable
 get x265 https://bitbucket.org/multicoreware/x265_git 1d117bed4747758b51bd2c124d738527e30392cb # 4.1
-get libplacebo https://github.com/haasn/libplacebo 3188549fba13bbdf3a5a98de2a38c2e71f04e21e 3rdparty/glad 3rdparty/jinja 3rdparty/markupsafe 3rdparty/fast_float # 7.351.0
+get libplacebo https://github.com/haasn/libplacebo 3188549fba13bbdf3a5a98de2a38c2e71f04e21e 3rdparty/glad 3rdparty/jinja 3rdparty/markupsafe 3rdparty/fast_float 3rdparty/Vulkan-Headers # 7.351.0
 get ffmpeg https://github.com/FFmpeg/FFmpeg 239f2c733de417201d7ad3b3b8b0d9b63285b2b1           # 8.1.1
 get mpv https://github.com/mpv-player/mpv 41f6a645068483470267271e1d09966ca3b9f413             # 0.41.0
 if [ ! -d "$WORK/src/uchardet" ]; then
