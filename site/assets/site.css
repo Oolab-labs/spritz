@@ -108,11 +108,11 @@ section p:last-child { margin-bottom: 0; }
 }
 .diagram b { color: var(--accent); font-weight: 600; }
 
-/* the messages the app shows while playing */
+/* what can happen to a film on its way to a TV */
 .status { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 10px; }
 .status li { display: grid; grid-template-columns: 12px 1fr; gap: 14px; align-items: baseline; }
 .status li::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c, var(--ok)); transform: translateY(-1px); }
-.status q { font-family: var(--mono); font-size: 14.5px; quotes: none; }
+.status b { font-weight: 600; }
 .status .when { display: block; font-size: 14px; color: var(--muted); }
 
 /* routes table */
