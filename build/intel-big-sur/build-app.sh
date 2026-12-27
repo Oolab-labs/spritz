@@ -13,6 +13,9 @@ npm install --no-save --ignore-scripts "electron@$ELECTRON"
 node node_modules/electron/install.js
 [ "$(node -p "require('electron/package.json').version")" = "$ELECTRON" ]
 
+# Its ready-made copies need macOS 12. Its only user (random-access-file) does without it when it is missing.
+rm -rf node_modules/fs-native-extensions/prebuilds/darwin-*
+
 echo "==== torrent component: its ready-made x64 binary needs macOS 15"
 NDC="$WORK/node-datachannel"
 rm -rf "$NDC"; cp -R node_modules/node-datachannel "$NDC"; mkdir -p "$NDC/node_modules"; cp -R node_modules/node-addon-api "$NDC/node_modules/"
@@ -55,3 +58,7 @@ node -e "
 const p = require('./build/verify-package.js').verify(require('path').resolve('dist/mac/Spritz.app'));
 for (const x of p) console.error('  ✗ ' + x.what + '\n    → ' + x.fix);
 if (p.length) process.exit(1); console.log('package verified, macOS 11.0, x64');"
+# verify-package.js looks for Homebrew's Apple Silicon folder only. On this Mac Homebrew is in /usr/local.
+LEAKS=$(find dist/mac/Spritz.app -type f \( -name '*.dylib' -o -name '*.node' -o -perm -u+x \) -print0 | while IFS= read -r -d '' f; do
+  otool -L "$f" 2>/dev/null | grep -E '^[[:space:]]' | awk -v f="$f" '$1 !~ /^(\/usr\/lib\/|\/System\/|@rpath\/|@loader_path\/|@executable_path\/)/ {print f": "$1}'; done)
+[ -z "$LEAKS" ] || { echo "taken from outside the app:"; echo "$LEAKS"; exit 1; }

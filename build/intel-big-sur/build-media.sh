@@ -19,16 +19,17 @@ JOBS=$(sysctl -n hw.ncpu)
 GUARD="-Werror=unguarded-availability -Werror=unguarded-availability-new"
 export CFLAGS="-O2 -I$PREFIX/include $GUARD" CXXFLAGS="-O2 -I$PREFIX/include $GUARD" OBJCFLAGS="-O2 -I$PREFIX/include $GUARD" LDFLAGS="-L$PREFIX/lib"
 
-# get <name> <url> <commit>
+# get <name> <url> <commit> [the submodules it needs]
 get() {
+  local N="$1"
   echo "::group::source $1"
   if [ ! -d "$WORK/src/$1" ]; then
     git init -q "$WORK/src/$1"
     git -C "$WORK/src/$1" fetch -q --depth 1 "$2" "$3"
     git -C "$WORK/src/$1" checkout -q FETCH_HEAD
-    [ "$(git -C "$WORK/src/$1" rev-parse HEAD)" = "$3" ] || { echo "wrong commit for $1" >&2; exit 1; }
-    git -C "$WORK/src/$1" submodule update -q --init --recursive --depth 1
     echo "$1 $2 $3" >> "$WORK/SOURCES.txt"
+    [ "$(git -C "$WORK/src/$1" rev-parse HEAD)" = "$3" ] || { echo "wrong commit for $1" >&2; exit 1; }
+    shift 3; [ $# = 0 ] || git -C "$WORK/src/$N" submodule update -q --init --depth 1 "$@"
   fi
   echo "::endgroup::"
 }
@@ -53,7 +54,7 @@ get dav1d https://github.com/videolan/dav1d c720f4d3556a01916324aea155555d3efba8
 get zimg https://github.com/sekrit-twc/zimg f819b14e8f39d1282400b0d9543e8ef73c1b2bbd           # 3.0.6
 get x264 https://github.com/mirror/x264 31e19f92f00c7003fa115047ce50978bc98c3a0d               # stable
 get x265 https://bitbucket.org/multicoreware/x265_git 1d117bed4747758b51bd2c124d738527e30392cb # 4.1
-get libplacebo https://github.com/haasn/libplacebo 3188549fba13bbdf3a5a98de2a38c2e71f04e21e    # 7.351.0
+get libplacebo https://github.com/haasn/libplacebo 3188549fba13bbdf3a5a98de2a38c2e71f04e21e 3rdparty/glad 3rdparty/jinja 3rdparty/markupsafe 3rdparty/fast_float # 7.351.0
 get ffmpeg https://github.com/FFmpeg/FFmpeg 239f2c733de417201d7ad3b3b8b0d9b63285b2b1           # 8.1.1
 get mpv https://github.com/mpv-player/mpv 41f6a645068483470267271e1d09966ca3b9f413             # 0.41.0
 if [ ! -d "$WORK/src/uchardet" ]; then
@@ -75,12 +76,17 @@ say zimg
 (cd "$WORK/src/zimg"; run zimg ./autogen.sh; run zimg ./configure --prefix="$PREFIX" --disable-shared --enable-static; run zimg make -j"$JOBS" install)
 say x264
 (cd "$WORK/src/x264"; run x264 ./configure --prefix="$PREFIX" --enable-static --enable-pic --disable-cli --disable-lavf --disable-swscale --disable-ffms --disable-gpac --disable-lsmash; run x264 make -j"$JOBS" install)
-# x265 in 8 and 10 bits, in one library. CMake 4 refuses its oldest compatibility settings.
+# x265 in 8 and 10 bits, in one library. CMake 4 refuses its oldest compatibility settings; with the new ones the compiler
+# is called AppleClang, which x265 has to be told is Clang. It writes its pkg-config file only when it finds a tag.
+git -C "$WORK/src/x265" tag -f 4.1 >/dev/null
+sed -i '' 's/if(${CMAKE_CXX_COMPILER_ID} STREQUAL "Clang")/if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")/' "$WORK/src/x265/source/CMakeLists.txt"
+grep -q 'CMAKE_CXX_COMPILER_ID MATCHES "Clang"' "$WORK/src/x265/source/CMakeLists.txt"
 sed -i '' -E 's/cmake_policy\(SET (CMP0025|CMP0054) OLD\)/cmake_policy(SET \1 NEW)/' "$WORK/src/x265/source/CMakeLists.txt"
 cm x265 source x265-10 -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DHIGH_BIT_DEPTH=ON -DEXPORT_C_API=OFF
 mkdir -p "$WORK/x265-8"; cp "$WORK/x265-10/libx265.a" "$WORK/x265-8/libx265_main10.a"
 cm x265 source x265-8 -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DEXTRA_LIB="x265_main10.a" -DEXTRA_LINK_FLAGS=-L. -DLINKED_10BIT=ON
 (cd "$WORK/x265-8"; mv libx265.a libx265_main.a; libtool -static -o libx265.a libx265_main.a libx265_main10.a 2>/dev/null; run x265-8 cmake --install .)
+[ -f "$PREFIX/lib/pkgconfig/x265.pc" ]
 cm uchardet . uchardet-b -DBUILD_BINARY=OFF -DBUILD_STATIC=ON; run uchardet-b cmake --install "$WORK/uchardet-b"
 mes libplacebo -Dauto_features=disabled -Dopengl=enabled -Dvulkan=disabled -Ddemos=false -Dtests=false
 
@@ -95,8 +101,12 @@ say ffmpeg
  run ffmpeg make -j"$JOBS"; run ffmpeg make install)
 
 say mpv
-(cd "$WORK/src/mpv" && meson setup _b --prefix="$PREFIX" --libdir=lib --buildtype=release --default-library=shared --prefer-static --wrap-mode=nodownload \
-   -Dauto_features=disabled -Dlibmpv=true -Dcplayer=false -Dgpl=true -Dbuild-date=false \
+# The two sound outputs need utils-mac.c, which mpv only builds with its own Cocoa window. b_lundef makes a missing symbol an
+# error here, where mpv would leave it for the app to trip over.
+sed -i '' "s#files('audio/out/ao_coreaudio_chmap.c',#files('osdep/utils-mac.c', 'audio/out/ao_coreaudio_chmap.c',#" "$WORK/src/mpv/meson.build"
+grep -q "files('osdep/utils-mac.c', 'audio" "$WORK/src/mpv/meson.build"
+(cd "$WORK/src/mpv" && LDFLAGS="$LDFLAGS -liconv -lc++ -lobjc -framework Foundation -framework CoreFoundation" meson setup _b --prefix="$PREFIX" --libdir=lib --buildtype=release --default-library=shared --prefer-static --wrap-mode=nodownload \
+   -Dauto_features=disabled -Db_lundef=true -Dlibmpv=true -Dcplayer=false -Dgpl=true -Dbuild-date=false \
    -Dgl=enabled -Dplain-gl=enabled -Davfoundation=enabled -Dcoreaudio=enabled -Diconv=enabled -Duchardet=enabled -Dzimg=enabled -Dzlib=enabled \
    && ninja -C _b -j"$JOBS" install) > "$WORK/mpv.log" 2>&1 || { tail -100 "$WORK/mpv.log"; exit 1; }
 
@@ -108,5 +118,6 @@ for f in "$PREFIX/bin/ffmpeg" "$PREFIX/bin/ffprobe" "$PREFIX/lib/libmpv.2.dylib"
   [ "$min" = 11.0 ] || bad=1
   if otool -L "$f" | tail -n +2 | awk '{print $1}' | grep -vE "^(/usr/lib/|/System/|$PREFIX/lib/libmpv)"; then echo "  ^ not part of macOS"; bad=1; fi
 done
+if nm -um "$PREFIX/lib/libmpv.2.dylib" | grep "dynamically looked up"; then echo "  ^ missing from libmpv"; bad=1; fi
 [ "$bad" = 0 ]
 "$PREFIX/bin/ffmpeg" -hide_banner -version | head -3
