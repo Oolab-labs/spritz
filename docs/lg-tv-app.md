@@ -31,7 +31,7 @@ fetch its key with `ares-novacom --device <name> --getkey` (it asks for the pass
 
 1. Open Spritz on your Mac.
 2. Open Spritz Receiver on the TV and wait, up to about a minute, for a **4-digit code**.
-3. Type the code on the Mac, under **Devices**, on the home screen or in the cast menu.
+3. Type the code on the Mac, in the box that appears on the home screen (*… wants to pair*) or at the bottom of the cast menu.
 
 You do this once per TV. The code changes every five minutes. Five wrong tries use a code up, and the TV shows a new one; after that has
 happened twice, choose **Get a new code** on the TV.
@@ -41,23 +41,24 @@ To disconnect a TV, press **Forget** beside it under **Devices** on the Mac. The
 
 ## Updating
 
-Update Spritz on the Mac first. Then install the TV app that comes with it over the old one, the same way as the first time. You do not have
-to pair again. **Devices** on the Mac says when a TV has an older version; Spritz does not update the TV for you.
+Update Spritz on the Mac first. Then install the TV app that comes with it over the old one, the same way as the first time. You
+should not have to pair again. **Devices** on the Mac says when a TV has an older version, but only while Spritz Receiver is open on that TV;
+Spritz does not update the TV for you.
 
-**Updating the receiver over an installed copy keeps its pairing** (checked going from 0.5.0 to 0.6.0). **Removing and reinstalling it, or a lapsed Developer Mode session, can change the TV's identity**, so you may have to pair again, and the Mac then lists the old entry as an offline duplicate (it shows when it was last seen). **Forget** the stale one. Developer Mode apps are removed when a session lapses, so expect this.
+**Updating the receiver over an installed copy keeps its pairing** (checked going from 0.5.0 to 0.6.0; not checked going from 0.6.1 to 0.7.0). **Removing and reinstalling it, or a lapsed Developer Mode session, can change the TV's identity**, so you may have to pair again, and the Mac then lists the old entry as an offline duplicate (it shows when it was last seen). **Forget** the stale one. Developer Mode apps are removed when a session lapses, so expect this.
 
 ## If the TV can't find your Mac
 
 Check that Spritz is open on the Mac, and that both are on the same network, not a guest one. Wait about a minute. If the TV then asks for
-the Mac's address, type the one Spritz shows under **Devices**.
+the Mac's address, type the one on Spritz's home screen on the Mac, after *If your TV can't find this Mac, type this address on the TV*.
 
-In detail: the TV tries the Mac it knew last, then searches its own network. Only if it can't learn its own address does it try common home ranges instead (`192.168.1.x`, `192.168.0.x`, `10.0.0.x`, `10.0.1.x`). A TV on a guest network or a separate VLAN won't find the Mac. Put both on the same network. The search can take about a minute. If it finds nothing, a TV that has never met a Mac shows **Can't find Spritz** with a box for the Mac's address; a TV that knows your Mac says that it *isn't answering*, keeps looking, and offers **Type an address** for the same box. Spritz shows the address under **Devices**.
+In detail: the TV tries the Mac it knew last, then searches its own network. Only if it can't learn its own address does it try common home ranges instead (`192.168.1.x`, `192.168.0.x`, `10.0.0.x`, `10.0.1.x`). A TV on a guest network or a separate VLAN won't find the Mac. Put both on the same network. The search can take about a minute. If it finds nothing, a TV that has never met a Mac shows **Can't find Spritz** with a box for the Mac's address; a TV that knows your Mac says that it *isn't answering*, keeps looking, and offers **Type an address** for the same box.
 
 ## Where it has been tested
 
 On one TV, an LG 55NANO80T6A with webOS 24. Other models and versions are untested. The history:
 
- Receiver 0.3.2 was exercised on it (webOS firmware 33.31.61) for the search, typed-address, pairing, code-refresh and pair-again flows, and for playing a local file and a streaming torrent with audio and subtitles switched from both the Mac and the TV's own menu. Receiver 0.4.0 was checked on the same TV on webOS 24 (firmware 33.31.75): pairing from the Mac's code field, the start and end times on screen, the launcher icon and launch screen, and a cast started at a position that used to freeze. Receiver 0.5.0 was checked on the same TV with a torrent MP4 carrying two embedded subtitle tracks: both appeared in the TV's menu and showed the right lines after seeking. Receiver 0.6.0 was checked on the same TV with the packaged rc.18: installed over 0.5.0 it kept the pairing, refused rc.17 with *Update Spritz on your Mac*, reconnected to rc.18 without a code, and after **Forget** paired again through *Get a new code*. This was driven over the TV's web inspector and the Mac, not by a person holding the remote. Receiver 0.6.1 was checked with the packaged rc.19 and again with an unreleased rc.20 build: start, resume, switching audio and subtitles, resuming a torrent, and Stop; switching the TV off mid-film was checked on a development build. Receiver 0.7.0 was checked with rc.21; what was and wasn't tried is in the [release notes](../RELEASE-NOTES-v2.0.0-rc.21.md#what-was-tested). Other models and webOS versions are untested. Receiver and Mac app versions are meant to be used together: **Devices** shows the receiver's version and flags a TV running an older one, but the Mac app does not update it for you.
+Receiver 0.3.2 was exercised on it (webOS firmware 33.31.61) for the search, typed-address, pairing, code-refresh and pair-again flows, and for playing a local file and a streaming torrent with audio and subtitles switched from both the Mac and the TV's own menu. Receiver 0.4.0 was checked on the same TV on webOS 24 (firmware 33.31.75): pairing from the Mac's code field, the start and end times on screen, the launcher icon and launch screen, and a cast started at a position that used to freeze. Receiver 0.5.0 was checked on the same TV with a torrent MP4 carrying two embedded subtitle tracks: both appeared in the TV's menu and showed the right lines after seeking. Receiver 0.6.0 was checked on the same TV with the packaged rc.18: installed over 0.5.0 it kept the pairing, refused rc.17 with *Update Spritz on your Mac*, reconnected to rc.18 without a code, and after **Forget** paired again through *Get a new code*. This was driven over the TV's web inspector and the Mac, not by a person holding the remote. Receiver 0.6.1 was checked with the packaged rc.19 and again with an unreleased rc.20 build: start, resume, switching audio and subtitles, resuming a torrent, and Stop; switching the TV off mid-film was checked on a development build. Receiver 0.7.0 was checked with rc.21; what was and wasn't tried is in the [release notes](../RELEASE-NOTES-v2.0.0-rc.21.md#what-was-tested). Other models and webOS versions are untested. Receiver and Mac app versions are meant to be used together: **Devices** shows the receiver's version and flags a TV running an older one, but the Mac app does not update it for you.
 
 ## Version history
 

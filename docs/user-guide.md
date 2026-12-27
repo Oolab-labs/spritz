@@ -104,7 +104,7 @@ or the same season torrent; for links and single-film torrents it does not. Unfi
 
 A film counts as finished once its credits start. For a series, a **Next episode** button comes up at that point; press it, or
 let the credits run and the next episode follows. When Spritz can't find the credits, the button comes up for about the last minute
-([more](known-problems.md#finishing-a-film-or-an-episode)). After three episodes in a row with no key pressed for 90 minutes, Spritz
+([more](known-problems.md#finishing-a-film-or-an-episode)). After three episodes in a row have started by themselves, with no key pressed for 90 minutes, Spritz
 asks whether you are still watching.
 
 ## Settings
@@ -118,7 +118,7 @@ asks whether you are still watching.
 | Subtitle size, Subtitle background | How subtitles look on the Mac |
 | Skip sponsors (YouTube) | Skips sponsored and similar parts, using [SponsorBlock](privacy.md) |
 | Only torrent over VPN | Refuses to open a torrent without a VPN. [How far it goes](privacy.md#only-torrent-over-vpn) |
-| Ask "Still watching?" | Waits before a fourth episode in a row if no key was pressed for 90 minutes |
+| Ask "Still watching?" | After three episodes in a row have started by themselves, with no key pressed for 90 minutes, waits before playing the next one |
 | Get the next episode ready | Fetches the first minute of the next episode in a season torrent; off to begin with |
 | Continue watching on the TV | The Spritz TV app lists the last films and shows played on that TV, up to eight; when off, only the last one |
 | Get ready for Resume on the TV | Starts fetching a season torrent, opened from a magnet link, as soon as the TV offers to resume it; off to begin with |

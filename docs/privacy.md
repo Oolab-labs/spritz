@@ -44,7 +44,7 @@ through an address with a secret in it.
 ## On your Mac
 
 Continue Watching, your language choices and the places you reached are stored on your Mac and never sent over the internet. If you
-use the Spritz TV app, your Mac also shows that TV the last films and shows played on it, with a picture from each, so anyone at the TV
+use the Spritz TV app, your Mac also shows that TV the last films and shows played on it, with a picture from those that are files on your Mac, so anyone at the TV
 can see them. Turn off **Settings → Continue watching on the TV** to show only the last one.
 
 The log, `mpv.log`
