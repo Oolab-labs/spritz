@@ -129,16 +129,16 @@ file in a signed bundle invalidates the ad hoc signature, so re-sign afterwards 
 
 ## 4. npm packages bundled in the app
 
-198 packages (the production dependency tree of the 2.0.0-rc.14 build), all under permissive,
+198 packages (the production dependency tree at 2.0.0-rc.21, from `package-lock.json`), all under permissive,
 GPL-3.0-compatible licences. Their full texts are in `Contents/Resources/licenses/npm-licenses.txt`.
 
 | Licence | Packages |
 |---|---|
-| MIT | 149 (webtorrent and most of its tree, `ws`, `xml2js`, `castv2`, `castv2-client`, `multicast-dns`, `dns-txt`, …) |
+| MIT | 154 (webtorrent and most of its tree, `ws`, `xml2js`, `castv2`, `castv2-client`, `multicast-dns`, `dns-txt`, …) |
 | Apache-2.0 | 18 (for example `b4a`, the `bare-*` family, `detect-libc`, `long`, `tunnel-agent`) |
 | BSD-3-Clause | 11 (for example `protobufjs` and `@protobufjs/*`, `ieee754`) |
-| ISC | 7 |
-| BlueOak-1.0.0 | 3 (`isexe`, `sax`, `chownr`) |
+| ISC | 9 |
+| BlueOak-1.0.0 | 1 (`sax`) |
 | BSD-2-Clause | 1 (`default-gateway`); **BSD** 1 (`compact2string`) |
 | MIT OR WTFPL | 1 (`expand-template`); BSD-2-Clause OR MIT OR Apache-2.0: 1 (`rc`) |
 | **MPL-2.0** | 1 — **node-datachannel** (wraps libdatachannel; file-level copyleft, GPL-3.0-compatible; its `LICENSE` is in `npm-licenses.txt`) |
@@ -235,6 +235,7 @@ table in Section 1, is the upstream release linked there (FFmpeg tag `n8.1.1`, m
 shared libraries were built by Homebrew from those upstream releases; the Homebrew formula for each, with any
 patches it applies, is part of that source. The FFmpeg configure line is in the README.
 
-If you received a built copy of Spritz and want the exact corresponding source for it, open an issue at
-https://github.com/Oolab-labs/spritz/issues and it will be provided at no charge, for at least three years from
+Each release carries that source as `Spritz-<version>-corresponding-source.tar`, beside the app on
+https://github.com/Oolab-labs/spritz/releases. If you received a built copy of Spritz and can't find the source for
+it there, open an issue at https://github.com/Oolab-labs/spritz/issues and it will be provided at no charge, for at least three years from
 the release date. If you redistribute a built copy of Spritz you must pass on this same offer.
