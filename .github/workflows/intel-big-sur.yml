@@ -1,0 +1,90 @@
+name: Trial build for Intel Macs on macOS 11
+
+# A trial, on its own branch: can Spritz be built for Intel Macs that stop at macOS 11 (Big Sur)? Nothing here is
+# released. The result is a workflow artifact that expires. See build/intel-big-sur/.
+on:
+  push:
+    branches: [claude/intel-big-sur]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intel-big-sur
+  cancel-in-progress: true
+
+jobs:
+  media:
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/media
+          key: intel-big-sur-media-${{ hashFiles('build/intel-big-sur/build-media.sh') }}
+      - name: Build tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          brew install meson ninja nasm autoconf automake libtool pkgconf
+          python3 -m pip install --break-system-packages jinja2 || true
+      - name: Build libmpv and ffmpeg for macOS 11
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          # Work and prefix are inside the cached folder; what is only needed to build goes at the end.
+          bash build/intel-big-sur/build-media.sh ~/media/work ~/media/prefix
+          mkdir ~/media/lic && for d in ~/media/work/src/*/; do n=$(basename "$d"); mkdir "$HOME/media/lic/$n"; cp "$d"LICENSE* "$d"COPYING* "$d"Copyright "$HOME/media/lic/$n/" 2>/dev/null || true; done
+          rm -rf ~/media/work/src ~/media/work/x265-* ~/media/work/uchardet-b; mv ~/media/lic ~/media/work/src
+      - name: Keep the build logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: media-logs
+          path: ~/media/work/*.log
+          retention-days: 7
+
+  app:
+    needs: media
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/media
+          key: intel-big-sur-media-${{ hashFiles('build/intel-big-sur/build-media.sh') }}
+          fail-on-cache-miss: true
+      - name: Build and package
+        env:
+          CSC_FOR_PULL_REQUEST: 'true'
+        run: bash build/intel-big-sur/build-app.sh ~/media/prefix ~/media/work
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spritz-intel-macos11-UNTESTED-trial
+          path: dist/Spritz-TRIAL-intel-macos11.dmg
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spritz-intel-macos11-sources
+          path: ~/media/work/sources.tar.gz
+          retention-days: 7
+      - name: What this machine can convert with
+        run: |
+          B=dist/mac/Spritz.app/Contents/Resources/bin/ffmpeg
+          $B -v error -f lavfi -i color=c=0x00C800:s=1280x720:r=25 -f lavfi -i sine=f=440 -t 30 -c:v libx264 -pix_fmt yuv420p -colorspace bt709 -c:a aac green.mp4
+          $B -v error -f lavfi -i testsrc=s=640x360 -t 2 -c:v libx265 -pix_fmt yuv420p10le -f null - && echo "x265 10-bit works"
+          for e in h264_videotoolbox hevc_videotoolbox; do $B -v error -f lavfi -i testsrc=s=1280x720 -t 2 -c:v $e -b:v 4M -f null - && echo "$e works here" || echo "$e does not work here"; done
+          $B -hide_banner -filters | grep -E " (zscale|tonemap|subtitles|overlay) "
+      - name: Start the app and play a film
+        run: node build/intel-big-sur/smoke.js dist/mac/Spritz.app green.mp4 smoke
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke
+          path: smoke
+          retention-days: 7
