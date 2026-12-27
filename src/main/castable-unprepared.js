@@ -23,9 +23,8 @@ const { isLocalPath, sourceFilePath } = require('./local-path');
 function castableUnprepared(source, platform = process.platform) {
   const s = String(source == null ? '' : source);
   if (isTorrentSource(s)) return true;
-  // The same reading of a source as the three routes' own resolvers. A name that cannot be read (the Mac's
-  // percent-decoding refuses a lone "%") is not one of these: it goes the old way, which refuses it as before.
-  try { return isLocalPath(sourceFilePath(s, platform), platform); } catch (e) { return false; }
+  // The same reading of a source as the three routes' own resolvers.
+  return isLocalPath(sourceFilePath(s, platform), platform);
 }
 
 module.exports = { castableUnprepared };

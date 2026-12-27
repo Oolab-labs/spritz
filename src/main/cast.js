@@ -462,7 +462,7 @@ module.exports = function createCast({ platform = process.platform } = {}) {
       // A connection can die between the liveness check and the send. Then castv2 throws from inside
       // load() rather than answering, and that must become a reconnect, not an uncaught exception.
       try {
-        p.load(mediaInfo(), { autoplay: true, currentTime: (hls || media.livePipe) ? 0 : (media.currentTime || 0) }, onLoaded);
+        p.load(mediaInfo(), { autoplay: !media.paused, currentTime: (hls || media.livePipe) ? 0 : (media.currentTime || 0) }, onLoaded);
       } catch (e) {
         if (myGen !== castGen || loadCompleted) return;
         loadCompleted = true;

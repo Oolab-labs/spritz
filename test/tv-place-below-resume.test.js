@@ -70,6 +70,7 @@ test('Replay after it ran to its end: the offer is over, and the new place is sa
   const m = await opened(); await mpv(m, 'time-pos', LONG - 1);
   await m.emit('player.onEvent', { type: 'end-file', reason: 0 }); assert.equal(m.run('st.ended'), true);
   await m.click(m.el('playpause')); assert.equal(m.run('st.ended'), false, 'Replay');
+  await m.emit('player.onEvent', { type: 'file-loaded' }); await mpv(m, 'duration', LONG); // mpv let go of it at its end: it is opened again
   for (const t of [10, 300]) { await m.tick(6000); await mpv(m, 'time-pos', t); }
   assert.equal(m.place(), 300);
 });

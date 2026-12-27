@@ -25,7 +25,7 @@ function fakeCastLib() {
     constructor(owner) { super(); this.owner = owner; this.media = new EventEmitter(); this.media.send = () => {}; made.players.push(this); }
     load(info, opts, cb) {
       if (!this.owner.client) throw new TypeError("Cannot read properties of null (reading 'send')");
-      made.loads.push({ client: this.owner, url: info.contentId, currentTime: opts.currentTime });
+      made.loads.push({ client: this.owner, url: info.contentId, currentTime: opts.currentTime, autoplay: opts.autoplay });
       setImmediate(() => cb(null, { playerState: 'PLAYING', currentTime: opts.currentTime || 0, media: { contentId: info.contentId } }));
     }
     stop(cb) { if (cb) cb(); }
@@ -135,3 +135,8 @@ test('the TV closing the socket while a live-pipe LOAD is in flight reconnects i
   assert.deepEqual(reconnects, [{ at: 900, duringLoad: true }], 'reconnect at the position that load was taking the TV to');
 }));
 
+test('a film loaded paused is not started by the TV, and any other film is', () => withFakeCast(async (cast, made) => {
+  await load(cast, { ...pipe('http://mac/mkv/a', 600), paused: true });
+  await load(cast, pipe('http://mac/mkv/b', 600));
+  assert.deepEqual(made.loads.map((l) => l.autoplay), [false, true]);
+}));

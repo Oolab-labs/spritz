@@ -13,7 +13,7 @@ const SKIPPED_CUE = /Invalid UTF-8 in decoded subtitles text|Error decoding subt
 
 // Receiver-only preparation. Legacy AirPlay rendition publication is intentionally separate.
 function createReceiverSubtitles({ input, tracks, dir, baseUrl, ffmpeg, duration = 0,
-  acquireInput = null, spawnProcess = spawn, budgetMs = 25000, sampleMs = 500, retryMs = 5000, sniffCharenc = () => 'UTF-8', log = () => {} }) {
+  acquireInput = null, spawnProcess = spawn, budgetMs = 25000, sampleMs = 500, retryMs = 5000, subInput = (file) => ['-sub_charenc', 'UTF-8', '-i', file], log = () => {} }) {
   let disposed = false, serial = 0;
   const tasks = new Map(), activeWorkers = new Set();
   for (const [index, track] of tracks.entries()) {
@@ -75,7 +75,7 @@ function createReceiverSubtitles({ input, tracks, dir, baseUrl, ffmpeg, duration
     // No -xerror: it made one undecodable cue fatal, and every relaunch from position-15 met the same
     // cue again, so coverage never moved past it and the TV gave the track up for the rest of the film.
     const args = ['-loglevel', 'error', '-y', '-rw_timeout', '5000000',
-      ...(task.track.path ? ['-sub_charenc', sniffCharenc(task.track.path), '-i', task.track.path] : [...(start > 0 ? ['-ss', String(start), '-copyts'] : []), '-i', source ? source.url : input, '-map', '0:s:' + task.track.idx]),
+      ...(task.track.path ? subInput(task.track.path) : [...(start > 0 ? ['-ss', String(start), '-copyts'] : []), '-i', source ? source.url : input, '-map', '0:s:' + task.track.idx]),
       '-c:s', 'webvtt', '-flush_packets', '1', '-f', 'webvtt', file];
     let child;
     try { child = spawnProcess(ffmpeg, args); }

@@ -26,7 +26,7 @@ function probe(execFileSync) {
   };
   vm.createContext(ctx);
   const start = source.indexOf('// One-time probe of what the BUNDLED ffmpeg');
-  const end = source.indexOf('// Sniff a subtitle file');
+  const end = source.indexOf('// Receiver capability profile');
   assert.ok(start > 0 && end > start, 'probe block not found in lanserver.js');
   vm.runInContext(source.slice(start, end) + '\nthis.CAN_TONEMAP = canTonemap();', ctx);
   return { calls, CAN_TONEMAP: ctx.CAN_TONEMAP };

@@ -36,11 +36,22 @@ test('a file on this computer and a torrent can be cast as they are; a web addre
     }
   }
   assert.equal(castableUnprepared('file:///Films/a%20b.mkv', 'darwin'), true);
-  assert.equal(castableUnprepared('/Films/100% Wolf.mkv', 'darwin'), false, 'the Mac cannot read this name as a source (it refuses the lone %): the old way refuses it too');
+  assert.equal(castableUnprepared('/Films/100% Wolf.mkv', 'darwin'), true, 'a plain path is not percent-encoded: a lone % is part of the name');
   for (const file of ['C:\\Films\\Film.mkv', 'c:/Films/Film.mkv', '\\\\nas\\films\\Film.mkv', 'file:///C:/Films/a%20b.mkv', 'C:\\Films\\100% Wolf.mkv']) {
     assert.equal(castableUnprepared(file, 'win32'), true, file);
     assert.equal(castableUnprepared(file, 'darwin'), file.startsWith('file:') ? true : false, file + ' on the Mac');
   }
+});
+
+test('a film is named by its own file name on both systems; only a file: address is decoded', () => {
+  const { sourceName, sourceFilePath } = require('../src/main/source-path');
+  assert.equal(sourceName('C:\\Films\\100% Wolf.mkv', 'win32'), '100% Wolf.mkv');
+  assert.equal(sourceName('\\\\nas\\films\\Movie%20Night.mkv', 'win32'), 'Movie%20Night.mkv');
+  assert.equal(sourceName('file:///C:/Films/a%20b.mkv', 'win32'), 'a b.mkv');
+  assert.equal(sourceFilePath('file:///C:/Films/a%20b.mkv', 'win32'), 'C:\\Films\\a b.mkv');
+  assert.equal(sourceName('/Films/Movie%20Night.mkv', 'darwin'), 'Movie%20Night.mkv');
+  assert.equal(sourceName('file:///Films/a%20b.mkv', 'darwin'), 'a b.mkv');
+  for (const p of ['darwin', 'win32']) assert.equal(sourceName('https://films.example/a%20b.mp4?x=1', p), 'a b.mp4');
 });
 
 // ---- with AirPlay: as it was

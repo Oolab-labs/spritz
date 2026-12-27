@@ -67,7 +67,7 @@ function liveHls(platform, info, opts) {
     planPlayback, canTonemap: () => false, decide4k: lan.decide4k, capSubSources: lan.capSubSources,
     receiverInputOptions: lan.receiverInputOptions, castSeekArgs: lan.castSeekArgs, subSeekArgs: lan.subSeekArgs,
     pictureSent: lan.pictureSent, isTorrentSource: () => false, DOVI_STRIP: ['-bsf:v', 'filter_units=remove_types=62|63'],
-    ffmpegOutput: (file) => ffmpegOutput(file, platform),
+    ffmpegOutput: (file) => ffmpegOutput(file, platform), langCode: lan.langCode,
     startHlsWatch() {}, countSegs: () => 0, safeStat: () => null,
     hlsRoot: P.join(platform === 'win32' ? WIN_TEMP : MAC_TEMP, 'spritz', 'hls', '4242-0a1b2c3d'), port: 51234,
   };
@@ -193,7 +193,7 @@ function subExtract(platform, sub) {
   const ctx = {
     mkvEntry: { token: 't', subs: [sub], subCache: {}, subActive: 's', input: platform === 'win32' ? 'C:\\Films\\f.mkv' : '/f.mkv', startSec: 0, origin: 120, subDelay: 0 },
     mkvSubProcs: [], path: P, remuxRoot: platform === 'win32' ? WIN_TEMP + '\\spritz\\remux\\1-a' : MAC_TEMP + '/spritz/remux/1-a', newToken: () => 'out', clog() {}, Date,
-    fs: { mkdirSync() {}, unlinkSync() {}, readFileSync: () => '', writeFileSync() {} }, safeStat: () => null, shiftVtt() {}, sniffCharenc: () => 'WINDOWS-1252',
+    fs: { mkdirSync() {}, unlinkSync() {}, readFileSync: () => '', writeFileSync() {} }, safeStat: () => null, shiftVtt() {}, subInput: (f) => ['-sub_charenc', 'WINDOWS-1252', '-i', f],
     subSeekArgs: lan.subSeekArgs, FFMPEG: 'ffmpeg', SUB_BUDGET_MS: 12000, SUB_GRACE_MS: 3000, trimToCompleteCues: (s) => s, coverageEnd: () => 0,
     spawn: (bin, args) => { spawned.push(args); return mk(); }, setTimeout: () => 0, clearTimeout() {}, serveFile() {},
   };

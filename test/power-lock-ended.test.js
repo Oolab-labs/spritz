@@ -40,7 +40,7 @@ function playButton(engine, shown) {
     soda: { power: p.power, airplay: remote, cast: remote, dlna: remote, player: remote } };
   ctx.handOffTo = () => undefined; // no TV waiting
   vm.createContext(withTvRequest(withCastIcons(ctx)));
-  vm.runInContext(slice("playpause.addEventListener('click', () => {", 'stopBtn.addEventListener'), ctx);
+  vm.runInContext('let mpvLive = true;' + slice('let reopen = null;', 'function open(src, opts)') + slice("playpause.addEventListener('click', () => {", 'stopBtn.addEventListener'), ctx);
   return { log: p.log, press: () => click() };
 }
 

@@ -23,7 +23,7 @@ function fixture() {
     mkvEntry: { token: 't', subs: [{ name: 's', kind: 'embedded', ref: 0 }], subCache: {}, subActive: 's', input: '/film', startSec: 0, origin: 0, subDelay: 0 },
     mkvSubProcs: [], path, remuxRoot: '/tmp/test', newToken: () => 'v' + (++n), clog() {}, Date,
     fs: { mkdirSync() {}, unlinkSync: (f) => { delete files[f]; }, readFileSync: (f) => files[f] || '', writeFileSync: (f, d) => { files[f] = d; } },
-    safeStat: (f) => (f in files ? { size: files[f].length } : null), shiftVtt() {}, sniffCharenc: () => 'UTF-8',
+    safeStat: (f) => (f in files ? { size: files[f].length } : null), shiftVtt() {}, subInput: (f) => ['-sub_charenc', 'UTF-8', '-i', f],
     subSeekArgs: () => [], FFMPEG: 'ffmpeg', SUB_BUDGET_MS: 12000, SUB_GRACE_MS: 1000,
     trimToCompleteCues: (s) => s.slice(0, s.lastIndexOf('\n\n') + 2), coverageEnd: () => 3,
     spawn: () => { const c = mk(); spawned.push(c); return c; },
