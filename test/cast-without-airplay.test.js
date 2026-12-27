@@ -161,3 +161,14 @@ for (const [tv, pick, answer, url] of [
     assert.equal(m.main('mpvLastUrl'), TWO);
   });
 }
+
+test('without AirPlay the next episode goes to the TV in the audio language picked for the show', async (t) => {
+  const tracks = [{ type: 'audio', id: 1, lang: 'en', selected: true }, { type: 'audio', id: 2, lang: 'fr' }];
+  const m = await app(t, { ...NO_AIRPLAY, file: '/Show/Show.S01E01.mkv', tracks }); await m.open(60);
+  await m.click(m.el('menu-audio').querySelectorAll('li[data-track]').find((li) => li.dataset.track === '2')); await m.settle();
+  await m.device('Cast TV'); await m.castAnswers(); assert.equal(m.main('savedAid'), '2');
+  const loads = m.tv.told.length;
+  m.run("castAdvanceHost = 'cast-1'; exitChromecast(); routeSource('/Show/Show.S01E02.mkv', true)"); await m.settle(); await m.pass(2000);
+  assert.ok(m.tv.told.slice(loads).some((x) => x.startsWith('load')), 'it goes to the TV by itself');
+  assert.equal(m.main('savedAid'), '2');
+});

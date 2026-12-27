@@ -14,8 +14,8 @@
 // All of it is under the person's own keys: no administrator, and nothing another program reads as its own.
 // Windows does not let a program make itself the choice (the choice is signed); the person makes it, in Settings.
 //
-// Written at start, by one run of reg.exe, and only when what would be written has changed (a new place for the
-// program, a new version of this file). The uninstaller removes it (build/installer.nsh).
+// Written at start, by one run of reg.exe, and only when it is missing or what would be written has changed (a new
+// place for the program, a new version of this file). The uninstaller removes it (build/installer.nsh).
 const crypto = require('crypto');
 const path = require('path');
 
@@ -69,22 +69,29 @@ function programOf(proc) {
 function ensureRegistered({ proc = process, userData, fs = require('fs'), execFile = require('child_process').execFile, tmpdir = require('os').tmpdir, log = () => {} } = {}) {
   return new Promise((resolve) => {
     if (proc.platform !== 'win32') return resolve('not windows');
-    let text, mark, marker, file;
+    let text, mark, marker, file, known = false;
     try {
       text = regFile(programOf(proc));
       mark = crypto.createHash('sha256').update(text).digest('hex');
       marker = path.win32.join(userData, 'win-registration.json');
-      try { if (JSON.parse(fs.readFileSync(marker, 'utf8')).mark === mark) return resolve('same'); } catch (e) { /* never written, or unreadable: write */ }
+      try { known = JSON.parse(fs.readFileSync(marker, 'utf8')).mark === mark; } catch (e) { /* never written, or unreadable: write */ }
       file = path.win32.join(tmpdir(), 'spritz-registration-' + mark.slice(0, 12) + '.reg');
-      fs.writeFileSync(file, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')])); // as regedit writes them
     } catch (e) { log('registration: ' + e.message); return resolve('failed'); }
     const reg = path.win32.join((proc.env && proc.env.SystemRoot) || 'C:\\Windows', 'System32', 'reg.exe');
-    execFile(reg, ['import', file], { windowsHide: true, timeout: 15000 }, (err) => {
-      try { fs.unlinkSync(file); } catch (e) { /* the temp folder's to clear */ }
-      if (err) { log('registration: reg import failed: ' + err.message); return resolve('failed'); }
-      try { fs.writeFileSync(marker, JSON.stringify({ mark })); } catch (e) { /* written again at the next start */ }
-      resolve('written');
-    });
+    const write = () => {
+      try { fs.writeFileSync(file, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')])); } // as regedit writes them
+      catch (e) { log('registration: ' + e.message); return resolve('failed'); }
+      execFile(reg, ['import', file], { windowsHide: true, timeout: 15000 }, (err) => {
+        try { fs.unlinkSync(file); } catch (e) { /* the temp folder's to clear */ }
+        if (err) { log('registration: reg import failed: ' + err.message); return resolve('failed'); }
+        try { fs.writeFileSync(marker, JSON.stringify({ mark })); } catch (e) { /* written again at the next start */ }
+        resolve('written');
+      });
+    };
+    if (!known) return write();
+    // Written before, but the uninstaller takes it away and leaves the marker, and an update runs the old uninstaller:
+    // the marker alone kept Spritz off the list for good. The uninstaller removes all of it together, so one key tells.
+    execFile(reg, ['query', 'HKCU\\Software\\RegisteredApplications', '/v', APP], { windowsHide: true, timeout: 15000 }, (gone) => gone ? write() : resolve('same'));
   });
 }
 

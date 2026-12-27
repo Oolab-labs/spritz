@@ -65,8 +65,11 @@ function world() {
   // win32 paths are joined with '\\'; on the computer the suite runs on they are plain names inside `dir`.
   const real = (p) => path.join(dir, String(p).replace(/[\\/:]/g, '_'));
   const disk = { readFileSync: (p, e) => fs.readFileSync(real(p), e), writeFileSync: (p, d) => fs.writeFileSync(real(p), d), unlinkSync: (p) => fs.unlinkSync(real(p)) };
-  const make = (fails) => (file, args, opts, cb) => { runs.push({ file, args, opts, text: fs.readFileSync(real(args[1])) }); setImmediate(() => cb(fails ? new Error('access denied') : null)); };
-  return { dir, runs, opts: (proc, fails = false) => ({ proc, userData: 'C:\\Users\\K\\AppData\\Roaming\\Spritz', fs: disk, execFile: make(fails), tmpdir: () => 'C:\\Temp' }) };
+  const make = (fails) => (file, args, opts, cb) => { 
+    if (args[0] === 'query') { w.asked.push(args); setImmediate(() => cb(w.gone ? new Error('unable to find the specified registry key or value') : null)); return; }
+    runs.push({ file, args, opts, text: fs.readFileSync(real(args[1])) }); setImmediate(() => cb(fails ? new Error('access denied') : null)); };
+  const w = { asked: [], gone: false };
+  return Object.assign(w, { dir, runs, opts: (proc, fails = false) => ({ proc, userData: 'C:\\Users\\K\\AppData\\Roaming\\Spritz', fs: disk, execFile: make(fails), tmpdir: () => 'C:\\Temp' }) });
 }
 
 test('it is written by one run of reg.exe, with no window, as a file regedit would write', async () => {
@@ -90,6 +93,13 @@ test('it is not written again while nothing has changed, and is when the program
   const moved = { ...INSTALLED, execPath: 'D:\\Apps\\Spritz\\Spritz.exe', argv: ['D:\\Apps\\Spritz\\Spritz.exe'] };
   assert.equal(await ensureRegistered(w.opts(moved)), 'written');
   assert.equal(w.runs.length, 2);
+});
+
+test('an update or a reinstall that took it away is noticed at the next start', async () => {
+  const w = world(); await ensureRegistered(w.opts(INSTALLED));
+  w.gone = true;
+  assert.equal(await ensureRegistered(w.opts(INSTALLED)), 'written'); assert.equal(w.runs.length, 2);
+  assert.deepEqual(w.asked[0], ['query', 'HKCU\\Software\\RegisteredApplications', '/v', 'Spritz']);
 });
 
 test('a failed write is tried again at the next start, and never stops a start', async () => {

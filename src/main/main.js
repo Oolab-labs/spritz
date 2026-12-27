@@ -428,7 +428,7 @@ if (!gotLock) {
         setTimeout(adoptAlreadyEngagedRoute, 1200);
       }
     } catch (e) { console.error('[airplay] prepare err', e.message); }
-    send('airplay-event', { type: 'castable', castable: !!castUrl || !!unprepared });
+    send('airplay-event', { type: 'castable', castable: !!castUrl || !!unprepared, unprepared: !!unprepared });
   }
   function resumeLocalFromAirplay(skipRearm) {
     setEngine('mpv');

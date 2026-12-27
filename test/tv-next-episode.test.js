@@ -32,7 +32,7 @@ function handlers(next) {
       dlna: { onEvent: (fn) => { on.dlna = fn; }, load: (r) => calls.push('dlna ' + r) },
       airplay: { onEvent: (fn) => { on.airplay = fn; }, rejoin: () => calls.push('rejoin') } } };
   vm.createContext(withTvRequest(withCastIcons(ctx)));
-  vm.runInContext(slice('soda.airplay.onEvent((ev) => {', 'castStop.addEventListener') + slice('soda.dlna.onEvent((ev) => {', "window.addEventListener('resize', repositionPicker);"), ctx);
+  vm.runInContext(slice('let advanceWaits = null;', 'castStop.addEventListener') + slice('soda.dlna.onEvent((ev) => {', "window.addEventListener('resize', repositionPicker);"), ctx);
   const fire = (kind, ev, engine) => { if (engine) ctx.engine = engine; calls.length = 0; on[kind](ev); return calls.slice(); };
   return { ctx, calls, fire };
 }
@@ -116,7 +116,7 @@ test('AirPlay: a folder with nothing after the last episode lets the TV go, and 
     soda: { power: { block() {}, unblock() {} }, history: { remove() {} }, fullscreen: { toggle() {} }, airplay: { onEvent: (fn) => { handler = fn; }, rejoin: () => calls.push('rejoin') }, cast: { load() {} } } };
   vm.createContext(withTvRequest(withCastIcons(ctx)));
   vm.runInContext(slice('function onEnded(genuine) {', 'function showEnded()') + slice('function showEnded()', '\n}\n') + '\n}\n'
-    + 'var tvAdvance = null;\n' + slice('soda.airplay.onEvent((ev) => {', 'castStop.addEventListener'), ctx);
+    + 'var tvAdvance = null;\n' + slice('let advanceWaits = null;', 'castStop.addEventListener'), ctx);
   handler({ type: 'ended' });
   assert.equal(ctx.airplayAdvance, false);
   assert.equal(vm.runInContext('tvAdvance', ctx), null);

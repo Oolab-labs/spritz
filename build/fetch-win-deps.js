@@ -104,12 +104,18 @@ async function fetched(name) {
   const want = String(dep.sha256 || '').toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(want) && !args.has('--hashes')) throw new Error('build/win-deps.json has no sha256 for ' + name + ': run with --hashes and paste it in');
   const file = path.join(CACHE, name + '-' + (want || 'unverified') + path.extname(new URL(dep.url).pathname));
+  if (args.has('--hashes')) { // moving a pin: the hash in the file is still the old build's, so nothing on this disk will do
+    const fresh = path.join(CACHE, name + '-unverified' + path.extname(new URL(dep.url).pathname));
+    console.log('fetching ' + name + ' ' + (dep.version || '') + ' from ' + dep.url);
+    await download(dep.url, fresh);
+    console.log(name + ' sha256 ' + sha256(fresh) + ' (' + fs.statSync(fresh).size + ' bytes)');
+    return fresh;
+  }
   if (!fs.existsSync(file) || sha256(file) !== want) {
     console.log('fetching ' + name + ' ' + (dep.version || '') + ' from ' + dep.url);
     await download(dep.url, file);
   }
   const got = sha256(file);
-  if (args.has('--hashes')) { console.log(name + ' sha256 ' + got + ' (' + fs.statSync(file).size + ' bytes)'); return file; }
   if (got !== want) {
     fs.rmSync(file, { force: true });
     throw new Error(name + ': the download does not match build/win-deps.json\n  wanted ' + want + '\n  got    ' + got + '\n  from   ' + dep.url);
@@ -147,30 +153,33 @@ function place(pairs) {
 
 async function install(name) {
   const plan = PLAN[name];
-  if (!args.has('--force') && plan.done.every((f) => fs.existsSync(path.join(ROOT, f))) && stampOf(name) === String(DEPS[name].sha256).toLowerCase()) {
+  if (!args.has('--force') && !args.has('--hashes') && plan.done.every((f) => fs.existsSync(path.join(ROOT, f))) && stampOf(name) === String(DEPS[name].sha256).toLowerCase()) {
     console.log(name + ' ' + (DEPS[name].version || '') + ': already in place');
     return;
   }
   const archive = await fetched(name);
   if (args.has('--hashes')) return;
+  // The last build's files go first: a library it had and this one has not would be packaged with it.
+  for (const f of (readStamps()[name] || {}).files || []) fs.rmSync(path.join(ROOT, f), { force: true });
+  let pairs;
   if (plan.single) {
-    place([[archive, plan.single]]);
+    place(pairs = [[archive, plan.single]]);
   } else {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-win-dep-'));
-    try { unpack(archive, tmp); console.log(name + ': ' + place(plan.pick(tmp)) + ' files in place'); }
+    try { unpack(archive, tmp); console.log(name + ': ' + place(pairs = plan.pick(tmp)) + ' files in place'); }
     finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   }
   for (const f of plan.done) if (!fs.existsSync(path.join(ROOT, f))) throw new Error(name + ': ' + f + ' is still missing');
-  writeStamp(name);
+  writeStamp(name, pairs.map(([, to]) => to));
 }
 
 // Which build is in place, so that changing win-deps.json replaces the files instead of leaving the old ones.
 const STAMPS = path.join(ROOT, 'vendor', 'win-deps.stamp.json');
 function readStamps() { try { return JSON.parse(fs.readFileSync(STAMPS, 'utf8')) || {}; } catch (e) { return {}; } }
 function stampOf(name) { return String((readStamps()[name] || {}).sha256 || ''); }
-function writeStamp(name) {
+function writeStamp(name, files) {
   const all = readStamps();
-  all[name] = { version: DEPS[name].version || '', url: DEPS[name].url, sha256: String(DEPS[name].sha256).toLowerCase() };
+  all[name] = { version: DEPS[name].version || '', url: DEPS[name].url, sha256: String(DEPS[name].sha256).toLowerCase(), files };
   fs.mkdirSync(path.dirname(STAMPS), { recursive: true });
   fs.writeFileSync(STAMPS, JSON.stringify(all, null, 2) + '\n');
 }

@@ -104,8 +104,8 @@ test('nothing but loopback, a public address or a self-assigned one: no LAN', ()
 test('windowsAdapters lists every private address with its signs, the likeliest LAN first', () => {
   const ifaces = { ...HYPERV, 'Ethernet 2': [v4('10.8.0.6', '00:ff:5b:3c:2d:1e')], ...WIFI, ...LOOPBACK };
   assert.deepEqual(windowsAdapters(ifaces).map((a) => [a.name, a.address, a.signs]), [
-    ['Wi-Fi', '192.168.1.23', 0], ['Ethernet 2', '10.8.0.6', 1],
-    ['vEthernet (Default Switch)', '172.22.240.1', 2], ['vEthernet (WSL (Hyper-V firewall))', '172.29.112.1', 2]]);
+    ['Wi-Fi', '192.168.1.23', 0], ['Ethernet 2', '10.8.0.6', 2],
+    ['vEthernet (Default Switch)', '172.22.240.1', 3], ['vEthernet (WSL (Hyper-V firewall))', '172.29.112.1', 3]]);
 });
 
 // ---- the address that faces one TV ----------------------------------------------------------------
@@ -179,4 +179,9 @@ test('macOS: the address given to a TV is the lowest-numbered en/eth adapter, el
 test('left to itself, the rule is this machine\'s', () => {
   assert.deepEqual(lanSubnets(MAC), lanSubnets(MAC, process.platform));
   assert.equal(lanAddress(MAC), lanAddress(MAC, process.platform));
+});
+
+test('a PC behind a Hyper-V external switch, with a VirtualBox adapter of an ordinary name: the switch has the LAN', () => {
+  const ifaces = { 'Ethernet 3': [v4('192.168.56.1', '0a:00:27:00:00:0c')], 'vEthernet (Ext)': [v4('192.168.1.5', 'd8:bb:c1:0a:0b:0c')], ...LOOPBACK };
+  assert.deepEqual(win(ifaces), { subnets: ['192.168.1.5'], address: '192.168.1.5' });
 });

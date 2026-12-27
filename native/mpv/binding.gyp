@@ -34,7 +34,7 @@
           "include_dirs": [
             "win/include"
           ],
-          "libraries": [ "comctl32.lib" ],
+          "libraries": [ "comctl32.lib", "dwmapi.lib" ],
           "defines": [ "_HAS_EXCEPTIONS=1", "UNICODE", "_UNICODE" ],
           "msvs_settings": {
             "VCCLCompilerTool": {

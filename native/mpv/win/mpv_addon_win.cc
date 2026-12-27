@@ -50,6 +50,7 @@
 #endif
 #include <windows.h>
 #include <commctrl.h>
+#include <dwmapi.h>
 
 #include <napi.h>
 #include <mpv/client.h>
@@ -229,8 +230,14 @@ bool LoadMpv(std::string& err) {
 // ----------------------------------------------------------------------------
 // The host window, under the web contents.
 // ----------------------------------------------------------------------------
+void WatchHost(); // fwd
+const UINT_PTR kWatchTimer = 1;
+
 LRESULT CALLBACK HostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   switch (msg) {
+    case WM_TIMER:
+      if (wParam == kWatchTimer) WatchHost();
+      return 0;
     case WM_NCHITTEST:
       return HTTRANSPARENT; // never a target for the mouse: the page above owns all input
     case WM_MOUSEACTIVATE:
@@ -249,9 +256,18 @@ LRESULT CALLBACK HostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 // Keep the host exactly under the BrowserWindow: over its client area, next below it in the z-order, and
 // out of sight whenever the BrowserWindow is (hidden, or minimized). Called on every change of the
 // BrowserWindow's place, size, order or visibility.
+//
+// Cloaked: still "visible", but not drawn. Windows does that to every window of a virtual desktop that is not the
+// one on screen. It does not do it to the host, which belongs to no desktop.
+bool IsCloaked(HWND hwnd) {
+  DWORD cloaked = 0;
+  return SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked != 0;
+}
+bool IsTopmost(HWND hwnd) { return (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; }
+
 void FitHost() {
   if (!gParent || !gHost || !IsWindow(gParent) || !IsWindow(gHost)) return;
-  if (!IsWindowVisible(gParent) || IsIconic(gParent)) {
+  if (!IsWindowVisible(gParent) || IsIconic(gParent) || IsCloaked(gParent)) {
     if (IsWindowVisible(gHost)) ShowWindow(gHost, SW_HIDE);
     return;
   }
@@ -259,8 +275,24 @@ void FitHost() {
   if (!GetClientRect(gParent, &rc)) return;
   POINT tl = { 0, 0 };
   if (!ClientToScreen(gParent, &tl)) return;
-  // hWndInsertAfter = the BrowserWindow: the host goes directly behind it (and into its band, if it is topmost).
+  // Going behind a topmost window does not by itself make the host topmost, and any ordinary window that is clicked
+  // would then come up between the two.
+  if (IsTopmost(gParent) && !IsTopmost(gHost)) SetWindowPos(gHost, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+  // hWndInsertAfter = the BrowserWindow: the host goes directly behind it.
   SetWindowPos(gHost, gParent, tl.x, tl.y, rc.right - rc.left, rc.bottom - rc.top, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+}
+
+// What the BrowserWindow is not told of, looked for four times a second: another window put between it and the host
+// (Windows places a window that may not take the front just behind the one that has it), and a change of virtual
+// desktop. Nothing is moved while all is well.
+void WatchHost() {
+  if (!gParent || !gHost || !IsWindow(gParent) || !IsWindow(gHost)) return;
+  const bool wanted = IsWindowVisible(gParent) && !IsIconic(gParent) && !IsCloaked(gParent);
+  if (wanted != (IsWindowVisible(gHost) != 0)) { FitHost(); return; }
+  if (!wanted) return;
+  HWND next = GetWindow(gParent, GW_HWNDNEXT);
+  while (next && next != gHost && !IsWindowVisible(next)) next = GetWindow(next, GW_HWNDNEXT);
+  if (next != gHost) FitHost();
 }
 
 void DetachCore(); // fwd
@@ -500,6 +532,7 @@ Napi::Value AttachTestSurface(const Napi::CallbackInfo& info) {
   gHost = host;
   FitHost();
   SetWindowSubclass(parent, ParentProc, kSubclassId, 0);
+  SetTimer(host, kWatchTimer, 250, nullptr); // ends with the window
   Napi::Object out = Napi::Object::New(env);
   out.Set("attached", Napi::Boolean::New(env, true));
   return out;
@@ -699,7 +732,14 @@ Napi::Value SetProperty(const Napi::CallbackInfo& info) {
     M.set_property(gMpv, name.c_str(), MPV_FORMAT_FLAG, &f);
   } else if (v.IsNumber()) {
     double d = v.As<Napi::Number>().DoubleValue();
-    M.set_property(gMpv, name.c_str(), MPV_FORMAT_DOUBLE, &d);
+    // A whole number goes as one: mpv refuses a double for a size in bytes (demuxer-max-bytes).
+    int rc = -1;
+    if (d >= -9007199254740991.0 && d <= 9007199254740991.0 && d == (double)(int64_t)d) {
+      int64_t n = (int64_t)d;
+      rc = M.set_property(gMpv, name.c_str(), MPV_FORMAT_INT64, &n);
+    }
+    if (rc < 0) rc = M.set_property(gMpv, name.c_str(), MPV_FORMAT_DOUBLE, &d);
+    if (rc < 0 && rc != MPV_ERROR_PROPERTY_UNAVAILABLE) fprintf(stderr, "[mpv] property %s=%g not set: %s\n", name.c_str(), d, M.error_string(rc));
   } else if (v.IsString()) {
     std::string s = v.As<Napi::String>().Utf8Value();
     M.set_property_string(gMpv, name.c_str(), s.c_str());
@@ -762,6 +802,8 @@ Napi::Value SurfaceInfo(const Napi::CallbackInfo& info) {
   out.Set("children", children);
   if (gHost && IsWindow(gHost)) {
     out.Set("hostIsBelow", Napi::Boolean::New(env, GetWindow(gParent, GW_HWNDNEXT) == gHost));
+    out.Set("hostTopmost", Napi::Boolean::New(env, IsTopmost(gHost)));
+    out.Set("hostHandle", Napi::Number::New(env, (double)(intptr_t)gHost)); // for the smoke test, to put a window above it
     out.Set("hostVisible", Napi::Boolean::New(env, IsWindowVisible(gHost) != 0));
     out.Set("hostIsChild", Napi::Boolean::New(env, GetAncestor(gHost, GA_PARENT) == gParent));
     HWND video = GetWindow(gHost, GW_CHILD); // mpv's own window, once mpv has created it

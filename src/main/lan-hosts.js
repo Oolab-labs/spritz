@@ -31,10 +31,11 @@ function isPrivate(a) {
 // address on its only connection; a PC whose network goes through a Hyper-V external switch has its
 // LAN address on an adapter called "vEthernet (…)", with the real card's hardware address. So the
 // adapters with the FEWEST signs are the LAN, not only those with none: a tunnel never beats a real
-// card, and a machine with nothing but "virtual" adapters still casts.
+// card, and a machine with nothing but "virtual" adapters still casts. The hardware address counts double:
+// an external switch carries the real card's, and VirtualBox's own adapter can be called "Ethernet 3".
 const VIRTUAL_NAME = /^(vEthernet|VMware|VirtualBox|Hyper-V|Bluetooth|Loopback|Tailscale|ZeroTier|WireGuard|OpenVPN|TAP|Npcap)|VPN/i;
 const VIRTUAL_MAC = /^(00:00:00:00:00:00$|00:15:5d|00:50:56|00:0c:29|00:05:69|08:00:27|0a:00:27|00:ff)/i;
-const signsOf = (name, a) => (VIRTUAL_NAME.test(name) ? 1 : 0) + (VIRTUAL_MAC.test(String(a.mac || '')) ? 1 : 0);
+const signsOf = (name, a) => (VIRTUAL_NAME.test(name) ? 1 : 0) + (VIRTUAL_MAC.test(String(a.mac || '')) ? 2 : 0);
 // "Local Area Connection* 2" (the star is there in every language): an adapter Windows makes for
 // itself, for Wi-Fi Direct and the mobile hotspot. A TV can be on it, so it is still swept, but the
 // TV is far more likely on the network the PC itself is on: it comes after the others.

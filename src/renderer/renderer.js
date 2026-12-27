@@ -1051,7 +1051,9 @@ function onTrackList(tracks) {
     subList.appendChild(li);
   });
   if (st.loaded) btnSubs.classList.remove('hidden');
-  applyLangPref(audio, subs); // auto-pick the language this show was last watched in
+  const picked = applyLangPref(audio, subs); // auto-pick the language this show was last watched in
+  const wait = typeof advanceWaits !== 'undefined' && advanceWaits;
+  if (wait) Promise.resolve(picked).then(() => { if (advanceWaits === wait) castAdvance(); });
 }
 // ---- per-show audio/subtitle language memory (A5) ----
 // "Show" = the file's folder, so every episode in a season keeps the language you picked once.
@@ -1989,6 +1991,13 @@ function updateRemoteTime(cur, dur) {
     soda.history.save(currentKey, cur, dur, currentTitle);
   }
 }
+let advanceWaits = null; // the next film is on its way to the TV that finished the last one, once its tracks are known
+function castAdvance() {
+  advanceWaits = null;
+  if (castAdvanceHost) { const h = castAdvanceHost; castAdvanceHost = null; showSpinner(); soda.cast.load(h); }
+  if (dlnaAdvanceRef) { const r = dlnaAdvanceRef; dlnaAdvanceRef = null; showSpinner(); soda.dlna.load(r); }
+  if (airplayAdvance) { airplayAdvance = false; soda.airplay.rejoin(); }
+}
 soda.airplay.onEvent((ev) => {
   switch (ev.type) {
     case 'routes': routesAvailable = ev.available; refreshAir(); break;
@@ -1996,9 +2005,13 @@ soda.airplay.onEvent((ev) => {
       castable = !!ev.castable; refreshAir();
       // Auto-next while casting: the next episode just became castable → resume casting it to the same
       // TV without the user reopening the menu. Consumed once (cleared so a later load can't re-trigger).
-      if (castable && castAdvanceHost) { const h = castAdvanceHost; castAdvanceHost = null; showSpinner(); soda.cast.load(h); }
-      if (castable && dlnaAdvanceRef) { const r = dlnaAdvanceRef; dlnaAdvanceRef = null; showSpinner(); soda.dlna.load(r); }
-      if (castable && airplayAdvance) { airplayAdvance = false; soda.airplay.rejoin(); }
+      advanceWaits = null;
+      if (castable && ev.unprepared && (castAdvanceHost || dlnaAdvanceRef)) {
+        // Said the moment the film was asked for, before mpv has opened it (no AirPlay here). Cast then, it went out in
+        // its first audio track: the show's own language is picked once its tracks are known (onTrackList).
+        const wait = advanceWaits = {};
+        setTimeout(() => { if (advanceWaits === wait) castAdvance(); }, 10000); // mpv cannot open it: the TV may
+      } else if (castable) castAdvance();
       break;
     case 'external': if (ev.active) enterCasting(); else { if (engine === 'airplay') handBack(false); exitCasting(); } break;
     // Sent before 'external' when the handoff has to wait for the remux, so enterCasting reads it.

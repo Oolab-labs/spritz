@@ -118,10 +118,11 @@ function onLocalDriveWindows(file, netUse) {
 async function onThisMac(file) {
   if (!isLocalPath(file)) return false;
   if (process.platform === 'win32') {
+    // By its full path: Windows looks for a bare name in the current folder first, which can be the film's own.
     // Listing mapped drives touches no disk, so a dropped share cannot hang it. If it cannot be asked, a
     // drive letter is taken as this computer's own.
     let mapped = '';
-    try { mapped = await run('net', ['use'], 3000); } catch (e) { /* no answer: see above */ }
+    try { mapped = await run(require('path').win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'net.exe'), ['use'], 3000); } catch (e) { /* no answer: see above */ }
     return onLocalDriveWindows(file, mapped);
   }
   try {

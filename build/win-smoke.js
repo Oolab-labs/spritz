@@ -125,6 +125,25 @@ async function main() {
   const bar2 = await pixel(addon, cw2 - 60, ch2 - BAR_H / 2, BAR, 12);
   check('the page is still over it there', near(bar2, BAR, 12), { read: bar2, want: BAR });
 
+  // Another window put between the page and the film, with no word to the app's window: it would cover the film.
+  const other = new BrowserWindow({ x: 60, y: 60, width: 300, height: 200, show: false, frame: false, focusable: false, backgroundColor: '#ffffff' });
+  other.showInactive();
+  await sleep(500);
+  other.moveAbove('window:' + addon.surfaceInfo().hostHandle + ':0');
+  const between = addon.surfaceInfo();
+  let mended = between;
+  for (let i = 0; i < 20 && !mended.hostIsBelow; i++) { await sleep(150); mended = addon.surfaceInfo(); }
+  check('a window that comes between the page and the film is put behind both', between.hostIsBelow === false && mended.hostIsBelow === true && mended.hostTopmost === true,
+    { between: between.hostIsBelow, after: mended.hostIsBelow, hostTopmost: mended.hostTopmost });
+  other.destroy();
+  win.minimize();
+  await sleep(900);
+  const away = addon.surfaceInfo().hostVisible;
+  win.restore();
+  await sleep(900);
+  info = addon.surfaceInfo();
+  check('the film goes with the window when it is minimized, and comes back with it', away === false && info.hostVisible === true && info.hostIsBelow === true, { minimized: away, restored: info.hostVisible, hostIsBelow: info.hostIsBelow });
+
   // 5. Control: pause holds the clock, a seek moves it.
   addon.setProperty('pause', true);
   await sleep(600);
