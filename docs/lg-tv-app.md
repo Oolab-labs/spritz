@@ -45,7 +45,7 @@ Update Spritz on the Mac first. Then install the TV app that comes with it over 
 should not have to pair again. **Devices** on the Mac says when a TV has an older version, but only while Spritz Receiver is open on that TV;
 Spritz does not update the TV for you.
 
-**Updating the receiver over an installed copy keeps its pairing** (checked going from 0.5.0 to 0.6.0; not checked going from 0.6.1 to 0.7.0). **Removing and reinstalling it, or a lapsed Developer Mode session, can change the TV's identity**, so you may have to pair again, and the Mac then lists the old entry as an offline duplicate (it shows when it was last seen). **Forget** the stale one. Developer Mode apps are removed when a session lapses, so expect this.
+**Updating the receiver over an installed copy keeps its pairing** (checked going from 0.5.0 to 0.6.0; not checked going from 0.6.1 to 0.7.0, or from 0.7.0 to 0.8.0). **Removing and reinstalling it, or a lapsed Developer Mode session, can change the TV's identity**, so you may have to pair again, and the Mac then lists the old entry as an offline duplicate (it shows when it was last seen). **Forget** the stale one. Developer Mode apps are removed when a session lapses, so expect this.
 
 ## If the TV can't find your Mac
 
@@ -68,4 +68,4 @@ Receiver 0.3.2 was exercised on it (webOS firmware 33.31.61) for the search, typ
 
 **Receiver 0.7.0 (with Spritz 2.0.0-rc.21)** is a new TV app in most of what you see: a home screen with the films played on that TV, a new player with a panel each for subtitles, audio, episodes and settings, subtitle size, colours and timing from the remote, and a clear answer to everything you ask of the Mac. The connection between Mac and TV still works with the other's previous version, but most of the new TV features need rc.21 on the Mac too, so **update both**. **Devices** flags a TV that is still on 0.6.x.
 
-**Receiver 0.8.0 (with Spritz 2.0.0-rc.22)** looks the same as 0.7.0. It closes two holes through which a device on your home network could take over a paired TV or command it, so **install it on every TV**. It has not been tried on a TV yet.
+**Receiver 0.8.0 (with Spritz 2.0.0-rc.22)** looks the same as 0.7.0. It closes two holes through which a device on your home network could take over a paired TV or command it, so **install it on every TV**. The connection between Mac and TV is unchanged, so rc.22 and 0.8.0 should each work with the other's previous version. None of this has been tried on a TV yet. **Devices** flags a TV that is still on 0.7.x.

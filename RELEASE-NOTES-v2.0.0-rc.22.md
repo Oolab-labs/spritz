@@ -33,24 +33,27 @@ Spritz Receiver, install the new TV app, 0.8.0, as well as the new Mac app.**
 - **Google Cast can be used for a 4K film on your Mac when DLNA did not work.** If a TV offers both, a 4K film still goes
   over DLNA first, because that keeps the original picture. Pick **Google Cast** again and Spritz now uses it. Before, it
   went over DLNA every time.
-- **A film paused on Google Cast stays paused.** After about half a minute it used to start again by itself.
+- **A film paused on Google Cast stays paused.** After about half a minute it used to start again by itself. Moving
+  the seek bar, or changing the audio or subtitles, while it is paused no longer starts it either.
 - **The arrow keys skip from where the TV is**, not from where you started casting. They could send the TV back to the
   beginning.
 - **Opening another film while casting** plays it normally. It used to play under a note saying the TV had stopped, and
   could not be paused.
-- **Replay works after a film has ended.** It did nothing. After a film that ended on Google Cast or DLNA, it plays on
-  the Mac.
-- **Subtitle files saved as UTF-16** are readable on a TV. They came out garbled or empty.
+- **Replay works after a film has ended** on the Mac, Google Cast or DLNA. It did nothing. After Google Cast or DLNA, it
+  plays on the Mac.
+- **Subtitle files saved as UTF-16** are readable on a TV over Google Cast, AirPlay and Spritz Receiver. They came out
+  garbled or empty. Over DLNA, `.srt` and `.smi` files are still sent as they are.
 
 ### What was tested
 - **In automatic tests**, with pretend TVs: every fix above.
 - **On a real TV: nothing in this release yet.**
 - To check before this goes out, with the app as people will download it:
   1. Install TV app 0.8.0 over 0.7.0. The TV stays paired and plays a film. **Pair again** still works.
-  2. Google Cast: pause for a minute, then press Play on the Mac, and once more on the TV's remote.
+  2. Google Cast: pause for a minute, move the seek bar, then press Play on the Mac. Pause again, and press Play on the
+     TV's remote.
   3. Move the seek bar while casting, then press an arrow key straight away.
   4. A 4K film on a TV with both Google Cast and DLNA: pick Google Cast, let DLNA start, pick Google Cast again.
-  5. A film with `%` in its name, and one with a UTF-16 subtitle file.
+  5. A film with `%` in its name, and one with a UTF-16 subtitle file over Google Cast.
   6. Replay after a film ends on the Mac and after one ends on the TV.
 
 ### Known problems

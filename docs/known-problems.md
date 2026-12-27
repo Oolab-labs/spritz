@@ -51,6 +51,7 @@ These have not passed a hardware test, so treat them as unproven:
 - **A torrent that stops downloading during a Google Cast cast** leaves the TV waiting with no message; Spritz does not say it is waiting for data. (The Spritz TV app shows a waiting card since receiver 0.7.0.)
 - **DLNA, torrents: pressing Home on the TV** leaves the Mac on *casting*. Press Stop on the Mac. (For local files the film comes back to the Mac.)
 - **A subtitle file added while a film is on AirPlay** is not offered on the TV; subtitles inside the film are. Add the file before you start AirPlay.
+- **A `.srt` subtitle file saved as UTF-16** is sent as it is over DLNA, and the TV may not be able to read it. Save it as UTF-8, or use another way of casting.
 - **A Mac on Wi-Fi and Ethernet at once** can hand a TV an address it cannot reach. Use one connection.
 - **A season pack larger than your free disk space** can stop partway: episodes already watched stay on disk until you close the torrent.
 
