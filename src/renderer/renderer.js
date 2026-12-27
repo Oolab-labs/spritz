@@ -729,10 +729,7 @@ seek.addEventListener('input', () => {
 seek.addEventListener('change', () => {
   st.dragging = false;
   const v = parseFloat(seek.value);
-  if (engine === 'receiver') { receiverControl('seek', v); return; }
-  if (engine === 'airplay') { soda.airplay.seek(v); return; }
-  if (engine === 'chromecast') { soda.cast.seek(v); return; }
-  if (engine === 'dlna') { soda.dlna.seek(v); return; }
+  if (engine !== 'mpv') { remoteSeek(v); return; }
   st.seeking = true; st.currentTime = v; resumeFloor = 0; // a deliberate seek answers the resume offer
   soda.player.seek(v); updateNowPlaying();
 });
@@ -814,16 +811,15 @@ soda.fullscreen.onChange((on) => {
 function seekBy(d) {
   if (!st.loaded) return;
   // On a Google Cast, DLNA or AirPlay TV the step is from the TV's place: st.currentTime stays where the cast began.
-  // Presses in quick succession add up, though the TV has not reported the first one yet.
+  // Until the TV gets to a place it was sent to (by a key or the seek bar), the step is from that place.
   const onTv = engine === 'chromecast' || engine === 'dlna' || engine === 'airplay';
-  const from = !onTv ? st.currentTime : tvStep && Date.now() - tvStep.when < 1500 ? tvStep.at : lastRemoteAt || st.currentTime;
+  const from = !onTv ? st.currentTime : tvAsked && Date.now() - tvAsked.when < 15000 ? tvAsked.at : lastRemoteAt || st.currentTime;
   const dur = onTv && lastRemoteDur || st.duration;
   const t = Math.max(0, Math.min(dur || (from + d), from + d));
-  if (onTv) tvStep = { at: t, when: Date.now() }; else { st.seeking = true; st.currentTime = t; }
+  if (!onTv) { st.seeking = true; st.currentTime = t; }
   seek.value = t; paint(seek, dur ? t / dur * 100 : 0); curEl.textContent = toPlayerTime(t);
   remoteSeek(t);
 }
-let tvStep = null; // the last key step on a TV: { at, when }
 // The dialogs are aria-modal: Tab and Shift-Tab wrap inside the open one, so the page behind it (window buttons,
 // home screen) is not reachable by keyboard.
 function modalFocusables(m) {
@@ -1609,6 +1605,7 @@ function updateNowPlaying() {
 }
 function remoteSeek(t) {
   if (engine === 'receiver') { receiverControl('seek', t); return; }
+  if (engine !== 'mpv') tvAsked = { at: t, from: lastRemoteAt, when: Date.now() };
   if (engine === 'airplay') soda.airplay.seek(t);
   else if (engine === 'chromecast') soda.cast.seek(t);
   else if (engine === 'dlna') soda.dlna.seek(t);
@@ -3109,12 +3106,19 @@ let handBackNote = null; // { source, at, byUser, loaded }
 // The TV's place as main will use it for the reload: the last NON-ZERO report (main keeps p.cur || lastAvTime).
 // A TV that stops sends one last report of 0, measured on the LG over DLNA; the note must not say 0:00.
 let lastRemoteAt = 0;
-function noteRemoteTime(cur) { if (cur > 0) lastRemoteAt = cur; }
+let tvAsked = null; // where a TV was last sent, until it gets there: { at, from: its place then, when }
+// Has the TV got there? It may land a little to one side, and until then it reports the old place, standing still or
+// playing on.
+function tvArrived(cur) {
+  const { at, from, when } = tvAsked, old = Math.max(from - cur, cur - from - (Date.now() - when) / 1000, 0);
+  return Math.abs(cur - at) < 1.5 || Math.abs(cur - at) < old;
+}
+function noteRemoteTime(cur) { if (cur > 0) { lastRemoteAt = cur; if (tvAsked && tvArrived(cur)) tvAsked = null; } }
 // A new cast must not inherit the previous film's place, nor an ended state: starting a cast stops mpv, and that
 // stop's end-file can land before the engine switches (then showEnded() marks the film ended), which made a
 // mid-film Stop read as a film that had finished on the TV — Replay, no note (regression from #68, LG 2026-12-08).
 // Nor does the note about the last cast stay up over the next one.
-function castStarted() { lastRemoteAt = 0; tvStep = null; st.ended = false; clearHandBack(); soda.power.block(); } // a cast from Replay: showEnded let it go
+function castStarted() { lastRemoteAt = 0; tvAsked = null; st.ended = false; clearHandBack(); soda.power.block(); } // a cast from Replay: showEnded let it go
 // A Chromecast/DLNA cast whose first LOAD failed: main had already stopped mpv and reloads it paused, but the window
 // never switched engines ('started' never came), so no hand-back ran and file-loaded showed Pause over a paused film.
 // The film never reached the TV, so its place is where it was here, not a previous cast's; and the stop that handed

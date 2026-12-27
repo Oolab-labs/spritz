@@ -42,6 +42,31 @@ for (const name of Object.keys(ROUTES)) {
   });
 }
 
+// What the TV was asked for, whichever control asked.
+const listen = (m) => m.run('globalThis.asked = []; { const go = remoteSeek; remoteSeek = (t) => { asked.push(Math.round(t)); go(t); }; }');
+const scrub = async (m, to) => { const bar = m.el('seek'); bar.value = String(to); bar.dispatchEvent({ type: 'change' }); await m.settle(); };
+for (const name of Object.keys(ROUTES)) {
+  test(name + ': an arrow key right after the seek bar steps from where the bar was put', async () => {
+    const m = await onTv(name); listen(m);
+    m.run('seekBy(10)'); await scrub(m, 600); await m.pass(300); m.run('seekBy(10)');
+    const at = m.run('asked'); assert.deepEqual([...at].slice(1), [600, 610]);
+    m.end();
+  });
+  if (name !== 'AirPlay') // the stand-in AirPlay TV is at the new place at once
+  test(name + ': key presses seconds apart add up while the TV still reports the old place', async () => {
+    const m = await onTv(name); listen(m); const from = m.run('lastRemoteAt');
+    m.run('seekBy(10)'); await m.pass(2000); m.run('updateRemoteTime(' + (from + 2) + ', st.duration)'); m.run('seekBy(10)');
+    assert.deepEqual([...m.run('asked')], [Math.round(from + 10), Math.round(from + 20)]);
+    m.end();
+  });
+  test(name + ': once the TV is where it was sent, steps are from its own place again', async () => {
+    const m = await onTv(name); listen(m);
+    await scrub(m, 600); m.run('updateRemoteTime(597, st.duration); updateRemoteTime(608, st.duration); seekBy(10)');
+    assert.deepEqual([...m.run('asked')], [600, 618]);
+    m.end();
+  });
+}
+
 test('Replay after a film finished on Google Cast opens it again here, from the start', async () => {
   const m = await onTv('Google Cast'); await ROUTES['Google Cast'].ends(m);
   for (let i = 0; i < 200 && icon(m) !== 'replay'; i++) { await new Promise((r) => setTimeout(r, 10)); await m.settle(); } // what follows is looked up on the real disk
@@ -106,5 +131,18 @@ test('a subtitle file saved as UTF-16 keeps every line', (t) => {
     const out = execFileSync('ffmpeg', ['-loglevel', 'error', ...subInput(f), '-c:s', 'webvtt', '-f', 'webvtt', '-']).toString('utf8');
     assert.ok(out.includes('Καλημέρα') && out.includes('שלום'), name + ': ' + out);
   }
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('every subtitle file sent to a TV is read through the same UTF-16 door', () => {
+  const server = fs.readFileSync(path.join(__dirname, '../src/main/lanserver.js'), 'utf8');
+  assert.ok(!server.includes('-sub_charenc'), 'lanserver.js never tells ffmpeg an encoding by itself');
+  const { createReceiverSubtitles } = require('../src/main/receiver-subtitles');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rsub-')), runs = [];
+  const child = () => { const c = new (require('events'))(); c.stderr = new (require('events'))(); c.kill = () => {}; return c; };
+  const subs = createReceiverSubtitles({ input: 'x', tracks: [{ id: 'e', idx: 0, lang: 'el', path: '/a.srt' }], dir, baseUrl: 'http://mac/', ffmpeg: 'ffmpeg',
+    subInput: (f) => ['-i', 'read:' + f], spawnProcess: (_, args) => { runs.push(args); return child(); } });
+  subs.prepare(subs.entries[0].url.split('/').pop(), 'tv', 1); subs.destroy();
+  assert.ok(runs[0].includes('read:/a.srt'), runs[0].join(' '));
   fs.rmSync(dir, { recursive: true, force: true });
 });
