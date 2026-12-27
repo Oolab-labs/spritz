@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const pkg = JSON.parse(read('package.json'));
 const receiver = JSON.parse(read('webos-receiver/appinfo.json'));
-const readme = read('README.md');
+const readme = read('README.md'), tvApp = read('docs/lg-tv-app.md');
 const notes = read('RELEASE-NOTES-v' + pkg.version + '.md');
 const QUARANTINE = 'xattr -dr com.apple.quarantine /Applications/Spritz.app';
 
@@ -43,11 +43,11 @@ test('the release notes name the files this version produces', () => {
 });
 
 test('the README does not promise an installer that "a later release" will add', () => {
-  assert.ok(!/from the first release that includes it/i.test(readme), 'the receiver package ships with this release');
+  assert.ok(!/from the first release that includes it/i.test(readme + tvApp), 'the receiver package ships with this release');
 });
 
-test('the README says what the Mac app does about a receiver version mismatch', () => {
-  assert.ok(!/doesn.t yet warn you about a mismatch/i.test(readme), 'it flags a TV running an older receiver');
+test('the TV app page says what the Mac app does about a receiver version mismatch', () => {
+  assert.match(tvApp, /\*\*Devices\*\* on the Mac says when a TV has an older version/);
 });
 
 test('the links both documents rely on exist', () => {

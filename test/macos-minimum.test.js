@@ -45,7 +45,7 @@ test('the declared minimum covers what Electron itself requires', { skip: NO_PLI
 
 test('the README, the site and the current release notes state the declared minimum and no lower one', () => {
   const major = String(declared).split('.')[0];
-  for (const f of ['README.md', 'site/index.html', 'RELEASE-NOTES-v' + pkg.version + '.md']) {
+  for (const f of ['README.md', 'docs/building.md', 'site/index.html', 'RELEASE-NOTES-v' + pkg.version + '.md']) {
     const text = read(f);
     assert.ok(text.includes('macOS ' + major + '+') || text.includes('macOS ' + major + ' or later'), `${f} says macOS ${major}+`);
     // Every "macOS N+", "macOS N or later", "macOS N and later" and "macOS N to M" names a floor; none may sit below the real one.

@@ -126,7 +126,7 @@ module.exports = [
     },
   },
   {
-    // The TV receiver: classic <script> tags on webOS Chromium versions nobody has tested (README),
+    // The TV receiver: classic <script> tags on webOS Chromium versions nobody has tested (docs/lg-tv-app.md),
     // written in plain ES5 on purpose. ecmaVersion 5 makes newer syntax a parse error here instead of
     // a blank screen on an older TV. `module` is for the UMD guard that lets node --test require them.
     // ecmaVersion 5 also drops the ES2015+ built-in globals, so the two the receiver does use are

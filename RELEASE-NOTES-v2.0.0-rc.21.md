@@ -400,6 +400,6 @@ kind of licence and under the GNU Lesser General Public License. Those licences 
 to be offered together with the app. That code, at the exact versions inside this release, is attached here as
 `Spritz-2.0.0-rc.21-corresponding-source.tar`: each part's code as its makers put it out, the instructions each
 part was put together with, a list of what is there, and fingerprints. Spritz's own code is this GitHub project.
-The licence texts are inside the app (in the **Help** menu, *Show Licenses in Finder*). See the README section
-*GPL binaries and corresponding source*.
+The licence texts are inside the app (in the **Help** menu, *Show Licenses in Finder*). See
+[*GPL binaries and corresponding source*](https://github.com/Oolab-labs/spritz/blob/main/docs/releasing.md#gpl-binaries-and-corresponding-source).
 

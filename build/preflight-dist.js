@@ -8,7 +8,7 @@
 // to whoever opens it somewhere else, by which point it is a mystery crash on launch.
 //
 // So the inputs are checked before packaging rather than after shipping. Everything here is a fact
-// about a file on disk — nothing is inferred, and every failure names the README step that fixes it.
+// about a file on disk — nothing is inferred, and every failure names the step in docs/building.md that fixes it.
 
 const fs = require('fs');
 const path = require('path');
@@ -117,7 +117,7 @@ function check(root) {
     if (!exists(p)) {
       problems.push({
         what: `bin/${name} is missing — the package would ship without it`,
-        fix: 'Build it and place it in bin/ (README: "The bundled ffmpeg is not Homebrew\'s")'
+        fix: 'Build it and place it in bin/ (docs/building.md: "The bundled ffmpeg is not Homebrew\'s")'
       });
       continue;
     }

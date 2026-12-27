@@ -1,0 +1,64 @@
+# Windows (experimental, not released)
+
+**There is no Windows build to download.** Spritz is being ported to Windows 10 and 11 (64-bit Intel/AMD, x64). The work is in this repository, and the project's CI builds an installer from it so that it can be tried. That installer is unsigned and is not a release. Nothing here promises one. The rest of the documentation describes the Mac app.
+
+## What is there, by design
+
+- Playing files, links and torrents with libmpv, as on the Mac, drawn with Direct3D 11.
+- Casting over Google Cast and DLNA, and to [Spritz Receiver](lg-tv-app.md), with the same code as on the Mac.
+- A per-user installer (no administrator prompt). It offers Spritz for the video types the Mac app opens, except `.ts`, which on a PC is usually a TypeScript file, and for `.torrent` files. `magnet:` and `spritz:` links are registered by Spritz itself when it starts.
+
+## What has been checked, and how
+
+- **The video surface, on a Windows runner** (GitHub's Windows Server 2025 machine, which has no graphics card). There the video addon builds with Visual Studio and loads in Electron, a film plays, and reading the screen shows the film where the window is clear, the window's own controls over the film, and half-clear parts blended. The picture follows the window when it changes size; pause and seek work, and the film goes and comes back with the window when it is minimized and restored.
+- **The unit test suite** runs on a Windows runner on every change that touches the app. It needs neither the addon nor a TV.
+- **The installed app, on a Windows runner.** The same CI job builds the installer, checks its files, installs it, starts Spritz, plays a film, installs over the old copy and uninstalls.
+- **One real PC** (Windows 10 22H2, Intel UHD 620 graphics), by a person: the home screen, playback, the controls, and casting to a TV over **DLNA** worked.
+
+## What nobody has done yet
+
+- **Cast to a real TV from Windows over Google Cast or to Spritz Receiver.** Only DLNA has been tried.
+- Try it on Windows 11, on NVIDIA or AMD graphics, on an HDR screen or with more than one monitor.
+- Try magnet links on a PC where another torrent program already has them.
+
+## What does not exist on Windows
+
+- **AirPlay.** Spritz's AirPlay is macOS's own; Windows has none.
+- **Now Playing and the keyboard's media keys.**
+- **Hardware-accelerated conversion.** When a film has to be converted for a TV, the Mac uses its video hardware (VideoToolbox). On Windows FFmpeg's software encoders do it, which is slower and keeps the processor busy.
+- **A signed installer.** Windows SmartScreen warns about a program it does not know.
+
+## Windows Firewall
+
+Spritz listens on your network so that a TV can fetch the film from your PC. The first time it starts, Windows Firewall asks whether to allow Spritz on private networks. Allow it. If you refuse, a TV cannot fetch anything and casting fails without saying why; the choice can be changed in **Windows Security → Firewall & network protection → Allow an app through firewall**. (That path is Windows' own.)
+
+## Build it from source
+
+You need Windows 10 or 11 (x64), [Node.js](https://nodejs.org) 22+, Git, and what node-gyp needs to compile the video addon: Visual Studio 2022 or its Build Tools with the *Desktop development with C++* workload, and Python 3.
+
+```sh
+git clone https://github.com/Oolab-labs/spritz.git
+cd spritz
+
+# 1. JS dependencies, without their install scripts (the project's own is written for a Unix shell);
+#    then the two things those scripts would have fetched.
+npm ci --ignore-scripts
+npm rebuild node-datachannel
+node node_modules/electron/install.js
+
+# 2. libmpv, ffmpeg and yt-dlp for Windows: three pinned downloads, each checked against its SHA-256
+#    (build/win-deps.json). They go to vendor\mpv and bin\, which are not in git.
+npm run fetch:win
+
+# 3. The video addon, against the Electron version in package.json.
+npm run rebuild:win
+
+# 4. Run it
+npm start
+```
+
+Steps 1 to 3 are what the CI job runs; it then tests the built app, not `npm start`. `npm test` is written for a Unix shell; on Windows use `npm run test:win`. To build the installer, install LG's webOS CLI (`npm i -g @webos-tools/cli`) and run `npm run dist:win`: it packages the TV app, draws the icon, collects the licences, checks the inputs, builds `dist\Spritz-<version>-windows-x64-setup.exe` and checks the result (`build/verify-package-win.js`).
+
+## Licences
+
+A Windows package bundles other people's builds of libmpv, FFmpeg and yt-dlp, and the licence texts and source that would have to go with them are not all there yet. [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) lists what is missing. Until that is done a Windows build is for testing only: do not pass one on.

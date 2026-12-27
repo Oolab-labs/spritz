@@ -18,7 +18,7 @@
 // "latest" link or an unchecked download would let whatever is at the other end of the link into the app.
 // To move to a newer build: --discover, put the new URL in win-deps.json, run --hashes, paste the hash.
 //
-// On macOS the same things come from Homebrew and the purpose-built ffmpeg (see README): this script does
+// On macOS the same things come from Homebrew and the purpose-built ffmpeg (see docs/building.md): this script does
 // nothing there.
 const crypto = require('crypto');
 const fs = require('fs');

@@ -26,7 +26,7 @@ shared library this file does not name.
 
 ### Our own `ffmpeg` and `ffprobe` (FFmpeg 8.1.1)
 - **Role:** transcoding and probing for casting. Built from the upstream FFmpeg 8.1.1 release with
-  `--enable-gpl --enable-version3` and the libraries below; the exact `./configure` line is in the README
+  `--enable-gpl --enable-version3` and the libraries below; the exact `./configure` line is in `docs/building.md`
   (*The bundled ffmpeg is not Homebrew's*) and is printed by `ffmpeg -version`.
 - **Effective licence:** **GPL-3.0-or-later.** FFmpeg's own code is LGPL-2.1+/GPL-2.0+; enabling the GPL
   encoders (x264, x265) makes the combined binaries GPL-3.0-or-later.
@@ -233,7 +233,7 @@ Spritz combines and distributes GPL-licensed components: FFmpeg built with the G
 libmpv linked with GPL libraries, and Rubber Band. The corresponding source of each, at the versions in the
 table in Section 1, is the upstream release linked there (FFmpeg tag `n8.1.1`, mpv `0.41.0`, and so on). The
 shared libraries were built by Homebrew from those upstream releases; the Homebrew formula for each, with any
-patches it applies, is part of that source. The FFmpeg configure line is in the README.
+patches it applies, is part of that source. The FFmpeg configure line is in `docs/building.md`.
 
 Each release carries that source as `Spritz-<version>-corresponding-source.tar`, beside the app on
 https://github.com/Oolab-labs/spritz/releases. If you received a built copy of Spritz and can't find the source for

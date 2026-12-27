@@ -287,16 +287,14 @@ test('the notices name the exact Windows builds that are pinned, and what is mis
   assert.match(section, /resources\\licenses\\/);
 });
 
-test('the README says what the Windows build is and is not', () => {
-  const readme = read('README.md');
-  const at = readme.indexOf('\n## Windows (experimental, not released)\n');
-  assert.ok(at > 0);
-  const section = readme.slice(at, readme.indexOf('\n## ', at + 5));
-  assert.match(section, /There is no Windows build to download/);
+test('the Windows page says what the Windows build is and is not, and the README points to it', () => {
+  const readme = read('README.md'), page = read('docs/windows.md');
+  assert.match(page, /There is no Windows build to download/);
   for (const said of ['AirPlay', 'media keys', 'Windows Firewall', 'private networks', 'Cast to a real TV from Windows', 'npm run fetch:win', 'npm run rebuild:win', 'npm start', 'npm run test:win', 'Visual Studio']) {
-    assert.ok(section.includes(said), said);
+    assert.ok(page.includes(said), said);
   }
-  assert.match(readme, /\(#windows-experimental-not-released\)/, 'and the place that says what Spritz runs on points to it');
+  assert.match(readme, /\(\.\/docs\/windows\.md\)/);
   // Until a Windows build is published, nothing on the way to the Mac download may suggest one.
-  assert.doesNotMatch(readme.slice(readme.indexOf('\n## Install\n'), readme.indexOf('\n## Using Spritz\n')), /Windows|\.exe/);
+  assert.match(readme, /there is no Windows build to download/i);
+  assert.doesNotMatch(readme, /\.exe/);
 });

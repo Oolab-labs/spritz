@@ -26,7 +26,7 @@ Spritz opens files and links from strangers, and talks to other devices on your 
 - a video, subtitle, playlist, torrent or link that makes Spritz run something, or read or write files it should not;
 - a device on the same network reading files that were not being cast, or controlling Spritz or a paired TV;
 - getting round the pairing between a Mac and Spritz Receiver;
-- Spritz sending something about you or your files that the [README](./README.md) does not mention.
+- Spritz sending something about you or your files that the [privacy page](./docs/privacy.md) does not mention.
 
 Problems in mpv, FFmpeg, Electron, yt-dlp or WebTorrent themselves are best reported to those projects. Do tell us if Spritz
 ships an affected version or makes the problem worse.
