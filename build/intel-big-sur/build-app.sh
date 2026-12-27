@@ -60,5 +60,6 @@ for (const x of p) console.error('  ✗ ' + x.what + '\n    → ' + x.fix);
 if (p.length) process.exit(1); console.log('package verified, macOS 11.0, x64');"
 # verify-package.js looks for Homebrew's Apple Silicon folder only. On this Mac Homebrew is in /usr/local.
 LEAKS=$(find dist/mac/Spritz.app -type f \( -name '*.dylib' -o -name '*.node' -o -perm -u+x \) -print0 | while IFS= read -r -d '' f; do
-  otool -L "$f" 2>/dev/null | grep -E '^[[:space:]]' | awk -v f="$f" '$1 !~ /^(\/usr\/lib\/|\/System\/|@rpath\/|@loader_path\/|@executable_path\/)/ {print f": "$1}'; done)
+  { otool -L "$f" 2>/dev/null || true; } | awk -v f="$f" '/^[[:space:]]/ && $1 !~ /^(\/usr\/lib\/|\/System\/|@rpath\/|@loader_path\/|@executable_path\/)/ {print f": "$1}'
+done)
 [ -z "$LEAKS" ] || { echo "taken from outside the app:"; echo "$LEAKS"; exit 1; }
