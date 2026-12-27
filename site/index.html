@@ -57,11 +57,11 @@
                 (codec, HDR, audio,        (what it decodes,        send as-is · convert only
                  subtitles)                 how big, what audio)     what has to change</pre>
       <div class="col">
-        <p>It then tells you which of these happened, in these words:</p>
+        <p>What happens to the film is usually one of these. If the TV can take neither the video nor the audio, both are converted.</p>
         <ul class="status">
-          <li style="--c: var(--ok)"><div><q>Playing the original video and audio untouched.</q><span class="when">The TV decodes everything in the file. Nothing is re-encoded.</span></div></li>
-          <li style="--c: var(--ok)"><div><q>Playing the original video; only the audio is being converted.</q><span class="when">For example, a 4K HEVC film with TrueHD sound on a TV that can't decode TrueHD. Surround stays surround.</span></div></li>
-          <li style="--c: var(--warn)"><div><q>Converting the video for this device; audio is untouched.</q><span class="when">For example, a 4K HDR film with AC3 sound sent over AirPlay, which tops out at 1080p SDR. The HDR is tone-mapped rather than flattened.</span></div></li>
+          <li style="--c: var(--ok)"><div><b>The original video and audio, untouched.</b><span class="when">The TV decodes everything in the file. Nothing is re-encoded.</span></div></li>
+          <li style="--c: var(--ok)"><div><b>The original video; only the audio is converted.</b><span class="when">For example, a 4K HEVC film with TrueHD sound on a TV that can't decode TrueHD. Surround stays surround.</span></div></li>
+          <li style="--c: var(--warn)"><div><b>The video is converted for this TV; the audio is untouched.</b><span class="when">For example, a 4K HDR film with AC3 sound sent over AirPlay, which tops out at 1080p SDR. The HDR is tone-mapped rather than flattened.</span></div></li>
         </ul>
       </div>
     </div>
@@ -71,14 +71,14 @@
     <div class="wrap">
       <div class="col">
         <h2>Four ways onto a TV</h2>
-        <p>Your Mac and the TV need to be on the same network. Spritz picks the route per device, and the cast menu shows which one it chose.</p>
+        <p>Your Mac and the TV need to be on the same network. The cast menu shows the routes each TV offers, and you pick one. One exception: a 4K file on your Mac sent to Google Cast goes over DLNA if the TV offers it, to keep the full picture.</p>
       </div>
       <div class="table-scroll">
         <table>
           <thead><tr><th scope="col">Route</th><th scope="col">Works with</th><th scope="col">What the TV receives</th><th scope="col">Change audio and subtitles</th></tr></thead>
           <tbody>
             <tr><td>DLNA / UPnP<span class="sub">best for 4K HDR</span></td><td>Many LG, Samsung, Sony, Vizio, TCL and Philips TVs, and standalone renderers</td><td class="q">The original file. 4K HEVC, HDR10 and HDR10+ arrive untouched.</td><td>With the TV remote</td></tr>
-            <tr><td>Google Cast</td><td>Chromecast dongles and TVs with Chromecast built in</td><td class="q">Native 4K HEVC + HDR10 on capable TVs. H.264 on older 1080p dongles.</td><td>On the Mac. A change restarts the stream.</td></tr>
+            <tr><td>Google Cast</td><td>Chromecast dongles and TVs with Chromecast built in</td><td class="q">Native 4K HEVC + HDR10 on capable TVs. H.264 on older 1080p dongles.</td><td>On the Mac. Changing the audio restarts the stream.</td></tr>
             <tr><td>AirPlay 2</td><td>Apple TV, AirPlay 2 TVs and receivers</td><td class="q">H.264 SDR up to 1080p. AC3 and E-AC3 surround pass through.</td><td>On the Mac</td></tr>
             <tr><td>Spritz Receiver<span class="sub">optional, LG webOS</span></td><td>LG webOS TVs in Developer Mode</td><td class="q">The film from your Mac, played by a small app on the TV.</td><td>On the Mac or with the TV remote</td></tr>
           </tbody>
@@ -95,10 +95,10 @@
         <p>Spritz is built on libmpv, so it plays HEVC, AV1, VP9 and HDR files without codec packs. There's no library to import: drag a file onto the window, or use Open With from Finder.</p>
       </div>
       <div class="facts">
-        <div><h3>Subtitles</h3><p>Embedded tracks, sidecar files next to the video (<code>Movie.en.srt</code> or a <code>Subs</code> folder) and styled ASS. Image subtitles a TV can't draw are burned into the picture. Files without subtitles can fetch a match from OpenSubtitles.</p></div>
+        <div><h3>Subtitles</h3><p>Embedded tracks, sidecar files next to the video (<code>Movie.en.srt</code> or a <code>Subs</code> folder) and styled ASS, which most TVs show as plain text. Image subtitles can be burned into the picture on Google Cast. For a file on your Mac, Spritz can look for English subtitles on OpenSubtitles.</p></div>
         <div><h3>Picks up where you left off</h3><p>Continue Watching, playlists and queues, and remembered audio and subtitle languages for each title.</p></div>
         <div><h3>Keyboard</h3><p><kbd>Space</kbd> play and pause, <kbd>←</kbd> <kbd>→</kbd> seek, <kbd>↑</kbd> <kbd>↓</kbd> volume, <kbd>F</kbd> full screen, <kbd>,</kbd> <kbd>.</kbd> frame step, <kbd>Ctrl</kbd> <kbd>D</kbd> diagnostics.</p></div>
-        <div><h3>Where your media comes from</h3><p>Local files and folders, network shares and external drives, direct media links, pages that yt-dlp can read, M3U and PLS playlists, and torrents or magnet links you supply. Spritz has no catalog or search of its own. See <a href="https://github.com/Oolab-labs/spritz#acceptable-use">acceptable use</a>.</p></div>
+        <div><h3>Where your media comes from</h3><p>Local files and folders, network shares and external drives, direct media links, pages that yt-dlp can read, M3U and PLS playlist files, and torrents or magnet links you supply. Spritz has no catalog or search of its own. See <a href="https://github.com/Oolab-labs/spritz#acceptable-use">acceptable use</a>.</p></div>
       </div>
     </div>
   </section>
@@ -107,7 +107,7 @@
     <div class="wrap"><div class="col">
       <h2>What leaves your Mac</h2>
       <p>There's no account and no telemetry, and your own files are never uploaded. A torrent works as in any torrent app: while it is open, the parts you have are also sent to other people sharing it. Casting goes over your home network, never through the internet. Spritz contacts GitHub only when you choose <b>Help → Check for Updates…</b>, and it never checks or downloads anything on its own.</p>
-      <p class="muted">Features you start yourself, such as an OpenSubtitles search or a yt-dlp link, connect to those services when you use them.</p>
+      <p class="muted">Features you start yourself connect to their services when you use them: an OpenSubtitles search sends a fingerprint of the file, its size and its name, and a link opens the site it points to. A YouTube link also asks SponsorBlock which parts to skip, by the video's ID; you can turn that off in Settings. A torrent contacts its trackers, any web source it names and, unless its file is marked private, public trackers and the DHT.</p>
     </div></div>
   </section>
 
@@ -139,7 +139,7 @@
         <li><b>Not notarized</b><span>macOS asks you to approve the first launch. See Install above.</span></li>
         <li><b>AirPlay is 1080p</b><span>4K and HDR are converted down. Use DLNA for 4K HDR.</span></li>
         <li><b>Dolby Vision</b><span>Google Cast plays the HDR10 base layer. DLNA sends it untouched, and some strict TVs reject such files.</span></li>
-        <li><b>Google Cast</b><span>Seeking or switching tracks re-casts from the nearest keyframe and can rewind a few seconds. Only one Chromecast TV has been tested.</span></li>
+        <li><b>Google Cast</b><span>When Spritz has to convert the film, seeking restarts it from a nearby point and can rewind a few seconds. So does changing the audio. Only one Chromecast TV has been tested.</span></li>
         <li><b>Other TVs</b><span>Anything other than the LG above is untested. Bug reports with your TV model help a lot.</span></li>
       </ul>
       <p style="margin-top:20px"><a href="https://github.com/Oolab-labs/spritz#status--known-limitations">The full list</a> is in the README.</p>

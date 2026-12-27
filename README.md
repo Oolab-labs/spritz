@@ -16,9 +16,23 @@ your video  →  Spritz reads the file  →  Spritz reads your TV  →  the best
                  subtitles)                 how big, what audio)     what has to change
 ```
 
-Everything runs on your own machine and your own network. No account and
-no telemetry, and your own files are never uploaded. Torrents work as they do in any torrent app: while one is open, Spritz also sends the parts it has to other people sharing it. The only time Spritz contacts GitHub (api.github.com) is when you choose **Help → Check for Updates…**; nothing is checked or downloaded automatically. Spritz ships **no** content, catalog, or index of any kind — every file,
-link and stream comes from you.
+Everything runs on your own machine and your own network. There is no account and no telemetry, and your own files are
+never uploaded. Spritz ships **no** content, catalog, or index of any kind: every file, link and stream comes from you.
+
+**What Spritz contacts on the internet, and when:**
+
+- **GitHub**, only when you choose **Help → Check for Updates…**. Nothing is checked or downloaded automatically.
+- **The site you open a link to**, directly or through `yt-dlp`.
+- **SponsorBlock** (sponsor.ajay.app), when you open a YouTube link: it is sent the video's ID and answers with the parts
+  to skip. This is on by default. Turn it off with **Settings → Skip sponsors (YouTube)**.
+- **OpenSubtitles**, only when you choose **Download Subtitles (OpenSubtitles)**: it is sent a fingerprint of the file, its
+  size and its name.
+- **For a torrent**, its trackers, a list of public trackers built into Spritz, any web address the torrent itself names as
+  a source, and other people sharing it. While a torrent is open, Spritz also sends the parts it has to them, as any
+  torrent app does. From the first torrent until you quit, Spritz also takes part in the DHT, the public network torrent
+  apps use to find each other. A `.torrent` file marked private is announced only to its own trackers, not to the public
+  ones or the DHT. With **Get ready for Resume on the TV** switched on (it is off to begin with), this can start before
+  you open the torrent.
 
 > Status: `2.0.0-rc.21` (release candidate) — macOS 27+ on Apple Silicon (arm64). Read [Status & known limitations](#status--known-limitations) before relying on it.
 
@@ -32,8 +46,8 @@ link and stream comes from you.
 - **Converts only what has to change.** If your TV can decode the video but not the
   audio, only the audio is converted — surround stays surround rather than being
   flattened to stereo.
-- **Handles subtitles** — embedded, external files, styled ASS, burn-in for image-based
-  subtitles that receivers can't render, and OpenSubtitles lookup.
+- **Handles subtitles** — embedded, external files, styled ASS on the Mac, image-based
+  subtitles burned into the picture for Google Cast, and OpenSubtitles lookup.
 - **Remembers where you were** — Continue Watching, playlists and queues, per-title
   audio/subtitle language preferences, keyboard shortcuts, Anime4K upscaling.
 
@@ -70,7 +84,7 @@ Any device on the **same local network** (your Mac and the receiver must share t
 | **DLNA / UPnP** | Many LG (webOS), Samsung, Sony, Vizio, TCL, Philips smart TVs & standalone DLNA renderers | The **original file, untouched** — best path for native **4K HEVC / HDR10 / HDR10+** with no Mac-side transcode |
 
 ### Notes
-- For **4K HDR**, prefer the DLNA route (the row marked *"DLNA · original 4K"* in the cast menu). AirPlay is limited to 1080p H.264/SDR.
+- For **4K HDR**, prefer the DLNA route (the row in the cast menu whose label starts with *DLNA · original*). AirPlay is limited to 1080p H.264/SDR.
 - **Dolby Vision:** DLNA sends the file untouched, Dolby Vision layer included, so whether it plays depends on the TV. Google Cast plays Dolby Vision films as their HDR10 base layer; AirPlay converts them to SDR. **HDR10 / HDR10+** pass through on DLNA, and HDR10 on Google Cast.
 - Developed and tested primarily against an **LG NANO80T6A (webOS)**, which exposes Chromecast-built-in, AirPlay 2, and DLNA simultaneously.
 
@@ -78,7 +92,7 @@ Any device on the **same local network** (your Mac and the receiver must share t
 
 > **Apple Silicon (M1 or newer) · macOS 27+.** Intel Macs are **not** supported — Spritz is a native arm64 app and won't run under Rosetta.
 
-**Download:** each [release](https://github.com/Oolab-labs/spritz/releases) carries the **Mac app** (an Apple-Silicon `.dmg` and `.zip` — open the `.dmg` and drag **Spritz** to Applications). Each release also carries the **Spritz Receiver** package for LG TVs (an `.ipk`; see [Spritz Receiver for LG webOS](#spritz-receiver-for-lg-webos)), and every Mac app carries a copy: **Devices** → *Show the TV installer in Finder*. Install the Mac app first: the TV is paired from it.
+**Download:** each [release](https://github.com/Oolab-labs/spritz/releases) carries the **Mac app** (an Apple-Silicon `.dmg` and `.zip` — open the `.dmg` and drag **Spritz** to Applications). Each release also carries the **Spritz Receiver** package for LG TVs (an `.ipk`; see [Spritz Receiver for LG webOS](#spritz-receiver-for-lg-webos)), and every Mac app carries a copy: **Help → Show Receiver Installer in Finder**. Install the Mac app first: the TV is paired from it.
 
 **Opening it the first time.** Builds are **ad hoc signed, not notarized** (there is no paid Apple Developer ID behind them), so macOS blocks the first launch of a downloaded copy. Pick whichever suits you:
 
@@ -111,12 +125,13 @@ Useful keys: `Space` play/pause · `←`/`→` seek · `↑`/`↓` volume · `F`
 1. Put your Mac and the TV on the **same network**. Spritz casts over your LAN — it
    never routes media through the internet.
 2. Open a video, then press the **cast button** in the player controls (it appears once something is loaded) and wait a moment for discovery.
-3. Pick a row. One TV can appear once per route (for example a DLNA row and a Google Cast row), and the row's label names the route; the best route is listed first. The one exception: a 4K local file sent to Google Cast on a TV that also offers DLNA goes over DLNA, because that keeps the full picture.
+3. Pick a row. One TV can appear once per route (for example a DLNA row and a Google Cast row), and the row's label names the route. For each TV the better of its Google Cast and DLNA rows comes first. **AirPlay** is a single row at the top that opens the macOS picker, and TVs running Spritz Receiver are in their own section at the bottom. The one exception to your choice: a 4K local file sent to Google Cast on a TV that also offers DLNA goes over DLNA, because that keeps the full picture.
 
 If nothing appears: macOS may not have granted Local Network access. Check **System
 Settings → Privacy & Security → Local Network** and make sure Spritz is enabled — if
-it already looks enabled, toggle it off and on. TVs that never advertise themselves can
-be added by IP under **Settings → Manual TV addresses**.
+it already looks enabled, toggle it off and on, then quit Spritz (⌘Q) and open it again.
+TVs that never advertise themselves can be added by IP address in **View → Settings…**
+(⌘,), under *TV addresses (manual)*.
 
 If TV discovery stays empty after changing Local Network permission, use **Retry discovery**
 on the welcome screen or in the Cast / AirPlay menu. Cast and DLNA report their search
@@ -133,8 +148,9 @@ Three routes, one row each in the cast menu (plus a fourth for TVs running [Spri
 
 ### Open a URL, playlist, or torrent you have the rights to
 
-**Open URL** accepts a direct media link, a stream-site page (resolved with `yt-dlp`),
-a playlist file, or a magnet/`.torrent` you supply. Torrent playback streams while
+**Open URL** accepts a direct media link (`.m3u8` streams included), a stream-site page
+(resolved with `yt-dlp`), or a magnet/`.torrent` you supply. `.m3u` and `.pls` playlists
+open from a file on your Mac, not from a web address. Torrent playback streams while
 downloading, prioritising the part you are watching.
 
 The torrent HTTP server listens on loopback and serves only the selected file.
@@ -154,9 +170,14 @@ Archive material, Creative Commons and public-domain films, independent releases
 ### Subtitles
 
 Embedded and external subtitles are picked up automatically, including sidecar files
-next to the video (`Movie.en.srt`, a `Subs/` folder). Image-based subtitles that a
-receiver can't render are burned into the picture instead. Files that have none can
-fetch a match from OpenSubtitles.
+next to the video (`Movie.en.srt`, a `Subs/` folder). **Add Subtitle…** in the subtitles menu
+adds one by hand. For a file on your Mac, **Download Subtitles (OpenSubtitles)** in the same menu
+looks for a match, in English only.
+
+On a TV, styled subtitles are shown as plain text. The exception is subtitles inside the film on
+DLNA, where the TV reads the original file itself. Image-based subtitles (PGS, VOBSUB) are burned into the picture when you
+pick one on **Google Cast**; AirPlay and Spritz Receiver do not offer them, and on DLNA it is up to
+the TV.
 
 ## Spritz Receiver for LG webOS
 
@@ -168,19 +189,19 @@ Spritz Receiver is a small web app that runs on an LG webOS TV and plays what yo
 2. On the Mac, add the TV to [dev-manager-desktop](https://github.com/webosbrew/dev-manager-desktop) with that IP address and passphrase and install the `.ipk` from it. With LG's webOS CLI instead (`npm i -g @webos-tools/cli`), register the TV once with `ares-setup-device`, fetch its key with `ares-novacom --device <name> --getkey` (it asks for the passphrase), then run `ares-install --device <name> com.spritz.receiver_<version>_all.ipk`.
 3. **Developer Mode sessions expire.** Sessions were originally 50 hours; LG now documents a 1000-hour maximum ([LG docs](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app)). When a session lapses the TV removes developer apps, and you must extend the session in the Developer Mode app (or reinstall). Plan for this.
 
-**Pairing** ties one TV to your Mac. Open Spritz Receiver on the TV; it looks for Spritz on your network and shows a **4-digit code**. Enter that code in Spritz on your Mac (**Devices**, on the home screen or in the cast menu). You type on the Mac, never on the TV. The code counts down and refreshes itself every five minutes. Five wrong tries use a code up, and the TV shows a new one by itself; it does that twice, then you choose **Get a new code** on the TV. From the TV's idle screen, **Pair again** gets a fresh credential and **Change Mac** points the TV at a different Mac. Revoking a TV is done from the Mac (**Forget**). After Forget the TV says the Mac no longer accepts it and waits; choose **Get a new code** on the TV to pair again.
+**Pairing** ties one TV to your Mac. Open Spritz Receiver on the TV; it looks for Spritz on your network and shows a **4-digit code**. Enter that code in Spritz on your Mac (**Devices**, on the home screen or in the cast menu). You type on the Mac, never on the TV. The code counts down and refreshes itself every five minutes. Five wrong tries use a code up, and the TV shows a new one by itself; it does that twice, then you choose **Get a new code** on the TV. Revoking a TV is done from the Mac (**Forget**). The TV then says that your Mac *removed this TV* and offers **Pair again**, which gets a new code, and **Change Mac**, which looks for a different Mac. If a film is playing, it carries on.
 
 **The TV checks the Mac too (receiver 0.6.0 and later).** Each time they connect, the Mac has to prove it holds the same pairing as the TV, and until it does the TV ignores its commands and reports nothing. A Mac older than Spritz 2.0.0-rc.18 can't do this, so a 0.6.0 TV refuses it with *Update Spritz on your Mac*. **Update the Mac app first, then the TV.** A new Mac still works with an older receiver, but the TV only gets this protection once it runs 0.6.0, and **Devices** flags a TV still on 0.5.x.
 
-**Receiver 0.6.1 (with Spritz 2.0.0-rc.19)** is a redesign of the TV app's screens plus fixes; the connection between Mac and TV is unchanged, so rc.19 and 0.6.1 each work with the other's previous version and the update order does not matter. **Devices** does not flag a 0.6.0 TV.
+**Receiver 0.6.1 (with Spritz 2.0.0-rc.19)** is a redesign of the TV app's screens plus fixes; the connection between Mac and TV is unchanged, so rc.19 and 0.6.1 each work with the other's previous version and the update order does not matter.
 
 **Receiver 0.7.0 (with Spritz 2.0.0-rc.21)** is a new TV app in most of what you see: a home screen with the films played on that TV, a new player with a panel each for subtitles, audio, episodes and settings, subtitle size, colours and timing from the remote, and a clear answer to everything you ask of the Mac. The connection between Mac and TV still works with the other's previous version, but most of the new TV features need rc.21 on the Mac too, so **update both**. **Devices** flags a TV that is still on 0.6.x.
 
 **Updating the receiver over an installed copy keeps its pairing** (checked going from 0.5.0 to 0.6.0). **Removing and reinstalling it, or a lapsed Developer Mode session, can change the TV's identity**, so you may have to pair again, and the Mac then lists the old entry as an offline duplicate (it shows when it was last seen). **Forget** the stale one. Developer Mode apps are removed when a session lapses, so expect this.
 
-**If the TV can't find your Mac:** it searches its own network first, then a short list of common home ranges (`192.168.1.x`, `192.168.0.x`, `10.0.0.x`, `10.0.1.x`). A TV on a guest network, a separate VLAN, or an unusual range won't find the Mac. Put both on the same network. If the search finds nothing (it can take about a minute), the TV shows **Can't find Spritz** with a box for the Mac's address, which Spritz shows under **Devices**.
+**If the TV can't find your Mac:** it tries the Mac it knew last, then searches its own network. Only if it can't learn its own address does it try common home ranges instead (`192.168.1.x`, `192.168.0.x`, `10.0.0.x`, `10.0.1.x`). A TV on a guest network or a separate VLAN won't find the Mac. Put both on the same network. The search can take about a minute. If it finds nothing, a TV that has never met a Mac shows **Can't find Spritz** with a box for the Mac's address; a TV that knows your Mac says that it *isn't answering*, keeps looking, and offers **Type an address** for the same box. Spritz shows the address under **Devices**.
 
-**Where it has been tested:** one TV (LG 55NANO80T6A). Receiver 0.3.2 was exercised on it (webOS firmware 33.31.61) for the search, typed-address, pairing, code-refresh and pair-again flows, and for playing a local file and a streaming torrent with audio and subtitles switched from both the Mac and the TV's own menu. Receiver 0.4.0 was checked on the same TV on webOS 24 (firmware 33.31.75): pairing from the Mac's code field, the start and end times on screen, the launcher icon and launch screen, and a cast started at a position that used to freeze. Receiver 0.5.0 was checked on the same TV with a torrent MP4 carrying two embedded subtitle tracks: both appeared in the TV's menu and showed the right lines after seeking. Receiver 0.6.0 was checked on the same TV with the packaged rc.18: installed over 0.5.0 it kept the pairing, refused rc.17 with *Update Spritz on your Mac*, reconnected to rc.18 without a code, and after **Forget** paired again through *Get a new code*. This was driven over the TV's web inspector and the Mac, not by a person holding the remote. Receiver 0.6.1 was checked with the packaged rc.19 and again with an unreleased rc.20 build: start, resume, switching audio and subtitles, resuming a torrent, and Stop; switching the TV off mid-film was checked on a development build. Other models and webOS versions are untested. Receiver and Mac app versions are meant to be used together: **Devices** shows the receiver's version and flags a TV running an older one, but the Mac app does not update it for you.
+**Where it has been tested:** one TV (LG 55NANO80T6A). Receiver 0.3.2 was exercised on it (webOS firmware 33.31.61) for the search, typed-address, pairing, code-refresh and pair-again flows, and for playing a local file and a streaming torrent with audio and subtitles switched from both the Mac and the TV's own menu. Receiver 0.4.0 was checked on the same TV on webOS 24 (firmware 33.31.75): pairing from the Mac's code field, the start and end times on screen, the launcher icon and launch screen, and a cast started at a position that used to freeze. Receiver 0.5.0 was checked on the same TV with a torrent MP4 carrying two embedded subtitle tracks: both appeared in the TV's menu and showed the right lines after seeking. Receiver 0.6.0 was checked on the same TV with the packaged rc.18: installed over 0.5.0 it kept the pairing, refused rc.17 with *Update Spritz on your Mac*, reconnected to rc.18 without a code, and after **Forget** paired again through *Get a new code*. This was driven over the TV's web inspector and the Mac, not by a person holding the remote. Receiver 0.6.1 was checked with the packaged rc.19 and again with an unreleased rc.20 build: start, resume, switching audio and subtitles, resuming a torrent, and Stop; switching the TV off mid-film was checked on a development build. Receiver 0.7.0 was checked with rc.21; what was and wasn't tried is in the [release notes](./RELEASE-NOTES-v2.0.0-rc.21.md#what-was-tested). Other models and webOS versions are untested. Receiver and Mac app versions are meant to be used together: **Devices** shows the receiver's version and flags a TV running an older one, but the Mac app does not update it for you.
 
 ## Acceptable use
 
@@ -203,13 +224,24 @@ live. That responsibility is not transferred by this notice — see
 
 ## Status & known limitations
 
-**Spritz is a release candidate, built and tested by one person on one Mac and one TV.** It works day to day, but expect rough edges. These are the known problems, stated plainly:
+**Spritz is a release candidate, built and tested by one person on one Mac and one TV.** It works day to day, but expect rough edges. These are the known problems, stated plainly.
+
+**Found while testing rc.21** (each is explained in full in the [release notes](./RELEASE-NOTES-v2.0.0-rc.21.md#known-problems-more-in-the-readme))
+- **Pick a TV only once the new film plays on the Mac.** On Google Cast, DLNA and AirPlay, a TV picked while a film is still opening can get the film that was open before.
+- **An episode you had already begun starts at 0:00** when the show moves on to it on Google Cast, DLNA or AirPlay, and the place you had is overwritten.
+- **When *Resume from…* shows, press Resume before picking a TV.** Otherwise Google Cast, DLNA and AirPlay start where the Mac is, and your saved place is replaced.
+- **A film that is playing when you open a torrent goes on playing** under the new film's name until the torrent is ready.
+- **A Spritz TV picked after a film went to another screen** can say the film is coming, and not get it. Press Stop, open the film again, and pick the TV once it plays on the Mac.
+- **Spritz TV app: *Can't play · Format error* can mean the Mac stopped answering**, not that the file is bad.
+- **Spritz TV app: press Back briefly.** Holding it stops the film and closes the app.
+- **Spritz TV app: an audio language picked during a film is not always kept** for the next one.
+- **A `.mkv` file playing on the Spritz TV app does not move to AirPlay.** Stop it on the TV first.
 
 **Mac app**
 - **Audio-device crash (worked around since rc.4).** libmpv 0.41.0's CoreAudio output has a bug: when it fails to start (it does on some outputs, e.g. Bluetooth headphones such as the Sony WH-1000XM5, where it logs `unable to set the input channel layout… -50`; standalone mpv fails the same way there), it leaves a device-change listener pointing at freed memory, and the next time macOS adds or removes an audio device (headphones connecting, a display's audio coming or going) the app crashes. Earlier builds, including the original alpha, have this. rc.4 and later start mpv's **AVFoundation** output first and keeps CoreAudio only as a fallback, which avoids the broken start-up. It was verified by creating and removing a CoreAudio device while the app played (the old build crashed every time; rc.4 survived repeated device changes), not just by reading code. The libmpv build itself is still 0.41.0, so if AVFoundation could not start and CoreAudio had to be used, the old exposure would return. mpv's error lines are kept in `~/Library/Application Support/Spritz/mpv.log`; attach it to any crash report.
 - **Not notarized.** See [Install](#install) for opening it past Gatekeeper. Don't redistribute builds as if they were Apple-verified.
 - **YouTube and other `yt-dlp` sites:** the bundled `yt-dlp` has no JavaScript runtime, so some YouTube formats may be missing.
-- **Google Cast to the LG NANO80T6A works as of rc.11** (it did not connect before: a crash on films with subtitles, plus the TV stalling on the live stream). Spritz converts the film on the fly, so seeking and switching audio or subtitles re-casts from the nearest keyframe, which can rewind a few seconds. Other Chromecasts were not tested.
+- **Google Cast to the LG NANO80T6A works as of rc.11** (it did not connect before: a crash on films with subtitles, plus the TV stalling on the live stream). A local file the TV can read is sent as it is and seeks normally. A film Spritz converts on the way re-casts from the nearest keyframe when you seek, which can rewind a few seconds; so does changing the audio track or picking an image-based subtitle. Other Chromecasts were not tested.
 - **Bundled `ffmpeg` is a GPL build** (see [License](#license)).
 
 **Not yet verified** (these have not passed a hardware test, so treat them as unproven):
@@ -222,15 +254,15 @@ live. That responsibility is not transferred by this notice — see
 
 **Finishing a film or an episode**
 - **A film counts as finished once its credits start.** Your Mac works that out from the file itself (its subtitle timing, then the first cut to black), once the whole file is there; nothing is sent anywhere. When it can't tell, for example without subtitles or on a network drive, the last tenth counts instead, at most 5 minutes.
-- **A *Next episode* button comes up when the credits start** (*Play next* when the next film is in your queue). In the Spritz TV app it is on the TV: press OK. Everywhere else it is on the Mac, beside *Stop* while you cast. Nothing starts by itself before Up Next at the very end. When the credits can't be found, the button comes up for about the last minute.
+- **A *Next episode* button comes up when the credits start** (*Play next* when the next film is in your queue). In the Spritz TV app it is on the TV: press OK. Everywhere else it is on the Mac, beside *Stop* while you cast. Nothing starts by itself before Up Next at the very end. When the credits can't be found, the button comes up for about the last minute, or the last tenth of anything shorter than ten minutes.
 
 **Casting**
 - **On Google Cast, AirPlay and DLNA, Up Next and *Still watching?* show on the Mac only.** On the Spritz TV app they show on both. Keys pressed on the TV remote count as activity for *Still watching?* in the Spritz TV app only.
 - **When casting starts or AirPlay hands over**, the TV can start a few seconds before where you were.
 - **AirPlay, resuming a torrent partway through:** the TV waits while Spritz prepares the film from the beginning up to your place (about a minute at 5 MB/s), and it can then start about 25 seconds early. Local files are not affected.
-- **Spritz TV app, resuming a torrent without Get ready for Resume:** Resume takes about half a minute on a cold torrent, and positions and subtitles can be a few seconds early for that film if its start couldn't be found in time.
+- **Spritz TV app, resuming a torrent with nothing downloaded yet:** Resume takes about half a minute (*Get ready for Resume* helps only with a season torrent opened from a magnet link), and positions and subtitles can be a few seconds early for that film if its start couldn't be found in time.
 - **Google Cast:** the LG sometimes closes Spritz's Cast connection mid-film. Spritz reconnects, which can restart the picture once or twice at the same spot.
-- **Holding an arrow key on the TV remote** jumps once when you let go, but on a busy TV it can jump once or twice more on the way.
+- **Holding an arrow key on the TV remote** skips 30 seconds at once and adds the rest in one jump when you let go. On a busy TV it can jump once or twice more on the way.
 - **A torrent that stops downloading during a Google Cast cast** leaves the TV waiting with no message; Spritz does not say it is waiting for data. (The Spritz TV app shows a waiting card since receiver 0.7.0.)
 - **DLNA, torrents: pressing Home on the TV** leaves the Mac on *casting*. Press Stop on the Mac. (For local files the film comes back to the Mac.)
 - **A subtitle file added while a film is on AirPlay** is not offered on the TV; subtitles inside the film are. Add the file before you start AirPlay.
@@ -257,17 +289,17 @@ live. That responsibility is not transferred by this notice — see
 
 On a torrent that is still downloading, subtitles, seeks and track changes only reach what has downloaded so far, and AirPlay takes about 40 seconds to become ready on a slow torrent. Since rc.21 a DLNA TV can also seek inside a torrent that is still downloading; if a TV has trouble with that, quit Spritz and start it from Terminal with `SPRITZ_TORRENT_SEEK=0 /Applications/Spritz.app/Contents/MacOS/Spritz` to turn it off for that session.
 
-**Subtitles** — embedded text subtitles and external SRT work well. Image-based subtitles (PGS/VOBSUB) and styled ASS can now be burned into the picture when a receiver can't render them (the bundled ffmpeg is built with `libass`), though this path is newer and less exercised than the rest. The subtitle toggle can still drop on some cast sessions, and OpenSubtitles lookup is best-effort.
+**Subtitles** — embedded text subtitles and external SRT work well. Image-based subtitles (PGS/VOBSUB) can be burned into the picture on Google Cast only, and that path is newer and less exercised than the rest. Styled ASS loses its styling on a TV, except when it is inside a film sent by DLNA. The subtitle toggle can still drop on some cast sessions, and OpenSubtitles lookup is best-effort.
 
 **Torrent streaming** — usually starts fine but can occasionally need a retry; 4K-over-torrent at marginal bandwidth will rebuffer.
 - **Private torrents (since rc.21):** a `.torrent` file flagged private is announced only to the trackers inside it; Spritz's own list of public trackers, the DHT and peer exchange are left out. A **magnet link** carries no private flag, so Spritz cannot tell until the torrent's details arrive, and by then it has also asked its public trackers. Open private torrents from their `.torrent` file. Local network discovery (LSD) stays on for all torrents; it does not leave your network.
 
-Bug reports and PRs welcome.
+Bug reports and PRs welcome. To report a security problem, see [`SECURITY.md`](./SECURITY.md).
 
 ## Requirements
 
 - macOS 27+ on Apple Silicon (arm64)
-- [Node.js](https://nodejs.org) 22+ and npm (the test runner's file pattern needs Node 21 or newer; CI uses 22)
+- [Node.js](https://nodejs.org) 22.12 or newer and npm (Electron's installer needs it; CI uses 22)
 - [Homebrew](https://brew.sh) — to provide `libmpv`, `ffmpeg` and `yt-dlp`
 - To package a `.dmg` as well: LG's webOS CLI (`npm i -g @webos-tools/cli`, for the TV app's `.ipk`) and the standalone `yt-dlp_macos` binary (see [Packaging](#packaging))
 
@@ -278,7 +310,7 @@ This repository is **source-only**. The GPL media binaries (`libmpv`, `ffmpeg`,
 [License](#license)); you build or install them locally.
 
 Prerequisites: macOS 27+ on Apple Silicon, [Homebrew](https://brew.sh),
-[Node.js](https://nodejs.org) 22+, and the Xcode command-line tools
+[Node.js](https://nodejs.org) 22.12+, and the Xcode command-line tools
 (`xcode-select --install`) for the Objective-C++ addons.
 
 ```sh
@@ -313,19 +345,15 @@ dependencies from the package without failing; `npm run dist` now refuses such a
 
 ### The bundled ffmpeg is not Homebrew's
 
-Two features depend on filters the Homebrew `ffmpeg` formula does not ship:
+HDR→SDR tone mapping depends on the `zscale` (libzimg) and `tonemap` filters, and the Homebrew
+`ffmpeg` formula ships without `zscale`. Spritz asks ffmpeg which filters it has the first time it
+needs them, so a Homebrew ffmpeg gives you a **working player with tone mapping silently absent**:
+HDR casts look flat. That is a degraded build, not a broken one, and it is easy to mistake for a bug.
 
-| Feature | Needs | In Homebrew's build? |
-|---|---|---|
-| HDR→SDR tone mapping | `zscale` (libzimg) + `tonemap` | No |
-| Subtitle burn-in | `subtitles` (libass) | No |
+The recipe below also builds `libass` into ffmpeg. Spritz does not use ffmpeg's libass filters today
+(the Mac player draws styled subtitles through libmpv), but the shipped build has them and `test/ffmpeg-capabilities.test.js` expects them.
 
-Spritz probes `ffmpeg -filters` at startup and switches these on only if present, so a
-Homebrew ffmpeg gives you a **working player with those two features silently absent** —
-HDR casts look flat, and image-based subtitles are skipped rather than burned in. That
-is a degraded build, not a broken one, and it is easy to mistake for a bug.
-
-To get them, build ffmpeg with both libraries and make it self-contained:
+To get the build Spritz ships, make ffmpeg with both libraries and make it self-contained:
 
 ```sh
 brew install libass zimg x264 x265 dav1d libvpx opus lame svt-av1
@@ -353,10 +381,11 @@ libraries a macOS media player has no use for.
 Put the result in `bin/` at the repository root. That directory is deliberately not in
 git — it holds build outputs, not source — and `npm run dist` copies it to
 `Contents/Resources/bin/`, which is where the app looks at runtime. When running from
-source (`npm start`) the app ignores `bin/` and `PATH` and uses Homebrew's
-`/opt/homebrew/bin/ffmpeg`, so test a custom ffmpeg in a packaged build. `npm test` includes
+source (`npm start`) the app ignores `bin/` and uses Homebrew's `/opt/homebrew/bin/ffmpeg`
+(then `/usr/local/bin`, `/usr/bin` and `PATH`), so test a custom ffmpeg in a packaged build. `npm test` includes
 `test/ffmpeg-capabilities.test.js`, which asserts the filters are present and that no
-`/opt/homebrew` path survived relocation; run it to confirm the build is good.
+`/opt/homebrew` path survived relocation. It looks at `/Applications/Spritz.app` first and `bin/`
+second, so with Spritz installed it checks the installed copy, not the one you just built.
 
 ### The mpv addon needs the same treatment
 
