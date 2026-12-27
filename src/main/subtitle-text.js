@@ -46,4 +46,9 @@ function subInput(filePath) {
   } catch (e) { return ['-sub_charenc', 'UTF-8', '-i', filePath]; }
 }
 
-module.exports = { subInput };
+// The file to hand to a TV that reads subtitles by itself (DLNA): the file, or its UTF-8 copy when it is UTF-16.
+function utf8Path(filePath) {
+  try { const text = utf16Text(fs.readFileSync(filePath)); return text === null ? filePath : utf8Copy(filePath, text); } catch (e) { return filePath; }
+}
+
+module.exports = { subInput, utf8Path };

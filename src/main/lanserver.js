@@ -26,7 +26,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { containedPath } = require('./ipc-validate'); // resolve-and-verify for LAN-exposed paths
 const { spawn } = require('child_process');
-const { subInput } = require('./subtitle-text');
+const { subInput, utf8Path } = require('./subtitle-text');
 // The copy-vs-transcode decision. It used to live here, inline, twice (serveHls and mkvArgs); it is
 // now one pure, unit-tested function and these sites only turn its answer into ffmpeg arguments.
 const { planPlayback } = require('./playback-planner');
@@ -2751,7 +2751,7 @@ module.exports = function createLanServer(opts) {
   function serveSubtitleForDlna(filePath, cb) {
     if (!filePath) return cb(null);
     const ext = path.extname(filePath).toLowerCase();
-    if (ext === '.srt' || ext === '.smi') return serve(filePath, cb); // LG loads these directly
+    if (ext === '.srt' || ext === '.smi') return serve(utf8Path(filePath), cb); // LG loads these directly
     try { fs.mkdirSync(remuxRoot, { recursive: true }); } catch (e) {}
     const out = path.join(remuxRoot, newToken() + '.srt');
     const ff = spawn(FFMPEG, ['-loglevel', 'error', '-y', ...subInput(filePath), '-c:s', 'subrip', '-f', 'srt', out]);

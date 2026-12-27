@@ -41,8 +41,8 @@ Spritz Receiver, install the new TV app, 0.8.0, as well as the new Mac app.**
   could not be paused.
 - **Replay works after a film has ended** on the Mac, Google Cast or DLNA. It did nothing. After Google Cast or DLNA, it
   plays on the Mac.
-- **Subtitle files saved as UTF-16** are readable on a TV over Google Cast, AirPlay and Spritz Receiver. They came out
-  garbled or empty. Over DLNA, `.srt` and `.smi` files are still sent as they are.
+- **Subtitle files saved as UTF-16** are changed to UTF-8, which TVs read, before they are sent to a TV. They came out
+  garbled or empty.
 
 ### What was tested
 - **In automatic tests**, with pretend TVs: every fix above.
@@ -53,7 +53,7 @@ Spritz Receiver, install the new TV app, 0.8.0, as well as the new Mac app.**
      TV's remote.
   3. Move the seek bar while casting, then press an arrow key straight away.
   4. A 4K film on a TV with both Google Cast and DLNA: pick Google Cast, let DLNA start, pick Google Cast again.
-  5. A film with `%` in its name, and one with a UTF-16 subtitle file over Google Cast.
+  5. A film with `%` in its name, and one with a UTF-16 subtitle file, over Google Cast and over DLNA.
   6. Replay after a film ends on the Mac and after one ends on the TV.
 
 ### Known problems
