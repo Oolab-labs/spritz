@@ -31,6 +31,7 @@ function fixture() {
   const calls = { selectFile: [], opened: [], spinner: 0, activated: [] };
   const on = (name) => (fn) => { handlers[name] = fn; };
   const ctx = { SpritzPackOrder: require('../src/renderer/pack-order'), // its own script in the page
+    SpritzLocalPath: require('../src/renderer/local-path'), PLATFORM: '', // and this one
     engine: 'mpv', advancing: false, sourceIntent: 0, folderIntent: 0, torrentActive: false, settings: {}, st: {},
     playQueue: [], qIndex: -1, detachedQueueSource: null, currentLocalPath: null,
     torrentQueue: [], torrentIdx: -1, pendingTorrentFile: null, torrentBase: null,

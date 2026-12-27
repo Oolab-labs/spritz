@@ -10,6 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { finishedBy } = require('./finished');
 const { parse } = require('./series-next');
+const { isLocalPath } = require('./local-path');
 const { split } = require('../renderer/episode-key');
 
 const MAX_TVS = 32;
@@ -36,7 +37,7 @@ function titleOf(e) {
   const { src } = split(e.key);
   const hash = /^magnet:.*?\bxt=urn:btih:([a-z0-9]+)/i.exec(src); // the same torrent, however its link was written
   if (hash) return hash[1].toLowerCase();
-  if (!src.startsWith('/') || /\.torrent$/i.test(src)) return src;
+  if (!isLocalPath(src) || /\.torrent$/i.test(src)) return src;
   const p = parse(path.basename(src));
   return p && /^(se|ep)\|/.test(p.key) ? path.dirname(src) + '/' + p.key : src;
 }
@@ -134,7 +135,7 @@ async function choose(e, deps) {
   const hist = deps.historyGet(e.key);
   const src = split(e.key).src;
   const c = (await deps.check(src)) || {};
-  const local = (p) => typeof p === 'string' && p.startsWith('/');
+  const local = (p) => isLocalPath(p);
   const over = hist ? (deps.finished || finishedBy)(hist) : e.ended ? 'known' : null;
   const next = over ? await nextOf(e, hist, src, c, deps, local) : null;
   if (next || over === 'known') return next;

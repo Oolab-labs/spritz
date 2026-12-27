@@ -28,6 +28,7 @@ function mac(saved) {
     st: { paused: true, ended: false, loaded: false, currentTime: 0, duration: 0, subDelay: 0, audioDelay: 0 },
     receiverTargets: [{ id: 'lg', name: 'LG', status: 'online' }],
     SpritzEpisodeKey: require('../../src/renderer/episode-key'),
+    SpritzLocalPath: require('../../src/renderer/local-path'), PLATFORM: '',
     isTorrentSrc: () => false, isPlaylistFile: () => false, youtubeId: () => null, isDirectMedia: () => true, receiverSubLang: async () => undefined,
     tvRequest: TvRequest ? TvRequest.create((id, a) => answers.push(Object.assign({ to: id }, a))) : stub,
     SpritzTvRequest: TvRequest || stub,

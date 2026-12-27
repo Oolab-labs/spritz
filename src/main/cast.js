@@ -30,16 +30,25 @@ const castLib = () => (castv2 || (castv2 = require('castv2-client')));
 const dropTrace = require('./cast-drop-trace');
 const deviceProfile = require('./device-profile'); // one definition of what a receiver can decode
 const { createDiscoveryHealth } = require('./discovery-health');
-const { lanSubnets, parseHosts } = require('./lan-hosts'); // shared with dlna.js: same subnets, same manual-host rule
+const { lanSubnets, urlFacing, parseHosts } = require('./lan-hosts'); // shared with dlna.js: same subnets, same manual-host rule
 
 const { pollStatus } = require('./cast-poll');
 // Connect, launch and load used to share one 12 s limit. A launch alone can take ~12 s on an LG, so it has its own.
 const LAUNCH_TIMEOUT = 30000;
 
-module.exports = function createCast() {
+// `platform` is a parameter so that what differs on Windows can be tested on a Mac; main.js passes nothing.
+module.exports = function createCast({ platform = process.platform } = {}) {
+  const windows = platform === 'win32';
+  // Which system's rules the helpers below are asked for: Windows', or the other (macOS and the Linux
+  // the tests run on are one to them). Named outright rather than left to each helper's own default,
+  // because this file is also run with a stand-in `process` that has no platform.
+  const rules = windows ? 'win32' : 'darwin';
+  // This computer's addresses on the home network, by the rule both sweeps share (lan-hosts.js).
+  const lanAddresses = () => lanSubnets(os.networkInterfaces(), rules);
   const ev = new EventEmitter();
   const devices = new Map(); // host → { host, name }
-  let mdns = null, timer = null, discovering = false;
+  // The mDNS responders: one for the whole machine on macOS; on Windows one per LAN adapter (openMdns).
+  let mdns = [], mdnsOn = '', timer = null, discovering = false;
   let discoveryGeneration = 0, earlyRetry = null;
   const discoveryRequests = new Set(), discoverySockets = new Map();
   const health = createDiscoveryHealth('cast', state => ev.emit('discovery', state), { setTimeout, clearTimeout });
@@ -87,7 +96,12 @@ module.exports = function createCast() {
   // LG TV, so probe that exact host's eureka endpoint immediately: a targeted fast lane in front
   // of the brute-force sweep. Purely additive — the sweep still runs and still finds everything else.
   const LG_ST = 'urn:lge-com:service:webos-second-screen:1';
-  function lgSsdpProbe() {
+  // `adapter`: this computer's address on one network, Windows only. A search sent to everyone leaves
+  // a Windows PC by one adapter alone, the one with the best route, and with Hyper-V, WSL, VirtualBox
+  // or a VPN installed that is often a virtual one no TV is on. So there the search is sent once per
+  // LAN adapter, from a socket bound to that adapter's address and told to send by it. macOS sends by
+  // the network the machine is on, from one socket bound to no address, as it always has.
+  function lgSsdpProbe(adapter) {
     const gen = discoveryGeneration;
     let sock = null;
     try { sock = dgram.createSocket({ type: 'udp4', reuseAddr: true }); } catch (e) { return; }
@@ -99,10 +113,12 @@ module.exports = function createCast() {
     });
     const m = Buffer.from(['M-SEARCH * HTTP/1.1', 'HOST: 239.255.255.250:1900',
       'MAN: "ssdp:discover"', 'MX: 2', 'ST: ' + LG_ST, '', ''].join('\r\n'));
-    sock.bind(() => {
+    const search = () => {
       try { sock.setBroadcast(true); } catch (e) {}
       try { sock.send(m, 0, m.length, 1900, '239.255.255.250'); } catch (e) {}
-    });
+    };
+    if (adapter) sock.bind(0, adapter, () => { try { sock.setMulticastInterface(adapter); } catch (e) {} search(); });
+    else sock.bind(search);
     discoverySockets.set(sock, setTimeout(close, 5000));
   }
 
@@ -118,6 +134,12 @@ module.exports = function createCast() {
     // argument-shape hygiene rather than injection, but the shape should still be what we claim.
     if (!ipv4(host)) return cb(null);
     try {
+      if (windows) {
+        // Another program there, other arguments, and an answer that reads differently: arp.js.
+        const arp = require('./arp'), ask = arp.windowsArp(host);
+        require('child_process').execFile(ask.file, ask.args, ask.options, (e, out) => cb(arp.macFromWindowsArp(out, host)));
+        return;
+      }
       require('child_process').execFile('/usr/sbin/arp', ['-n', host], { timeout: 2000 }, (e, out) => {
         const m = /([0-9a-f]{1,2}(?::[0-9a-f]{1,2}){5})/i.exec(String(out || ''));
         cb(m ? m[1] : null);
@@ -157,19 +179,48 @@ module.exports = function createCast() {
     health.start();
     emitDevices();
     const gen = discoveryGeneration;
-    try {
-      mdns = mdnsLib()();
-      mdns.on('error', error => { if (gen === discoveryGeneration) health.error(error); });
-      mdns.on('response', pkt => { if (gen === discoveryGeneration && discovering) onMdns(pkt); });
-    } catch (e) { health.error(e); }
+    openMdns();
     sweep();
-    lgSsdpProbe(); // fast lane: ask LG TVs to identify themselves
+    // fast lane: ask LG TVs to identify themselves (on Windows, by every LAN adapter: see lgSsdpProbe)
+    const adapters = windows ? lanAddresses() : [];
+    if (adapters.length) adapters.forEach((adapter) => lgSsdpProbe(adapter)); else lgSsdpProbe();
     // A cold TV can drop the very first probe entirely (observed: request 1 fails, request 2
     // succeeds once the service has woken). Without an early retry the next chance was the 60s
     // interval, so a TV that was merely asleep looked absent for a full minute. Retry once,
     // shortly after the first sweep has had time to time out, but only while nothing is found.
     earlyRetry = setTimeout(() => { if (gen === discoveryGeneration && discovering && !devices.size) sweep(); }, 10000);
     timer = setInterval(sweep, 60000);
+  }
+
+  // Start listening for Chromecasts that announce themselves (mDNS).
+  //
+  // macOS: one responder, as the library makes it: it joins the group on every interface and sends by
+  // the machine's own network.
+  //
+  // Windows: one per LAN adapter. Left to itself the library sends its question by "the default
+  // interface", which on Windows is the adapter with the best route: with Hyper-V, WSL, VirtualBox or
+  // a VPN installed, often a virtual one, and no Chromecast hears it. Each responder here is told its
+  // adapter (it joins the group there and sends by it) and stays bound to no address in particular,
+  // so the answers, which are sent to the group, reach it. A PC with no LAN adapter to name gets the
+  // one responder, as on macOS.
+  function openMdns() {
+    const gen = discoveryGeneration;
+    const adapters = windows ? lanAddresses() : [];
+    mdnsOn = adapters.join(',');
+    const open = (options) => {
+      const m = options ? mdnsLib()(options) : mdnsLib()();
+      mdns.push(m);
+      m.on('error', error => { if (gen === discoveryGeneration) health.error(error); });
+      m.on('response', pkt => { if (gen === discoveryGeneration && discovering) onMdns(pkt); });
+    };
+    try {
+      if (adapters.length) adapters.forEach((adapter) => open({ interface: adapter, bind: '0.0.0.0' }));
+      else open();
+    } catch (e) { health.error(e); }
+  }
+  function closeMdns() {
+    for (const m of mdns) { try { m.destroy(); } catch (e) {} }
+    mdns = [];
   }
 
   function onMdns(pkt) {
@@ -205,13 +256,16 @@ module.exports = function createCast() {
 
   function sweep() {
     const gen = discoveryGeneration;
+    // Windows: the responders were opened on the adapters of that moment. A PC that has since joined
+    // another network (a laptop taken elsewhere, Wi-Fi after Ethernet) gets new ones on the new adapters.
+    if (windows && discovering && lanAddresses().join(',') !== mdnsOn) { closeMdns(); openMdns(); }
     // mDNS query (catches standard Chromecasts)
-    try { if (mdns) mdns.query({ questions: [{ name: '_googlecast._tcp.local', type: 'PTR' }] }); } catch (e) {}
+    for (const m of mdns) { try { m.query({ questions: [{ name: '_googlecast._tcp.local', type: 'PTR' }] }); } catch (e) {} }
     // eureka /24 sweep (catches LG webOS + Chromecast-built-in TVs) + any manual hosts
     // A Set, and every local address excluded: with Wi-Fi and Ethernet both up on one /24 (a docked
     // MacBook), expanding each NIC separately probed the whole subnet twice per sweep, including
     // the Mac's other IP, and probeEureka only skips hosts that already answered.
-    const ips = lanSubnets(os.networkInterfaces()), self = new Set(ips);
+    const ips = lanAddresses(), self = new Set(ips);
     const hostSet = new Set(userHosts);
     for (const ip of ips) {
       const base = ip.replace(/\.\d+$/, '.');
@@ -273,7 +327,7 @@ module.exports = function createCast() {
     for (const req of discoveryRequests) req.destroy(); discoveryRequests.clear();
     for (const [sock, timeout] of discoverySockets) { clearTimeout(timeout); try { sock.close(); } catch (e) {} } discoverySockets.clear();
     if (timer) { clearInterval(timer); timer = null; }
-    try { if (mdns) mdns.destroy(); } catch (e) {} mdns = null;
+    closeMdns();
   }
 
   // --- casting (castv2-client → DefaultMediaReceiver) ---
@@ -330,6 +384,13 @@ module.exports = function createCast() {
   // subs are sideloaded WebVTT text tracks (extracted by the LAN server) → selectable on the TV.
   // _isReconnect: internal — a silent live-drop retry (don't reset the retry budget).
   function load(host, media, cb, _isReconnect) {
+    // Windows: the film and its subtitles are named by this PC's address on the TV's own network, which
+    // only now, with the TV's address in hand, can be told for certain (lan-hosts.js urlFacing).
+    if (windows) {
+      const facing = (url) => urlFacing(url, host, os.networkInterfaces(), rules);
+      media = Object.assign({}, media, { url: facing(media.url) },
+        Array.isArray(media.subs) ? { subs: media.subs.map((s) => (s && typeof s.url === 'string' ? Object.assign({}, s, { url: facing(s.url) }) : s)) } : {});
+    }
     const myGen = ++castGen;            // this attempt's identity; anything newer supersedes it
     if (!_isReconnect) reconnectTries = 0; // a fresh user cast gets a fresh retry budget (Audit H3)
     const hls = /vnd\.apple\.mpegurl|m3u8/i.test(media.contentType || '') || /\.m3u8(\?|#|$)/i.test(media.url || '');

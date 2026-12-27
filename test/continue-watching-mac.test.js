@@ -5,6 +5,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path'), os = require('os');
 const { mac, names, TV } = require('./helpers/tv-offers');
+const { onDisk } = require('./helpers/host-path');
 const proto = require('../src/main/receiver-protocol');
 const last = require('../src/main/receiver-last');
 const { create, MAX_SHOWN, LISTS_MAX } = require('../src/main/receiver-continue');
@@ -209,6 +210,10 @@ test('an episode that ends is over in every TV\'s list, also when it was not the
 });
 
 // ---- disks that do not answer, and long lists ----------------------------------------------------------------------
+// Which disk a film is on is read from its path, by the rule of the computer Spritz runs on (local-path.js diskOf). So
+// these films are named as that computer names them: on the Mac '/Volumes/NAS/a.mkv', '/Volumes/USB/d.mkv' and, on its
+// own disk, '/films/c.mkv'; on Windows 'N:\a.mkv', 'U:\d.mkv' and 'C:\films\c.mkv'.
+const NAS = (name) => onDisk('NAS', name), USB = (name) => onDisk('USB', name), OWN = (name) => onDisk(null, name);
 
 function slowly({ hangs = [], late = [], lists = {}, frames = false, awake, again } = {}) {
   const asked = [], entries = [], store = { list: () => entries, get: () => entries[0], remove() {} };
@@ -220,35 +225,35 @@ function slowly({ hangs = [], late = [], lists = {}, frames = false, awake, agai
 }
 
 test('a drive that hangs holds up one title once: the rest of the list is there, and the drive is left alone', async () => {
-  const s = slowly({ hangs: ['/Volumes/NAS/a.mkv', '/Volumes/NAS/b.mkv'] }); s.add('/Volumes/NAS/a.mkv', '/films/c.mkv', '/Volumes/NAS/b.mkv', '/Volumes/USB/d.mkv');
+  const s = slowly({ hangs: [NAS('a.mkv'), NAS('b.mkv')] }); s.add(NAS('a.mkv'), OWN('c.mkv'), NAS('b.mkv'), USB('d.mkv'));
   const began = Date.now(), o = await s.c.offer(TV, true);
-  assert.deepEqual(names(o), ['/films/c.mkv', '/Volumes/NAS/b.mkv', '/Volumes/USB/d.mkv']); assert.ok(Date.now() - began < 1000);
-  assert.deepEqual(s.asked, ['/Volumes/NAS/a.mkv', '/films/c.mkv', '/Volumes/NAS/b.mkv (not checked)', '/Volumes/USB/d.mkv']);
+  assert.deepEqual(names(o), [OWN('c.mkv'), NAS('b.mkv'), USB('d.mkv')]); assert.ok(Date.now() - began < 1000);
+  assert.deepEqual(s.asked, [NAS('a.mkv'), OWN('c.mkv'), NAS('b.mkv') + ' (not checked)', USB('d.mkv')]);
 });
 
 test('a drive that was asleep: one more offer once it answers, and only one', async () => {
-  const wake = {}, hangs = ['/Volumes/USB/a.mkv'], told = [], waits = [], clear = (list) => list.splice(0);
+  const wake = {}, hangs = [USB('a.mkv')], told = [], waits = [], clear = (list) => list.splice(0);
   const s = slowly({ hangs, awake: (e) => { waits.push(e.key); return new Promise((r) => { wake[e.key] = r; }); }, again: (id) => { told.push(id); return s.c.offer(id, true); } });
-  s.add('/Volumes/USB/a.mkv', '/Volumes/USB/b.mkv', '/films/c.mkv');
-  assert.deepEqual(names(await s.c.offer(TV, true)), ['/Volumes/USB/b.mkv', '/films/c.mkv']); assert.deepEqual([told, waits], [[], ['/Volumes/USB/a.mkv']], 'not until it answers');
+  s.add(USB('a.mkv'), USB('b.mkv'), OWN('c.mkv'));
+  assert.deepEqual(names(await s.c.offer(TV, true)), [USB('b.mkv'), OWN('c.mkv')]); assert.deepEqual([told, waits], [[], [USB('a.mkv')]], 'not until it answers');
   await s.c.offer('den', true); assert.equal(waits.length, 1, 'one check waits for a drive, however many TVs do');
-  clear(s.asked); wake['/Volumes/USB/a.mkv'](); await new Promise((r) => setTimeout(r, 200)); assert.deepEqual([...told].sort(), [TV, 'den'].sort());
-  assert.ok(s.asked.includes('/Volumes/USB/a.mkv'), 'asked again'); assert.equal(waits.length, 1, 'still slow the second time: it is left at that');
+  clear(s.asked); wake[USB('a.mkv')](); await new Promise((r) => setTimeout(r, 200)); assert.deepEqual([...told].sort(), [TV, 'den'].sort());
+  assert.ok(s.asked.includes(USB('a.mkv')), 'asked again'); assert.equal(waits.length, 1, 'still slow the second time: it is left at that');
   // A newer offer has seen to it, or the TV was removed.
-  await s.c.offer(TV, true); assert.equal(waits.length, 2); clear(hangs); await s.c.offer(TV, true); s.c.forget('den'); clear(told); wake['/Volumes/USB/a.mkv'](); await new Promise((r) => setTimeout(r, 60)); assert.deepEqual(told, []);
-  const bad = slowly({ hangs: ['/Volumes/USB/a.mkv'], awake: () => { throw new Error('no'); } }); bad.add('/Volumes/USB/a.mkv', '/films/c.mkv'); assert.deepEqual(names(await bad.c.offer(TV, true)), ['/films/c.mkv'], 'the offer itself never depends on it');
+  await s.c.offer(TV, true); assert.equal(waits.length, 2); clear(hangs); await s.c.offer(TV, true); s.c.forget('den'); clear(told); wake[USB('a.mkv')](); await new Promise((r) => setTimeout(r, 60)); assert.deepEqual(told, []);
+  const bad = slowly({ hangs: [USB('a.mkv')], awake: () => { throw new Error('no'); } }); bad.add(USB('a.mkv'), OWN('c.mkv')); assert.deepEqual(names(await bad.c.offer(TV, true)), [OWN('c.mkv')], 'the offer itself never depends on it');
   // main waits for the file itself, there or not.
   const { answers } = require('../src/main/recent-files'); assert.deepEqual([await answers(__filename), await answers('/no/such/file')], [true, false]);
 });
 
 test('a drive that answers late is not asked about its other titles either', async () => {
-  const s = slowly({ late: ['/Volumes/NAS/a.mkv'] }); s.add('/Volumes/NAS/a.mkv', '/Volumes/NAS/b.mkv'); await s.c.offer(TV, true);
-  assert.deepEqual(s.asked, ['/Volumes/NAS/a.mkv', '/Volumes/NAS/b.mkv (not checked)']);
+  const s = slowly({ late: [NAS('a.mkv')] }); s.add(NAS('a.mkv'), NAS('b.mkv')); await s.c.offer(TV, true);
+  assert.deepEqual(s.asked, [NAS('a.mkv'), NAS('b.mkv') + ' (not checked)']);
 });
 
 test('main leaves a drive alone once it has hung, and offers its titles all the same', async (t) => {
-  const asked = [], m = mac(t, { exists: (p) => { asked.push(path.basename(p)); return p.startsWith('/Volumes/NAS/') ? new Promise(() => {}) : Promise.resolve(true); } });
-  for (const f of ['/Volumes/NAS/a.mkv', '/films/b.mkv', '/Volumes/NAS/c.mkv', '/Volumes/NAS/d.mkv']) m.played(f, { title: path.basename(f, '.mkv') });
+  const asked = [], m = mac(t, { exists: (p) => { asked.push(path.basename(p)); return p.startsWith(NAS('')) ? new Promise(() => {}) : Promise.resolve(true); } });
+  for (const f of [NAS('a.mkv'), OWN('b.mkv'), NAS('c.mkv'), NAS('d.mkv')]) m.played(f, { title: path.basename(f, '.mkv') });
   assert.deepEqual(names(await m.offer()), ['d', 'c', 'b', 'a']); assert.deepEqual(asked, ['d.mkv', 'b.mkv']);
   assert.deepEqual(m.did.grabbed, [], 'and no picture is read from it');
 });

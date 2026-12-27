@@ -16,7 +16,7 @@ const LISTS_MAX = 256 * 1024; // the episode lists of one offer together; a titl
 
 // The disk a film is on. Every check of one that hangs holds one of the few threads all file reads share, the ones that
 // feed the TV included.
-const diskOf = (key) => (/^\/Volumes\/[^/]+/.exec(split(key).src) || ['/'])[0];
+const diskOf = (key) => require('./local-path').diskOf(split(key).src);
 
 // store: receiver-last's. choose(entry, slow) -> its choice or null; slow: the film's disk is known not to answer.
 // episodes(key, pack) -> receiver-ready-episodes' offer or null. picture({ file, sec }) -> a JPEG data URL or null.

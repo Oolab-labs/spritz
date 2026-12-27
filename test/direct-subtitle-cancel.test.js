@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { EventEmitter } = require('events');
+const { native } = require('./helpers/host-path');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/lanserver.js'), 'utf8');
 function fixture() {
   const probes = [], children = [], results = [], serves = [], disposed = [], registrations = [], removed = [];
@@ -99,10 +100,10 @@ test('duplicate track probe results cannot start a second subtitle extraction ba
 test('failed subtitle output is removed without deleting a successful completed track', () => {
   const f = fixture(); f.prepareExternal([{ path: '/a.srt' }, { path: '/b.srt' }]);
   f.children[0].emit('close', 1);
-  assert.deepEqual(f.removed, ['/owned/subs/1.vtt']);
+  assert.deepEqual(f.removed, [native('/owned/subs/1.vtt')]);
   f.children[1].emit('close', 0); f.serves[0]('b-url');
   f.children[1].emit('close', 0);
-  assert.deepEqual(f.removed, ['/owned/subs/1.vtt']);
+  assert.deepEqual(f.removed, [native('/owned/subs/1.vtt')]);
   assert.equal(f.results[0][0].url, 'b-url');
 });
 

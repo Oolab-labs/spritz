@@ -71,7 +71,7 @@ function cards(items) {
   const element = () => { const n = { style: {}, isConnected: true, classList: classList(), appendChild() {}, setAttribute() {}, replaceChild() {},
     addEventListener: (type, fn) => handlers.push({ type, fn }) };
     Object.defineProperty(n, 'textContent', { set: (v) => { if (n.className === 'cw-name') names.push(v); }, get: () => '' }); return n; };
-  const ctx = { SpritzEpisodeKey: EK, continueWatching: element(), cwRow: element(), titleFromSrc: (s) => s,
+  const ctx = { SpritzEpisodeKey: EK, SpritzLocalPath: require('../src/renderer/local-path'), PLATFORM: '', continueWatching: element(), cwRow: element(), titleFromSrc: (s) => s,
     routeSource: (...a) => calls.push(a), document: { createElement: element },
     soda: { power: { block() {}, unblock() {} }, history: { recents: async () => items }, thumbAt: async () => null } };
   vm.createContext(ctx);

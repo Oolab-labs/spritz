@@ -7,7 +7,7 @@ const vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
 function fixture(pref) {
   const commands = []; let finish, reads = 0;
-  const ctx = { sourceIntent: 1, playbackTargetIntent: 1, currentLocalPath: '/show/A.mp4', engine: 'mpv', st: {},
+  const ctx = { SpritzLocalPath: require('../src/renderer/local-path'), PLATFORM: '', sourceIntent: 1, playbackTargetIntent: 1, currentLocalPath: '/show/A.mp4', engine: 'mpv', st: {},
     soda: { prefs: { get: () => { reads++; return new Promise((resolve) => { finish = resolve; }); }, save() {} },
       player: { setProperty: (...args) => commands.push(args) } } };
   vm.createContext(ctx);

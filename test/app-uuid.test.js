@@ -3,7 +3,9 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
 const { execFileSync } = require('child_process');
-test('packaged Spritz has an executable UUID distinct from unbranded Electron', { skip: process.platform !== 'darwin' || !process.env.SPRITZ_TEST_APP_BUNDLE }, () => {
+// Skipped with its reason said: a bare `skip: true` reads in the output as a test that simply did not run.
+const NO_BUNDLE = process.platform !== 'darwin' ? 'macOS only: reads the UUID of a packaged Mac app' : !process.env.SPRITZ_TEST_APP_BUNDLE && 'needs SPRITZ_TEST_APP_BUNDLE, the path of a packaged Spritz.app';
+test('packaged Spritz has an executable UUID distinct from unbranded Electron', { skip: NO_BUNDLE }, () => {
   const app = process.env.SPRITZ_TEST_APP_BUNDLE || '/Applications/Spritz.app';
   const electron = path.join(path.dirname(require('electron')), 'Electron');
   const uuid = file => execFileSync('dwarfdump', ['--uuid', file], { encoding: 'utf8' }).match(/UUID: ([0-9A-F-]+)/)[1];

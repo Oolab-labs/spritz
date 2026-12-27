@@ -45,7 +45,8 @@ async function fixture(t) {
   torrent.selectFile(0);
   if (!server.server.listening) await once(server.server, 'listening');
   const port = server.address().port;
-  const paths = seeded.files.map(file => '/webtorrent/' + seeded.infoHash + '/' + file.path.split('/').map(encodeURIComponent).join('/'));
+  // Either separator: WebTorrent's own streamURL splits on both, and on Windows a pack's path is pack\file.
+  const paths = seeded.files.map(file => '/webtorrent/' + seeded.infoHash + '/' + file.path.split(/[/\\]/).map(encodeURIComponent).join('/'));
   const filePath = i => paths[i];
   return { torrent, server, port, filePath, length: seeded.files[0].length, events };
 }

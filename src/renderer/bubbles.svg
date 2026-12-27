@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="40 45 433 423">
+  <!-- Spritz's mark, three soap bubbles, for the home screen on Windows, where the bubbles emoji the Mac shows
+       may not exist. The same three bubbles, in the same places, as the app icon (webos-receiver/bubbles.js draws
+       that one on a canvas): tinted glass, a pale reflection along the bottom, a glint, and a rim of soap colours. -->
+  <defs>
+    <radialGradient id="glass">
+      <stop offset="0" stop-color="#0e1118"/><stop offset=".62" stop-color="#141a25"/><stop offset="1" stop-color="#2a3846"/>
+    </radialGradient>
+    <radialGradient id="low" cx=".5" cy="1" r=".62">
+      <stop offset="0" stop-color="#bee4fc" stop-opacity=".62"/><stop offset=".6" stop-color="#a0ceec" stop-opacity=".3"/><stop offset="1" stop-color="#96c8e6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ecf0ff"/><stop offset=".22" stop-color="#8cd7ff"/><stop offset=".42" stop-color="#a0b8f5"/>
+      <stop offset=".58" stop-color="#ff8fb8"/><stop offset=".76" stop-color="#a9dcff"/><stop offset="1" stop-color="#beb9ff"/>
+    </linearGradient>
+    <clipPath id="round"><circle r="100"/></clipPath>
+    <g id="bubble">
+      <circle r="100" fill="url(#glass)"/>
+      <g clip-path="url(#round)">
+        <ellipse cx="10" cy="-42" rx="58" ry="38" fill="#e8e4f0" opacity=".14"/>
+        <rect x="-100" y="20" width="200" height="80" fill="url(#low)"/>
+        <ellipse cx="-40" cy="-50" rx="20" ry="10" transform="rotate(-36 -40 -50)" fill="#fff" opacity=".9"/>
+      </g>
+      <circle r="95" fill="none" stroke="url(#rim)" stroke-width="10"/>
+    </g>
+  </defs>
+  <use xlink:href="#bubble" transform="translate(178 205) scale(1.33)"/>
+  <use xlink:href="#bubble" transform="translate(363 99) scale(.49)"/>
+  <use xlink:href="#bubble" transform="translate(373 368) scale(.95)"/>
+</svg>

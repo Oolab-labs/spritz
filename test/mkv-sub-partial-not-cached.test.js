@@ -7,9 +7,12 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path'), vm = require('vm'), { EventEmitter } = require('events');
+const { native } = require('./helpers/host-path');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/lanserver.js'), 'utf8');
 const slice = (from, to) => { const a = source.indexOf(from), b = source.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return source.slice(a, b); };
 const CUES = 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nfirst\n\n00:00:05.000 --> 00:00:0';
+// Where the server writes track v<n>: it joins remuxRoot, 'subs' and the name with the path module of the computer it runs on.
+const VTT = (n) => native('/tmp/test/subs/v' + n + '.vtt');
 
 function fixture() {
   const spawned = [], served = [], queued = [];
@@ -36,14 +39,14 @@ function fixture() {
     ctx.serveMkvSub(req, res, 't', 's.vtt');
     const job = queued.shift(); if (job) job(() => {});
   };
-  const finish = (code) => { const out = '/tmp/test/subs/v' + n + '.vtt'; files[out] = CUES; spawned[spawned.length - 1].emit('close', code); };
+  const finish = (code) => { const out = VTT(n); files[out] = CUES; spawned[spawned.length - 1].emit('close', code); };
   return { ctx, spawned, served, request, finish };
 }
 
 test('a deadline-cut track is served, but the next request extracts again', () => {
   const f = fixture();
   f.request(); f.finish(255);
-  assert.deepEqual(f.served, ['/tmp/test/subs/v1.vtt'], 'the partial is still served to the request that waited for it');
+  assert.deepEqual(f.served, [VTT(1)], 'the partial is still served to the request that waited for it');
   f.request();
   assert.equal(f.spawned.length, 2, 'the partial was handed out again as the whole track');
 });
@@ -53,7 +56,7 @@ test('a complete track is still cached for the rest of the cast', () => {
   f.request(); f.finish(0);
   f.request();
   assert.equal(f.spawned.length, 1);
-  assert.deepEqual(f.served, ['/tmp/test/subs/v1.vtt', '/tmp/test/subs/v1.vtt']);
+  assert.deepEqual(f.served, [VTT(1), VTT(1)]);
 });
 
 test('a retry that gets nothing serves the earlier partial instead of failing', () => {
@@ -61,5 +64,5 @@ test('a retry that gets nothing serves the earlier partial instead of failing', 
   f.request(); f.finish(255);
   f.request();
   f.spawned[1].emit('close', null); // killed at the deadline, nothing written
-  assert.deepEqual(f.served, ['/tmp/test/subs/v1.vtt', '/tmp/test/subs/v1.vtt']);
+  assert.deepEqual(f.served, [VTT(1), VTT(1)]);
 });

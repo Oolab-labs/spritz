@@ -20,11 +20,10 @@ const { execFileSync } = require('child_process');
 
 // Prefer the deployed bundle, fall back to a repo-local build. Skipped entirely when neither
 // exists — CI checks out source and has no ffmpeg, and failing there would teach nothing.
-const CANDIDATES = [
-  '/Applications/Spritz.app/Contents/Resources/bin/ffmpeg',
-  path.join(__dirname, '..', 'bin', 'ffmpeg')
-];
-const FFMPEG = CANDIDATES.find((p) => { try { return fs.statSync(p).isFile(); } catch (e) { return false; } });
+// On Windows the build that ships is the pinned one build/fetch-win-deps.js puts in the checkout's bin\.
+const { bundled } = require('./helpers/ffmpeg');
+const FFMPEG = bundled('ffmpeg');
+const WINDOWS = process.platform === 'win32';
 
 // The exact test lanserver.js:76 applies, kept identical on purpose — a filter present under a
 // different flag prefix would pass a looser check here and still fail there.
@@ -49,10 +48,12 @@ test('the bundled ffmpeg has the filters the cast paths depend on', (t) => {
 test('the bundled ffmpeg has the encoders the cast paths depend on', (t) => {
   if (!FFMPEG) return t.skip('no bundled ffmpeg on this machine');
   const out = execFileSync(FFMPEG, ['-hide_banner', '-encoders'], { encoding: 'utf8', timeout: 15000 });
+  // VideoToolbox is the Mac's own. Windows has no one hardware encoder to require of the build: which there is
+  // depends on the machine's graphics card, and the software path is the one every route can fall back on.
+  const hardware = WINDOWS ? [] : ['h264_videotoolbox', 'hevc_videotoolbox'];
   for (const enc of [
     'libx264',              // software H.264 fallback path
-    'h264_videotoolbox',    // hardware path, the normal one
-    'hevc_videotoolbox',
+    ...hardware,            // hardware path, the normal one
     'aac',
     'ac3', 'eac3'           // surround passthrough re-encode for capability-confirmed receivers
   ]) {
@@ -72,6 +73,7 @@ test('the bundled ffmpeg can strip Dolby Vision on the copy path', (t) => {
 
 test('the bundled ffmpeg is self-contained', (t) => {
   if (!FFMPEG) return t.skip('no bundled ffmpeg on this machine');
+  if (WINDOWS) return t.skip('a Mac check (otool reads what a Mach-O links): on Windows ffmpeg.exe loads the DLLs kept beside it');
   // It is built against Homebrew and relocated by build/bundle-dylibs.sh. If a rebuild skips that
   // step the binary still runs HERE — Homebrew is installed — and fails on any other machine, or
   // the moment `brew upgrade` bumps a soname. Cheapest possible check for a mistake that is
@@ -87,6 +89,9 @@ test('the bundled ffmpeg is self-contained', (t) => {
 // and every track came back at size zero, which looked exactly like "this file has no subtitles".
 test('the bundled ffmpeg flushes what it has when asked to terminate', async (t) => {
   if (!FFMPEG) return t.skip('no bundled ffmpeg on this machine');
+  // Windows has no way to ask: kill() ends ffmpeg outright, whatever signal is named, and what is on disk by then is
+  // what it had already flushed. What the server does about that there is its own to arrange, and to test.
+  if (WINDOWS) return t.skip('Windows cannot ask a program to terminate: kill() ends ffmpeg at once, with nothing flushed');
   const os = require('os');
   const { spawn } = require('child_process');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-sigterm-'));

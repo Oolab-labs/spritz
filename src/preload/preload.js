@@ -6,6 +6,9 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron'); // all available to a sandboxed preload
 
 contextBridge.exposeInMainWorld('soda', {
+  // 'darwin' or 'win32'. The page has no `process`: it needs this to know what a local path looks like here
+  // (local-path.js) and which of the Mac-only routes (AirPlay) exist.
+  platform: process.platform,
   player: {
     // url = absolute path or http(s) URL; opts.referer = optional Referer for hotlink-protected links
     load: (url, opts) => ipcRenderer.send('player:load', { url, referer: opts && opts.referer, forReceiver: opts && opts.forReceiver }), // forReceiver: the TV it goes on to
@@ -139,7 +142,11 @@ contextBridge.exposeInMainWorld('soda', {
     beginDrag: () => ipcRenderer.send('window:beginDrag'),
     dragTo: (dx, dy) => ipcRenderer.send('window:dragTo', { dx, dy }),
     toggleFloat: () => ipcRenderer.send('window:toggleFloat'),
-    toggleMini: () => ipcRenderer.send('window:toggleMini')
+    toggleMini: () => ipcRenderer.send('window:toggleMini'),
+    // Windows draws no title bar and no menu bar for this window, so the page's own buttons ask for these.
+    toggleMaximize: () => ipcRenderer.send('window:toggleMaximize'),
+    showMenu: (x, y) => ipcRenderer.send('window:showMenu', { x, y }), // the application menu, opened at this point of the window (CSS pixels)
+    onMaximized: (cb) => { const h = (_e, p) => cb(!!(p && p.on)); ipcRenderer.on('window-maximized', h); return () => ipcRenderer.removeListener('window-maximized', h); }
   },
   power: {
     block: () => ipcRenderer.send('power:block'),
@@ -177,5 +184,7 @@ contextBridge.exposeInMainWorld('soda', {
   pathForFile: (file) => webUtils.getPathForFile(file), // drag-drop → absolute path
   // Magnet/link auto-paste. The clipboard is read in the main process: a sandboxed preload cannot touch it.
   readClipboard: () => ipcRenderer.invoke('clipboard:readText').then((t) => String(t || ''), () => ''),
-  vpnStatus: () => ipcRenderer.invoke('vpn:status') // {active, name} — kill-switch check
+  vpnStatus: () => ipcRenderer.invoke('vpn:status'), // {active, name} — kill-switch check
+  // Windows: {handler, ours, known} for magnet links, and the Settings button that asks for them ({..., settings}).
+  magnet: { status: () => ipcRenderer.invoke('magnet:status'), claim: () => ipcRenderer.invoke('magnet:claim') }
 });

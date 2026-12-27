@@ -17,6 +17,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { runTool } = require('./run-tool');
 
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'dist-receiver');
@@ -28,7 +29,10 @@ function trackedFiles() {
 
 function main() {
   const info = JSON.parse(fs.readFileSync(path.join(ROOT, 'webos-receiver', 'appinfo.json'), 'utf8'));
-  try { execFileSync('ares-package', ['--version'], { stdio: 'ignore' }); }
+  // runTool: on Windows ares-package is a .cmd file and has to be started through the command interpreter,
+  // which reads its line of text again. The two folders below are made by this script and by the checkout;
+  // runTool quotes them for it and refuses one it cannot quote.
+  try { runTool('ares-package', ['--version'], { stdio: 'ignore' }); }
   catch (e) { console.error('ares-package not found. Install the webOS CLI (npm i -g @webos-tools/cli) and retry.'); process.exit(1); }
 
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-receiver-'));
@@ -39,10 +43,10 @@ function main() {
       fs.copyFileSync(path.join(ROOT, rel), dst);
     }
     const app = path.join(stage, 'webos-receiver');
-    execFileSync('ares-package', ['--check', app], { stdio: 'inherit' });
+    runTool('ares-package', ['--check', app], { stdio: 'inherit' });
     fs.rmSync(OUT, { recursive: true, force: true });
     fs.mkdirSync(OUT, { recursive: true });
-    execFileSync('ares-package', [app, '-o', OUT], { stdio: 'inherit' });
+    runTool('ares-package', [app, '-o', OUT], { stdio: 'inherit' });
   } finally { fs.rmSync(stage, { recursive: true, force: true }); }
 
   const ipk = fs.readdirSync(OUT).find((f) => f.endsWith('.ipk'));

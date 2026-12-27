@@ -1,0 +1,26 @@
+{
+  "libmpv": {
+    "what": "libmpv-2.dll, mpv's player library for x86-64 Windows (GPL build)",
+    "repo": "shinchiro/mpv-winbuild-cmake",
+    "asset": "^mpv-dev-x86_64-\\d{8}-git-[0-9a-f]+\\.7z$",
+    "version": "20261210 (git afd386480c)",
+    "url": "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-20261210-git-afd386480c.7z",
+    "sha256": "9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5"
+  },
+  "ffmpeg": {
+    "what": "ffmpeg.exe and ffprobe.exe with their libraries, for x86-64 Windows (GPL v3 full build: libass, zimg, x264, x265)",
+    "repo": "GyanD/codexffmpeg",
+    "asset": "^ffmpeg-[0-9.]+-full_build-shared\\.zip$",
+    "version": "8.1.1",
+    "url": "https://github.com/GyanD/codexffmpeg/releases/download/8.1.1/ffmpeg-8.1.1-full_build-shared.zip",
+    "sha256": "4296b396bdfd5fbc3dfc75ab4c8703354a56963232d65c4182993543df2d2f45"
+  },
+  "yt-dlp": {
+    "what": "yt-dlp.exe",
+    "repo": "yt-dlp/yt-dlp",
+    "asset": "^(yt-dlp\\.exe|SHA2-256SUMS)$",
+    "version": "2026.12.12",
+    "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",
+    "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6"
+  }
+}

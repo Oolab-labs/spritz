@@ -54,6 +54,9 @@
     'toast-success': { body: '<circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.7 2.7L16 9.7"/>' },
   };
 
+  // The button's name says AirPlay on the Mac only: Windows has none (platform-words.js).
+  var W = (typeof module !== 'undefined' && module.exports) ? require('./platform-words') : root.SpritzPlatformWords;
+
   var ROUTES = ['airplay', 'cast', 'dlna', 'receiver'];
   // The window's playback engine -> the route it casts over.
   var ENGINE_ROUTE = { airplay: 'airplay', chromecast: 'cast', dlna: 'dlna', receiver: 'receiver' };
@@ -88,15 +91,17 @@
 
   /* The toolbar Cast button, from what the window is doing. Earlier entries win:
    *   error (a cast or discovery just failed) > casting (which route) > a TV waiting to pair > searching > idle.
-   * It is never hidden for casting: while a film plays on a TV the button shows where, and opens the menu. */
+   * It is never hidden for casting: while a film plays on a TV the button shows where, and opens the menu.
+   * s.platform ('win32' or not) is whose words the label uses. Left out, it is where the page runs. */
   function toolbarState(s) {
     s = s || {};
-    if (s.error) return { name: 'error', svg: device('error'), label: 'Cast or AirPlay: the last attempt failed' };
+    var say = function (label) { return W.say(label, s.platform); };
+    if (s.error) return { name: 'error', svg: device('error'), label: say('Cast or AirPlay: the last attempt failed') };
     var route = ENGINE_ROUTE[s.engine];
     if (route) return { name: 'active-' + route, svg: device(route, { lit: true }), label: 'Casting with ' + routeName(route) + '. Choose a device' };
-    if (s.attention) return { name: 'attention', svg: device('lock'), label: 'A TV is waiting to pair. Cast or AirPlay' };
-    if (s.discovering) return { name: 'discovering', svg: device('searching'), label: 'Cast or AirPlay (searching for TVs)' };
-    return { name: 'idle', svg: device('send'), label: 'Cast or AirPlay' };
+    if (s.attention) return { name: 'attention', svg: device('lock'), label: say('A TV is waiting to pair. Cast or AirPlay') };
+    if (s.discovering) return { name: 'discovering', svg: device('searching'), label: say('Cast or AirPlay (searching for TVs)') };
+    return { name: 'idle', svg: device('send'), label: say('Cast or AirPlay') };
   }
 
   function routeName(route) {

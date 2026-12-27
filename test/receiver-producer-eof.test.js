@@ -22,7 +22,8 @@ test('through the local source proxy, the packager does not reconnect at the end
   assert.deepEqual(receiverInputOptions('/films/film.mkv', { finalize: false }), [], 'a local file needs none');
 });
 
-const FFMPEG = ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'].find((p) => fs.existsSync(p));
+const { tool } = require('./helpers/ffmpeg'); // where this computer keeps one, if it has one
+const FFMPEG = tool('ffmpeg');
 test('a real ffmpeg with those options reads a served film to its end and exits cleanly', { skip: !FFMPEG && 'ffmpeg not installed', timeout: 60000 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-eof-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

@@ -7,7 +7,12 @@ const path = require('path');
 
 const REPO = 'https://github.com/Oolab-labs/spritz';
 
-function helpMenu({ shell, userDataDir, logsDir, exists, installer, version, checkForUpdates, licensesDir }) {
+// `platform`: Windows calls its file manager File Explorer. `logsDir`: where the system keeps crash reports
+// (macOS writes one for every app that crashes). Windows keeps no such folder for an app that does not
+// collect its own dumps, so main passes none there, and an item with nothing to open is left out.
+function helpMenu({ shell, userDataDir, logsDir, exists, installer, version, checkForUpdates, licensesDir, platform = process.platform }) {
+  const win = platform === 'win32';
+  const inFileManager = win ? ' in File Explorer' : ' in Finder';
   return {
     role: 'help',
     submenu: [
@@ -15,13 +20,13 @@ function helpMenu({ shell, userDataDir, logsDir, exists, installer, version, che
       { label: 'Report an Issue…', click: () => shell.openExternal(REPO + '/issues/new') },
       { label: 'Check for Updates…', click: () => checkForUpdates() },
       { type: 'separator' },
-      { label: 'Show Logs in Finder', click: () => {
-        const log = path.join(userDataDir, 'mpv.log');
+      { label: 'Show Logs' + inFileManager, click: () => {
+        const log = (win ? path.win32 : path.posix).join(userDataDir, 'mpv.log');
         if (exists(log)) shell.showItemInFolder(log); else shell.openPath(userDataDir);
       } },
-      { label: 'Show Crash Reports in Finder', click: () => shell.openPath(logsDir) },
-      { label: 'Show Receiver Installer in Finder', enabled: !!installer, click: () => { if (installer) shell.showItemInFolder(installer); } },
-      { label: 'Show Licenses in Finder', enabled: !!(licensesDir && exists(licensesDir)), click: () => shell.openPath(licensesDir) },
+      ...(logsDir ? [{ label: 'Show Crash Reports' + inFileManager, click: () => shell.openPath(logsDir) }] : []),
+      { label: 'Show Receiver Installer' + inFileManager, enabled: !!installer, click: () => { if (installer) shell.showItemInFolder(installer); } },
+      { label: 'Show Licenses' + inFileManager, enabled: !!(licensesDir && exists(licensesDir)), click: () => shell.openPath(licensesDir) },
       { type: 'separator' },
       { label: 'Spritz ' + version, enabled: false }
     ]

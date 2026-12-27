@@ -54,6 +54,7 @@ const source = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js
 function mac(state) {
   const calls = [];
   const ctx = Object.assign({
+    SpritzLocalPath: require('../src/renderer/local-path'), PLATFORM: '',
     activeReceiver: { id: 'lg' }, receiverMediaId: 'm1', sourceIntent: 1, receiverAdvanceId: null,
     torrentQueue: [], torrentIdx: -1, playQueue: [], qIndex: -1, detachedQueueSource: null, currentLocalPath: null,
     titleFromSrc: (s) => path.basename(s).replace(/\.[^.]+$/, ''),

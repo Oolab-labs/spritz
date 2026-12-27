@@ -49,8 +49,8 @@ test('lines that overlap or arrive out of order', () => {
 });
 
 // ---- real films, small ones ----
-const bin = (n) => ['/opt/homebrew/bin/', '/usr/local/bin/', '/usr/bin/'].map((d) => d + n).find((p) => fs.existsSync(p));
-const ffmpeg = bin('ffmpeg'), ffprobe = bin('ffprobe'), skip = ffmpeg && ffprobe ? false : 'no ffmpeg here';
+const { tool } = require('./helpers/ffmpeg'); // where this computer keeps one, if it has one
+const ffmpeg = tool('ffmpeg'), ffprobe = tool('ffprobe'), skip = ffmpeg && ffprobe ? false : 'no ffmpeg here';
 const stamp = (s) => new Date(s * 1000).toISOString().slice(11, 23).replace('.', ',');
 // A moving picture, black from `black` for `blackFor` s, then "credits" (another moving picture), with subtitles.
 function film(dir, name, { dur = 480, black = 340, blackFor = 2, lines }) {
@@ -95,6 +95,29 @@ test('only files on this Mac\'s own drives: reading a network drive would compet
   assert.equal(ok('/Volumes/Films/tv/a.mkv'), false, 'the innermost mount decides');
   assert.equal(ok('/Volumes/Films2/a.mkv'), true, 'a name that only starts the same');
   assert.equal(C.onLocalDrive('/a.mkv', ''), false, 'nothing known about the drives: leave it alone');
+});
+
+// Windows has no mount table: a share says so in its spelling, and a drive letter is a network drive when `net use`
+// lists it as mapped to one. The list below is `net use` as Windows prints it.
+test('Windows: only files on this computer\'s own drives, by the spelling of the path and the list of mapped drives', () => {
+  const mapped = ['New connections will be remembered.', '', '', 'Status       Local     Remote                    Network', '',
+    '-------------------------------------------------------------------------------',
+    'OK           Z:        \\\\nas\\films               Microsoft Windows Network',
+    'Disconnected Y:        \\\\old-server\\a share with a long name',
+    '                                                Microsoft Windows Network',
+    'OK                     \\\\nas\\IPC$                Microsoft Windows Network',
+    'The command completed successfully.', ''].join('\r\n');
+  const ok = (f) => C.onLocalDriveWindows(f, mapped);
+  assert.equal(ok('C:\\Users\\me\\Videos\\a.mkv'), true);
+  assert.equal(ok('D:/Films/a.mkv'), true, 'either slash');
+  assert.equal(ok('Z:\\Show\\a.mkv'), false, 'a letter mapped to a share');
+  assert.equal(ok('z:\\Show\\a.mkv'), false, 'in either case');
+  assert.equal(ok('Y:\\a.mkv'), false, 'mapped, though the share has dropped: the very drive that must not be read');
+  assert.equal(ok('\\\\nas\\films\\a.mkv'), false, 'a share, by its spelling');
+  assert.equal(ok('/Films/a.mkv'), false, 'no drive named: leave it alone');
+  assert.equal(C.onLocalDriveWindows('C:\\a.mkv', ''), true, 'no drive is mapped');
+  assert.equal(C.onLocalDriveWindows('C:\\a.mkv', 'There are no entries in the list.\r\n'), true);
+  assert.equal(C.onLocalDriveWindows('Z:\\a.mkv', undefined), true, 'the list could not be had: a drive letter is taken for this computer\'s own');
 });
 
 function watcher(over) {

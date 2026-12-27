@@ -1,5 +1,6 @@
 'use strict';
 const fs = require('fs');
+const { isLocalPath } = require('./local-path');
 // Continue Watching asks for recent history. A local file that is gone (deleted, moved, its drive unplugged)
 // would open as nothing, so mark it; the renderer hides it. History itself is untouched, so the card returns
 // when the file does. A check that fails for another reason counts as present: never hide a card by mistake.
@@ -12,7 +13,7 @@ const CHECK_TIMEOUT_MS = 1500;
 const fileExists = (p) => fs.promises.access(p).then(() => true, () => false);
 function markMissing(entries, exists = fileExists, timeoutMs = CHECK_TIMEOUT_MS) {
   return Promise.all((entries || []).map(async (e) => {
-    if (!e || typeof e.src !== 'string' || !e.src.startsWith('/')) return e;
+    if (!e || !isLocalPath(e.src)) return e;
     let timer;
     const late = new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs, true); });
     let present = true, slow = false;

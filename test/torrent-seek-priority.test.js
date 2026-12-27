@@ -14,6 +14,7 @@ const os = require('os');
 const path = require('path');
 const vm = require('vm');
 const { createRequire } = require('module');
+const { pathToFileURL } = require('url');
 const { EventEmitter } = require('events');
 const filename = path.join(process.env.SPRITZ_TEST_APP_ROOT || path.join(__dirname, '..'), 'src/main/torrent.js');
 const localRequire = createRequire(filename);
@@ -54,7 +55,8 @@ function fixture(t) {
 
 test('a seek window inside the whole-file selection would raise the whole file to p1 (webtorrent merge)', async () => {
   // Pins the webtorrent behaviour the fix depends on, so an upgrade that changes it is noticed.
-  const { Selections } = await import(localRequire.resolve('webtorrent/lib/selections.js'));
+  // By its file: URL: import() reads what it is given as a URL, and takes a Windows path ("D:\…") for one with the scheme "d:".
+  const { Selections } = await import(pathToFileURL(localRequire.resolve('webtorrent/lib/selections.js')).href);
   const s = new Selections();
   s.insert({ from: 0, to: 49, offset: 0, priority: 0 });   // file.select()
   s.insert({ from: 30, to: 33, offset: 0, priority: 1 });  // the old seek select

@@ -11,13 +11,13 @@ const { computerName } = require('../src/main/computer-name');
 test('the Computer Name comes from scutil', async () => {
   const calls = [];
   const execFile = (file, args, opts, cb) => { calls.push([file, args]); cb(null, 'Kenny’s MacBook Pro\n', ''); };
-  assert.equal(await computerName({ execFile, hostname: () => 'MacBook-Pro.local' }), 'Kenny’s MacBook Pro');
+  assert.equal(await computerName({ execFile, hostname: () => 'MacBook-Pro.local', platform: 'darwin' }), 'Kenny’s MacBook Pro');
   assert.deepEqual(calls[0], ['/usr/sbin/scutil', ['--get', 'ComputerName']]);
 });
 
 test('without a Computer Name it falls back to the hostname without .local', async () => {
   const execFile = (file, args, opts, cb) => cb(new Error('no'), '', '');
-  assert.equal(await computerName({ execFile, hostname: () => 'MacBook-Pro.local' }), 'MacBook-Pro');
+  assert.equal(await computerName({ execFile, hostname: () => 'MacBook-Pro.local', platform: 'darwin' }), 'MacBook-Pro');
   const empty = (file, args, opts, cb) => cb(null, '  \n', '');
   assert.equal(await computerName({ execFile: empty, hostname: () => 'iMac.local' }), 'iMac');
 });

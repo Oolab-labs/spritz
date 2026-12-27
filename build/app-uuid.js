@@ -44,6 +44,9 @@ function verifyUuids(app, appId = 'app.spritz.player', product = 'Spritz') {
   });
 }
 async function afterPack(context) {
+  // package.json names one afterPack hook for every platform, and it is this file. The rest of it is about
+  // Mach-O executables; a Windows package has a step of its own.
+  if (context.electronPlatformName === 'win32') return require('./win-after-pack').afterPackWin(context);
   if (context.electronPlatformName !== 'darwin') return;
   const { productFilename, id } = context.packager.appInfo;
   const app = path.join(context.appOutDir, productFilename + '.app');

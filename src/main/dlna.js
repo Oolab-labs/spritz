@@ -19,8 +19,9 @@ const { flagsFor } = require('./dlna-flags'); // shared with lanserver.js: these
 
 // Opt-in plain-file diagnostic log (set SPRITZ_DEBUG=1 to enable; open /tmp/spritz-dlna.log in Finder).
 // Off by default so a public build never writes device names / media URLs to world-readable /tmp.
+// (On Windows the file is in the user's temp folder: see debug-log.js.)
 const DBG = !!process.env.SPRITZ_DEBUG;
-const DLOG = '/tmp/spritz-dlna.log';
+const DLOG = require('./debug-log').debugLogPath('dlna');
 if (DBG) { try { fs.writeFileSync(DLOG, '[dlna] log started\n'); } catch (e) {} }
 function dlog(m) { if (!DBG) return; try { fs.appendFileSync(DLOG, m + '\n'); } catch (e) {} try { console.log(m); } catch (e) {} }
 
@@ -114,7 +115,7 @@ const SOAP_TIMEOUT = { SetAVTransportURI: 20000, Play: 20000, Stop: 10000, Seek:
 for (const k of Object.keys(SOAP_TIMEOUT)) SOAP_TIMEOUT[k] = Math.max(50, Math.round(SOAP_TIMEOUT[k] * TSCALE));
 const httpGet = (url, cb, maxBody) => { try { const u = new URL(url); return httpReq({ host: u.hostname, port: u.port || 80, path: u.pathname + u.search, method: 'GET' }, null, cb, undefined, maxBody); } catch (e) { cb(e); } };
 
-const { lanSubnets, parseHosts } = require('./lan-hosts'); // same rule as cast.js, so the unicast SSDP sweep walks exactly the subnets the eureka sweep does
+const { lanSubnets, urlFacing, parseHosts } = require('./lan-hosts'); // same rule as cast.js, so the unicast SSDP sweep walks exactly the subnets the eureka sweep does
 // User-entered addresses (Settings) — probed by the unicast sweep alongside normal SSDP, for
 // renderers that never answer a broadcast.
 let userHosts = [];
@@ -141,10 +142,20 @@ function loadCache() {
 function saveCache(list) { try { fs.writeFileSync(CACHE_FILE, JSON.stringify(list.slice(0, 8))); } catch (e) {} }
 function knownHosts() { return loadCache().map((c) => c.host).filter(Boolean); }
 
-module.exports = function createDlna() {
+// `platform` is a parameter so that what differs on Windows can be tested on a Mac; main.js passes nothing.
+module.exports = function createDlna({ platform = process.platform } = {}) {
+  const windows = platform === 'win32';
+  // Which system's rules the helpers below are asked for: Windows', or the other (macOS and the Linux
+  // the tests run on are one to them). Named outright rather than left to each helper's own default,
+  // because this file is also run with a stand-in `process` that has no platform.
+  const rules = windows ? 'win32' : 'darwin';
+  // This computer's addresses on the home network, by the rule cast.js shares (lan-hosts.js).
+  const lanAddresses = () => lanSubnets(os.networkInterfaces(), rules);
   const ev = new EventEmitter();
   const devices = new Map(); // location → device {host,name,udn,avControl,rcControl}
   let sock = null, timer = null, current = null;
+  // Windows only: one more socket per LAN adapter, which the search to everyone is sent from (openSearchers).
+  let searchers = [], searchersOn = '';
   const burstTimers = new Set(); // pending M-SEARCH probes, cancelled by stopDiscovery()
   let discoveryGeneration = 0;
   const discoveryRequests = new Set();
@@ -241,10 +252,15 @@ module.exports = function createDlna() {
   const STS = [AVT, 'urn:schemas-upnp-org:device:MediaRenderer:1', 'ssdp:all'];
   function search() {
     if (!sock) return;
+    // Windows: the adapters this PC is on may not be the ones the searchers were opened on (a laptop
+    // taken to another network, Wi-Fi after Ethernet).
+    if (windows && lanAddresses().join(',') !== searchersOn) openSearchers();
+    // From each LAN adapter's own socket where there are any (Windows), else from the one socket.
+    const from = searchers.length ? searchers : [sock];
     for (const st of STS) {
       const msg = Buffer.from(['M-SEARCH * HTTP/1.1', 'HOST: ' + SSDP_ADDR + ':' + SSDP_PORT,
         'MAN: "ssdp:discover"', 'MX: 2', 'ST: ' + st, '', ''].join('\r\n'));
-      try { sock.send(msg, 0, msg.length, SSDP_PORT, SSDP_ADDR); } catch (e) {}
+      for (const s of from) { try { s.send(msg, 0, msg.length, SSDP_PORT, SSDP_ADDR); } catch (e) {} }
     }
   }
   // A single UDP M-SEARCH is easily lost, so fire a short burst — the TV appears in ~1–6s instead of
@@ -276,7 +292,7 @@ module.exports = function createDlna() {
   // one may sit on the reply for up to MX seconds for no reason). Build the unicast form properly.
   const uniMsg = (host, st) => Buffer.from([
     'M-SEARCH * HTTP/1.1', 'HOST: ' + host + ':' + SSDP_PORT, 'MAN: "ssdp:discover"',
-    'ST: ' + st, 'USER-AGENT: darwin/' + os.release() + ' UPnP/1.1 Spritz', '', ''
+    'ST: ' + st, 'USER-AGENT: ' + (windows ? 'Windows' : 'darwin') + '/' + os.release() + ' UPnP/1.1 Spritz', '', ''
   ].join('\r\n'));
   // …but the ONLY form ever observed to get a reply out of the LG is the multicast-shaped one
   // (HOST: 239.255.255.250, MX: 2) — and that observation couldn't be re-confirmed afterwards
@@ -290,7 +306,7 @@ module.exports = function createDlna() {
     if (!sock) return;
     const gen = discoveryGeneration, owner = sock;
     const hosts = knownHosts().concat(userHosts); // last-good renderers answer first
-    for (const ip of lanSubnets(os.networkInterfaces())) {
+    for (const ip of lanAddresses()) {
       const base = ip.replace(/\.\d+$/, '.');
       for (let n = 1; n <= 254; n++) { const h = base + n; if (h !== ip && hosts.indexOf(h) < 0) hosts.push(h); }
     }
@@ -317,6 +333,41 @@ module.exports = function createDlna() {
     sweptOnce = true;
   }
 
+  // A reply to a search: where the device's description is.
+  const heard = (gen) => (msg, rinfo) => {
+    if (gen !== discoveryGeneration || !sock) return;
+    const s = msg.toString();
+    const m = /LOCATION:\s*(\S+)/i.exec(s);
+    if (m) { const srv = /SERVER:\s*(.*)/i.exec(s); dlog('[dlna] SSDP resp from ' + (rinfo && rinfo.address) + ' LOCATION=' + m[1].trim() + (srv ? ' SERVER=' + srv[1].trim().slice(0, 60) : '')); fetchDevice(m[1].trim()); }
+  };
+  // Windows only. A search sent to everyone (239.255.255.250) leaves a Windows PC by one adapter
+  // alone, the one with the best route, and with Hyper-V, WSL, VirtualBox or a VPN installed that is
+  // often a virtual one no TV is on: the search was sent, and nothing on the home network heard it.
+  // So each LAN adapter gets a socket of its own, bound to that adapter's address and told to send
+  // by it; search() sends from those, and their replies are heard like the main socket's. The main
+  // socket stays as it is on macOS, bound to no address: the sweep that asks each address in turn
+  // goes out by it, by whichever adapter leads to that address.
+  // A socket that cannot be opened on its adapter (the address went away a moment ago) is dropped;
+  // with none left, search() falls back to the main socket.
+  function closeSearchers() {
+    for (const s of searchers) { try { s.close(); } catch (e) {} }
+    searchers = [];
+  }
+  function openSearchers() {
+    closeSearchers();
+    const gen = discoveryGeneration, adapters = lanAddresses();
+    searchersOn = adapters.join(',');
+    for (const adapter of adapters) {
+      let s = null;
+      try { s = dgram.createSocket({ type: 'udp4', reuseAddr: true }); } catch (e) { continue; }
+      const drop = () => { const i = searchers.indexOf(s); if (i >= 0) searchers.splice(i, 1); try { s.close(); } catch (e) {} };
+      s.on('error', (error) => { dlog('[dlna] search socket on ' + adapter + ' dropped: ' + (error && error.message)); drop(); });
+      s.on('message', heard(gen));
+      searchers.push(s);
+      try { s.bind(0, adapter, () => { try { s.setMulticastInterface(adapter); } catch (e) { drop(); } }); } catch (e) { drop(); }
+    }
+  }
+
   function startDiscovery({ retry = false } = {}) {
     if (sock && !retry) { emitDevices(); burst(); return; }
     if (retry) { stopDiscovery(); devices.clear(); nonRenderers.clear(); sweptOnce = false; }
@@ -326,12 +377,8 @@ module.exports = function createDlna() {
     emitDevices();
     sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
     sock.on('error', error => { if (gen === discoveryGeneration) health.error(error); });
-    sock.on('message', (msg, rinfo) => {
-      if (gen !== discoveryGeneration || !sock) return;
-      const s = msg.toString();
-      const m = /LOCATION:\s*(\S+)/i.exec(s);
-      if (m) { const srv = /SERVER:\s*(.*)/i.exec(s); dlog('[dlna] SSDP resp from ' + (rinfo && rinfo.address) + ' LOCATION=' + m[1].trim() + (srv ? ' SERVER=' + srv[1].trim().slice(0, 60) : '')); fetchDevice(m[1].trim()); }
-    });
+    sock.on('message', heard(gen));
+    if (windows) openSearchers();
     sock.bind(() => { try { sock.setBroadcast(true); } catch (e) {} dlog('[dlna] discovery started — SSDP socket bound, sending M-SEARCH burst'); burst(); });
     // Don't wait on SSDP at all for renderers we've already met — re-fetch their description
     // directly. This is what makes the TV appear instantly when its SSDP responder is asleep.
@@ -343,6 +390,7 @@ module.exports = function createDlna() {
     for (const req of discoveryRequests) req.destroy(); discoveryRequests.clear(); inflight.clear();
     if (timer) { clearInterval(timer); timer = null; }
     burstTimers.forEach(id => clearTimeout(id)); burstTimers.clear();
+    closeSearchers();
     try { if (sock) sock.close(); } catch (e) {} sock = null;
   }
 
@@ -404,6 +452,12 @@ module.exports = function createDlna() {
   let loadGen = 0;
   function load(location, media, cb) {
     const dev = devices.get(location); if (!dev) return cb && cb(new Error('device gone'));
+    // Windows: the film and its subtitle file are named by this PC's address on the TV's own network,
+    // which only now, with the TV's address in hand, can be told for certain (lan-hosts.js urlFacing).
+    if (windows) {
+      const facing = (url) => urlFacing(url, dev.host, os.networkInterfaces(), rules);
+      media = Object.assign({}, media, { url: facing(media.url) }, media.subtitleUrl ? { subtitleUrl: facing(media.subtitleUrl) } : {});
+    }
     current = dev;
     const gen = ++loadGen;
     const report = (e) => { if (gen === loadGen && current === dev) ev.emit('error', e); else dlog('[dlna] stale load failure not reported: ' + e.message); };

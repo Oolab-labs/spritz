@@ -13,7 +13,8 @@ const { execFileSync } = require('child_process');
 const createLanServer = require('../src/main/lanserver');
 const { defaultProfile } = require('../src/main/device-profile');
 
-const FFMPEG = ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'].find((p) => fs.existsSync(p));
+const { tool } = require('./helpers/ffmpeg'); // where this computer keeps one, if it has one
+const FFMPEG = tool('ffmpeg');
 const lanOk = Object.values(os.networkInterfaces()).flat().some((n) => n && n.family === 'IPv4' && !n.internal && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(n.address));
 const SKIP = !FFMPEG ? 'ffmpeg not installed' : !lanOk ? 'no private LAN address' : false;
 

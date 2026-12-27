@@ -211,7 +211,8 @@ function verify(app) {
   return problems;
 }
 
-module.exports = { verify };
+// REQUIRED_LICENSES is shared with build/verify-package-win.js: both packages must carry the same texts.
+module.exports = { verify, REQUIRED_LICENSES };
 
 if (require.main === module) {
   const problems = verify(APP);

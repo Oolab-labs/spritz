@@ -10,10 +10,18 @@ const { isAllowedNavigation } = require('../src/main/nav-guard');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
 const slice = (from, to) => { const a = source.indexOf(from), b = source.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return source.slice(a, b); };
 
-const INDEX_HTML = '/app/src/renderer/index.html';
-const INDEX_URL = 'file:///app/src/renderer/index.html';
+// The window's own document on each computer Spritz runs on: where it is, its address, and a file that is not it.
+// The guard reads an address by the rules of the platform it is given (a Windows file: URL has the drive in its
+// path), and by default that is the computer the suite runs on. A Mac address tested on Windows was read by Windows'
+// rules and refused, so the reload below never happened there. Each pair is handed over with its own platform, and
+// both are checked on either computer.
+const DOCUMENTS = {
+  darwin: { html: '/app/src/renderer/index.html', url: 'file:///app/src/renderer/index.html', elsewhere: 'file:///etc/passwd' },
+  win32: { html: 'C:\\app\\src\\renderer\\index.html', url: 'file:///C:/app/src/renderer/index.html', elsewhere: 'file:///C:/Windows/win.ini' }
+};
 
-function harness() {
+function harness(platform) {
+  const INDEX_HTML = DOCUMENTS[platform].html;
   const appHandlers = {}, ipcHandlers = {}, wcHandlers = {};
   const delivered = [];
   const page = { up: false }; // a page's listeners exist only after its preload has run
@@ -28,7 +36,7 @@ function harness() {
   const ctx = {
     app: { setAsDefaultProtocolClient() {}, on: (ev, fn) => { appHandlers[ev] = fn; }, isReady: () => true },
     ipcMain: { on: (ch, fn) => { ipcHandlers[ch] = fn; } },
-    mainWindow: win, isAllowedNavigation, INDEX_HTML, console: { warn() {} }
+    mainWindow: win, isAllowedNavigation: (target, index) => isAllowedNavigation(target, index, platform), INDEX_HTML, console: { warn() {} }
   };
   vm.createContext(ctx);
   vm.runInContext([
@@ -51,40 +59,44 @@ function harness() {
   return { delivered, ready, navigate, crash, openFile };
 }
 
-test('a file opened while the page is reloading is queued for the new page', () => {
-  const h = harness();
-  h.ready();
-  assert.equal(h.navigate(INDEX_URL), true, 'a reload of our own document is allowed');
-  h.openFile('/Movies/film.mkv');
-  assert.deepEqual(h.delivered, [], 'nothing can receive it yet');
-  h.ready();
-  assert.deepEqual(h.delivered.map((d) => [d.channel, d.payload.src]), [['open-source', '/Movies/film.mkv']]);
-});
+for (const [platform, doc] of Object.entries(DOCUMENTS)) {
+  const on = (what) => (platform === 'win32' ? 'Windows: ' : '') + what;
 
-test('a file opened after the render process died is queued for the page that replaces it', () => {
-  const h = harness();
-  h.ready();
-  h.crash();
-  h.openFile('/Movies/film.mkv');
-  h.navigate(INDEX_URL); // reloaded
-  h.ready();
-  assert.deepEqual(h.delivered.map((d) => d.payload.src), ['/Movies/film.mkv']);
-});
+  test(on('a file opened while the page is reloading is queued for the new page'), () => {
+    const h = harness(platform);
+    h.ready();
+    assert.equal(h.navigate(doc.url), true, 'a reload of our own document is allowed');
+    h.openFile('/Movies/film.mkv');
+    assert.deepEqual(h.delivered, [], 'nothing can receive it yet');
+    h.ready();
+    assert.deepEqual(h.delivered.map((d) => [d.channel, d.payload.src]), [['open-source', '/Movies/film.mkv']]);
+  });
 
-test('a refused navigation leaves the live page ready', () => {
-  const h = harness();
-  h.ready();
-  assert.equal(h.navigate('https://example.com/'), false);
-  assert.equal(h.navigate('file:///etc/passwd'), false);
-  h.openFile('/Movies/film.mkv');
-  assert.deepEqual(h.delivered.map((d) => d.payload.src), ['/Movies/film.mkv'], 'the page never went away');
-});
+  test(on('a file opened after the render process died is queued for the page that replaces it'), () => {
+    const h = harness(platform);
+    h.ready();
+    h.crash();
+    h.openFile('/Movies/film.mkv');
+    h.navigate(doc.url); // reloaded
+    h.ready();
+    assert.deepEqual(h.delivered.map((d) => d.payload.src), ['/Movies/film.mkv']);
+  });
 
-test('same-document and subframe navigations leave the page ready', () => {
-  const h = harness();
-  h.ready();
-  h.navigate(INDEX_URL + '#x', { isSameDocument: true });
-  h.navigate(INDEX_URL, { isMainFrame: false });
-  h.openFile('/Movies/film.mkv');
-  assert.deepEqual(h.delivered.map((d) => d.payload.src), ['/Movies/film.mkv']);
-});
+  test(on('a refused navigation leaves the live page ready'), () => {
+    const h = harness(platform);
+    h.ready();
+    assert.equal(h.navigate('https://example.com/'), false);
+    assert.equal(h.navigate(doc.elsewhere), false);
+    h.openFile('/Movies/film.mkv');
+    assert.deepEqual(h.delivered.map((d) => d.payload.src), ['/Movies/film.mkv'], 'the page never went away');
+  });
+
+  test(on('same-document and subframe navigations leave the page ready'), () => {
+    const h = harness(platform);
+    h.ready();
+    h.navigate(doc.url + '#x', { isSameDocument: true });
+    h.navigate(doc.url, { isMainFrame: false });
+    h.openFile('/Movies/film.mkv');
+    assert.deepEqual(h.delivered.map((d) => d.payload.src), ['/Movies/film.mkv']);
+  });
+}

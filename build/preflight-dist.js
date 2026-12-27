@@ -53,6 +53,10 @@ function machineBoundScript(file) {
 //     load time, so the names are strings in the binary, not symbols; an Electron-ABI add-on cannot be
 //     loaded by plain node to ask it.
 const SOURCE_EXT = /\.(mm|m|cc|cpp|c|h|hpp)$/;
+// A path inside the tree as a problem names it: with forward slashes on every machine. On Windows
+// path.relative answers with backslashes, and the same problem then read differently there and on a Mac.
+// `sep` is a parameter so that the Windows case can be tested anywhere.
+function printable(p, sep = path.sep) { return String(p).split(sep).join('/'); }
 function staleAddons(root) {
   const problems = [];
   const nativeDir = path.join(root, 'native');
@@ -61,7 +65,7 @@ function staleAddons(root) {
     const dir = path.join(nativeDir, mod), gyp = path.join(dir, 'binding.gyp');
     if (!fs.existsSync(gyp)) continue; // not an add-on module
     const sources = [...fs.readdirSync(dir).filter((f) => SOURCE_EXT.test(f)).map((f) => path.join(dir, f)), gyp]; // code first: it is what to name
-    const rel = (p) => path.relative(root, p);
+    const rel = (p) => printable(path.relative(root, p));
     const release = path.join(dir, 'build', 'Release');
     let nodes = [];
     try { nodes = fs.readdirSync(release).filter((f) => f.endsWith('.node')).map((f) => path.join(release, f)); } catch (e) {}
@@ -178,7 +182,7 @@ function check(root) {
   return problems;
 }
 
-module.exports = { check, homebrewRefs, staleAddons };
+module.exports = { check, homebrewRefs, staleAddons, printable };
 
 if (require.main === module) {
   const problems = check(ROOT);

@@ -6,10 +6,11 @@
 const path = require('path');
 const { split, make } = require('../renderer/episode-key');
 const { listFor } = require('./receiver-episodes');
+const { isLocalPath } = require('./local-path');
 
 async function folderOf(key, siblingsOf) {
   const k = split(key);
-  if (k.fileIndex !== null || typeof k.src !== 'string' || !k.src.startsWith('/')) return null;
+  if (k.fileIndex !== null || !isLocalPath(k.src)) return null;
   const s = await siblingsOf(k.src).catch(() => null);
   if (!s || !Array.isArray(s.files) || s.files.length < 2 || !(s.index >= 0)) return null;
   return s;

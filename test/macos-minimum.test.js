@@ -34,8 +34,10 @@ test("the declared minimum covers every native addon's deployment target", () =>
 });
 
 // CI installs with --ignore-scripts, which skips Electron's download, so the bundle is not always there.
+// Only the Mac's Electron has one: on Windows and Linux it is downloaded and still has no Electron.app to read.
 const ELECTRON_PLIST = path.join(root, 'node_modules', 'electron', 'dist', 'Electron.app', 'Contents', 'Info.plist');
-test('the declared minimum covers what Electron itself requires', { skip: !fs.existsSync(ELECTRON_PLIST) && 'Electron is not downloaded' }, () => {
+const NO_PLIST = !fs.existsSync(ELECTRON_PLIST) && (process.platform === 'darwin' ? 'Electron is not downloaded' : 'macOS only: the minimum is read from the Mac\'s Electron.app');
+test('the declared minimum covers what Electron itself requires', { skip: NO_PLIST }, () => {
   const m = fs.readFileSync(ELECTRON_PLIST, 'utf8').match(/<key>LSMinimumSystemVersion<\/key>\s*<string>([\d.]+)<\/string>/);
   assert.ok(m, 'Electron declares a minimum');
   assert.ok(atLeast(declared, m[1]), `Electron requires macOS ${m[1]} but the app declares ${declared}`);

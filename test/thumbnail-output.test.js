@@ -227,7 +227,8 @@ test('deferred poster admission remains bounded during an active preview', async
   assert.ok((await Promise.all(posters)).every(value => value === null));
 });
 
-test('thumbnail deadline forcibly terminates a producer that ignores SIGTERM', { timeout: 10000 }, async t => {
+// A real producer that is still running when the deadline comes. stubborn: it has been asked to stop, and has not.
+async function deadlineEnds(t, stubborn) {
   const { spawn } = require('child_process'), { once } = require('events');
   const f = fixture(); let child, closed = false;
   t.after(() => { if (child && !closed) child.kill('SIGKILL'); });
@@ -236,7 +237,7 @@ test('thumbnail deadline forcibly terminates a producer that ignores SIGTERM', {
     child.once('close', () => { closed = true; }); return child;
   };
   const result = f.run(); await once(child.stdout, 'data');
-  child.kill('SIGTERM');
+  if (stubborn) child.kill('SIGTERM');
   assert.doesNotThrow(() => process.kill(child.pid, 0));
   const close = once(child, 'close'); Array.from(f.timers.values())[0]();
   assert.equal(await result, null);
@@ -244,7 +245,12 @@ test('thumbnail deadline forcibly terminates a producer that ignores SIGTERM', {
   assert.equal(code, null); assert.equal(signal, 'SIGKILL');
   assert.throws(() => process.kill(child.pid, 0), e => e.code === 'ESRCH');
   assert.equal(f.timers.size, 0); assert.equal(f.ctx.pendingThumbnail, null); assert.equal(f.ctx.cache.size, 0);
-});
+}
+// Windows has no signal a program can refuse: kill() ends it at once, whichever signal is named, so there the
+// producer of the first test is already gone before the deadline. The second is what is left of it there.
+const NO_SIGNALS = process.platform === 'win32' && 'a Windows program cannot ignore SIGTERM: kill() ends it at once, whatever the signal';
+test('thumbnail deadline forcibly terminates a producer that ignores SIGTERM', { timeout: 10000, skip: NO_SIGNALS }, (t) => deadlineEnds(t, true));
+test('thumbnail deadline ends a real producer that is still running', { timeout: 10000 }, (t) => deadlineEnds(t, false));
 
 test('completed preview cannot clear deferred poster ownership on late deadline', async () => {
   const f = fixture(), preview = f.run(5), oldDeadline = Array.from(f.timers.values())[0];

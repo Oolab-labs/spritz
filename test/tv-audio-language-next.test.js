@@ -11,10 +11,13 @@ const { macApp } = require('./helpers/mac-app');
 
 const AUDIO = [{ idx: 0, lang: 'eng', name: 'English' }, { idx: 1, lang: 'fre', name: 'French' }, { idx: 2, name: 'Commentary' }];
 const MPV = [{ type: 'audio', id: 1, lang: 'eng', selected: true }, { type: 'audio', id: 2, lang: 'fre' }, { type: 'audio', id: 3 }]; // the same three, as mpv lists them
+// The episodes are real files in a real folder of the computer the suite runs on, named as that computer names them. On
+// Windows that is "C:\…\Show.S01E01.mkv", which the Mac's app does not take for a file at all: there the Windows app runs.
+const HERE = process.platform === 'win32' ? 'win32' : 'darwin';
 async function show(t, audio = AUDIO, tracks = null) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'show-')), e1 = path.join(dir, 'Show.S01E01.mkv'), e2 = path.join(dir, 'Show.S01E02.mkv');
   fs.writeFileSync(e1, ''); fs.writeFileSync(e2, '');
-  const m = await macApp({ file: e1, audio, tracks }); t.after(() => { m.end(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const m = await macApp({ file: e1, audio, tracks, platform: HERE }); t.after(() => { m.end(); fs.rmSync(dir, { recursive: true, force: true }); });
   return Object.assign(m, { dir, e2 });
 }
 async function onDen(t, audio) { const m = await show(t, audio); await m.open(60); await m.spritz('Den'); await m.ready(); await m.plays('den', 65); return m; }
@@ -22,7 +25,12 @@ const stream = (m) => m.streams[m.streams.length - 1];
 // The TV has the new stream and plays it where it was: only then is the change the viewer's choice.
 async function changed(m) { await m.ready(); await m.plays('den', 66); }
 async function nextEpisode(m) {
-  m.svc.emit('episode', { receiverId: 'den', dir: 'next', go: true, req: 1 }); await m.settle(); await m.pass(1500);
+  m.svc.emit('episode', { receiverId: 'den', dir: 'next', go: true, req: 1 }); await m.settle();
+  // The folder is a real one, and main.js reads it off this thread (fs.promises.readdir). Its answer comes when the disk
+  // gives it, not within some number of turns of this loop: on a busy machine it came after the check below had been
+  // made. So it is waited for in real time, two seconds at the most, before the app's own clock moves on.
+  for (let i = 0; i < 200 && m.run('currentLocalPath') !== m.e2; i++) { await new Promise((r) => setTimeout(r, 10)); await m.settle(); }
+  await m.pass(1500);
   assert.equal(m.run('currentLocalPath'), m.e2); await m.ready();
 }
 
@@ -63,7 +71,7 @@ test('a language saved earlier, and an episode that has no such track: it opens 
 test('a track picked by hand in the Mac\'s own player goes to the TV as it is, whatever was saved', async (t) => {
   // mpv reads the same three tracks; the saved language has put it on French, and the viewer picks the one with no language.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'show-')), e1 = path.join(dir, 'Show.S01E01.mkv'); fs.writeFileSync(e1, '');
-  const m = await macApp({ file: e1, audio: AUDIO, tracks: [{ type: 'audio', id: 1, lang: 'eng', selected: true }, { type: 'audio', id: 2, lang: 'fre' }, { type: 'audio', id: 3 }] });
+  const m = await macApp({ file: e1, audio: AUDIO, platform: HERE, tracks: [{ type: 'audio', id: 1, lang: 'eng', selected: true }, { type: 'audio', id: 2, lang: 'fre' }, { type: 'audio', id: 3 }] });
   t.after(() => { m.end(); fs.rmSync(dir, { recursive: true, force: true }); });
   m.prefs[dir] = { audioLang: 'fre' }; await m.open(60);
   assert.equal(m.mpvSet.aid, '2', 'the Mac plays the saved language');
