@@ -54,6 +54,7 @@ function hash(s) { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charC
 test('a language tag is a code: letters, digits and "-", or "und"', () => {
   assert.equal(langCode('eng'), 'eng');
   assert.equal(langCode('pt-BR'), 'pt-BR');
+  assert.equal(langCode('pt_BR'), 'pt_BR', 'a saved choice of it is still matched');
   assert.equal(langCode('eng,name:../../x'), 'engnamex');
   assert.equal(langCode('a b\tc'), 'abc');
   assert.equal(langCode('"/\\:%'), 'und');

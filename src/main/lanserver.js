@@ -442,7 +442,7 @@ const SUB_GRACE_MS = 3000;
 // inside the file, and it goes into ffmpeg's -var_stream_map, which splits on spaces and commas and has a
 // `name:` key that names the folder the HLS output is written to: a file's own metadata chose where ffmpeg
 // wrote (2026-12 audit). It also goes inside quotes in the playlists. vod-segment.js strips it the same way.
-function langCode(tag) { return String(tag == null ? '' : tag).replace(/[^A-Za-z0-9-]/g, '').slice(0, 35) || 'und'; }
+function langCode(tag) { return String(tag == null ? '' : tag).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 35) || 'und'; }
 
 const PROBE_ENTRIES = 'stream=index,codec_type,codec_name,codec_tag_string,width,height,r_frame_rate,color_transfer,channels,channel_layout' +
   ':stream_side_data=side_data_type,dv_profile,dv_bl_signal_compatibility_id' +
