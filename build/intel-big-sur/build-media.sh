@@ -110,6 +110,9 @@ grep -q "files('osdep/utils-mac.c', 'audio" "$WORK/src/mpv/meson.build"
    -Dgl=enabled -Dplain-gl=enabled -Davfoundation=enabled -Dcoreaudio=enabled -Diconv=enabled -Duchardet=enabled -Dzimg=enabled -Dzlib=enabled \
    && ninja -C _b -j"$JOBS" install) > "$WORK/mpv.log" 2>&1 || { tail -100 "$WORK/mpv.log"; exit 1; }
 
+# Homebrew's libraries name themselves by their full path, and build/bundle-dylibs.sh follows full paths.
+install_name_tool -id "$PREFIX/lib/libmpv.2.dylib" "$PREFIX/lib/libmpv.2.dylib"
+
 say "check"
 bad=0
 for f in "$PREFIX/bin/ffmpeg" "$PREFIX/bin/ffprobe" "$PREFIX/lib/libmpv.2.dylib"; do
