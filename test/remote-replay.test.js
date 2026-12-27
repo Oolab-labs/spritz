@@ -20,7 +20,7 @@ function harness(engine, shown) {
     playpause: { addEventListener: (_t, fn) => { click = fn; } },
     soda: { power: { block() {}, unblock() {} }, airplay: remote('airplay'), cast: remote('cast'), dlna: remote('dlna'), player: remote('mpv') } };
   vm.createContext(ctx);
-  vm.runInContext(slice("playpause.addEventListener('click', () => {", 'stopBtn.addEventListener'), ctx);
+  vm.runInContext('let mpvLive = true;' + slice('let reopen = null;', 'function open(src, opts)') + slice("playpause.addEventListener('click', () => {", 'stopBtn.addEventListener'), ctx);
   return { ctx, calls, press: () => { calls.length = 0; click(); return calls.slice(); } };
 }
 

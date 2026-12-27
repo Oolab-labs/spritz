@@ -26,6 +26,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { containedPath } = require('./ipc-validate'); // resolve-and-verify for LAN-exposed paths
 const { spawn } = require('child_process');
+const { subInput } = require('./subtitle-text');
 // The copy-vs-transcode decision. It used to live here, inline, twice (serveHls and mkvArgs); it is
 // now one pure, unit-tested function and these sites only turn its answer into ffmpeg arguments.
 const { planPlayback } = require('./playback-planner');
@@ -105,28 +106,6 @@ let canTonemapMemo = null; // decided by the first plan that asks, then remember
 function canTonemap() {
   if (canTonemapMemo === null) canTonemapMemo = ffmpegHasFilter('tonemap') && ffmpegHasFilter('zscale'); // proper HDR→SDR needs both
   return canTonemapMemo;
-}
-
-// Sniff a subtitle file's text encoding so ffmpeg can decode it to clean UTF-8 WebVTT instead of
-// mojibake (no charset-detector dependency in the app). BOM first, then a UTF-8 validity scan, then
-// fall back to Windows-1252 (the overwhelmingly common legacy encoding for Western .srt files).
-function sniffCharenc(filePath) {
-  try {
-    const buf = fs.readFileSync(filePath);
-    if (buf.length >= 3 && buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF) return 'UTF-8';
-    if (buf.length >= 2 && buf[0] === 0xFF && buf[1] === 0xFE) return 'UTF-16LE';
-    if (buf.length >= 2 && buf[0] === 0xFE && buf[1] === 0xFF) return 'UTF-16BE';
-    let i = 0;
-    while (i < buf.length) {
-      const b = buf[i];
-      if (b < 0x80) { i++; continue; }
-      let n; // length of this UTF-8 sequence
-      if ((b & 0xE0) === 0xC0) n = 1; else if ((b & 0xF0) === 0xE0) n = 2; else if ((b & 0xF8) === 0xF0) n = 3; else return 'WINDOWS-1252';
-      for (let k = 1; k <= n; k++) { if (i + k >= buf.length || (buf[i + k] & 0xC0) !== 0x80) return 'WINDOWS-1252'; }
-      i += n + 1;
-    }
-    return 'UTF-8';
-  } catch (e) { return 'UTF-8'; }
 }
 
 // Receiver capability profile — drives copy-vs-transcode. A capability-confirmed TV (the LG
@@ -1390,7 +1369,7 @@ module.exports = function createLanServer(opts) {
         const seekTo = Math.max(0, Math.floor((Number.isFinite(t.position) ? t.position : airplayPos) - 15));
         clog('subtitle extraction ' + t.vtt + ': sourceOrdinal=' + (t.path ? 'external' : t.idx) + ', requested=' + (t.position == null ? 'AirPlay' : t.position.toFixed(1)) + ', seek=' + seekTo + ', queue=' + (t.startedAt - t.queuedAt) + 'ms');
         const ffArgs = t.path
-          ? ['-loglevel', 'error', '-y', '-sub_charenc', sniffCharenc(t.path), '-i', t.path, '-c:s', 'webvtt', '-flush_packets', '1', '-f', 'webvtt', path.join(dir, t.work)]
+          ? ['-loglevel', 'error', '-y', ...subInput(t.path), '-c:s', 'webvtt', '-flush_packets', '1', '-f', 'webvtt', path.join(dir, t.work)]
           // SEEK to the play head instead of reading up to it. Subtitle packets are sparse and
           // interleaved through the file: on a measured release the first English cue is at 15:24, so
           // a linear read has to pull ~15 minutes of 4K video — gigabytes — before it sees one cue.
@@ -1998,7 +1977,7 @@ module.exports = function createLanServer(opts) {
                 receiverSubtitles = require('./receiver-subtitles').createReceiverSubtitles({ input, tracks: allSubSources,
                   ...(typeof hlsProducer !== 'undefined' && hlsProducer ? { acquireInput: () => createOwnedSource(input) } : {}),
                   dir: myDir, baseUrl: `http://${lan}:${port}/hls/${tok}/`, ffmpeg: FFMPEG,
-                  duration: (info && info.dur) || 0, sniffCharenc, log: clog });
+                  duration: (info && info.dur) || 0, subInput, log: clog });
                 subEntries = receiverSubtitles.entries;
               } else subEntries = extractSubs(input, allSubSources, lan, tok, (info && info.dur) || 0, myDir);
               subTracks = subEntries.map((e) => ({ id: e.id, url: e.url, lang: e.lang, name: e.name, ...(e.prepare ? { prepare: true, forced: e.forced, sdh: e.sdh, default: e.default, format: e.format } : {}) }));
@@ -2496,7 +2475,7 @@ module.exports = function createLanServer(opts) {
     // stream starts on (subSeekArgs), so both clocks read zero at the same film time.
     const origin = Number.isFinite(mkvEntry.origin) ? mkvEntry.origin : Math.max(0, Math.floor((mkvEntry.startSec || 0)));
     const args = sub.kind === 'external'
-      ? ['-loglevel', 'error', '-y', '-sub_charenc', sniffCharenc(sub.ref), '-i', sub.ref, '-c:s', 'webvtt', '-f', 'webvtt', out]
+      ? ['-loglevel', 'error', '-y', ...subInput(sub.ref), '-c:s', 'webvtt', '-f', 'webvtt', out]
       : ['-loglevel', 'error', '-y', ...subSeekArgs(origin),
         '-i', mkvEntry.input, '-map', '0:s:' + sub.ref, '-c:s', 'webvtt', '-f', 'webvtt', out];
     let ff;
@@ -2748,7 +2727,7 @@ module.exports = function createLanServer(opts) {
     if (ext === '.srt' || ext === '.smi') return serve(filePath, cb); // LG loads these directly
     try { fs.mkdirSync(remuxRoot, { recursive: true }); } catch (e) {}
     const out = path.join(remuxRoot, newToken() + '.srt');
-    const ff = spawn(FFMPEG, ['-loglevel', 'error', '-y', '-sub_charenc', sniffCharenc(filePath), '-i', filePath, '-c:s', 'subrip', '-f', 'srt', out]);
+    const ff = spawn(FFMPEG, ['-loglevel', 'error', '-y', ...subInput(filePath), '-c:s', 'subrip', '-f', 'srt', out]);
     ff.stderr.on('data', () => {});
     ff.on('error', () => cb(null));
     ff.on('close', (code) => { if (code === 0 && safeStat(out)) serve(out, cb); else cb(null); });
@@ -2877,7 +2856,7 @@ module.exports = function createLanServer(opts) {
       const token = newToken(), dir = path.join(remuxRoot, 'late-subs-' + token);
       try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { clog('late subtitles: ' + e.message); return cb(null); }
       const subtitles = require('./receiver-subtitles').createReceiverSubtitles({ input, tracks, dir,
-        baseUrl: `http://${lan}:${port}/rsub/${token}/`, ffmpeg: FFMPEG, duration: info.dur || 0, sniffCharenc, log: clog });
+        baseUrl: `http://${lan}:${port}/rsub/${token}/`, ffmpeg: FFMPEG, duration: info.dur || 0, subInput, log: clog });
       lateSubtitleSets.set(token, { subtitles, dir });
       clog('late subtitles: offering ' + tracks.length + ' text track(s) for the receiver');
       cb(subtitles.entries.map((e) => ({ id: e.id, url: e.url, lang: e.lang, name: e.name, prepare: true,
@@ -2954,7 +2933,7 @@ module.exports = function createLanServer(opts) {
         const vtt = path.join(dir, newToken() + '.vtt');
         outputs.add(vtt);
         const ffArgs = s.path
-          ? ['-loglevel', 'error', '-y', '-sub_charenc', sniffCharenc(s.path), '-i', s.path, '-c:s', 'webvtt', '-f', 'webvtt', vtt]
+          ? ['-loglevel', 'error', '-y', ...subInput(s.path), '-c:s', 'webvtt', '-f', 'webvtt', vtt]
           : ['-loglevel', 'error', '-y', '-i', input, '-map', '0:s:' + s.idx, '-c:s', 'webvtt', '-f', 'webvtt', vtt];
         let ff, answered = false, producerSettled = false, discardOutput = false;
         const discard = () => { discardOutput = true; try { fs.unlinkSync(vtt); } catch (e) {} };

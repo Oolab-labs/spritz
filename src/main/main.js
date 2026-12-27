@@ -18,6 +18,7 @@ const siblingOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 
 const { readClipboardText } = require('./clipboard-text');
 const path = require('path');
 const { receiverTitle } = require('./receiver-title');
+const { sourceFilePath, sourceName } = require('./source-path');
 const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
@@ -989,7 +990,7 @@ if (!gotLock) {
   function dlnaLocalPath(url) {
     const s = String(url || '');
     if (/^https?:\/\//i.test(s)) return null; // torrent proxy or remote stream
-    const p = decodeURIComponent(s.replace(/^file:\/\//, ''));
+    const p = sourceFilePath(s);
     return /^\//.test(p) ? p : null;
   }
   const safeFileSize = (p) => { try { return fs.statSync(p).size || 0; } catch (e) { return 0; } };
@@ -1372,6 +1373,11 @@ if (!gotLock) {
         (castMkv && castMkv.dur ? ' of ' + Math.round(castMkv.dur) + 's' : ''));
       lastPlayerState = s.playerState;
     }
+    // Paused or playing, whoever asked (here or the TV's remote). Kept across IDLE and BUFFERING, which say neither.
+    if (castMkv && castEngine === 'chromecast') {
+      if (s.playerState === 'PAUSED') castMkv.paused = true;
+      else if (s.playerState === 'PLAYING') castMkv.paused = false;
+    }
     if (s.playerState === 'IDLE') lastIdleReason = s.idleReason || null;
     else if (s.playerState) lastIdleReason = null;
     // Stop on the TV's remote. A direct-file cast has no stream to lose, so nothing else would notice,
@@ -1395,6 +1401,8 @@ if (!gotLock) {
       lastAvTime = s.currentTime;
       lastCastPos = s.currentTime;
     }
+    // After this status's position is taken, which the fresh stream starts from.
+    if (castMkv && castMkv.waiting && !castMkv.paused) { castMkv.waiting = false; recoverCast('played again after its stream was dropped while paused'); }
     // Tell the LAN server where the receiver actually is. If it re-requests the stream — which it
     // does on any stall, and which we do not control — this is what stops the restart being served
     // from the original seek point, minutes behind where it is playing.
@@ -1554,7 +1562,7 @@ if (!gotLock) {
     // Local file. MP4/MOV → direct serve (prepareCast). Foreign containers (MKV/AVI/TS/…)
     // → live HLS so embedded subtitles + multi-audio survive the cast (sidecar WebVTT +
     // selectable audio renditions), instead of the subtitle-dropping remux-to-MP4 path.
-    const filePath = decodeURIComponent(s.replace(/^file:\/\//, ''));
+    const filePath = sourceFilePath(s);
     if (/^\//.test(filePath)) {
       if (/\.(mkv|avi|ts|m2ts|webm|wmv|flv|mpg|mpeg|ogv)$/i.test(filePath)) {
         // Try the SEEKABLE VOD playlist first, and fall back to live HLS when it declines.
@@ -1617,7 +1625,7 @@ if (!gotLock) {
     const s = String(url || '');
     if (/^https:\/\//i.test(s)) return cb(lan.avCompatible(s) ? s : null, { subs: [], audioTracks: [], dur: 0, isMkv: false });
     const tor = isTorrentSource(s);
-    const filePath = decodeURIComponent(s.replace(/^file:\/\//, ''));
+    const filePath = sourceFilePath(s);
     const input = tor ? s : filePath;
     if (!tor && !/^\//.test(filePath)) return cb(null);
     const serve = () => {
@@ -1651,7 +1659,7 @@ if (!gotLock) {
       // connects and seeks. (Local files already go through our own range-served /file/ endpoint.)
       return lan.serveDlna(s, dlnaContentType(s), cb);
     }
-    const filePath = decodeURIComponent(s.replace(/^file:\/\//, ''));
+    const filePath = sourceFilePath(s);
     if (/^\//.test(filePath)) return lan.serve(filePath, cb); // serve the original file untouched (native quality)
     cb(null);
   }
@@ -2466,7 +2474,7 @@ if (!gotLock) {
       mpvAddon.command('loadfile', url, 'replace', '-1', loadOpts());
       mpvLastUrl = url;
       if (mainWindow && url) {
-        const base = decodeURIComponent(String(url).split('/').pop().split('?')[0] || '');
+        const base = sourceName(url);
         if (base) { mainWindow.setTitle(base); lastCastTitle = base; }
       }
       // AirPlay-castable for https, torrent (via LAN IP), or local files (via LAN server).
@@ -2744,7 +2752,9 @@ if (!gotLock) {
       // so that re-cast's end() would never come; a second seek during the first re-cast's LOAD otherwise
       // left the guard shut for the rest of the session and the TV remote's subtitle picks were ignored.
       subGuard.supersede(guard);
-      cast.load(host, { url: u, title: lastCastTitle, contentType: lan.castMime(), livePipe: true, currentTime: Math.max(0, startSec || 0), subs: sideloadSubs || [] }, (err) => {
+      const paused = !!castMkv.paused; // a seek, audio or subtitle change made while paused stays paused
+      castMkv.waiting = castMkv.playAsked = false;
+      cast.load(host, { url: u, title: lastCastTitle, contentType: lan.castMime(), livePipe: true, paused, currentTime: Math.max(0, startSec || 0), subs: sideloadSubs || [] }, (err) => {
         if (err) {
           subGuard.end(0, guard);
           // Reconnecting: cast.js has already asked for the re-cast that replaces this one.
@@ -2756,6 +2766,7 @@ if (!gotLock) {
           return;
         }
         send('cast-event', { type: 'started', host, audioTracks: audioTracks || [], audioActive: aTrack, isMkv: true, subTracks: menuSubs || [], burnActive: castMkv.burnSub });
+        if (paused && castMkv.playAsked) { try { cast.play(); } catch (e) {} } // Play was pressed while this LOAD was on its way
         if (cb) cb();
         subGuard.end(4000, guard); // after cb: setTrack's echo arrives a moment later
       });
@@ -2775,6 +2786,9 @@ if (!gotLock) {
   function recoverCast(why) {
     if (castEngine !== 'chromecast' || !castMkv) return;
     if (castRecovery.endedByViewer(lastIdleReason)) return endCastByViewer(lastIdleReason);
+    // A paused TV stops reading and drops the stream after about half a minute. A re-cast then played the film on with
+    // nobody watching. It waits for Play instead: here (cast:play), or on the TV's remote (the PLAYING status).
+    if (castMkv.paused) { castMkv.waiting = true; castLog('the stream was dropped while paused (' + why + '): waiting for Play'); return; }
     // A RATE limit, not a lifetime one. The budget exists to stop a loop, and a loop is dense in
     // time; a film that drops once every twenty minutes and recovers each time is not looping. The
     // old lifetime count ended a 63-minute episode four minutes in, after three recoveries that had
@@ -2811,8 +2825,14 @@ if (!gotLock) {
     }, 1200);
   }
 
-  ipcMain.on('cast:play', () => { try { cast.play(); } catch (e) {} });
-  ipcMain.on('cast:pause', () => { try { cast.pause(); } catch (e) {} });
+  ipcMain.on('cast:play', () => {
+    if (castMkv && castEngine === 'chromecast') {
+      castMkv.paused = false; castMkv.playAsked = true;
+      if (castMkv.waiting) { castMkv.waiting = false; return recastMkv(lastCastPos || lastAvTime || 0); } // its stream is gone: a fresh one
+    }
+    try { cast.play(); } catch (e) {}
+  });
+  ipcMain.on('cast:pause', () => { if (castMkv) castMkv.paused = true; try { cast.pause(); } catch (e) {} });
   // A single MKV-cast "seek" is a whole re-cast: fresh ffmpeg + a receiver LOAD. Dragging the
   // scrubber emits a stream of them, so without coalescing every intermediate value spawns a
   // transcode that's abandoned milliseconds later. Debounce to the final target; the native
