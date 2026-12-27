@@ -1,8 +1,9 @@
 # Spritz
 
 A video player for the Mac (Electron, with libmpv drawing the film) that sends films to TVs over AirPlay, Google Cast,
-DLNA and Spritz Receiver, its own app for LG webOS TVs. `README.md` says how to build and run it; `RECEIVER-ARCH.md`
-explains the TV app's protocol.
+DLNA and Spritz Receiver, its own app for LG webOS TVs. `README.md` says how to build and run it. `RECEIVER-ARCH.md` is a
+dated design record of the TV app: good for the reasons, but the message list and limits are in
+`src/main/receiver-protocol.js`, and the code wins.
 
 ## Where things are
 
