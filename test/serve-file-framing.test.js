@@ -23,7 +23,7 @@
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
-process.env.TMPDIR = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-framing-'));
+process.env.TMPDIR = process.env.TEMP = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-framing-'));
 
 const { test } = require('node:test');
 const assert = require('assert');
