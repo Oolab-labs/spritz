@@ -34,7 +34,13 @@ Spritz listens on your network so that a TV can fetch the film from your PC. The
 
 ## Build it from source
 
-You need Windows 10 or 11 (x64), [Node.js](https://nodejs.org) 22+, Git, and what node-gyp needs to compile the video addon: Visual Studio 2022 or its Build Tools with the *Desktop development with C++* workload, and Python 3.
+**First, ffmpeg and libmpv.** They are our own build, because whoever passes them on has to offer their exact source. Take the `windows-media` file of a [CI run](https://github.com/Oolab-labs/spritz/actions/workflows/ci.yml) for the same source (you need to be signed in to GitHub) and unpack it into `vendor\win-media\`. Or build them on Ubuntu 24.04, which can be WSL; the CI job `windows-media` lists the packages it needs:
+
+```sh
+build/windows-media/build.sh ~/windows-media vendor/win-media
+```
+
+For the app you need Windows 10 or 11 (x64), [Node.js](https://nodejs.org) 22+, Git, and what node-gyp needs to compile the video addon: Visual Studio 2022 or its Build Tools with the *Desktop development with C++* workload, and Python 3.
 
 ```sh
 git clone https://github.com/Oolab-labs/spritz.git
@@ -46,8 +52,8 @@ npm ci --ignore-scripts
 npm rebuild node-datachannel
 node node_modules/electron/install.js
 
-# 2. libmpv, ffmpeg and yt-dlp for Windows: three pinned downloads, each checked against its SHA-256
-#    (build/win-deps.json). They go to vendor\mpv and bin\, which are not in git.
+# 2. Puts libmpv and ffmpeg from vendor\win-media in place, and downloads yt-dlp, checked against its
+#    SHA-256 (build/win-deps.json). They go to vendor\mpv and bin\, which are not in git.
 npm run fetch:win
 
 # 3. The video addon, against the Electron version in package.json.
@@ -61,4 +67,4 @@ Steps 1 to 3 are what the CI job runs; it then tests the built app, not `npm sta
 
 ## Licences
 
-A Windows package bundles other people's builds of libmpv, FFmpeg and yt-dlp, and the licence texts and source that would have to go with them are not all there yet. [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) lists what is missing. Until that is done a Windows build is for testing only: do not pass one on.
+ffmpeg, libmpv and yt-dlp are GPL programs. Their licences are in the package, and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) lists every part of them. Whoever passes a Windows build on has to pass on, or offer, the source too: `node build/windows-source.js` makes that file, and the CI job keeps it as `windows-corresponding-source`.

@@ -31,7 +31,9 @@ const LICENSES = {
   'LICENSES.chromium.html': '<html>chromium</html>',
   'ELECTRON-LICENSE': 'MIT',
   'npm-licenses.txt': 'a@1.0.0 (MIT)',
-  'ffmpeg-LICENSE.txt': '                    GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007'
+  'media-ffmpeg.txt': '                    GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007',
+  'media-mpv.txt': '                    GNU GENERAL PUBLIC LICENSE\n                       Version 2, June 1991',
+  'yt-dlp-THIRD_PARTY_LICENSES.txt': 'mutagen | GPL-2.0-or-later'
 };
 
 // A complete package, as electron-builder lays one out. `edit(app, write)` then spoils it for one test.
@@ -198,7 +200,7 @@ test('libmpv beside the addon, where the addon looks first, is accepted', (t) =>
   assert.deepStrictEqual(verify(app), []);
 });
 
-// The pinned libmpv-2.dll imports vulkan-1.dll (read from the real file). Windows has none of its own:
+// A libmpv-2.dll built with Vulkan imports vulkan-1.dll; the one Spritz builds has none. Windows has none of its own:
 // graphics drivers install it. Electron's copy sits beside Spritz.exe, where the addon's way of loading
 // libmpv does not look, so the package carries a copy beside libmpv, and one without it is refused.
 test('libmpv that needs the Vulkan loader is refused unless the loader is beside it', (t) => {
@@ -286,16 +288,16 @@ test('a package without its licence files is refused, naming each missing one', 
 });
 
 test('the licence that came with the FFmpeg build has to be in a Windows package', (t) => {
-  const w = whats(packagedApp(t, ({ remove }) => remove('resources/licenses/ffmpeg-LICENSE.txt')));
-  assert.deepStrictEqual(w, ['resources/licenses/ffmpeg-LICENSE.txt is not in the package (the licence that came with the bundled FFmpeg build)']);
+  const w = whats(packagedApp(t, ({ remove }) => remove('resources/licenses/media-ffmpeg.txt')));
+  assert.deepStrictEqual(w, ['resources/licenses/media-ffmpeg.txt is not in the package (the licence of the bundled FFmpeg)']);
 });
 
 test('an empty licence file, or one that is not what its name says, is refused', (t) => {
-  const app = packagedApp(t, ({ write }) => { write('resources/licenses/npm-licenses.txt', ''); write('resources/licenses/LICENSE', 'All rights reserved'); write('resources/licenses/ffmpeg-LICENSE.txt', 'MIT'); });
+  const app = packagedApp(t, ({ write }) => { write('resources/licenses/npm-licenses.txt', ''); write('resources/licenses/LICENSE', 'All rights reserved'); write('resources/licenses/media-ffmpeg.txt', 'MIT'); });
   const w = whats(app);
   assert.ok(w.includes('resources/licenses/npm-licenses.txt is empty'), JSON.stringify(w));
   assert.ok(w.includes('resources/licenses/LICENSE does not look like the GPL'));
-  assert.ok(w.includes('resources/licenses/ffmpeg-LICENSE.txt does not look like the GPL'));
+  assert.ok(w.includes('resources/licenses/media-ffmpeg.txt does not look like the GPL'));
 });
 
 test('a package whose app.asar is missing, or lacks an npm package the app needs, is refused', (t) => {

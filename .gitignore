@@ -86,4 +86,6 @@ dist-receiver/
 # licence files that came inside its downloads, and a note of which builds it put in bin/ and vendor/mpv/.
 build/icon.ico
 vendor/win-licenses/
+vendor/win-media/
+dist-source/
 vendor/win-deps.stamp.json

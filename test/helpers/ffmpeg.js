@@ -7,7 +7,7 @@
 //                                          build and where the app itself looks in development (src/main/bin-path.js)
 //   bundled('ffmpeg')   the build that ships, for the tests that are about what THAT one can do
 //                         the Mac          the installed app's, else the checkout's bin/ffmpeg
-//                         Windows          the checkout's bin\ffmpeg.exe: the pinned build is the one that ships
+//                         Windows          the checkout's bin\ffmpeg.exe: that build is the one that ships
 //
 // Each test used to carry its own copy of the Mac's list. On Windows none of those places exists, so every test that
 // runs ffmpeg skipped there whether or not ffmpeg was to hand, and nothing that makes a stream for a TV was run.

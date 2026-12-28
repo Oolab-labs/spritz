@@ -19,7 +19,8 @@ const EXPORTS = ['attachTestSurface', 'startPlayer', 'command', 'surfaceInfo'];
 const YTDLP = makePe({ imports: ['KERNEL32.dll', 'msvcrt.dll'] });
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 // What build/win-deps.json holds for the tree below: its own pins, so the test does not move when the real ones do.
-const DEPS = { libmpv: { sha256: 'a'.repeat(64) }, ffmpeg: { sha256: 'b'.repeat(64) }, 'yt-dlp': { sha256: sha(YTDLP) } };
+const RECIPE = '#!/bin/bash\n# builds ffmpeg and libmpv\n';
+const DEPS = { media: { recipe: 'build/windows-media/build.sh' }, 'yt-dlp': { sha256: sha(YTDLP) } };
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]);
 
 // A Windows tree that is ready to package. `edit` then spoils it for one test.
@@ -35,7 +36,8 @@ function tree(t, edit) {
   write('bin/avcodec-62.dll', makePe({ imports: ['KERNEL32.dll'] }));
   write('bin/yt-dlp.exe', YTDLP);
   write('vendor/mpv/libmpv-2.dll', makePe({ imports: ['KERNEL32.dll', 'vulkan-1.dll'] }));
-  write('vendor/win-deps.stamp.json', JSON.stringify({ libmpv: { sha256: DEPS.libmpv.sha256 }, ffmpeg: { sha256: DEPS.ffmpeg.sha256 }, 'yt-dlp': { sha256: DEPS['yt-dlp'].sha256 } }));
+  write('vendor/win-deps.stamp.json', JSON.stringify({ media: { recipe: sha(RECIPE) }, 'yt-dlp': { sha256: DEPS['yt-dlp'].sha256 } }));
+  write('build/windows-media/build.sh', RECIPE);
   write('native/mpv/binding.gyp', '{ "targets": [] }');
   write('native/mpv/mpv_addon.mm', '  exports.Set("macOnlyThing", Napi::Function::New(env, X));');   // the Mac addon's source: not this build's
   write('native/mpv/win/mpv_addon_win.cc', EXPORTS.map((e) => `  exports.Set("${e}", Napi::Function::New(env, X));`).join('\n'));
@@ -130,12 +132,15 @@ test('a missing export is found although the name is the tail of another string 
   refused(root, /mpv_render\.node lacks command, which its source exports/);
 });
 
-// ---- the builds the notices name ----
+// ---- the builds whose source is offered ----
 
-// THIRD_PARTY_NOTICES.md, which ships inside the package, names the Windows programs by address and SHA-256.
-test('programs that are not the pinned builds are refused', (t) => {
-  const other = tree(t, ({ write }) => write('vendor/win-deps.stamp.json', JSON.stringify({ libmpv: { sha256: DEPS.libmpv.sha256 }, ffmpeg: { sha256: 'c'.repeat(64) } })));
-  refused(other, /^bin\/ffmpeg\.exe is not the build pinned in build\/win-deps\.json \(the tree holds the download cccccccccccc…, the pin is bbbbbbbbbbbb…\)/);
+// The source attached to a release is what build/windows-media/build.sh fetched. Programs from anywhere else, or from
+// another version of that script, would be passed on without theirs.
+test('media programs that are not our own current build are refused', (t) => {
+  const other = tree(t, ({ write }) => write('build/windows-media/build.sh', RECIPE + '# changed since\n'));
+  refused(other, /^bin\/ffmpeg\.exe was built by another version of build\/windows-media\/build\.sh/);
+  refused(other, /^vendor\/mpv\/libmpv-2\.dll was built by another version/);
+  refused(tree(t, ({ remove }) => remove('build/windows-media')), /^build\/windows-media\/build\.sh is missing/);
   const byHand = tree(t, ({ remove }) => remove('vendor/win-deps.stamp.json'));
   const w = whats(byHand);
   assert.ok(w.some((x) => /^bin\/ffmpeg\.exe was not put there by build\/fetch-win-deps\.js/.test(x)), JSON.stringify(w));

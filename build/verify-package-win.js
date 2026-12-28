@@ -23,7 +23,9 @@ const REQUIRED_BINS = ['ffmpeg.exe', 'ffprobe.exe', 'yt-dlp.exe'];
 // Besides the texts both packages carry: the licence file that came inside the FFmpeg archive whose programs
 // are in resources\bin (build/fetch-win-deps.js keeps it, build/collect-licenses.js copies it on Windows).
 const WINDOWS_LICENSES = [
-  ['ffmpeg-LICENSE.txt', /GNU GENERAL PUBLIC LICENSE/i, 'the licence that came with the bundled FFmpeg build']
+  ['media-ffmpeg.txt', /GNU GENERAL PUBLIC LICENSE/i, 'the licence of the bundled FFmpeg'],
+  ['media-mpv.txt', /GNU GENERAL PUBLIC LICENSE/i, 'the licence of libmpv-2.dll'],
+  ['yt-dlp-THIRD_PARTY_LICENSES.txt', /mutagen/, 'the licences of what is inside yt-dlp.exe']
 ];
 
 // The fuse "wire" in an Electron executable: this marker, one byte for the version, one for the count, then

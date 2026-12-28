@@ -1,0 +1,211 @@
+{
+  "yt-dlp": "2026.12.12",
+  "python": "3.14.11",
+  "files": [
+    {
+      "file": "yt-dlp-2026.12.12.tar.gz",
+      "url": "https://codeload.github.com/yt-dlp/yt-dlp/tar.gz/refs/tags/2026.12.12",
+      "sha256": "9f25064286484d81800b326fce0487eff004a2442fef15b353beb1bcdbcb4fec"
+    },
+    {
+      "file": "python-brotli-1.2.1.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/cf/81/1546c983678a9b4e77cb4718eaedd1b2caf24a6cdbf1eb8775938d22aff7/brotli-1.2.1.tar.gz",
+      "sha256": "02b2f7b5a83485efe448a44ddf7983def05c3bb1dcf917d4f7154070260e13de"
+    },
+    {
+      "file": "python-certifi-2026.11.20.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/51/33/4cd27639502f010084bcef7a2036391dd637439901341ce1a530f36f6e51/certifi-2026.11.20.tar.gz",
+      "sha256": "af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e"
+    },
+    {
+      "file": "python-cffi-2.1.1.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz",
+      "sha256": "dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be"
+    },
+    {
+      "file": "python-charset_normalizer-3.5.3.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/c2/c3/cae6d3bdefd96a941ffc247c714ac4babc488a69012e11c058f6c17c6c47/charset_normalizer-3.5.3.tar.gz",
+      "sha256": "a250888753faa289e2997962fbb17c4960cbdb58575533ca6fceee68c224bdff"
+    },
+    {
+      "file": "python-curl_cffi-0.17.0.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/96/4c/69074f9797d83a5401b3c6bc58c5de5aad6d1a085d0497b87a093a152e87/curl_cffi-0.17.0.tar.gz",
+      "sha256": "31ee8500d06d6502ce1ec0b7ded1c5aa8e8f3401bbe37ccd78d6153d859d8f3c"
+    },
+    {
+      "file": "python-idna-3.21.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/7b/f2/49de8a3ad60ecb57466235a74f9446cf644604ae187b9d8bde736ba95a62/idna-3.21.tar.gz",
+      "sha256": "13c8b14853c5c336eaab526f3390817e9c8fcd8fa175abdd1a7480a5c94f99cb"
+    },
+    {
+      "file": "python-mutagen-1.48.1.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/df/70/1675da133ea92227da41bf5b24e1c66be597ff736a1533ade41da986852f/mutagen-1.48.1.tar.gz",
+      "sha256": "8f95637ab9f6f305cec6bd1294e197debe207998e3e068596563c74f86b0a173"
+    },
+    {
+      "file": "python-pycparser-3.12.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/cb/27/eeb9f307bf07060f3d9f9aa0fb8c15b01bdfded0a941e4b2719c7f94cacd/pycparser-3.12.tar.gz",
+      "sha256": "f03387877eab82ce01bbdfd0ba7252ee55a90b1c708d5129e2ce915475cf1db6"
+    },
+    {
+      "file": "python-pycryptodomex-3.24.2.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/f3/c2/f5855412372e47d635599a97c00cfcf9fc40accac9436a11bf9ded19f859/pycryptodomex-3.24.2.tar.gz",
+      "sha256": "e4dbc29e2575365d15e272f769329106277649aea081e2119cf43d66950f8f8f"
+    },
+    {
+      "file": "python-requests-2.34.2.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/ac/c3/e2a2b89f2d3e2179abd6d00ebd70bff6273f37fb3e0cc209f48b39d00cbf/requests-2.34.2.tar.gz",
+      "sha256": "f288924cae4e29463698d6d60bc6a4da69c89185ad1e0bcc4104f584e960b9ed"
+    },
+    {
+      "file": "python-urllib3-2.8.0.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/e3/05/b17359e1cefb4f909b5e40b1b90a496d987258916dbbf88e842c729f510e/urllib3-2.8.0.tar.gz",
+      "sha256": "63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63"
+    },
+    {
+      "file": "python-websockets-17.4.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/75/79/590c5f0cc7d1661195aeefccb0e342b79f4c77d368d526d028821a390332/websockets-17.4.tar.gz",
+      "sha256": "09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb"
+    },
+    {
+      "file": "python-yt_dlp_ejs-0.9.0.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/27/96/c5f49d5956321b53527da3081dba59f09b9485916e03208a66456045b734/yt_dlp_ejs-0.9.0.tar.gz",
+      "sha256": "2a2c83c142f2db31bb088bbd40eb29ea3cd4740d501d7d4d895a7d29f3582561"
+    },
+    {
+      "file": "python-altgraph-0.17.5.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/7e/f8/97fdf103f38fed6792a1601dbc16cc8aac56e7459a9fff08c812d8ae177a/altgraph-0.17.5.tar.gz",
+      "sha256": "c87b395dd12fabde9c99573a9749d67da8d29ef9de0125c7f536699b4a9bc9e7"
+    },
+    {
+      "file": "python-packaging-26.4.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/c3/75/ffb1dc0ed12352139fb4ca0e3fde4325a23e3d0f3f40efe89717bc4f557b/packaging-26.4.tar.gz",
+      "sha256": "c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a"
+    },
+    {
+      "file": "python-pefile-2024.8.26.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/03/4f/2750f7f6f025a1507cd3b7218691671eecfd0bbebebe8b39aa0fe1d360b8/pefile-2024.8.26.tar.gz",
+      "sha256": "3ff6c5d8b43e8c37bb6e6dd5085658d658a7a0bdcd20b6a07b1fcfc1c4e9d632"
+    },
+    {
+      "file": "python-pyinstaller_hooks_contrib-2026.10.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/45/87/9a32062fb1296b43e866ec78313f887e12b09e6bc344c694647856bcd907/pyinstaller_hooks_contrib-2026.10.tar.gz",
+      "sha256": "7e906c659522e592a1680f30f709ffb6333277141a695926aa7190592205c5e3"
+    },
+    {
+      "file": "python-pywin32-ctypes-0.2.3.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/85/9f/01a1a99704853cb63f253eea009390c88e7131c67e66a0a02099a8c917cb/pywin32-ctypes-0.2.3.tar.gz",
+      "sha256": "d162dc04946d704503b2edc4d55f3dba5c1d539ead017afa00142c38b9885755"
+    },
+    {
+      "file": "python-setuptools-84.2.1.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/70/b3/c19426f783614d625699a4b247faf628ea9ab1db228674491767b417f9e1/setuptools-84.2.1.tar.gz",
+      "sha256": "3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc"
+    },
+    {
+      "file": "pyinstaller-6.22.3.tar.gz",
+      "url": "https://codeload.github.com/pyinstaller/pyinstaller/tar.gz/refs/tags/v6.22.3",
+      "sha256": "f07fc92f550f6ece2ff4e6c3bddb799601abcac2bf79d4e410a326c3123d82da"
+    },
+    {
+      "file": "pyinstaller-builds-2026.11.16.221544.tar.gz",
+      "url": "https://codeload.github.com/yt-dlp/Pyinstaller-Builds/tar.gz/refs/tags/2026.11.16.221544",
+      "sha256": "413226d36c9b344a6134fb3134f11e2d760a79abb370a4d001c303b602b6f225"
+    },
+    {
+      "file": "cpython-3.14.11.tar.gz",
+      "url": "https://codeload.github.com/python/cpython/tar.gz/refs/tags/v3.14.11",
+      "sha256": "eb3fd01000754d0468d880da444fab45d4352af0ccca00a7d65150600d46fff3"
+    },
+    {
+      "file": "cpython-deps-bzip2-1.0.8.tar.gz",
+      "url": "https://codeload.github.com/python/cpython-source-deps/tar.gz/refs/tags/bzip2-1.0.8",
+      "sha256": "ab8d1b0cc087c20d4c32c0e4fcf7d0c733a95da12cedc6d63b3f0a9af07427e2"
+    },
+    {
+      "file": "cpython-deps-libffi-3.4.4.tar.gz",
+      "url": "https://codeload.github.com/python/cpython-source-deps/tar.gz/refs/tags/libffi-3.4.4",
+      "sha256": "9d802681adfea27d84cae0487a785fb9caa925bdad44c401b364c59ab2b8edda"
+    },
+    {
+      "file": "cpython-deps-openssl-3.5.10.tar.gz",
+      "url": "https://codeload.github.com/python/cpython-source-deps/tar.gz/refs/tags/openssl-3.5.10",
+      "sha256": "e73e3bc2b979da1799ec008945d6b054bbba8540a0998d5ca231b495b66edb00"
+    },
+    {
+      "file": "cpython-deps-mpdecimal-4.0.0.tar.gz",
+      "url": "https://codeload.github.com/python/cpython-source-deps/tar.gz/refs/tags/mpdecimal-4.0.0",
+      "sha256": "338fac3fb8cdd60f406b6326431338756f58a8af94229ffd9bf1e7c2b1ad71ca"
+    },
+    {
+      "file": "cpython-deps-sqlite-3.50.4.0.tar.gz",
+      "url": "https://codeload.github.com/python/cpython-source-deps/tar.gz/refs/tags/sqlite-3.50.4.0",
+      "sha256": "fb5ab81f27612b0a7b4861ba655906c76dc85ee969e7a4905d2075aff931e8d0"
+    },
+    {
+      "file": "cpython-deps-xz-5.2.5.tar.gz",
+      "url": "https://codeload.github.com/python/cpython-source-deps/tar.gz/refs/tags/xz-5.2.5",
+      "sha256": "a15c168e39e87d750c3dc766edc7f19bdda57dacf01e509678467eace91ad282"
+    },
+    {
+      "file": "cpython-deps-zlib-ng-2.2.5.tar.gz",
+      "url": "https://codeload.github.com/python/cpython-source-deps/tar.gz/refs/tags/zlib-ng-2.2.5",
+      "sha256": "a9734c94080792af0b50d9c51c2cc8845c2f8ecfa4db87f6462a9b260af67f96"
+    },
+    {
+      "file": "cpython-deps-zstd-1.6.0.tar.gz",
+      "url": "https://codeload.github.com/python/cpython-source-deps/tar.gz/refs/tags/zstd-1.6.0",
+      "sha256": "eb34eed79af88b8dd7c07481d55192520b9545f865416c31c828b96b01d335d3"
+    },
+    {
+      "file": "curl-impersonate-2.3.1.tar.gz",
+      "url": "https://codeload.github.com/lexiforest/curl-impersonate/tar.gz/refs/tags/v2.3.1",
+      "sha256": "7ba6eb87aefa6fb5c0974945e84783bf55faed0d08c70972e3f2807125264451"
+    },
+    {
+      "file": "curl-impersonate-deps-zlib-1.3.1.tar.gz",
+      "url": "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz",
+      "sha256": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
+    },
+    {
+      "file": "curl-impersonate-deps-zstd-1.5.7.tar.gz",
+      "url": "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz",
+      "sha256": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
+    },
+    {
+      "file": "curl-impersonate-deps-brotli-1.2.1.tar.gz",
+      "url": "https://github.com/google/brotli/archive/refs/tags/v1.2.1.tar.gz",
+      "sha256": "98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f"
+    },
+    {
+      "file": "curl-impersonate-deps-boringssl-156c7b75ae9b8c3b3f847acf264f17594c3859fb.zip",
+      "url": "https://github.com/google/boringssl/archive/156c7b75ae9b8c3b3f847acf264f17594c3859fb.zip",
+      "sha256": "450e169b284697c6eafe523cb7679f4221fbe1a0993f773a566c33b188762844"
+    },
+    {
+      "file": "curl-impersonate-deps-nghttp2-1.63.0.tar.bz2",
+      "url": "https://github.com/nghttp2/nghttp2/releases/download/v1.63.0/nghttp2-1.63.0.tar.bz2",
+      "sha256": "607b174554d22a828bc532d1d734fe0f729b5d5ed207f2f12e96a62e83f29c55"
+    },
+    {
+      "file": "curl-impersonate-deps-ngtcp2-1.20.0.tar.bz2",
+      "url": "https://github.com/ngtcp2/ngtcp2/releases/download/v1.20.0/ngtcp2-1.20.0.tar.bz2",
+      "sha256": "871ec97ad86803cf312901b0c393b0ee70163e25a87c9b2894d1234341ce4e97"
+    },
+    {
+      "file": "curl-impersonate-deps-nghttp3-1.15.0.tar.bz2",
+      "url": "https://github.com/ngtcp2/nghttp3/releases/download/v1.15.0/nghttp3-1.15.0.tar.bz2",
+      "sha256": "c6c491a52804814098e446630e6efc459afc0d3da7952ffe6cbdc0b3f99b2b62"
+    },
+    {
+      "file": "curl-impersonate-deps-cares-1.34.9.tar.gz",
+      "url": "https://github.com/c-ares/c-ares/releases/download/v1.34.9/c-ares-1.34.9.tar.gz",
+      "sha256": "9364b70a12eb59a06830fb488d9357f90100dff0d98b23ea3593a183d43e6f2f"
+    },
+    {
+      "file": "curl-impersonate-deps-curl-curl-8_23_0.tar.gz",
+      "url": "https://github.com/curl/curl/archive/curl-8_23_0.tar.gz",
+      "sha256": "d0605d5883124ef5ae64c6d2b307e1417c482b362583b57491fdf37d9a99a792"
+    }
+  ]
+}

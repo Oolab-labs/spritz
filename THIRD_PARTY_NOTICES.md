@@ -160,70 +160,62 @@ come with macOS under Apple's SDK licence and are not redistributed by Spritz.
 ## 6. The Windows build (experimental; none has been published)
 
 No Windows build of Spritz has been released. The continuous-integration job builds a Windows installer so that
-it can be tested, and nothing more. This section says what such a package contains, as far as that is known,
-and what is still missing before one could be published. Sections 1 and 5 describe the Mac build and do not
-apply to a Windows package; Sections 2, 3 and 4 apply to both. In a Windows package the licence files are in
-`resources\licenses\`.
+it can be tested. This section says what such a package contains and where its source is. Sections 1 and 5 describe
+the Mac build and do not apply to a Windows package; Sections 2, 3 and 4 apply to both. In a Windows package the
+licence files are in `resources\licenses\`.
 
-### What a Windows package bundles in place of the binaries in Section 1
+### `ffmpeg.exe`, `ffprobe.exe` and `libmpv-2.dll`
 
-Three downloads, each of them somebody else's build, used unchanged. `build/fetch-win-deps.js` fetches each
-from the address below and refuses a file whose SHA-256 differs; addresses and checksums are in
-`build/win-deps.json`, and `build/preflight-win.js` refuses to package programs that are not these.
+Built by this project from the sources below, with `build/windows-media/build.sh`, which holds every commit in full
+and every option. Everything is linked into those three files. FFmpeg is configured with `--enable-gpl
+--enable-version3`, so all three can be passed on under the **GNU GPL, version 3 or later**. The licence of each part
+is `media-<part>.txt`.
 
-| In the package | Build | Downloaded from | SHA-256 of the download |
-|---|---|---|---|
-| `libmpv-2.dll` | mpv's player library for 64-bit Windows, built by shinchiro (mpv-winbuild-cmake), build 20261210 (git afd386480c) | https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-20261210-git-afd386480c.7z | `9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5` |
-| `ffmpeg.exe`, `ffprobe.exe` and the seven DLLs beside them (`avcodec-62`, `avdevice-62`, `avfilter-11`, `avformat-62`, `avutil-60`, `swresample-6`, `swscale-9`) | FFmpeg 8.1.1, the "full_build-shared" build from gyan.dev | https://github.com/GyanD/codexffmpeg/releases/download/8.1.1/ffmpeg-8.1.1-full_build-shared.zip | `4296b396bdfd5fbc3dfc75ab4c8703354a56963232d65c4182993543df2d2f45` |
-| `yt-dlp.exe` | yt-dlp 2026.12.12, its standalone program for Windows | https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe | `4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6` |
+| Part | Version | Licence | Source | Commit |
+|---|---|---|---|---|
+| ffmpeg | 8.1.1 | GPL-3.0-or-later as built | https://github.com/FFmpeg/FFmpeg | `239f2c733de4` |
+| mpv | 0.42.0 | GPL-2.0-or-later | https://github.com/mpv-player/mpv | `b0841e8c4d15` |
+| x264 | stable branch | GPL-2.0-or-later | https://github.com/mirror/x264 | `31e19f92f00c` |
+| x265 | 4.2 | GPL-2.0-or-later | https://bitbucket.org/multicoreware/x265_git | `e444744c0397` |
+| zlib | 1.3.2 | zlib | https://github.com/madler/zlib | `da607da739fa` |
+| win-iconv | 0.0.11 | Public domain | https://github.com/win-iconv/win-iconv | `70a279dcfe63` |
+| freetype | 2.14.1 | FreeType License (FTL) | https://github.com/freetype/freetype | `526ec5c47b9e` |
+| fribidi | 1.0.16 | LGPL-2.1-or-later | https://github.com/fribidi/fribidi | `68162babff4f` |
+| harfbuzz | 12.2.0 | MIT | https://github.com/harfbuzz/harfbuzz | `0426759f2b03` |
+| libass | 0.17.4 | ISC | https://github.com/libass/libass | `bbb3c7f1570a` |
+| dav1d | 1.5.2 | BSD-2-Clause | https://github.com/videolan/dav1d | `c720f4d3556a` |
+| zimg | 3.0.6 | WTFPL | https://github.com/sekrit-twc/zimg | `f819b14e8f39` |
+| shaderc | 2026.4 | Apache-2.0 | https://github.com/google/shaderc | `b64fd42c4a2a` |
+| glslang | as shaderc 2026.4 names it | BSD-3-Clause and others | https://github.com/KhronosGroup/glslang | `e1b562a8bed2` |
+| spirv-tools | as shaderc 2026.4 names it | Apache-2.0 | https://github.com/KhronosGroup/SPIRV-Tools | `ef96ed763b43` |
+| spirv-headers | as shaderc 2026.4 names it | MIT | https://github.com/KhronosGroup/SPIRV-Headers | `04fd3caa1e82` |
+| spirv-cross | Vulkan SDK 1.4.363.0 | Apache-2.0 | https://github.com/KhronosGroup/SPIRV-Cross | `f11ba9f0b21b` |
+| libplacebo | 7.387.0 | LGPL-2.1-or-later | https://github.com/haasn/libplacebo | `275f7dea2792` |
+| uchardet | 0.0.8 | MPL-1.1 | https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz | SHA-256 `e97a60cfc00a…` |
 
-One more file comes from Electron: a copy of its `vulkan-1.dll` (the Khronos Vulkan loader, Apache-2.0, listed
-in `LICENSES.chromium.html`) is placed beside `libmpv-2.dll`, which Windows will not load without one.
+The compiler's own runtime is linked in too: MinGW-w64 (`media-mingw-w64.txt`), and GCC's libgcc and libstdc++, under
+the GPL with the GCC Runtime Library Exception (`media-gcc-runtime.txt`). libplacebo contains fast_float (MIT) and is
+built with the Vulkan headers (Apache-2.0); their texts are in `media-libplacebo.txt`.
 
-What these builds say about themselves, read from the files:
+### `yt-dlp.exe`
 
-- **libmpv-2.dll** reports `mpv v0.42.0-269-gafd386480`, a development snapshot later than the 0.41.0 of the Mac
-  build, with FFmpeg `N-129782-ga08586ab6` (a development snapshot too) built into it, and lists `gpl` among
-  its enabled features. Its builder's recipe for that build configures FFmpeg with `--enable-gpl
-  --enable-version3`. mpv built with its GPL parts is GPL-2.0-or-later and FFmpeg configured that way is
-  GPL-3.0-or-later, so the DLL, which is both in one file, can only be passed on under the **GPL, version 3 or
-  later**. Everything it uses is linked into that one file: FFmpeg, libass, libplacebo, Rubber Band, x264,
-  LuaJIT, MuJS and, by the recipe's package list, several dozen libraries more.
-- **FFmpeg** (gyan.dev): its README states `License: GPL v3` and gives its source as FFmpeg commit
-  `239f2c733d`. The libraries report `--enable-gpl --enable-version3` and no `--enable-nonfree`. The README
-  names every library built in, with its version.
-- **yt-dlp.exe**: yt-dlp itself is under The Unlicense. Its own README says of the standalone programs that
-  they "include GPLv3+ licensed code, and as such the combined work is licensed under GPLv3+", and points to
-  a `THIRD_PARTY_LICENSES.txt` in its repository.
+yt-dlp 2026.12.12, its own standalone program, used unchanged:
+https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe, SHA-256
+`4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6`. yt-dlp is under The Unlicense. The program also
+carries Python and other packages, one of them (mutagen) under the GPL, so as a whole it is under the **GNU GPL,
+version 3 or later**. `yt-dlp-LICENSE.txt` and `yt-dlp-THIRD_PARTY_LICENSES.txt` are yt-dlp's own files for that release.
 
-The Windows video addon itself (`native/mpv/win/`) uses only libraries that are part of Windows, and mpv's
-client header (`native/mpv/win/include/mpv/client.h`, ISC; its notice is at the top of the file).
+### The rest
 
-### What is in `resources\licenses\` for them
+The Windows video addon (`native/mpv/win/`) uses only libraries that are part of Windows, and mpv's client header
+(`native/mpv/win/include/mpv/client.h`, ISC; its notice is at the top of the file).
 
-`ffmpeg-LICENSE.txt`, the licence file from the FFmpeg archive (the GNU GPL, version 3), and
-`ffmpeg-README.txt`, that build's README, beside the files every package carries.
+### Source
 
-### What is missing, and why no Windows build has been published
-
-- **A licence file for `libmpv-2.dll`.** The archive it comes in holds the DLL, an import library and four
-  header files, and nothing else.
-- **The licence texts and copyright notices of the libraries inside these builds.** `libmpv-2.dll` and
-  FFmpeg's DLLs each have dozens of libraries built in, and many of their licences (BSD, MIT, ISC, Apache-2.0
-  and others) require the notice to travel with the binary. For FFmpeg the package has the list of them, in
-  the README, and none of the texts. For libmpv it has neither a list nor the texts.
-- **yt-dlp's `THIRD_PARTY_LICENSES.txt`** for the pinned release is not in the package.
-- **Corresponding source.** A Windows package conveys GPL binaries: `ffmpeg.exe`, `ffprobe.exe` and their
-  DLLs, `libmpv-2.dll`, and `yt-dlp.exe`. The corresponding-source file attached to each release holds the
-  sources and build recipes of the Mac build only. For Windows it would have to hold the source of each of
-  these programs, and of every GPL and LGPL library inside them, at the revision that was built, with the
-  builders' scripts. For libmpv only two of those revisions are known, mpv's and FFmpeg's, because the DLL
-  reports them. For the libraries inside it the download records none, and the builder's recipe, where it
-  was read (FFmpeg, mpv, libass, x264, libplacebo, Rubber Band, LuaJIT), names a repository and no fixed
-  revision: it builds what is current on the day.
-- **The GPL source offer below** describes libraries built by Homebrew. It does not yet cover a Windows package.
-
-Until that is done a Windows build is for testing only, and is not to be passed on.
+A Windows release has to carry `Spritz-<version>-windows-corresponding-source.tar` beside the installer.
+`build/windows-source.js` makes it: the source of everything in the table, the script that builds it, and the source of
+yt-dlp.exe with the Python and the packages inside it (`build/yt-dlp-sources.json` lists each file). The offer below
+covers it.
 
 ---
 
@@ -235,7 +227,8 @@ table in Section 1, is the upstream release linked there (FFmpeg tag `n8.1.1`, m
 shared libraries were built by Homebrew from those upstream releases; the Homebrew formula for each, with any
 patches it applies, is part of that source. The FFmpeg configure line is in `docs/building.md`.
 
-Each release carries that source as `Spritz-<version>-corresponding-source.tar`, beside the app on
+Each release carries that source as `Spritz-<version>-corresponding-source.tar` (for the Windows app, the file named in
+Section 6), beside the app on
 https://github.com/Oolab-labs/spritz/releases. If you received a built copy of Spritz and can't find the source for
 it there, open an issue at https://github.com/Oolab-labs/spritz/issues and it will be provided at no charge, for at least three years from
 the release date. If you redistribute a built copy of Spritz you must pass on this same offer.

@@ -10,8 +10,9 @@
 //
 // Two things only this script can see, because the finished package no longer shows them:
 //   - an addon built from older source than the tree holds (the Mac shipped a release candidate that way);
-//   - programs in bin/ and vendor/mpv that are not the builds pinned in build/win-deps.json, which the
-//     notices inside the package name by address and checksum.
+//   - programs in bin/ and vendor/mpv that are not ours: ffmpeg and libmpv built by the script in
+//     build/windows-media as it is now, and the yt-dlp pinned in build/win-deps.json. The source offered with a
+//     release is the source of those.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -80,16 +81,18 @@ function check(root, deps = require('./win-deps.json')) {
   const haveYtdlp = program(at('bin', 'yt-dlp.exe'), FETCH, 'the package would ship without link playback');
   const haveMpv = program(at('vendor', 'mpv', 'libmpv-2.dll'), FETCH, 'the player would have nothing to play with');
 
-  // They must be the builds the notices describe. build/fetch-win-deps.js records what it put in place;
+  // They must be the builds whose source we hold. build/fetch-win-deps.js records what it put in place;
   // yt-dlp.exe is its own download, so it is checked against the pin directly.
   let stamps = {};
   try { stamps = JSON.parse(fs.readFileSync(at('vendor', 'win-deps.stamp.json'), 'utf8')) || {}; } catch (e) { /* nothing was fetched by the script */ }
   const pinned = (name) => String((deps[name] || {}).sha256 || '').toLowerCase();
-  for (const [name, have, file] of [['ffmpeg', haveFfmpeg, 'bin/ffmpeg.exe'], ['libmpv', haveMpv, 'vendor/mpv/libmpv-2.dll']]) {
-    if (!have) continue;
-    const got = String((stamps[name] || {}).sha256 || '').toLowerCase();
-    if (!got) problems.push({ what: `${file} was not put there by build/fetch-win-deps.js, so it is not known to be the build pinned in build/win-deps.json`, fix: FETCH + ' -- --force' });
-    else if (got !== pinned(name)) problems.push({ what: `${file} is not the build pinned in build/win-deps.json (the tree holds the download ${got.slice(0, 12)}…, the pin is ${pinned(name).slice(0, 12)}…)`, fix: FETCH });
+  let want = '';
+  try { want = sha256(at(...deps.media.recipe.split('/'))); } catch (e) { problems.push({ what: `${deps.media.recipe} is missing — it is what the media programs are built by`, fix: 'npm run fetch:win needs it: git checkout ' + deps.media.recipe }); }
+  for (const [have, file] of [[haveFfmpeg, 'bin/ffmpeg.exe'], [haveMpv, 'vendor/mpv/libmpv-2.dll']]) {
+    if (!have || !want) continue;
+    const got = String((stamps.media || {}).recipe || '');
+    if (!got) problems.push({ what: `${file} was not put there by build/fetch-win-deps.js, so it is not known to be our own build, whose source we can offer`, fix: FETCH + ' -- --force' });
+    else if (got !== want) problems.push({ what: `${file} was built by another version of ${deps.media.recipe}`, fix: `build it again (docs/windows.md), then ${FETCH}` });
   }
   if (haveYtdlp) {
     const got = sha256(at('bin', 'yt-dlp.exe'));

@@ -1,30 +1,33 @@
 'use strict';
 
-// Windows only. Fetches the programs a Windows build needs that are neither in git nor on npm, and puts
-// them where the app and the packager look for them:
+// Windows only. Puts the programs a Windows build needs that are neither in git nor on npm where the app and
+// the packager look for them:
 //
 //   libmpv-2.dll                      → vendor/mpv/     (the native addon loads it from there)
-//   ffmpeg.exe, ffprobe.exe + DLLs    → bin/            (src/main/bin-path.js; shipped as resources/bin)
+//   ffmpeg.exe, ffprobe.exe           → bin/            (src/main/bin-path.js; shipped as resources/bin)
 //   yt-dlp.exe                        → bin/
 //   their licence texts               → vendor/win-licenses/   (collected into the package's licences)
 //
-//   node build/fetch-win-deps.js              fetch what is missing, verifying every download
-//   node build/fetch-win-deps.js --force      fetch again even if the files are there
-//   node build/fetch-win-deps.js --discover   list the newest releases upstream (to move to a newer build)
-//   node build/fetch-win-deps.js --hashes     download and print the SHA-256 of each archive, install nothing
+//   node build/fetch-win-deps.js              put in place what is missing, verifying everything
+//   node build/fetch-win-deps.js --force      again, even if the files are there
+//   node build/fetch-win-deps.js --discover   list yt-dlp's newest releases (to move to a newer one)
+//   node build/fetch-win-deps.js --hashes     download and print the SHA-256 of yt-dlp.exe, install nothing
 //
-// Every download is named by an exact URL and a SHA-256 in build/win-deps.json. A download whose hash
-// differs is deleted and the script fails: these files become part of what is shipped to people, and a
-// "latest" link or an unchecked download would let whatever is at the other end of the link into the app.
-// To move to a newer build: --discover, put the new URL in win-deps.json, run --hashes, paste the hash.
+// ffmpeg and libmpv are our own build, because whoever passes them on has to offer their exact source, and the
+// ready-made ones do not say what theirs is. build/windows-media/build.sh makes them, on Linux; its output folder
+// goes to vendor/win-media/ (docs/windows.md). It names the script it was made by, and one made by another version
+// of the script is refused.
+//
+// yt-dlp is named by an exact URL and a SHA-256 in build/win-deps.json. A download whose hash differs is deleted
+// and the script fails: these files become part of what is shipped to people, and a "latest" link or an unchecked
+// download would let whatever is at the other end of the link into the app. To move to a newer one: --discover, put
+// the new addresses in win-deps.json, run --hashes, paste the hashes, and run node build/yt-dlp-source.js --pin.
 //
 // On macOS the same things come from Homebrew and the purpose-built ffmpeg (see docs/building.md): this script does
 // nothing there.
 const crypto = require('crypto');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
 
@@ -33,50 +36,11 @@ const DEPS = require('./win-deps.json');
 const CACHE = path.join(ROOT, 'node_modules', '.cache', 'spritz-win-deps');
 const args = new Set(process.argv.slice(2));
 
-// What each archive must yield. `pick(dir)` gets the folder the archive was unpacked into and returns
-// [from, to] pairs, `to` relative to the repository root. A missing file is an error, not a skip.
-const PLAN = {
-  libmpv: {
-    done: ['vendor/mpv/libmpv-2.dll'],
-    pick: (dir) => [[find(dir, /^libmpv-2\.dll$/i), 'vendor/mpv/libmpv-2.dll']]
-  },
-  ffmpeg: {
-    done: ['bin/ffmpeg.exe', 'bin/ffprobe.exe'],
-    pick: (dir) => {
-      const exe = find(dir, /^ffmpeg\.exe$/i);
-      const bin = path.dirname(exe);
-      // The shared build keeps its libraries beside the programs; a static build has none. ffplay is not used.
-      const pairs = fs.readdirSync(bin).filter((n) => /\.(exe|dll)$/i.test(n) && !/^ffplay\.exe$/i.test(n)).map((n) => [path.join(bin, n), 'bin/' + n]);
-      if (!pairs.some(([, to]) => /ffprobe\.exe$/i.test(to))) throw new Error('the ffmpeg archive has no ffprobe.exe beside ffmpeg.exe');
-      for (const name of ['LICENSE', 'LICENSE.txt', 'README.txt']) {
-        const f = findOptional(dir, new RegExp('^' + name.replace('.', '\\.') + '$', 'i'));
-        if (f) pairs.push([f, 'vendor/win-licenses/ffmpeg-' + name.replace(/\.txt$/i, '') + '.txt']);
-      }
-      return pairs;
-    }
-  },
-  'yt-dlp': {
-    done: ['bin/yt-dlp.exe'],
-    single: 'bin/yt-dlp.exe' // not an archive: the download is the program
-  }
-};
+const MEDIA = path.join(ROOT, 'vendor', 'win-media');
+const PROGRAMS = { 'ffmpeg.exe': 'bin/ffmpeg.exe', 'ffprobe.exe': 'bin/ffprobe.exe', 'libmpv-2.dll': 'vendor/mpv/libmpv-2.dll' };
 
-function walk(dir, out = []) {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) walk(p, out); else out.push(p);
-  }
-  return out;
-}
-function findOptional(dir, re) {
-  // The shallowest match: an archive may carry the same file name again deeper down.
-  return walk(dir).filter((p) => re.test(path.basename(p))).sort((a, b) => a.split(path.sep).length - b.split(path.sep).length)[0] || null;
-}
-function find(dir, re) {
-  const f = findOptional(dir, re);
-  if (!f) throw new Error('nothing matching ' + re + ' in the archive');
-  return f;
-}
+// What the script that builds the media programs is now: its output carries the same number in RECIPE.
+const recipe = () => sha256(path.join(ROOT, DEPS.media.recipe));
 
 function sha256(file) {
   const h = crypto.createHash('sha256');
@@ -123,25 +87,6 @@ async function fetched(name) {
   return file;
 }
 
-// Windows' own tar.exe is bsdtar and reads both .zip and .7z; the `tar` on a Git Bash PATH is GNU tar and
-// reads neither. 7-Zip is tried second, for machines whose tar.exe is too old for an archive.
-function unpack(archive, into) {
-  fs.mkdirSync(into, { recursive: true });
-  const tries = [
-    [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', archive, '-C', into]],
-    ['7z', ['x', '-y', '-o' + into, archive]]
-  ];
-  const errors = [];
-  for (const [cmd, a] of tries) {
-    const r = spawnSync(cmd, a, { encoding: 'utf8', windowsHide: true });
-    if (!r.error && r.status === 0) return;
-    errors.push(cmd + ': ' + (r.error ? r.error.message : String(r.stderr || r.stdout).trim().split('\n').slice(-2).join(' ')));
-    fs.rmSync(into, { recursive: true, force: true });
-    fs.mkdirSync(into, { recursive: true });
-  }
-  throw new Error('could not unpack ' + path.basename(archive) + '\n  ' + errors.join('\n  '));
-}
-
 function place(pairs) {
   for (const [from, to] of pairs) {
     const dest = path.join(ROOT, to);
@@ -151,35 +96,53 @@ function place(pairs) {
   return pairs.length;
 }
 
-async function install(name) {
-  const plan = PLAN[name];
-  if (!args.has('--force') && !args.has('--hashes') && plan.done.every((f) => fs.existsSync(path.join(ROOT, f))) && stampOf(name) === String(DEPS[name].sha256).toLowerCase()) {
-    console.log(name + ' ' + (DEPS[name].version || '') + ': already in place');
-    return;
-  }
-  const archive = await fetched(name);
-  if (args.has('--hashes')) return;
-  // The last build's files go first: a library it had and this one has not would be packaged with it.
+// The last build's files go first: a library it had and this one has not would be packaged with it.
+function replace(name, stamp, pairs) {
   for (const f of (readStamps()[name] || {}).files || []) fs.rmSync(path.join(ROOT, f), { force: true });
-  let pairs;
-  if (plan.single) {
-    place(pairs = [[archive, plan.single]]);
-  } else {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-win-dep-'));
-    try { unpack(archive, tmp); console.log(name + ': ' + place(pairs = plan.pick(tmp)) + ' files in place'); }
-    finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  console.log(name + ': ' + place(pairs) + ' files in place');
+  writeStamp(name, stamp, pairs.map(([, to]) => to));
+}
+const inPlace = (name, id, files) => !args.has('--force') && stampOf(name) === id && files.every((f) => fs.existsSync(path.join(ROOT, f)));
+
+function installMedia() {
+  const want = recipe();
+  if (inPlace('media', want, Object.values(PROGRAMS))) { console.log('media: already in place'); return; }
+  let made = null;
+  try { made = fs.readFileSync(path.join(MEDIA, 'RECIPE'), 'utf8').trim(); } catch (e) { /* not there */ }
+  if (made !== want) {
+    throw new Error((made ? 'vendor/win-media was built by another version of ' : 'vendor/win-media is missing: it is what is built by ') + DEPS.media.recipe +
+      '.\n  Take the windows-media artifact of a CI run for this source, or run the script on Linux or in WSL, and put its output there (docs/windows.md)');
   }
-  for (const f of plan.done) if (!fs.existsSync(path.join(ROOT, f))) throw new Error(name + ': ' + f + ' is still missing');
-  writeStamp(name, pairs.map(([, to]) => to));
+  const licences = fs.readdirSync(path.join(MEDIA, 'licenses')).filter((n) => /^media-.*\.txt$/.test(n));
+  if (!licences.length) throw new Error('vendor/win-media has no licence files');
+  replace('media', { recipe: want }, [
+    ...Object.entries(PROGRAMS).map(([n, to]) => [path.join(MEDIA, n), to]),
+    ...licences.map((n) => [path.join(MEDIA, 'licenses', n), 'vendor/win-licenses/' + n])
+  ]);
+}
+
+async function installYtDlp() {
+  const dep = DEPS['yt-dlp'];
+  const files = ['bin/yt-dlp.exe', ...dep.licences.map((l) => 'vendor/win-licenses/' + l.as)];
+  if (args.has('--hashes')) { await fetched('yt-dlp'); return; }
+  if (inPlace('yt-dlp', dep.sha256, files)) { console.log('yt-dlp ' + dep.version + ': already in place'); return; }
+  const pairs = [[await fetched('yt-dlp'), files[0]]];
+  for (const l of dep.licences) {
+    const file = path.join(CACHE, l.sha256 + '.txt');
+    if (!fs.existsSync(file) || sha256(file) !== l.sha256) await download(l.url, file);
+    if (sha256(file) !== l.sha256) { fs.rmSync(file, { force: true }); throw new Error(l.url + ' does not match build/win-deps.json'); }
+    pairs.push([file, 'vendor/win-licenses/' + l.as]);
+  }
+  replace('yt-dlp', { sha256: dep.sha256 }, pairs);
 }
 
 // Which build is in place, so that changing win-deps.json replaces the files instead of leaving the old ones.
 const STAMPS = path.join(ROOT, 'vendor', 'win-deps.stamp.json');
 function readStamps() { try { return JSON.parse(fs.readFileSync(STAMPS, 'utf8')) || {}; } catch (e) { return {}; } }
-function stampOf(name) { return String((readStamps()[name] || {}).sha256 || ''); }
-function writeStamp(name, files) {
+function stampOf(name) { const s = readStamps()[name] || {}; return String(s.recipe || s.sha256 || ''); }
+function writeStamp(name, stamp, files) {
   const all = readStamps();
-  all[name] = { version: DEPS[name].version || '', url: DEPS[name].url, sha256: String(DEPS[name].sha256).toLowerCase(), files };
+  all[name] = { version: DEPS[name].version || '', ...stamp, files };
   fs.mkdirSync(path.dirname(STAMPS), { recursive: true });
   fs.writeFileSync(STAMPS, JSON.stringify(all, null, 2) + '\n');
 }
@@ -203,7 +166,8 @@ async function discover() {
 async function main() {
   if (args.has('--discover')) return discover();
   if (process.platform !== 'win32' && !args.has('--hashes')) { console.log('fetch-win-deps: nothing to do on ' + process.platform); return; }
-  for (const name of Object.keys(PLAN)) await install(name);
+  if (!args.has('--hashes')) installMedia();
+  await installYtDlp();
 }
 
 main().catch((e) => { console.error('fetch-win-deps: ' + (e && e.message || e)); process.exit(1); });
