@@ -28,7 +28,8 @@ async function get(url) {
       const res = await fetch(url, { headers: { 'user-agent': 'spritz-build' } });
       if (!res.ok) throw new Error('answered ' + res.status);
       return Buffer.from(await res.arrayBuffer());
-    } catch (e) { if (n === 3) throw new Error(url + ': ' + e.message); }
+    } catch (e) { if (n === 4) throw new Error(url + ': ' + e.message); }
+    await new Promise((r) => setTimeout(r, n * 3000));
   }
 }
 const text = async (url) => (await get(url)).toString('utf8');
@@ -75,6 +76,14 @@ async function pin() {
     if (!source) throw new Error(m[1] + ' has no source on PyPI');
     await add('python-' + source.filename, source.url, block);
   }
+  // yt_dlp_ejs carries two JavaScript packages, compiled into its own script: their source is not in its own.
+  const ejs = only(lists.join('\n'), /^yt-dlp-ejs==([\w.]+)/m, 'the version of yt_dlp_ejs');
+  const js = JSON.parse(await text(raw('yt-dlp/ejs', ejs, 'package.json'))).dependencies;
+  for (const [name, version] of Object.entries(js)) {
+    const repo = { astring: 'davidbonnet/astring', meriyah: 'meriyah/meriyah' }[name];
+    if (!repo) throw new Error('yt_dlp_ejs has a new dependency: ' + name);
+    await add(`js-${name}-${version}.tar.gz`, tarball(repo, 'refs/tags/v' + version));
+  }
   const [, builds, pyinstaller] = lists[1].match(/Pyinstaller-Builds\/releases\/download\/([\d.]+)\/pyinstaller-([\d.]+)-py3/);
   await add(`pyinstaller-${pyinstaller}.tar.gz`, tarball('pyinstaller/pyinstaller', 'refs/tags/v' + pyinstaller));
   await add(`pyinstaller-builds-${builds}.tar.gz`, tarball('yt-dlp/Pyinstaller-Builds', 'refs/tags/' + builds));
@@ -119,4 +128,4 @@ if (require.main === module) {
   if (!arg) { console.error('usage: node build/yt-dlp-source.js <folder> | --pin'); process.exit(2); }
   (arg === '--pin' ? pin() : collect(path.resolve(arg))).catch((e) => { console.error('yt-dlp-source: ' + e.message); process.exit(1); });
 }
-module.exports = { pythonVersion };
+module.exports = { pythonVersion, collect };

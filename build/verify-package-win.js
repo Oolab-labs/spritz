@@ -20,8 +20,8 @@ const ROOT = path.join(__dirname, '..');
 const APP = path.join(ROOT, 'dist', 'win-unpacked');
 
 const REQUIRED_BINS = ['ffmpeg.exe', 'ffprobe.exe', 'yt-dlp.exe'];
-// Besides the texts both packages carry: the licence file that came inside the FFmpeg archive whose programs
-// are in resources\bin (build/fetch-win-deps.js keeps it, build/collect-licenses.js copies it on Windows).
+// Besides the texts both packages carry: those of the media programs, which build/windows-media/build.sh collects,
+// and yt-dlp's own (build/fetch-win-deps.js keeps them, build/collect-licenses.js copies them on Windows).
 const WINDOWS_LICENSES = [
   ['media-ffmpeg.txt', /GNU GENERAL PUBLIC LICENSE/i, 'the licence of the bundled FFmpeg'],
   ['media-mpv.txt', /GNU GENERAL PUBLIC LICENSE/i, 'the licence of libmpv-2.dll'],
@@ -143,7 +143,7 @@ function verify(app) {
     const file = path.join(resBin, name);
     if (!/\.(exe|dll)$/i.test(name)) continue;
     const info = program(file, 'npm run fetch:win -- --force');
-    if (info) needs(file, info, 'npm run fetch:win -- --force puts the DLLs of the pinned FFmpeg build beside its programs; a DLL that does ship with every Windows belongs in WINDOWS_DLLS (build/pe.js)');
+    if (info) needs(file, info, 'the programs build/windows-media/build.sh makes need only what is part of Windows: build them again; a DLL that does ship with every Windows belongs in WINDOWS_DLLS (build/pe.js)');
   }
 
   // The video addon. Its absence is silent: the app launches and plays nothing.

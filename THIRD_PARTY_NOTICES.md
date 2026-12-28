@@ -76,7 +76,7 @@ file in a signed bundle invalidates the ad hoc signature, so re-sign afterwards 
 | LuaJIT | 2.1 | MIT | https://luajit.org |
 | MuJS | 1.3.9 | ISC | https://mujs.com |
 | Little CMS (lcms2) | 2.19 | MIT | https://www.littlecms.com |
-| uchardet | 0.0.8 | MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later (used under MPL-1.1) | https://www.freedesktop.org/wiki/Software/uchardet/ |
+| uchardet | 0.0.8 | MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later (used under the GPL) | https://www.freedesktop.org/wiki/Software/uchardet/ |
 | libbluray | 1.4.1 | LGPL-2.1-or-later | https://www.videolan.org/developers/libbluray.html |
 | libudfread | 1.2.0 | LGPL-2.1-or-later | https://code.videolan.org/videolan/libudfread |
 | libsamplerate | 0.2.2 | BSD-2-Clause | https://github.com/libsndfile/libsamplerate |
@@ -178,7 +178,8 @@ is `media-<part>.txt`.
 | x264 | stable branch | GPL-2.0-or-later | https://github.com/mirror/x264 | `31e19f92f00c` |
 | x265 | 4.2 | GPL-2.0-or-later | https://bitbucket.org/multicoreware/x265_git | `e444744c0397` |
 | zlib | 1.3.2 | zlib | https://github.com/madler/zlib | `da607da739fa` |
-| win-iconv | 0.0.11 | Public domain | https://github.com/win-iconv/win-iconv | `70a279dcfe63` |
+| win-iconv | 0.0.11, with four more names for code pages | Public domain | https://github.com/win-iconv/win-iconv | `70a279dcfe63` |
+| libxml2 | 2.15.4 | MIT | https://github.com/GNOME/libxml2 | `96498992efa4` |
 | freetype | 2.14.1 | FreeType License (FTL) | https://github.com/freetype/freetype | `526ec5c47b9e` |
 | fribidi | 1.0.16 | LGPL-2.1-or-later | https://github.com/fribidi/fribidi | `68162babff4f` |
 | harfbuzz | 12.2.0 | MIT | https://github.com/harfbuzz/harfbuzz | `0426759f2b03` |
@@ -191,11 +192,12 @@ is `media-<part>.txt`.
 | spirv-headers | as shaderc 2026.4 names it | MIT | https://github.com/KhronosGroup/SPIRV-Headers | `04fd3caa1e82` |
 | spirv-cross | Vulkan SDK 1.4.363.0 | Apache-2.0 | https://github.com/KhronosGroup/SPIRV-Cross | `f11ba9f0b21b` |
 | libplacebo | 7.387.0 | LGPL-2.1-or-later | https://github.com/haasn/libplacebo | `275f7dea2792` |
-| uchardet | 0.0.8 | MPL-1.1 | https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz | SHA-256 `e97a60cfc00a…` |
+| uchardet | 0.0.8 | MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later (used under the GPL) | https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz | SHA-256 `e97a60cfc00a…` |
 
 The compiler's own runtime is linked in too: MinGW-w64 (`media-mingw-w64.txt`), and GCC's libgcc and libstdc++, under
-the GPL with the GCC Runtime Library Exception (`media-gcc-runtime.txt`). libplacebo contains fast_float (MIT) and is
-built with the Vulkan headers (Apache-2.0); their texts are in `media-libplacebo.txt`.
+the GPL with the GCC Runtime Library Exception (`media-gcc-runtime.txt`). libplacebo contains fast_float (MIT,
+commit `97b54ca9e75f`) and is built with the Vulkan headers (Apache-2.0, commit `74d8a6cb930c`), at the commits
+libplacebo names; their texts are in `media-libplacebo.txt`.
 
 ### `yt-dlp.exe`
 

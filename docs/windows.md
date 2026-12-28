@@ -25,6 +25,7 @@
 
 - **AirPlay.** Spritz's AirPlay is macOS's own; Windows has none.
 - **Now Playing and the keyboard's media keys.**
+- **Teletext and Japanese broadcast (ARIB) subtitles** in recordings of TV programmes. The ffmpeg and libmpv built for Windows have no decoder for them.
 - **Hardware-accelerated conversion.** When a film has to be converted for a TV, the Mac uses its video hardware (VideoToolbox). On Windows FFmpeg's software encoders do it, which is slower and keeps the processor busy.
 - **A signed installer.** Windows SmartScreen warns about a program it does not know.
 
@@ -34,11 +35,15 @@ Spritz listens on your network so that a TV can fetch the film from your PC. The
 
 ## Build it from source
 
-**First, ffmpeg and libmpv.** They are our own build, because whoever passes them on has to offer their exact source. Take the `windows-media` file of a [CI run](https://github.com/Oolab-labs/spritz/actions/workflows/ci.yml) for the same source (you need to be signed in to GitHub) and unpack it into `vendor\win-media\`. Or build them on Ubuntu 24.04, which can be WSL; the CI job `windows-media` lists the packages it needs:
+**First, ffmpeg and libmpv.** They are our own build, because whoever passes them on has to offer their exact source. Take the `windows-media` file of a [CI run](https://github.com/Oolab-labs/spritz/actions/workflows/ci.yml) for the same source (you need to be signed in to GitHub) and unpack it into `vendor\win-media\`. Or build them on Ubuntu 24.04, which can be WSL, in a clone of this repository; it takes about half an hour:
 
 ```sh
+sudo apt-get install g++-mingw-w64-x86-64-posix gcc-mingw-w64-x86-64-posix mingw-w64-tools nasm ninja-build cmake autoconf automake libtool pkg-config gperf pipx
+pipx install meson==1.9.1 && export PATH="$HOME/.local/bin:$PATH"
 build/windows-media/build.sh ~/windows-media vendor/win-media
 ```
+
+The first folder is where it works. Give an empty one when the script has changed.
 
 For the app you need Windows 10 or 11 (x64), [Node.js](https://nodejs.org) 22+, Git, and what node-gyp needs to compile the video addon: Visual Studio 2022 or its Build Tools with the *Desktop development with C++* workload, and Python 3.
 

@@ -103,6 +103,16 @@
       "sha256": "3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc"
     },
     {
+      "file": "js-astring-1.9.0.tar.gz",
+      "url": "https://codeload.github.com/davidbonnet/astring/tar.gz/refs/tags/v1.9.0",
+      "sha256": "dae80ff54c154215c607f99b7f52292e38844a20b07d3654dbda6c3fba804284"
+    },
+    {
+      "file": "js-meriyah-7.4.2.tar.gz",
+      "url": "https://codeload.github.com/meriyah/meriyah/tar.gz/refs/tags/v7.4.2",
+      "sha256": "b2461ab7a78bab16e83b17c9548dca49c8027ed3823ac72a7dd2f42c09f5f575"
+    },
+    {
       "file": "pyinstaller-6.22.3.tar.gz",
       "url": "https://codeload.github.com/pyinstaller/pyinstaller/tar.gz/refs/tags/v6.22.3",
       "sha256": "f07fc92f550f6ece2ff4e6c3bddb799601abcac2bf79d4e410a326c3123d82da"

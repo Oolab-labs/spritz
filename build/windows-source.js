@@ -13,11 +13,13 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
+const { collect } = require('./yt-dlp-source');
+
 const ROOT = path.join(__dirname, '..');
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const run = (cmd, args, cwd) => { const r = spawnSync(cmd, args, { cwd, stdio: 'inherit' }); if (r.status !== 0) throw new Error(cmd + ' failed'); };
 
-function main(media = path.join(ROOT, 'vendor', 'win-media')) {
+async function main(media = path.join(ROOT, 'vendor', 'win-media')) {
   const deps = require('./win-deps.json');
   const { version } = require('../package.json');
   const made = fs.readFileSync(path.join(media, 'RECIPE'), 'utf8').trim();
@@ -27,9 +29,12 @@ function main(media = path.join(ROOT, 'vendor', 'win-media')) {
   const top = path.join(ROOT, 'dist-source'), dir = path.join(top, name);
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(path.join(dir, 'media'), { recursive: true });
-  for (const f of ['sources.tar.xz', 'SOURCES.txt', 'TOOLS.txt']) fs.copyFileSync(path.join(media, f), path.join(dir, 'media', f));
+  for (const f of ['sources.tar.xz', 'SOURCES.txt', 'TOOLS.txt', 'SHA256SUMS']) fs.copyFileSync(path.join(media, f), path.join(dir, 'media', f));
   fs.copyFileSync(path.join(ROOT, deps.media.recipe), path.join(dir, 'media', 'build.sh'));
-  run(process.execPath, [path.join(__dirname, 'yt-dlp-source.js'), path.join(dir, 'yt-dlp')]);
+  const kept = path.join(ROOT, 'node_modules', '.cache', 'spritz-yt-dlp-source');
+  await collect(kept);
+  fs.mkdirSync(path.join(dir, 'yt-dlp'));
+  for (const { file } of require('./yt-dlp-sources.json').files) fs.copyFileSync(path.join(kept, file), path.join(dir, 'yt-dlp', file));
   fs.writeFileSync(path.join(dir, 'README.md'), `# Spritz ${version} for Windows: corresponding source
 
 Spritz is free software under the GNU GPL, version 3 or later. Its own source is https://github.com/Oolab-labs/spritz.
@@ -38,7 +43,10 @@ This file holds the source of the other GPL and LGPL programs in the Windows app
 - \`media/\`: \`ffmpeg.exe\`, \`ffprobe.exe\` and \`libmpv-2.dll\`. \`sources.tar.xz\` is the source of each of them and of every
   library inside them, as fetched, before anything was built. \`SOURCES.txt\` names where each came from and its commit,
   \`build.sh\` is the script that built them, with every option, and \`TOOLS.txt\` the compiler it used.
-  To build them again, on Ubuntu 24.04: \`build.sh <work folder> <output folder>\`.
+  To build them again, on Ubuntu 24.04 with the packages the CI job \`windows-media\` lists: unpack \`sources.tar.xz\` into
+  a folder and run \`build.sh <that folder> <output folder>\`. With an empty folder it downloads the sources instead.
+  The compiler's runtime (MinGW-w64, and GCC's libgcc and libstdc++) is linked in as well and is not in the archive: it
+  is Ubuntu's, at the versions in \`TOOLS.txt\`, and its source is in Ubuntu's packages of the same names.
 - \`yt-dlp/\`: \`yt-dlp.exe\` ${deps['yt-dlp'].version}, which Spritz does not build or change. Here are yt-dlp, the Python it carries, and the
   packages and libraries in both, at the versions yt-dlp's own build names. How it is built is in yt-dlp's
   \`.github/workflows/build.yml\` and \`bundle/\`.
@@ -51,4 +59,4 @@ If something is missing, open an issue at https://github.com/Oolab-labs/spritz/i
   console.log(`dist-source/${name}.tar: ${files.length + 1} files, ${Math.round(fs.statSync(path.join(top, name + '.tar')).size / 1048576)} MB`);
 }
 
-if (require.main === module) { try { main(process.argv[2] && path.resolve(process.argv[2])); } catch (e) { console.error('windows-source: ' + e.message); process.exit(1); } }
+if (require.main === module) main(process.argv[2] && path.resolve(process.argv[2])).catch((e) => { console.error('windows-source: ' + e.message); process.exit(1); });

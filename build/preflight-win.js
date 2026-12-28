@@ -21,6 +21,7 @@ const { peInfo } = require('./pe');
 const { icoImages } = require('./ico');
 
 const ROOT = path.join(__dirname, '..');
+const PROGRAMS = ['ffmpeg.exe', 'ffprobe.exe', 'yt-dlp.exe'];
 const SOURCE_EXT = /\.(cc|cpp|c|h|hpp)$/;
 
 function walk(dir, out = []) {
@@ -77,7 +78,7 @@ function check(root, deps = require('./win-deps.json')) {
   // looks for them (src/main/bin-path.js).
   const FETCH = 'npm run fetch:win';
   const haveFfmpeg = program(at('bin', 'ffmpeg.exe'), FETCH, 'the package would ship without it');
-  program(at('bin', 'ffprobe.exe'), FETCH, 'the package would ship without it');
+  const haveFfprobe = program(at('bin', 'ffprobe.exe'), FETCH, 'the package would ship without it');
   const haveYtdlp = program(at('bin', 'yt-dlp.exe'), FETCH, 'the package would ship without link playback');
   const haveMpv = program(at('vendor', 'mpv', 'libmpv-2.dll'), FETCH, 'the player would have nothing to play with');
 
@@ -88,16 +89,22 @@ function check(root, deps = require('./win-deps.json')) {
   const pinned = (name) => String((deps[name] || {}).sha256 || '').toLowerCase();
   let want = '';
   try { want = sha256(at(...deps.media.recipe.split('/'))); } catch (e) { problems.push({ what: `${deps.media.recipe} is missing — it is what the media programs are built by`, fix: 'npm run fetch:win needs it: git checkout ' + deps.media.recipe }); }
-  for (const [have, file] of [[haveFfmpeg, 'bin/ffmpeg.exe'], [haveMpv, 'vendor/mpv/libmpv-2.dll']]) {
+  for (const [have, file] of [[haveFfmpeg, 'bin/ffmpeg.exe'], [haveFfprobe, 'bin/ffprobe.exe'], [haveMpv, 'vendor/mpv/libmpv-2.dll']]) {
     if (!have || !want) continue;
     const got = String((stamps.media || {}).recipe || '');
     if (!got) problems.push({ what: `${file} was not put there by build/fetch-win-deps.js, so it is not known to be our own build, whose source we can offer`, fix: FETCH + ' -- --force' });
     else if (got !== want) problems.push({ what: `${file} was built by another version of ${deps.media.recipe}`, fix: `build it again (docs/windows.md), then ${FETCH}` });
+    else if (sha256(at(...file.split('/'))) !== (stamps.media.programs || {})[file]) problems.push({ what: `${file} is not the file build/fetch-win-deps.js put there`, fix: FETCH + ' -- --force' });
   }
   if (haveYtdlp) {
     const got = sha256(at('bin', 'yt-dlp.exe'));
     if (got !== pinned('yt-dlp')) problems.push({ what: `bin/yt-dlp.exe is not the file pinned in build/win-deps.json (it is ${got.slice(0, 12)}…, the pin is ${pinned('yt-dlp').slice(0, 12)}…)`, fix: FETCH + ' -- --force' });
   }
+
+  // Everything in bin/ is packaged, and only for these do we hold the source.
+  let others = [];
+  try { others = fs.readdirSync(at('bin')).filter((n) => /\.(exe|dll)$/i.test(n) && !PROGRAMS.includes(n.toLowerCase())).sort(); } catch (e) { /* reported above */ }
+  if (others.length) problems.push({ what: `bin/ holds ${others.join(', ')}, which Spritz does not use and has no source for`, fix: 'delete it there; everything in bin/ goes into the package' });
 
   // The video addon: present, for x64, and built from the source that is in the tree now.
   const REBUILD = 'npm run rebuild:win';

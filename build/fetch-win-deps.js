@@ -11,7 +11,7 @@
 //   node build/fetch-win-deps.js              put in place what is missing, verifying everything
 //   node build/fetch-win-deps.js --force      again, even if the files are there
 //   node build/fetch-win-deps.js --discover   list yt-dlp's newest releases (to move to a newer one)
-//   node build/fetch-win-deps.js --hashes     download and print the SHA-256 of yt-dlp.exe, install nothing
+//   node build/fetch-win-deps.js --hashes     download and print the SHA-256 of yt-dlp.exe and its licence files, install nothing
 //
 // ffmpeg and libmpv are our own build, because whoever passes them on has to offer their exact source, and the
 // ready-made ones do not say what theirs is. build/windows-media/build.sh makes them, on Linux; its output folder
@@ -102,11 +102,33 @@ function replace(name, stamp, pairs) {
   console.log(name + ': ' + place(pairs) + ' files in place');
   writeStamp(name, stamp, pairs.map(([, to]) => to));
 }
+// What an earlier version of this script put there under a name that is no longer in win-deps.json: it was once
+// somebody else's FFmpeg, with DLLs of its own, and everything in bin/ is packaged.
+function removeRetired() {
+  const all = readStamps();
+  for (const name of Object.keys(all).filter((n) => !DEPS[n])) {
+    for (const f of all[name].files || []) fs.rmSync(path.join(ROOT, f), { force: true });
+    console.log(name + ': no longer used, removed');
+    delete all[name];
+    fs.writeFileSync(STAMPS, JSON.stringify(all, null, 2) + '\n');
+  }
+}
 const inPlace = (name, id, files) => !args.has('--force') && stampOf(name) === id && files.every((f) => fs.existsSync(path.join(ROOT, f)));
+
+// The programs' own hashes, as build.sh wrote them: { 'ffmpeg.exe': '…' }.
+function mediaHashes() {
+  const lines = fs.readFileSync(path.join(MEDIA, 'SHA256SUMS'), 'utf8').trim().split('\n').map((l) => l.trim().split(/\s+\*?/));
+  return Object.fromEntries(lines.map(([hash, name]) => [name, hash]));
+}
 
 function installMedia() {
   const want = recipe();
-  if (inPlace('media', want, Object.values(PROGRAMS))) { console.log('media: already in place'); return; }
+  // The same script can have been run again since: with vendor/win-media there, its programs are the ones that count.
+  let hashes = null;
+  try { hashes = mediaHashes(); } catch (e) { /* the folder is only needed to put them in place */ }
+  const have = (readStamps().media || {}).programs || {};
+  const same = !hashes || Object.entries(PROGRAMS).every(([n, to]) => have[to] === hashes[n]);
+  if (same && inPlace('media', want, Object.values(PROGRAMS))) { console.log('media: already in place'); return; }
   let made = null;
   try { made = fs.readFileSync(path.join(MEDIA, 'RECIPE'), 'utf8').trim(); } catch (e) { /* not there */ }
   if (made !== want) {
@@ -115,7 +137,8 @@ function installMedia() {
   }
   const licences = fs.readdirSync(path.join(MEDIA, 'licenses')).filter((n) => /^media-.*\.txt$/.test(n));
   if (!licences.length) throw new Error('vendor/win-media has no licence files');
-  replace('media', { recipe: want }, [
+  for (const n of Object.keys(PROGRAMS)) if (!hashes || sha256(path.join(MEDIA, n)) !== hashes[n]) throw new Error('vendor/win-media/' + n + ' is not the file its SHA256SUMS names');
+  replace('media', { recipe: want, programs: Object.fromEntries(Object.entries(PROGRAMS).map(([n, to]) => [to, hashes[n]])) }, [
     ...Object.entries(PROGRAMS).map(([n, to]) => [path.join(MEDIA, n), to]),
     ...licences.map((n) => [path.join(MEDIA, 'licenses', n), 'vendor/win-licenses/' + n])
   ]);
@@ -124,13 +147,18 @@ function installMedia() {
 async function installYtDlp() {
   const dep = DEPS['yt-dlp'];
   const files = ['bin/yt-dlp.exe', ...dep.licences.map((l) => 'vendor/win-licenses/' + l.as)];
-  if (args.has('--hashes')) { await fetched('yt-dlp'); return; }
+  if (args.has('--hashes')) {
+    await fetched('yt-dlp');
+    for (const l of dep.licences) { const file = path.join(CACHE, 'licence-unverified.txt'); await download(l.url, file); console.log(l.as + ' sha256 ' + sha256(file)); }
+    return;
+  }
   if (inPlace('yt-dlp', dep.sha256, files)) { console.log('yt-dlp ' + dep.version + ': already in place'); return; }
   const pairs = [[await fetched('yt-dlp'), files[0]]];
   for (const l of dep.licences) {
     const file = path.join(CACHE, l.sha256 + '.txt');
     if (!fs.existsSync(file) || sha256(file) !== l.sha256) await download(l.url, file);
-    if (sha256(file) !== l.sha256) { fs.rmSync(file, { force: true }); throw new Error(l.url + ' does not match build/win-deps.json'); }
+    const got = sha256(file);
+    if (got !== l.sha256) { fs.rmSync(file, { force: true }); throw new Error(l.url + ' does not match build/win-deps.json\n  wanted ' + l.sha256 + '\n  got    ' + got); }
     pairs.push([file, 'vendor/win-licenses/' + l.as]);
   }
   replace('yt-dlp', { sha256: dep.sha256 }, pairs);
@@ -166,7 +194,7 @@ async function discover() {
 async function main() {
   if (args.has('--discover')) return discover();
   if (process.platform !== 'win32' && !args.has('--hashes')) { console.log('fetch-win-deps: nothing to do on ' + process.platform); return; }
-  if (!args.has('--hashes')) installMedia();
+  if (!args.has('--hashes')) { removeRetired(); installMedia(); }
   await installYtDlp();
 }
 

@@ -6,12 +6,19 @@
 #
 # Why not somebody's ready-made builds: they are GPL programs, and whoever passes one on has to offer the source it was
 # made from. The builders of the ready-made ones do not record which revision of each library went in. Here every source
-# is fetched by commit, and the output folder holds, beside the programs, all of them with this script (sources/), and
-# the licence of each part (licenses/).
+# is fetched by commit, and the output folder holds, beside the programs, all of them with this script (sources.tar.xz),
+# and the licence of each part (licenses/).
+#
+# The work folder belongs to one version of this script: what is in it is not built again. To build from the source
+# archive, without the sites the sources came from, unpack sources.tar.xz and give that folder as the work folder.
 #
 # What is left out is on purpose: only what Spritz uses is built in. docs/windows.md says how to run this.
 set -euo pipefail
 mkdir -p "$1" "$2"; WORK=$(cd "$1" && pwd); OUT=$(cd "$2" && pwd); HERE=$(cd "$(dirname "$0")" && pwd)
+if [ -f "$WORK/build.sh" ] && ! cmp -s "$WORK/build.sh" "$HERE/build.sh"; then
+  echo "$WORK was used by another version of build.sh, and what it holds would not match this one: give an empty folder" >&2; exit 1
+fi
+[ "$HERE" = "$WORK" ] || cp "$HERE/build.sh" "$WORK/build.sh"
 PREFIX="$WORK/prefix"; mkdir -p "$WORK/src" "$PREFIX/lib/pkgconfig"
 T=x86_64-w64-mingw32
 JOBS=$(nproc)
@@ -27,8 +34,12 @@ get() {
   rm -rf "$d"; git init -q "$d"
   git -C "$d" fetch -q --depth 1 "$2" "$3"; git -C "$d" checkout -q FETCH_HEAD
   [ "$(git -C "$d" rev-parse HEAD)" = "$3" ] || { echo "wrong commit for $n" >&2; exit 1; }
-  echo "$1 $2 $3" >> "$WORK/SOURCES.txt"
-  shift 3; [ $# = 0 ] || git -C "$d" submodule update -q --init --depth 1 "$@"
+  local line="$1 $2 $3" m; shift 3
+  if [ $# != 0 ]; then
+    git -C "$d" submodule update -q --init --depth 1 "$@"
+    for m in "$@"; do echo "$n/$m $(git -C "$d/$m" remote get-url origin) $(git -C "$d/$m" rev-parse HEAD)" >> "$WORK/SOURCES.txt"; done
+  fi
+  echo "$line" >> "$WORK/SOURCES.txt" # last: this line is what says that the part is complete
 }
 say() { echo "==== $1 ($(date -u +%T))"; }
 run() { local n="$1"; shift; "$@" >> "$WORK/$n.log" 2>&1 || { tail -60 "$WORK/$n.log"; echo "failed: $n" >&2; exit 1; }; }
@@ -85,6 +96,7 @@ CM
 say sources
 get zlib https://github.com/madler/zlib da607da739fa6047df13e66a2af6b8bec7c2a498               # 1.3.2
 get win-iconv https://github.com/win-iconv/win-iconv 70a279dcfe6318bbe63e019e33b3230b55c19762  # 0.0.11
+get libxml2 https://github.com/GNOME/libxml2 96498992efa48d52b0e8b83058bd88dbdaf153c1         # 2.15.4, for DASH streams
 get freetype https://github.com/freetype/freetype 526ec5c47b9ebccc4754c85ac0c0cdf7c85a5e9b     # 2.14.1
 get fribidi https://github.com/fribidi/fribidi 68162babff4f39c4e2dc164a5e825af93bda9983        # 1.0.16
 get harfbuzz https://github.com/harfbuzz/harfbuzz 0426759f2b03e479495e987608f10e0866e70180     # 12.2.0
@@ -101,14 +113,16 @@ get spirv-cross https://github.com/KhronosGroup/SPIRV-Cross f11ba9f0b21ba8fc1515
 get libplacebo https://github.com/haasn/libplacebo 275f7dea27924cdd34ab2e6c20e448b6bc4fab65 3rdparty/glad 3rdparty/jinja 3rdparty/markupsafe 3rdparty/fast_float 3rdparty/Vulkan-Headers # 7.387.0
 get ffmpeg https://github.com/FFmpeg/FFmpeg 239f2c733de417201d7ad3b3b8b0d9b63285b2b1           # 8.1.1
 get mpv https://github.com/mpv-player/mpv b0841e8c4d156b8403dc1876c4cbd9011eb583f3             # 0.42.0
-if [ ! -d "$WORK/src/uchardet" ]; then # 0.0.8; its own site is the only place that has it
-  U=https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz H=e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0
-  curl -sfL --retry 3 -o "$WORK/uchardet.tar.xz" "$U"; echo "$H  $WORK/uchardet.tar.xz" | sha256sum -c -
+# 0.0.8; its own site is the only place that has it
+U=https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz H=e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0
+if ! { grep -qsx "uchardet $U sha256:$H" "$WORK/SOURCES.txt" && [ -d "$WORK/src/uchardet" ]; }; then
+  rm -rf "$WORK/src/uchardet"
+  [ -f "$WORK/uchardet.tar.xz" ] || curl -sfL --retry 3 -o "$WORK/uchardet.tar.xz" "$U"; echo "$H  $WORK/uchardet.tar.xz" | sha256sum -c -
   mkdir -p "$WORK/src/uchardet"; tar xf "$WORK/uchardet.tar.xz" -C "$WORK/src/uchardet" --strip-components 1; echo "uchardet $U sha256:$H" >> "$WORK/SOURCES.txt"
 fi
+for d in "$WORK"/src/*/; do grep -q "^$(basename "$d") " "$WORK/SOURCES.txt" || { echo "SOURCES.txt does not name $d" >&2; exit 1; }; done
 # The sources as they came, before anything is built in them.
 if [ ! -f "$WORK/sources.tar.xz" ]; then
-  cp "$HERE"/* "$WORK/"
   (cd "$WORK" && tar --exclude-vcs --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 -cf - SOURCES.txt build.sh src | xz -T0 -6 > sources.tar.xz.part && mv sources.tar.xz.part sources.tar.xz)
 fi
 
@@ -124,8 +138,15 @@ Cflags: -I%s/include
 ' "$PREFIX" "$PREFIX" "$PREFIX" > "$PREFIX/lib/pkgconfig/zlib.pc"; done_ zlib
 fi
 if once win-iconv; then say win-iconv
+  # uchardet, which guesses what a subtitle file is written in, has names for these that win-iconv does not know: without
+  # them a Thai subtitle is shown as nonsense.
+  grep -q '"TIS-620"' "$WORK/src/win-iconv/win_iconv.c" || sed -i 's/^    {874, "WINDOWS-874"},/&\n    {874, "TIS-620"},\n    {874, "ISO-8859-11"},\n    {10007, "MAC-CYRILLIC"},\n    {10029, "MAC-CENTRALEUROPE"},/' "$WORK/src/win-iconv/win_iconv.c"
+  grep -q '"TIS-620"' "$WORK/src/win-iconv/win_iconv.c" || { echo "win-iconv: the names were not added" >&2; exit 1; }
   (cd "$WORK/src/win-iconv"; run win-iconv $T-gcc-posix $FLAGS -c win_iconv.c -o win_iconv.o; run win-iconv $T-ar rcs "$PREFIX/lib/libiconv.a" win_iconv.o; cp iconv.h "$PREFIX/include/"); done_ win-iconv
 fi
+mes libxml2 -Dauto_features=disabled -Dminimum=true
+# Without this its header asks for the DLL.
+grep -q LIBXML_STATIC "$PREFIX/lib/pkgconfig/libxml-2.0.pc" || sed -i 's/^Cflags:/& -DLIBXML_STATIC/' "$PREFIX/lib/pkgconfig/libxml-2.0.pc"
 mes freetype -Dharfbuzz=disabled -Dpng=disabled -Dbrotli=disabled -Dbzip2=disabled -Dzlib=system -Dtests=disabled
 mes fribidi -Ddocs=false -Dtests=false -Dbin=false
 mes harfbuzz -Dauto_features=disabled -Dfreetype=enabled -Dtests=disabled -Ddocs=disabled -Dutilities=disabled
@@ -138,6 +159,8 @@ if once x264; then say x264
   (cd "$WORK/src/x264"; CC=$T-gcc-posix run x264 ./configure --host=$T --cross-prefix=$T- --prefix="$PREFIX" --extra-cflags="$FLAGS" --enable-static --disable-cli --disable-lavf --disable-swscale --disable-ffms --disable-gpac --disable-lsmash; run x264 make -j"$JOBS" install); done_ x264
 fi
 # x265 in 8 and 10 bits, in one library. It writes its pkg-config file only when it finds a tag.
+# From the source archive there is no repository, so it gets one.
+[ -d "$WORK/src/x265/.git" ] || { git init -q "$WORK/src/x265"; git -C "$WORK/src/x265" -c user.name=build -c user.email=build@localhost commit -q --allow-empty -m 4.2; }
 git -C "$WORK/src/x265" tag -f 4.2 > /dev/null
 cm x265-10 x265/source -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DHIGH_BIT_DEPTH=ON -DEXPORT_C_API=OFF
 if once x265-both; then
@@ -181,9 +204,10 @@ mes libplacebo -Dauto_features=disabled -Dd3d11=enabled -Dshaderc=enabled -Dopen
 
 if once ffmpeg; then say ffmpeg
   (cd "$WORK/src/ffmpeg"
-   run ffmpeg ./configure --prefix="$PREFIX" --arch=x86_64 --target-os=mingw32 --enable-cross-compile --cross-prefix=$T- --cc=$T-gcc-posix --cxx=$T-g++-posix --pkg-config=pkg-config      --disable-shared --enable-static --pkg-config-flags=--static --disable-autodetect --enable-gpl --enable-version3 --enable-w32threads      --enable-zlib --enable-iconv --enable-schannel --enable-d3d11va --enable-dxva2      --enable-libass --enable-libfreetype --enable-libfribidi --enable-libharfbuzz --enable-libzimg --enable-libx264 --enable-libx265 --enable-libdav1d      --disable-ffplay --disable-doc --disable-debug --extra-cflags="$FLAGS" --extra-cxxflags="$FLAGS" --extra-ldflags="$LINK" --extra-libs="-lstdc++"
+   run ffmpeg ./configure --prefix="$PREFIX" --arch=x86_64 --target-os=mingw32 --enable-cross-compile --cross-prefix=$T- --cc=$T-gcc-posix --cxx=$T-g++-posix --pkg-config=pkg-config      --disable-shared --enable-static --pkg-config-flags=--static --disable-autodetect --enable-gpl --enable-version3 --enable-w32threads      --enable-zlib --enable-iconv --enable-schannel --enable-d3d11va --enable-dxva2      --enable-libxml2 --enable-libass --enable-libfreetype --enable-libfribidi --enable-libharfbuzz --enable-libzimg --enable-libx264 --enable-libx265 --enable-libdav1d      --disable-ffplay --disable-doc --disable-debug --extra-cflags="$FLAGS" --extra-cxxflags="$FLAGS" --extra-ldflags="$LINK" --extra-libs="-lstdc++"
    # The options are kept in the programs, and so is the folder ffmpeg looks for presets in: not one of this machine.
    sed -i "s#$WORK#/spritz-media#g" config.h
+   grep -q '^#define CONFIG_DASH_DEMUXER 1' config_components.h || { echo "ffmpeg has no DASH" >&2; exit 1; }
    run ffmpeg make -j"$JOBS"; run ffmpeg make install); done_ ffmpeg
 fi
 if once mpv; then say mpv
@@ -194,7 +218,7 @@ if once mpv; then say mpv
 fi
 
 say "the output"
-mkdir -p "$OUT/licenses"
+mkdir -p "$OUT/licenses"; rm -f "$OUT"/licenses/media-*.txt
 for f in "$PREFIX/bin/ffmpeg.exe" "$PREFIX/bin/ffprobe.exe" "$PREFIX/bin/libmpv-2.dll"; do $T-strip -o "$OUT/$(basename "$f")" "$f"; done
 cp "$WORK/sources.tar.xz" "$WORK/SOURCES.txt" "$OUT/"
 sha256sum "$HERE/build.sh" | cut -d' ' -f1 > "$OUT/RECIPE"
@@ -210,13 +234,15 @@ part x264 "$W/x264/AUTHORS" "$W/x264/COPYING"; part x265 "$W/x265/COPYING"
 part libass "$W/libass/COPYING"; part fribidi "$W/fribidi/AUTHORS" "$W/fribidi/COPYING"; part harfbuzz "$W/harfbuzz/COPYING"
 part freetype "$W/freetype/LICENSE.TXT" "$W/freetype/docs/FTL.TXT" "$W/freetype/docs/GPLv2.TXT"
 part dav1d "$W/dav1d/COPYING"; part zimg "$W/zimg/COPYING"; part uchardet "$W/uchardet/AUTHORS" "$W/uchardet/COPYING"
-part zlib "$W/zlib/LICENSE"; part win-iconv "$W/win-iconv/readme.txt"
+part zlib "$W/zlib/LICENSE"; part libxml2 "$W/libxml2/Copyright"; part win-iconv "$W/win-iconv/readme.txt"
 part libplacebo "$W/libplacebo/LICENSE" "$W/libplacebo/3rdparty/fast_float/LICENSE-MIT" "$W/libplacebo/3rdparty/Vulkan-Headers/LICENSE.md"
 part shaderc "$W/shaderc/LICENSE"; part glslang "$W/glslang/LICENSE.txt"
 part spirv-tools "$W/spirv-tools/LICENSE"; part spirv-headers "$W/spirv-headers/LICENSE"; part spirv-cross "$W/spirv-cross/LICENSE"
 # The compiler's own runtime is linked in too: MinGW-w64 and GCC's libgcc and libstdc++ (GPL with the runtime exception).
 part mingw-w64 /usr/share/doc/mingw-w64-common/copyright; part gcc-runtime /usr/share/doc/gcc-mingw-w64-base/copyright
-{ $T-gcc-posix --version | head -1; dpkg-query -W -f '${Package} ${Version}\n' mingw-w64-common gcc-mingw-w64-base nasm meson cmake 2>/dev/null || true; } > "$OUT/TOOLS.txt"
+dpkg-query -W -f '${Package} ${Version}\n' mingw-w64-common gcc-mingw-w64-base > "$OUT/TOOLS.txt"
+{ $T-gcc-posix --version | sed 1q; cmake --version | sed 1q; echo "meson $(meson --version)"; echo "ninja $(ninja --version)"; nasm -v; } >> "$OUT/TOOLS.txt"
+(cd "$OUT" && sha256sum ffmpeg.exe ffprobe.exe libmpv-2.dll > SHA256SUMS)
 
 say check
 for f in ffmpeg.exe ffprobe.exe libmpv-2.dll; do
