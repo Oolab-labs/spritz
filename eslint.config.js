@@ -75,9 +75,9 @@ module.exports = [
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'script',
-      globals: { ...globals.browser, module: 'readonly', newest: 'writable', counts: 'writable', visitorSystem: 'writable', fetchReleases: 'writable' },
+      globals: { ...globals.browser, module: 'readonly', newest: 'writable', visitorSystem: 'writable', fetchReleases: 'writable' },
     },
-    rules: { ...rules, 'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none', varsIgnorePattern: '^fetchReleases$' }] },
+    rules,
   },
   {
     // Renderer: browser only. No require, no process, no Buffer — contextIsolation is on and

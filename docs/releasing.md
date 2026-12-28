@@ -40,8 +40,7 @@ Developer account ($99/yr):
    **`SHA256SUMS`** is `shasum -a 256` over the other four files, run in the folder that holds them.
 
    The website needs no change: its download buttons and [download page](https://oolab-labs.github.io/spritz/download/) find
-   the newest published release by the names of its files (`site/assets/releases.js`), so keep the names as they are. How often
-   each file was downloaded is on the [numbers page](https://oolab-labs.github.io/spritz/numbers/).
+   the newest published release by the names of its files (`site/assets/releases.js`), so keep the names as they are.
 
    Only the current version's notes file stays in the repo. Once `gh release view v<previous>
    --json body` shows the previous release's notes are published, delete its

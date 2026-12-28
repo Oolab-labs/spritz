@@ -1,9 +1,9 @@
 'use strict';
 
-// The website's download buttons and numbers page, against releases shaped as GitHub's API gives them.
+// The website's download buttons, against releases shaped as GitHub's API gives them.
 const test = require('node:test');
 const assert = require('node:assert');
-const { newest, counts, visitorSystem } = require('../site/assets/releases.js');
+const { newest, visitorSystem } = require('../site/assets/releases.js');
 const build = require('../package.json').build;
 
 const file = (name, download_count = 0) => ({ name, download_count, size: 200 * 1048576, browser_download_url: 'https://example.test/' + name });
@@ -22,13 +22,6 @@ test('each system gets the newest release that has a file for it', () => {
   assert.strictEqual(newest(releases, 'mac').version, '2.0.0-rc.21 (pre-release)');
   assert.strictEqual(newest(releases, 'windows').name, setup, 'the name package.json gives the installer');
   assert.strictEqual(newest([rc21], 'windows'), null);
-});
-
-test('the numbers count installers, not checksums and source', () => {
-  const { rows, all } = counts([rc21, beta]);
-  assert.deepStrictEqual(rows.map((r) => [r.version, r.mac, r.macZip, r.windows, r.tv, r.total]),
-    [['2.0.0-beta.1', null, null, 7, null, 7], ['2.0.0-rc.21', 4, 8, null, 1, 13]]);
-  assert.deepStrictEqual(all, { total: 20, mac: 4, macZip: 8, windows: 7, tv: 1 });
 });
 
 test('a download starts by itself only where there is an app for the system', () => {
