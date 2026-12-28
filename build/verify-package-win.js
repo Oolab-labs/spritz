@@ -196,7 +196,7 @@ function verify(app) {
     try { text = fs.readFileSync(path.join(licDir, name), 'utf8'); } catch (e) { /* missing */ }
     if (text === null) problems.push({ what: `resources/licenses/${name} is not in the package (${why})`, fix: 'node build/collect-licenses.js (after npm run fetch:win), and check build.extraResources maps dist-licenses → licenses' });
     else if (!text.trim()) problems.push({ what: `resources/licenses/${name} is empty`, fix: 'node build/collect-licenses.js' });
-    else if (!pattern.test(text.slice(0, 20000))) problems.push({ what: `resources/licenses/${name} does not look like ${/GNU GENERAL/.test(pattern.source) ? 'the GPL' : 'what it should be'}`, fix: 'node build/collect-licenses.js' });
+    else if (!pattern.test(text)) problems.push({ what: `resources/licenses/${name} does not look like ${/GNU GENERAL/.test(pattern.source) ? 'the GPL' : 'what it should be'}`, fix: 'node build/collect-licenses.js' });
   }
 
   // Every npm package the code needs must be inside app.asar. A symlinked node_modules once made

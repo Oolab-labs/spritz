@@ -33,7 +33,7 @@ const LICENSES = {
   'npm-licenses.txt': 'a@1.0.0 (MIT)',
   'media-ffmpeg.txt': '                    GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007',
   'media-mpv.txt': '                    GNU GENERAL PUBLIC LICENSE\n                       Version 2, June 1991',
-  'yt-dlp-THIRD_PARTY_LICENSES.txt': 'mutagen | GPL-2.0-or-later'
+  'yt-dlp-THIRD_PARTY_LICENSES.txt': 'Python and others\n'.repeat(12000) + 'mutagen | GPL-2.0-or-later' // as far down as in the real file
 };
 
 // A complete package, as electron-builder lays one out. `edit(app, write)` then spoils it for one test.

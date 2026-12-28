@@ -24,6 +24,9 @@ async function main(media = path.join(ROOT, 'vendor', 'win-media')) {
   const { version } = require('../package.json');
   const made = fs.readFileSync(path.join(media, 'RECIPE'), 'utf8').trim();
   if (made !== sha256(path.join(ROOT, deps.media.recipe))) throw new Error(media + ' was built by another version of ' + deps.media.recipe);
+  // The archive is what people get: the script in it has to be the one that made the programs.
+  const packed = spawnSync('tar', ['-xJOf', path.join(media, 'sources.tar.xz'), 'build.sh']);
+  if (packed.status !== 0 || crypto.createHash('sha256').update(packed.stdout).digest('hex') !== made) throw new Error('sources.tar.xz in ' + media + ' does not hold the script that made the programs: build them again in an empty folder');
 
   const name = `Spritz-${version}-windows-corresponding-source`;
   const top = path.join(ROOT, 'dist-source'), dir = path.join(top, name);
