@@ -1,22 +1,22 @@
 'use strict';
 
-// Download button. Every release so far is a pre-release, so /releases/latest would 404. Ask the
-// API for the newest non-draft release that carries a .dmg and link straight to it; on any failure
-// (offline, rate-limited) the button keeps its plain link to the Releases page.
+// Download button. Every release so far is a pre-release, so /releases/latest would 404: assets/releases.js finds the
+// newest one with a file for this system. On any failure (offline, rate-limited) the button keeps its plain link to the
+// download page.
 (async () => {
+  const button = document.getElementById('dl');
+  if (!button) return;
   try {
-    const res = await fetch('https://api.github.com/repos/Oolab-labs/spritz/releases?per_page=10');
-    if (!res.ok) return;
-    for (const rel of await res.json()) {
-      if (rel.draft) continue;
-      const dmg = rel.assets.find((a) => a.name.endsWith('.dmg'));
-      if (!dmg) continue;
-      document.getElementById('dl').href = dmg.browser_download_url;
-      document.getElementById('dl-size').textContent = Math.round(dmg.size / 1048576) + ' MB';
-      document.getElementById('version').textContent =
-        rel.tag_name.replace(/^v/, '') + (rel.prerelease ? ' (pre-release)' : '');
-      return;
-    }
+    const releases = await fetchReleases();
+    const mac = newest(releases, 'mac');
+    const windows = newest(releases, 'windows');
+    const onWindows = visitorSystem(navigator) === 'windows' && windows;
+    const file = onWindows ? windows : mac;
+    if (!file) return;
+    button.href = file.url;
+    if (onWindows) button.firstChild.data = 'Download for Windows ';
+    document.getElementById('dl-size').textContent = file.size;
+    document.getElementById('version').textContent = file.version;
   } catch (_) { /* keep the fallback link */ }
 })();
 
