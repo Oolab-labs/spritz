@@ -70,6 +70,16 @@ module.exports = [
     rules,
   },
   {
+    // The website: browser only. releases.js is loaded before the others, and a test loads it in Node.
+    files: ['site/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: 'script',
+      globals: { ...globals.browser, module: 'readonly', newest: 'writable', counts: 'writable', visitorSystem: 'writable', fetchReleases: 'writable' },
+    },
+    rules: { ...rules, 'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none', varsIgnorePattern: '^fetchReleases$' }] },
+  },
+  {
     // Renderer: browser only. No require, no process, no Buffer — contextIsolation is on and
     // nodeIntegration is off, so anything Node-shaped here is a runtime crash waiting to happen.
     files: ['src/renderer/**/*.js'],
