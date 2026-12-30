@@ -454,6 +454,12 @@ function parse(text) {
     const s = m.stopped;
     if (!s || typeof s !== 'object' || typeof s.mediaId !== 'string' || !isFiniteNum(s.agoMs) || s.agoMs < 0) return { ok: false, why: 'invalid stopped' };
   }
+  // The film a TV is waiting for because this Mac fell silent, and where its picture stopped (2026-12-30). Said beside
+  // an empty `playing`, which is the truth: it holds nothing. The Mac decides what to believe (receiver-service.js).
+  if (m.type === 'hello' && has(m, 'lost') && m.lost !== null) {
+    const l = m.lost;
+    if (!l || typeof l !== 'object' || typeof l.mediaId !== 'string' || !l.mediaId || l.mediaId.length > 512 || !isFiniteNum(l.at) || l.at < 0) return { ok: false, why: 'invalid lost' };
+  }
   if (m.type === 'upnext') {
     if (has(m, 'choice') && m.choice !== 'play' && m.choice !== 'cancel') return { ok: false, why: 'invalid upnext choice' };
     if (['title', 'detail'].some(k => has(m, k) && (typeof m[k] !== 'string' || m[k].length > 256))) return { ok: false, why: 'invalid upnext text' };
