@@ -163,6 +163,21 @@ async function home(page, port, output) {
   void output;
 }
 
+// Closing the window ends the program (on Windows the app does not outlive its window). Half a second is usual. When
+// it has not ended in 10 s, the report says how far the app's own log got (it names each step as it closes and quits)
+// and which Spritz processes are still there: the main one, or only its helpers.
+async function closes(page, exited, output) {
+  const from = Date.now();
+  page.evaluate('window.soda.window.close()').catch(() => {});
+  for (let i = 0; i < 40 && !exited(); i++) await sleep(250);
+  const end = exited(), found = { exited: end, waitedMs: Date.now() - from };
+  if (!end || end.code !== 0) {
+    try { found.stillRunning = require('child_process').execSync('tasklist /FI "IMAGENAME eq Spritz.exe" /FO CSV /NH', { encoding: 'utf8', timeout: 10000 }).trim().split(/\r?\n/).slice(0, 12); } catch (e) { found.stillRunning = String(e.message).slice(0, 200); }
+    found.output = output().slice(-2000);
+  }
+  check('closing the window ends the program cleanly', !!end && end.code === 0, found);
+}
+
 async function main() {
   if (process.platform !== 'win32') throw new Error('Windows only');
   for (const [what, p] of HOME ? [['--exe', EXE]] : [['--exe', EXE], ['--clip', CLIP]]) if (!p || !fs.existsSync(p)) throw new Error(what + ' is not a file: ' + p);
@@ -191,9 +206,7 @@ async function main() {
     page = cdp(target.webSocketDebuggerUrl);
     if (HOME) {
       await home(page, port, output);
-      page.evaluate('window.soda.window.close()').catch(() => {});
-      for (let i = 0; i < 40 && !exited; i++) await sleep(250);
-      check('closing the window ends the program cleanly', !!exited && exited.code === 0, { exited, output: output.slice(-800) });
+      await closes(page, () => exited, () => output);
       return;
     }
 
@@ -240,9 +253,7 @@ async function main() {
     check('pause from the page holds the film', a.paused === true && a.duration > 0 && Math.abs(b.timePos - a.timePos) < 0.05, { a, b });
 
     // 6. Closing the window ends the program (on Windows the app does not outlive its window).
-    page.evaluate('window.soda.window.close()').catch(() => {});
-    for (let i = 0; i < 40 && !exited; i++) await sleep(250);
-    check('closing the window ends the program cleanly', !!exited && exited.code === 0, { exited, output: output.slice(-800) });
+    await closes(page, () => exited, () => output);
   } finally {
     if (page) page.close();
     if (!exited) { try { child.kill(); } catch (e) {} }
