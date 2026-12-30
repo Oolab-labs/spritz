@@ -1919,6 +1919,18 @@ function tvGettingReady(r, on) {
 }
 // Sent, and now this TV says it has the film: no longer "Starting on".
 function tvHasTheFilm(target) { castOverlay.querySelector('.cast-text').textContent = 'Playing on ' + (target.name || 'TV'); }
+// The TV has dropped off the network, or is back. The Mac waits two minutes for it (the film may well be playing on
+// there), and used to go on saying "Playing on" the whole time, with only a seek bar that no longer worked to tell.
+function tvInTouch(inTouch) {
+  const was = !activeReceiver.outOfTouch;
+  activeReceiver.outOfTouch = !inTouch;
+  const name = activeReceiver.name || 'TV', text = castOverlay.querySelector('.cast-text');
+  // Out of touch: said again each time, because the shared clock update takes the breathing off whenever the place is
+  // past zero (updateRemoteTime), and what this TV last said is old news.
+  if (!inTouch) { text.textContent = name + ' isn\u2019t answering \u00b7 waiting'; castOverlay.classList.add('connecting'); return; }
+  // Back. Whether it still has the film is read from what it says next (syncReceiverPlayback goes on from here).
+  if (!was) text.textContent = activeReceiver.confirmed ? 'Playing on ' + name : 'Starting on ' + name + '\u2026';
+}
 // The overlay's Stop control: a stop square for AirPlay and Cast/DLNA; a laptop with an arrow home for Spritz
 // Receiver's Return to Mac, which is not destructive and so does not turn red on hover.
 const castStopIc = $('#cast-stop-ic'), castStopLabel = $('#cast-stop-label');
@@ -2182,7 +2194,7 @@ const triedOverDlna = (host) => !!dlnaTried && dlnaTried.film === currentLocalPa
 // authority happens in the main process.
 let receiverSelection = 0, activeReceiver = null;
 function enterReceiver(target, mediaId) {
-  activeReceiver = { id: target.id, mediaId, source: sourceIntent, position: st.currentTime };
+  activeReceiver = { id: target.id, mediaId, source: sourceIntent, position: st.currentTime, name: target.name || 'TV' };
   if (typeof currentKey !== 'undefined' && currentKey && soda.receiver.noteLast) soda.receiver.noteLast(target.id, currentKey, currentTitle, tvNextEpisode(), tvPackFiles()); // "You stopped here" / "Up next" on this TV
   if (typeof castStarted === 'function') castStarted(); // playing on the TV is not ended: a mid-film stop there must come back paused (rc.19 audit #13)
   setPlaybackEngine('receiver');
@@ -2244,6 +2256,7 @@ function syncReceiverPlayback() {
   if (engine !== 'receiver' || !activeReceiver || activeReceiver.source !== sourceIntent) return;
   const target = receiverTargets.find(r => r.id === activeReceiver.id), p = target && target.playback;
   seek.disabled = !target || target.status !== 'online';
+  if (typeof tvInTouch === 'function') tvInTouch(!!target && target.status === 'online');
   // The television let go of the film by itself: Back or Stop on its remote, or a fatal media error.
   // Both report idle with mediaId:null, and the main process has already torn the stream down. Only
   // believed once this TV has reported holding THIS film — until then an idle report may be the
@@ -2263,6 +2276,7 @@ function syncReceiverPlayback() {
   showIcon(st.paused ? 'play' : 'pause');
   seek.disabled = target.status !== 'online';
   updateRemoteTime(st.currentTime, st.duration);
+  if (activeReceiver.outOfTouch && typeof tvInTouch === 'function') tvInTouch(false);
 }
 async function leaveReceiver(resumeLocal, holdTv) {
   const owner = activeReceiver, position = owner && owner.position;
