@@ -18,7 +18,7 @@ function mac(t, { finishedOf = (h) => require('../../src/main/finished').finishe
   const spawn = (_cmd, args) => {
     const ff = new EventEmitter(), file = args[args.indexOf('-i') + 1]; ff.stdout = new EventEmitter(); ff.kill = () => {};
     did.grabbed.push(path.basename(file));
-    setImmediate(() => { ff.stdout.emit('data', Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.from(path.basename(file) + '@' + args[1])])); ff.emit('close', 0); });
+    setImmediate(() => { ff.stdout.emit('data', Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.from(path.basename(file) + '@' + args[args.indexOf('-ss') + 1])])); ff.emit('close', 0); });
     return ff;
   };
   const files = require('../../src/main/recent-files'), load = (n) => require(n.startsWith('.') ? path.join(SRC, n) : n);
