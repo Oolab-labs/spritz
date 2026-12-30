@@ -516,6 +516,7 @@
 <script src="debug-overlay.js"></script>
 <script src="picture-format.js"></script>
 <script src="waiting.js"></script>
+<script src="lost-mac.js"></script>
 <script src="messages.js"></script>
 <script src="answers.js"></script>
 <script src="episode-keys.js"></script>
@@ -1705,18 +1706,45 @@ var macLinked = false;
  * `alive` never arms this, and is judged as before. See test/tv-notices-mac-gone.test.js. */
 var MAC_SILENT_MS = 15000;
 var macBeat = 0; /* when the Mac was last heard, once it has said `alive` on this line; 0: not armed */
+/* macSilent: the line was given up for silence, and the Mac has not proved itself since. A film that runs dry then is
+ * fine and is waited for (lostFilm, with the card of lost-mac.js); one that fails after the Mac CLOSED the line gets
+ * the words it always had. lostFilm: { id, title, at, askAt, backAt }. See test/tv-waits-for-mac.test.js. */
+var macSilent = false, lostFilm = null;
 function watchMac() {
+  watchLostFilm();
   if (!macBeat || Date.now() - macBeat < MAC_SILENT_MS) return;
+  macSilent = true;
   if (rememberedHost()) macSearch = 'looking';
   setConn(false, 'Reconnecting\u2026');
   retry(MAC_SILENT);
 }
+/* Once a second: the question comes back a minute after Keep waiting; and a Mac that is back and sends no film is not
+ * going to, so the TV says what it always said. */
+function watchLostFilm() {
+  if (!lostFilm) return;
+  if (SpritzLostMac.gaveUp(lostFilm, Date.now())) {
+    var f = lostFilm; lostFilm = null; paintBadge();
+    showFailure(f.title, 'Spritz on your Mac stopped. Play it again from Spritz.', { eyebrow: 'Spritz stopped' });
+    return;
+  }
+  paintBadge();
+}
+/* The player has given up while the Mac is silent (the film ran dry): the film is kept in mind, and true when it is.
+ * Called while the film is still held, so its name and place can be noted. */
+function waitForMac() {
+  if (lostFilm) return true; /* a second error from the dead element */
+  if (!macSilent || macLinked || !media.id) return false;
+  lostFilm = { id: media.id, title: media.title, at: Math.max(0, filmTime(video.currentTime) || 0), askAt: 0, backAt: null };
+  return true;
+}
+function lostKeep() { if (!lostFilm) return; lostFilm.askAt = SpritzLostMac.keep(lostFilm, Date.now()); paintBadge(); }
 var MAC_SILENT = { code: 4001, reason: 'mac-silent' }; /* the Mac knows this number: receiver-hub.js */
 var macSearch = null; /* what the home screen says while it looks for a Mac this TV knows: see searchLine() */
 function setConn(on, text) {
   var was = macLinked;
   macLinked = !!on;
   if (on) macSearch = null;
+  if (on && typeof lostFilm !== 'undefined') { macSilent = false; if (lostFilm && lostFilm.backAt == null) lostFilm.backAt = Date.now(); }
   /* Whatever this call says replaces a "Connected" moment still in flight, so a drop mid-way is not overwritten. */
   if (connMoment) { connMoment.cancel(); connMoment = null; }
   el('dot').className = 'dot' + (on ? ' on' : (refusal ? '' : ' wait'));
@@ -1761,6 +1789,7 @@ function setConn(on, text) {
 var filmStill = false;
 function paintBadge() {
   var mac = macNameText();
+  if (typeof lostFilm !== 'undefined' && lostFilm) return note('away', SpritzLostMac.card(mac, lostFilm, Date.now()));
   note('away', macLinked || !media.id ? null : filmStill
     ? { mark: 'spin', t: 'Waiting for ' + (mac || 'your Mac'), h: 'It may be asleep, or Spritz may be closed', still: true }
     : { t: (mac || 'Your Mac') + ' disconnected', h: 'Playback continues' });
@@ -2550,6 +2579,7 @@ function load(m) {
   media = { id: m.mediaId || null, epoch: m.epoch || null, url: m.url || '', title: m.title || '' };
   carryFilmArrived();
   if (typeof rememberStop === 'function') rememberStop(null); // what was stopped before no longer matters
+  if (typeof lostFilm !== 'undefined' && lostFilm) { lostFilm = null; if (typeof paintBadge === 'function') paintBadge(); } // nor what was waited for
   if (typeof paintEpisodesButton === 'function') paintEpisodesButton(); // the list may have arrived before the film
   if (typeof m.timelineOrigin === 'number' && isFinite(m.timelineOrigin) && m.timelineOrigin >= 0 && typeof m.sourceDuration === 'number' && isFinite(m.sourceDuration) && m.sourceDuration > m.timelineOrigin && !m.epoch) { media.timelineOrigin = m.timelineOrigin; media.sourceDuration = m.sourceDuration; }
   media.subtitleTrackId = m.subtitleTrackId || 'off';
@@ -2716,6 +2746,8 @@ function stop() {
   try { video.pause(); } catch (e) {}
   try { video.removeAttribute('src'); video.load(); } catch (e) {}
   if (media.id && typeof rememberStop === 'function') rememberStop(media.id);
+  /* Stop on the "isn't answering" card: the film waited for is the one stopped, and the Mac is told when it is back. */
+  if (typeof lostFilm !== 'undefined' && lostFilm) { if (typeof rememberStop === 'function') rememberStop(lostFilm.id); lostFilm = null; if (typeof paintBadge === 'function') paintBadge(); }
   /* What was offered before or during the film is not what comes after it. */
   if (media.id && typeof carryHold === 'function') { lastOffer = null; carryList = []; if (macLinked && authed) carryHold(); }
   media = { id: null, url: null, title: null };
@@ -2821,6 +2853,7 @@ function seekTo(t) {
       clearSubtitles();
       media = { id: null, url: null, title: null };
       report('idle');
+      if (typeof lostFilm !== 'undefined' && lostFilm) paintBadge(); /* the card, now that the player has let go */
       return;
     }
     if (name === 'seeked' && subtitleLoader) subtitleLoader.tick(Math.max(0, filmTime(video.currentTime) || 0), true);
@@ -3059,7 +3092,7 @@ function noteAsks() { return !!(noteUp && noteUp.ask.length); }
 /* The code asked for while a film plays: over it, and it has the screen. */
 function pairingOver() { var b = el('pairbox'); return !!media.id && b.className === 'over' && b.style.display !== 'none'; }
 function noteWaits() {
-  return typeof SpritzMessages === 'undefined' || !(media.id || (typeof epGap !== 'undefined' && epGap)) || filmPanelOpen() ||
+  return typeof SpritzMessages === 'undefined' || !(media.id || (typeof epGap !== 'undefined' && epGap) || (typeof lostFilm !== 'undefined' && lostFilm)) || filmPanelOpen() ||
     (typeof rmOverUp !== 'undefined' && rmOverUp) || (typeof failUp !== 'undefined' && failUp) || pairingOver();
 }
 function paintNote() {
@@ -3088,7 +3121,7 @@ function noteFocus() {
   if (noteUp.ask.indexOf(id) !== -1 || onIcon() || upNextUp || (pointerMode && pointerIds.indexOf(id) !== -1)) return;
   el(noteUp.ask[0]).focus();
 }
-var NOTE_DOES = { 'wait-keep': function () { keepWaiting(); }, 'wait-stop': function () { stop(); }, 'ep-cancel': function () { episodeCancel(); } };
+var NOTE_DOES = { 'wait-keep': function () { if (typeof lostFilm !== 'undefined' && lostFilm) lostKeep(); else keepWaiting(); }, 'wait-stop': function () { stop(); }, 'ep-cancel': function () { episodeCancel(); } };
 
 function hhmmss(s) {
   if (!isFinite(s) || s < 0) return '00:00';
@@ -3353,6 +3386,7 @@ function showFailure(title, code, why) {
 /* The element can fire `error` again after the handler has released the film (seen on the LG): a
  * later report with no title must not rename a failure already on screen. No message, no dash. */
 function showPlaybackError(title, e) {
+  if (typeof waitForMac === 'function' && waitForMac()) return; /* the Mac fell silent: nothing is wrong with the film */
   if (!title && !el('fail').hidden) return;
   /* Quitting Spritz takes its media server with it, and the TV's player reports that as a format error
    * (MEDIA_ELEMENT_ERROR 4, measured on the LG). The film is fine; say what happened and what to do. */
@@ -3483,6 +3517,7 @@ function onKey(e) {
     if ((k === KEY.BACK || k === 27) && backFromAddress()) { e.preventDefault(); return; }
     if (idleNav(e)) return;
     /* After a playback error the stage is still up with the reason; Back goes home, not out of the app. */
+    if ((k === KEY.BACK || k === 27) && typeof lostFilm !== 'undefined' && lostFilm) { lostKeep(); e.preventDefault(); return; } /* Keep waiting; or, when it is not asking, ask again */
     if (k === KEY.BACK && el('stage').style.display === 'block') { stop(); e.preventDefault(); return; }
     if (k === KEY.BACK) {
       if (window.webOS && typeof window.webOS.platformBack === 'function') window.webOS.platformBack();
