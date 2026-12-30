@@ -2794,7 +2794,7 @@ if (!gotLock) {
       // left the guard shut for the rest of the session and the TV remote's subtitle picks were ignored.
       subGuard.supersede(guard);
       const paused = !!castMkv.paused; // a seek, audio or subtitle change made while paused stays paused
-      castMkv.waiting = castMkv.playAsked = false;
+      castMkv.waiting = castMkv.playAsked = false; castMkv.nudgeUntil = 0; castMkv.sent = (castMkv.sent || 0) + 1;
       cast.load(host, { url: u, title: lastCastTitle, contentType: lan.castMime(), livePipe: true, paused, currentTime: Math.max(0, startSec || 0), subs: sideloadSubs || [] }, (err) => {
         if (err) {
           subGuard.end(0, guard);
@@ -2824,7 +2824,8 @@ if (!gotLock) {
     send('cast-event', { type: 'error', message: 'Stopped on the TV.' });
   }
 
-  function recoverCast(why) {
+  // `stuck`: the TV holds a stream that is open but going nowhere, so there is nothing to wait for or to spare.
+  function recoverCast(why, stuck) {
     if (castEngine !== 'chromecast' || !castMkv) return;
     if (castRecovery.endedByViewer(lastIdleReason)) return endCastByViewer(lastIdleReason);
     // A paused TV stops reading and drops the stream after about half a minute. A re-cast then played the film on with
@@ -2845,6 +2846,7 @@ if (!gotLock) {
     const at = lastCastPos || lastAvTime || 0;
     castRecoveries = decision.state;
     castLog('recovering the cast (' + why + ') from ' + Math.round(at) + 's — ' + decision.reason);
+    if (stuck) return recastMkv(at);
     // A moment's grace: the receiver has just closed a socket, and re-offering it a stream in the
     // same tick tends to be refused.
     //
@@ -2866,6 +2868,29 @@ if (!gotLock) {
     }, 1200);
   }
 
+  // The TV said BUFFERING and stays there, with film waiting for it: see cast-stuck.js. A Pause and a Play first,
+  // and then the film again from the same place. Heard after the handler above has taken the same status.
+  const castStuck = require('./cast-stuck').castStuckWatch({ now: () => Date.now() });
+  let stuckFilm = null, stuckSent = 0;
+  cast.on('status', (s) => {
+    if (!s || !s.playerState) return;
+    const film = castMkv;
+    if (castEngine !== 'chromecast' || !film || film.direct) return castStuck.reset();
+    if (film !== stuckFilm || film.sent !== stuckSent) { castStuck.reset(); stuckFilm = film; stuckSent = film.sent; } // a new stream
+    // Our own Pause, not the viewer's: it must not leave the film marked as paused.
+    if (s.playerState === 'PAUSED' && film.nudgeUntil > Date.now()) film.paused = false;
+    if (film.paused || film.waiting) return castStuck.reset();
+    const todo = castStuck.note({ state: s.playerState, cur: s.currentTime, quietMs: s.playerState === 'BUFFERING' ? lan.castQuietMs() : 0 });
+    if (todo === 'resend') return recoverCast('the TV stays on buffering', true);
+    if (todo !== 'nudge') return;
+    castLog('the TV stays on buffering with film waiting for it: pausing and playing');
+    film.nudgeUntil = Date.now() + 3000;
+    try { cast.pause(); } catch (e) {}
+    setTimeout(() => {
+      if (castMkv !== film || castEngine !== 'chromecast' || film.paused) return; // stopped, or the viewer paused it
+      try { cast.play(); } catch (e) {}
+    }, 700);
+  });
   ipcMain.on('cast:play', () => {
     if (castMkv && castEngine === 'chromecast') {
       castMkv.paused = false; castMkv.playAsked = true;
@@ -2873,7 +2898,7 @@ if (!gotLock) {
     }
     try { cast.play(); } catch (e) {}
   });
-  ipcMain.on('cast:pause', () => { if (castMkv) castMkv.paused = true; try { cast.pause(); } catch (e) {} });
+  ipcMain.on('cast:pause', () => { if (castMkv) { castMkv.paused = true; castMkv.nudgeUntil = 0; } try { cast.pause(); } catch (e) {} });
   // A single MKV-cast "seek" is a whole re-cast: fresh ffmpeg + a receiver LOAD. Dragging the
   // scrubber emits a stream of them, so without coalescing every intermediate value spawns a
   // transcode that's abandoned milliseconds later. Debounce to the final target; the native
