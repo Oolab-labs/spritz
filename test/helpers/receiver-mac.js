@@ -41,12 +41,14 @@ function tv(port, token, greeting) {
       const body = code ? Buffer.from([code >> 8, code & 255]) : Buffer.alloc(0), mask = crypto.randomBytes(4);
       socket.write(Buffer.concat([Buffer.from([0x88, 0x80 | body.length]), mask, Buffer.from(body.map((b, i) => b ^ mask[i & 3]))]));
     };
-    const c = { msgs, drop: () => socket.destroy(), hangUp, report: (kind, body) => send(proto[kind](sid, body)) };
+    let pings = 0; // the Mac's pings, which this TV never answers
+    const c = { msgs, drop: () => socket.destroy(), hangUp, report: (kind, body) => send(proto[kind](sid, body)), pings: () => pings };
     socket.on('data', (chunk) => {
       buf = Buffer.concat([buf, chunk]);
       if (!up) { const i = buf.indexOf('\r\n\r\n'); if (i < 0) return; up = true; buf = buf.subarray(i + 4); }
       const out = wsf.decode(buf, st); buf = out.rest; st = out.state || st;
       for (const f of out.frames) {
+        if (f.type === 'ping') pings++;
         const r = f.type === 'text' ? proto.parse(f.text) : { ok: false };
         if (!r.ok) continue;
         msgs.push(r.msg);
