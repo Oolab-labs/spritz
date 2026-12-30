@@ -43,10 +43,16 @@ Spritz Receiver, install the new TV app, 0.8.0, as well as the new Mac app.**
   plays on the Mac.
 - **Subtitle files saved as UTF-16** are changed to UTF-8, which TVs read, before they are sent to a TV. They came out
   garbled or empty.
+- **Sound stays in step when a torrent film starts partway through on Spritz Receiver.** If the film's sound was Dolby
+  or DTS, it played about half a second early after *Resume*, a long skip or a change of audio language, until the film
+  was loaded again.
+- **Some torrents found nobody to download from.** Two causes are fixed: the list of other people that some torrents'
+  servers send was misread, and on a network that prefers IPv6 the search for people never got started.
 
 ### What was tested
 - **In automatic tests**, with pretend TVs: every fix above.
-- **On a real TV: nothing in this release yet.**
+- **On a real TV** (an LG 55NANO80T6A): TV app 0.8.0 was installed over 0.7.0, stayed paired and played a film. The
+  sound fix was checked with a film that flashes and beeps at the same moment. **Nothing else in this release yet.**
 - To check before this goes out, with the app as people will download it:
   1. Install TV app 0.8.0 over 0.7.0. The TV stays paired and plays a film. **Pair again** still works.
   2. Google Cast: pause for a minute, move the seek bar, then press Play on the Mac. Pause again, and press Play on the
