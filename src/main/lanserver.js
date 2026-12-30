@@ -2668,6 +2668,7 @@ module.exports = function createLanServer(opts) {
     res.writeHead(200, { 'Content-Type': MKV_MIME, 'Accept-Ranges': 'none', 'Cache-Control': 'no-cache', 'Connection': 'close' });
     let produced = false, triedSw = false;
     let errTail = '';   // last stderr of the CURRENT launch; onEnd is declared out here and needs it
+    e.sentAt = 0; res.takenAt = Date.now(); res.on('drain', () => { res.takenAt = Date.now(); }); // when the TV last took what was waiting (castQuietMs)
     const onEnd = (ff, code) => {
       if (ff !== mkvProc) return;
       mkvProc = null;
@@ -2689,7 +2690,7 @@ module.exports = function createLanServer(opts) {
       // crashed or was killed mid-film made the TV report IDLE/FINISHED — playback "ending" early
       // with the resume marker cleared. Only end cleanly on a genuine exit 0; otherwise destroy the
       // socket so the receiver sees a truncated stream and can surface/retry it as an error.
-      if (code === 0) { try { res.end(); } catch (x) {} }
+      if (code === 0) { e.sentAt = Date.now(); try { res.end(); } catch (x) {} }
       else { try { res.destroy(); } catch (x) {} }
       if (mkvRes === res) mkvRes = null;
     };
@@ -3934,6 +3935,14 @@ module.exports = function createLanServer(opts) {
     // the URL on its own — and re-casting on top of a stream that is already flowing tears down a
     // working one and costs the viewer a visible bounce.
     hasLiveCastStream: () => !!(mkvProc && mkvRes),
+    // Film is waiting for the TV: how long ago did it last take any? 0 when none waits, as on a slow torrent.
+    // The system holds a few MB for the TV, so on a slow link seconds pass between takes (cast-stuck.js).
+    // And once all of it is sent (a short film, or the end of a long one), how long ago that was: a TV that
+    // buffers then has everything it could wait for.
+    castQuietMs: () => {
+      if (mkvProc && mkvRes) return mkvRes.writableNeedDrain ? Date.now() - mkvRes.takenAt : 0;
+      return !mkvProc && mkvEntry && mkvEntry.sentAt ? Date.now() - mkvEntry.sentAt : 0;
+    },
     serverPort: () => (server && server.listening ? port : null), // diagnostics: where receivers are pointed
     // The receiver control channel attaches to this server's `upgrade` event; see onServer above.
     onServer,

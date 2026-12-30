@@ -180,7 +180,7 @@ module.exports = function createCast({ platform = process.platform } = {}) {
     emitDevices();
     const gen = discoveryGeneration;
     openMdns();
-    sweep();
+    sweep(true);
     // fast lane: ask LG TVs to identify themselves (on Windows, by every LAN adapter: see lgSsdpProbe)
     const adapters = windows ? lanAddresses() : [];
     if (adapters.length) adapters.forEach((adapter) => lgSsdpProbe(adapter)); else lgSsdpProbe();
@@ -189,7 +189,7 @@ module.exports = function createCast({ platform = process.platform } = {}) {
     // interval, so a TV that was merely asleep looked absent for a full minute. Retry once,
     // shortly after the first sweep has had time to time out, but only while nothing is found.
     earlyRetry = setTimeout(() => { if (gen === discoveryGeneration && discovering && !devices.size) sweep(); }, 10000);
-    timer = setInterval(sweep, 60000);
+    timer = setInterval(() => sweep(), 60000);
   }
 
   // Start listening for Chromecasts that announce themselves (mDNS).
@@ -254,7 +254,12 @@ module.exports = function createCast({ platform = process.platform } = {}) {
   let userHosts = [];
   function setManualHosts(csv) { userHosts = parseHosts(csv); }
 
-  function sweep() {
+  // Windows does not say that an address is unused: the connection just never opens. Each one held its place for the
+  // whole 8 s below, and a Chromecast at .67 took 32 s to appear, one at .250 two minutes. So the first look (`quick`)
+  // gives up on a connection that has not OPENED in this long, and asks more addresses at a time. A TV that opens it
+  // and then answers slowly keeps the 8 s, and the later sweeps wait in full, for one that is slow to wake.
+  const QUICK_CONNECT_MS = 2500;
+  function sweep(quick) {
     const gen = discoveryGeneration;
     // Windows: the responders were opened on the adapters of that moment. A PC that has since joined
     // another network (a laptop taken elsewhere, Wi-Fi after Ethernet) gets new ones on the new adapters.
@@ -273,8 +278,8 @@ module.exports = function createCast({ platform = process.platform } = {}) {
     }
     const hosts = [...hostSet];
     let idx = 0;
-    const MAXC = 16;
-    const pump = () => { if (discovering && gen === discoveryGeneration && idx < hosts.length) probeEureka(hosts[idx++], pump); };
+    const MAXC = windows ? 48 : 16, connectMs = windows && quick ? QUICK_CONNECT_MS : 0;
+    const pump = () => { if (discovering && gen === discoveryGeneration && idx < hosts.length) probeEureka(hosts[idx++], pump, false, connectMs); };
     for (let c = 0; c < MAXC && c < hosts.length; c++) pump();
     reapDevices(); // evict TVs that have gone away
   }
@@ -283,10 +288,11 @@ module.exports = function createCast({ platform = process.platform } = {}) {
   // after a few probes in quick succession and needs a rest before it responds again. Re-probing
   // a known host is only a liveness refresh, so it can safely wait.
   const lastProbe = new Map();
-  function probeEureka(host, done, force) {
+  function probeEureka(host, done, force, connectMs) {
     const gen = discoveryGeneration;
     let settled = false;
-    const finish = () => { if (settled) return; settled = true; discoveryRequests.delete(req); if (gen === discoveryGeneration && discovering) done(); };
+    let opening = null;
+    const finish = () => { if (settled) return; settled = true; clearTimeout(opening); discoveryRequests.delete(req); if (gen === discoveryGeneration && discovering) done(); };
     const now = Date.now();
     if (!force && devices.has(host) && now - (lastProbe.get(host) || 0) < 20000) return done();
     lastProbe.set(host, now);
@@ -317,7 +323,13 @@ module.exports = function createCast({ platform = process.platform } = {}) {
     });
     discoveryRequests.add(req);
     req.on('error', error => { if (gen === discoveryGeneration && discovering) health.error(error); finish(); });
-    req.on('timeout', () => { if (gen === discoveryGeneration && discovering) health.error({ code: 'ETIMEDOUT' }); req.destroy(); finish(); });
+    const giveUp = () => { if (gen === discoveryGeneration && discovering) health.error({ code: 'ETIMEDOUT' }); req.destroy(); finish(); };
+    req.on('timeout', giveUp);
+    if (connectMs) req.on('socket', (s) => {
+      if (!s.connecting) return;
+      opening = setTimeout(giveUp, connectMs);
+      s.once('connect', () => clearTimeout(opening));
+    });
   }
 
   function stopDiscovery() {
@@ -682,6 +694,7 @@ module.exports = function createCast({ platform = process.platform } = {}) {
 
   return {
     on: (e, fn) => ev.on(e, fn),
+    refresh: () => { if (player) pollStatus(player); }, // ask the TV now, not at the next poll
     startDiscovery, load, play, pause, seek, stop, setVolume, teardown, setManualHosts,
     tracks, setTrack, connectedHost: () => connectedHost,
     capsFor: (host) => { const d = devices.get(host); return d ? d.caps : null; },
