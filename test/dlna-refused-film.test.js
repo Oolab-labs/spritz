@@ -14,15 +14,20 @@ async function sent() {
   return { m, says, words };
 }
 
-test('a film the TV opens and gives up on: says the TV cannot play it, and has the film here at its place', async () => {
+// The TV's answer is the same whether it refused the film or somebody pressed Stop on its remote before the film had
+// started: TRANSITIONING, then STOPPED. So the words say what is known (it did not start) and offer the way out for a
+// TV that cannot play it, without telling a viewer who pressed Stop that their TV is at fault.
+test('a film the TV opens and gives up on: says it did not start, what to try if the TV cannot play it, and has the film here at its place', async () => {
   const { m, says, words } = await sent(); await says('TRANSITIONING'); await says('STOPPED');
-  assert.equal(m.main('castEngine'), 'mpv'); assert.match(words(), /can’t play this film/);
+  assert.equal(m.main('castEngine'), 'mpv');
+  assert.match(words(), /The TV didn’t start this film\. If it can’t play it, try another way of casting, such as Google Cast\./);
+  assert.doesNotMatch(words(), /This TV can’t play this film/, 'not known: Stop on the TV before the film starts looks the same');
   assert.equal(m.film.file, '/Film.mkv'); assert.ok(Math.abs(m.film.at - 60) < 5, 'at ' + m.film.at);
   m.end();
 });
 
 test('a film that played and was stopped on the TV is still just stopped', async () => {
   const { m, says, words } = await sent(); await says('PLAYING', 65); await says('STOPPED');
-  assert.equal(m.main('castEngine'), 'mpv'); assert.doesNotMatch(words(), /can’t play this film/);
+  assert.equal(m.main('castEngine'), 'mpv'); assert.doesNotMatch(words(), /didn’t start|can’t play/);
   m.end();
 });
