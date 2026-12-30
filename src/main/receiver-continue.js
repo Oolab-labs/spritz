@@ -13,6 +13,11 @@ const MAX_SHOWN = 8;
 const WAIT_MS = 5000; // for one title: a last resort, its own checks are shorter
 const SLOW_MS = 1000; // a disk that took this long over one title is not asked about the others
 const LISTS_MAX = 256 * 1024; // the episode lists of one offer together; a title past that has no Episodes button
+// How long the list waits for the first film's picture. It used to wait until the picture was made: a quarter of a
+// second for most films, over a second for a 4K one, up to 8 s on a slow disk, and a TV that had just stopped a film
+// said "Ready to play" before the list came. This is long enough for a picture that is already made to go inside the
+// list, where a TV app from before `lastframe` looks for it. See test/tv-list-does-not-wait-for-picture.test.js.
+const PICTURE_WAIT_MS = 300;
 
 // The disk a film is on. Every check of one that hangs holds one of the few threads all file reads share, the ones that
 // feed the TV included.
@@ -23,11 +28,12 @@ const diskOf = (key) => require('./local-path').diskOf(split(key).src);
 // over(key): that film is known to be finished. gone(entry) -> its name when it has left this Mac, else null.
 // newest(choice): told the first title of every offer.
 // awake(entry): resolves once that film's disk answers. again(receiverId): make it a new offer.
-function create({ store, choose, episodes, picture, over, gone, newest = () => {}, awake = () => new Promise(() => {}), again = () => {}, waitMs = WAIT_MS, slowMs = SLOW_MS }) {
+function create({ store, choose, episodes, picture, over, gone, newest = () => {}, awake = () => new Promise(() => {}), again = () => {}, waitMs = WAIT_MS, slowMs = SLOW_MS, pictureWaitMs = PICTURE_WAIT_MS }) {
   const offers = new Map(); // receiverId -> what it was offered last: [{ id, entry, choice, episodes }]
   const asked = new Map(); // receiverId -> how often an offer was asked for
   const waking = new Map(); // disk -> until it answers: one check at a time, for the reason above
   const second = new Set(); // TVs whose next offer is the one made because a disk woke up
+  const owed = new WeakSet(); // offers whose first title's picture was not ready in time: it follows, as the others' do
 
   const idOf = (receiverId, entry) => crypto.createHash('sha256').update(receiverId + '\n' + titleOf(entry)).digest('hex').slice(0, 16);
 
@@ -68,25 +74,35 @@ function create({ store, choose, episodes, picture, over, gone, newest = () => {
 
   const pictureOf = async (t) => { try { return t.choice.still ? await picture(t.choice.still) : null; } catch (e) { return null; } };
 
-  // What to send this TV (protocol `lastwatched`): the first title with its picture, the others after it; null for none.
+  // The first title's picture if it comes within the wait; undefined when it is still being made.
+  function soon(t) {
+    let timer = null;
+    const waited = new Promise((r) => { timer = setTimeout(r, pictureWaitMs, undefined); });
+    return Promise.race([pictureOf(t), waited]).finally(() => clearTimeout(timer));
+  }
+
+  // What to send this TV (protocol `lastwatched`): the first title with its picture if that is ready, the others after it;
+  // null for none.
   // all: false for the last title only. undefined: a newer offer was asked for meanwhile, and that one is sent.
   async function offer(receiverId, all) {
     const turn = (asked.get(receiverId) || 0) + 1, last = second.delete(receiverId);
     asked.set(receiverId, turn);
     const played = store.list(receiverId), { titles, stuck } = await titlesFor(receiverId, all ? played : played.slice(0, 1));
     if (titles.length) newest(titles[0].choice);
-    const frame = titles.length ? await pictureOf(titles[0]) : null;
+    const frame = titles.length ? await soon(titles[0]) : null;
     if (asked.get(receiverId) !== turn) return undefined;
     offers.set(receiverId, titles);
+    if (frame === undefined) owed.add(titles);
     if (stuck.size && !last) whenAwake(receiverId, turn, stuck);
     const line = (t) => Object.assign({ id: t.id }, t.choice.offer, t.episodes ? { episodes: t.episodes.list } : {});
     return titles.length ? Object.assign(line(titles[0]), frame ? { frame } : {}, titles.length > 1 ? { more: titles.slice(1).map(line) } : {}) : null;
   }
 
-  // The other titles' pictures, one at a time once the offer has gone: send(id, frame), false when the TV can't take it.
+  // The pictures that did not go with the offer, one at a time once it has gone: the first title's if it was not ready
+  // (the maker hands back the one it is already making), then the others'. send(id, frame), false when the TV can't take it.
   async function pictures(receiverId, send) {
     const titles = offers.get(receiverId) || [];
-    for (const t of titles.slice(1)) {
+    for (const t of owed.has(titles) ? titles : titles.slice(1)) {
       const frame = await pictureOf(t);
       if (offers.get(receiverId) !== titles || (frame && !send(t.id, frame))) return;
     }
