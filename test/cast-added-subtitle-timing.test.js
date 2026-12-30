@@ -43,7 +43,7 @@ function subtitleFile(dir) {
 }
 
 // What the TV is given for an added subtitle file when the stream starts at `origin` seconds of the film.
-function servedSubtitle(origin) {
+function servedSubtitle(origin, subDelay = 0) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-castsub-'));
   const srt = subtitleFile(work);
   const req = new EventEmitter(); req.destroyed = false;
@@ -51,14 +51,14 @@ function servedSubtitle(origin) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('the subtitle was never served')), 20000);
     const ctx = {
-      mkvEntry: { token: 't', subs: [{ name: 'x0', kind: 'external', ref: srt }], subCache: {}, input: '/film.mkv', startSec: origin, origin, originAt: origin, subDelay: 0 },
+      mkvEntry: { token: 't', subs: [{ name: 'x0', kind: 'external', ref: srt }], subCache: {}, input: '/film.mkv', startSec: origin, origin, originAt: origin, subDelay },
       mkvSubProcs: [], path, remuxRoot: work, newToken: () => 'served', clog() {}, Date, fs, process,
       safeStat: (f) => { try { return fs.statSync(f); } catch (e) { return null; } },
       subInput, subSeekArgs: lan.subSeekArgs, trimToCompleteCues, coverageEnd, FFMPEG, SUB_BUDGET_MS: 15000, SUB_GRACE_MS: 1000,
       spawn, setTimeout, clearTimeout,
       serveFile: (_q, _r, f) => { clearTimeout(timer); const text = fs.readFileSync(f, 'utf8'); fs.rmSync(work, { recursive: true, force: true }); resolve(text); },
     };
-    try { ctx.rebaseVtt = require('../src/main/vtt-rebase').rebaseVtt; } catch (e) { /* before the fix there is no such file */ }
+    Object.assign(ctx, require('../src/main/vtt-rebase')); // rebaseVtt, moveVtt
     vm.createContext(ctx);
     vm.runInContext(slice('function shiftVtt(', '\n}\n') + '\n}\nthis.shiftVtt = shiftVtt;', ctx);
     vm.runInContext(slice('  function subIsPartial(', '  function serveMkvStream('), ctx);
@@ -88,4 +88,17 @@ test('over Google Cast, an added subtitle file is left as it is when the stream 
   const list = cues(await servedSubtitle(0));
   assert.equal(list.length, 79);
   assert.deepEqual([list[0].start, list[0].text], [3, 'LINE 0:03']);
+});
+
+// The subtitle sync nudge in the Mac's Subtitles menu during a Google Cast (0.5 s earlier or later) moved nothing in the
+// first hour of a stream. It looked for times written with hours, and ffmpeg writes them without until the first hour
+// is over ("00:03.000", then "01:00:03.000"). The nudge loads the stream again, so the film stuttered and the lines
+// stayed where they were.
+test('over Google Cast, the subtitle sync nudge moves lines in the first hour too', { skip: SKIP, timeout: 30000 }, async () => {
+  const at = (list, text) => list.find((c) => c.text === text).start;
+  assert.equal(at(cues(await servedSubtitle(0, 0.5)), 'LINE 0:03'), 3.5, 'half a second later');
+  assert.equal(at(cues(await servedSubtitle(0, -0.5)), 'LINE 0:03'), 2.5, 'half a second earlier');
+  assert.equal(at(cues(await servedSubtitle(100, 0.5)), 'LINE 1:42'), 2.5, 'and on a stream that starts partway through');
+  const early = cues(await servedSubtitle(0, -3.5));
+  assert.deepEqual([early[0].start, early[0].end, early[0].text], [0, 1, 'LINE 0:03'], 'a line moved before the start begins at zero, with what is left of it');
 });

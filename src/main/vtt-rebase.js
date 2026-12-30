@@ -16,9 +16,11 @@ const toMs = (s) => { const [whole, ms] = s.split('.'); return whole.split(':').
 const p = (n, w) => String(n).padStart(w, '0');
 const fromMs = (ms) => p(Math.floor(ms / 3600000), 2) + ':' + p(Math.floor(ms / 60000) % 60, 2) + ':' + p(Math.floor(ms / 1000) % 60, 2) + '.' + p(ms % 1000, 3);
 
-function rebaseVtt(text, originSec) {
-  const shift = Math.round(Number(originSec) * 1000);
-  if (!(shift > 0)) return String(text);
+// The lines of WebVTT text moved by `deltaSec` (later when positive). A line that would end at or before zero is left out,
+// and one that would start before zero starts at zero and keeps what is left of its time.
+function moveVtt(text, deltaSec) {
+  const shift = Math.round(Number(deltaSec) * 1000);
+  if (!Number.isFinite(shift) || shift === 0) return String(text);
   const kept = [];
   // Blocks are separated by blank lines; a block with a timing line is a cue, anything else (the header, notes, styles) stays.
   for (const block of String(text).replace(/\r\n?/g, '\n').replace(/\n+$/, '').split(/\n{2,}/)) {
@@ -26,12 +28,17 @@ function rebaseVtt(text, originSec) {
     const at = lines.findIndex((l) => TIMING.test(l));
     if (at < 0) { if (block.trim() !== '') kept.push(block); continue; }
     const m = TIMING.exec(lines[at]);
-    const end = toMs(m[2]) - shift;
+    const end = toMs(m[2]) + shift;
     if (end <= 0) continue;
-    lines[at] = fromMs(Math.max(0, toMs(m[1]) - shift)) + ' --> ' + fromMs(end) + m[3];
+    lines[at] = fromMs(Math.max(0, toMs(m[1]) + shift)) + ' --> ' + fromMs(end) + m[3];
     kept.push(lines.join('\n'));
   }
   return kept.join('\n\n') + '\n';
 }
 
-module.exports = { rebaseVtt };
+// Onto a stream whose zero is `originSec` of the film: every line that much earlier.
+function rebaseVtt(text, originSec) {
+  return Number(originSec) > 0 ? moveVtt(text, -Number(originSec)) : String(text);
+}
+
+module.exports = { rebaseVtt, moveVtt };
