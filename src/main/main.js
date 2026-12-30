@@ -615,7 +615,13 @@ if (!gotLock) {
     mainWindow.on('unmaximize', () => windowMaximized(false));
 
     mainWindow.on('closed', () => {
+      // Each step is named in the log before it runs. On Windows the installed app has stayed alive for more than 10 s
+      // after its window closed, where half a second is usual (CI, 2026-12-30, twice; the last line was the receiver
+      // service stopping), and nothing said which step it was in.
+      const closing = (what) => { try { console.log('[spritz] ' + new Date().toISOString() + ' closing: ' + what); } catch (e) {} };
+      closing('the player');
       try { if (mpvAddon && mpvAddon.detach) mpvAddon.detach(); } catch (e) {}
+      closing('the torrent');
       // cancel, not teardown: on macOS the app outlives its window and the Dock re-creates it, but this
       // one torrent instance is never rebuilt. teardown() disposes it for good, so every magnet opened in
       // the reopened window sat on 'connecting…' forever with no error. before-quit still tears it down.
@@ -624,11 +630,16 @@ if (!gotLock) {
       // stopped instance was what startReceivers() returned for the rest of the run, and nothing started
       // it again: after a Dock reopen there was no control channel or beacon, and the TV app could not
       // reconnect until Spritz was quit. 'activate' starts it again with the new window.
+      closing('the receiver service');
       try { if (receivers) receivers.stop(); } catch (e) {}
       receivers = null;
+      closing('the film server');
       try { lan.teardown(); } catch (e) {}
+      closing('Google Cast');
       try { cast.teardown(); } catch (e) {}
+      closing('DLNA');
       try { dlna.teardown(); } catch (e) {}
+      closing('done');
       // The renderer's stop() is the only power:unblock, and closing the window mid-film never reaches it. The app
       // stays alive windowless, so the prevent-display-sleep assertion was held until quit and the display never slept.
       if (psbId >= 0) { try { powerSaveBlocker.stop(psbId); } catch (e) {} psbId = -1; }
@@ -2450,15 +2461,24 @@ if (!gotLock) {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) { createMainWindow(); startReceivers(); } });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
   // The window's last save (flushProgress on beforeunload) arrives after before-quit has flushed; write it.
-  app.on('will-quit', () => { try { history.flush(); } catch (e) {} });
+  app.on('will-quit', () => { try { history.flush(); } catch (e) {} try { console.log('[spritz] ' + new Date().toISOString() + ' quitting: leaving'); } catch (e) {} });
   app.on('before-quit', () => {
+    // Named step by step, as when the window closes (see there): the program has outlived its window on Windows.
+    const quitting = (what) => { try { console.log('[spritz] ' + new Date().toISOString() + ' quitting: ' + what); } catch (e) {} };
+    quitting('history');
     invalidateLoad();
     try { history.flush(); } catch (e) {}
+    quitting('the player');
     try { if (mpvAddon && mpvAddon.detach) mpvAddon.detach(); } catch (e) {}
+    quitting('the torrent');
     try { torrent.teardown(); } catch (e) {}
-      try { lan.teardown(); } catch (e) {}
-      try { cast.teardown(); } catch (e) {}
-      try { dlna.teardown(); } catch (e) {}
+    quitting('the film server');
+    try { lan.teardown(); } catch (e) {}
+    quitting('Google Cast');
+    try { cast.teardown(); } catch (e) {}
+    quitting('DLNA');
+    try { dlna.teardown(); } catch (e) {}
+    quitting('done');
   });
 
   // Tear down any active cast when the source changes — otherwise the TV keeps playing the OLD
