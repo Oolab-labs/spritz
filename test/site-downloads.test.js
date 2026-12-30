@@ -32,3 +32,42 @@ test('a download starts by itself only where there is an app for the system', ()
   assert.strictEqual(on('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)'), null);
   assert.strictEqual(on('Mozilla/5.0 (X11; Linux x86_64)'), null);
 });
+
+// Under the download are the steps for getting it open. They were the Mac's only, so a Windows visitor would have been
+// handed an installer and told to drag it to Applications.
+test('the steps under the download are the ones for the visitor\'s system', () => {
+  const { stepsShown } = require('../site/assets/releases.js');
+  const both = { mac: newest([rc21, beta], 'mac'), windows: newest([rc21, beta], 'windows') };
+  const macOnly = { mac: both.mac, windows: null };
+  assert.deepStrictEqual(stepsShown('windows', both), { mac: false, windows: true });
+  assert.deepStrictEqual(stepsShown('mac', both), { mac: true, windows: false });
+  assert.deepStrictEqual(stepsShown(null, both), { mac: true, windows: true }, 'a phone or Linux: someone reading ahead for either');
+  assert.deepStrictEqual(stepsShown('windows', macOnly), { mac: true, windows: false }, 'no Windows file: nothing about a PC');
+  assert.deepStrictEqual(stepsShown(null, macOnly), { mac: true, windows: false });
+});
+
+test('the download page carries both sets of steps, the Windows ones hidden until a Windows file is found', () => {
+  const fs = require('fs'), path = require('path');
+  const page = fs.readFileSync(path.join(__dirname, '..', 'site', 'download', 'index.html'), 'utf8');
+  const script = fs.readFileSync(path.join(__dirname, '..', 'site', 'assets', 'download.js'), 'utf8');
+  const tag = (id) => (page.match(new RegExp('<section[^>]*id="' + id + '"[^>]*>')) || [''])[0];
+  assert.ok(tag('steps-mac'), 'the Mac steps');
+  assert.doesNotMatch(tag('steps-mac'), /hidden/);
+  assert.match(tag('steps-windows'), /hidden/, 'as served, before any release is read');
+  const windows = page.slice(page.indexOf('id="steps-windows"'));
+  // The words Windows itself shows, which are also the README's (test/release-docs-pairing.test.js).
+  for (const said of ['Windows protected your PC', 'More info', 'Run anyway', 'private networks']) assert.ok(windows.includes(said), said);
+  assert.match(script, /stepsShown\(/, 'the page asks which steps to show');
+});
+
+test('the home page has Windows words for what its top says about the Mac, and they are put in only for a Windows visitor', () => {
+  const fs = require('fs'), path = require('path');
+  const page = fs.readFileSync(path.join(__dirname, '..', 'site', 'index.html'), 'utf8');
+  const script = fs.readFileSync(path.join(__dirname, '..', 'site', 'assets', 'site.js'), 'utf8');
+  const top = page.slice(page.indexOf('class="wrap intro"'), page.indexOf('class="wrap shot"'));
+  const windowsWords = [...top.matchAll(/data-windows="([^"]*)"/g)].map((m) => m[1]);
+  assert.strictEqual(windowsWords.length, 5, 'system, chip, headline, what it does, what it needs');
+  for (const words of windowsWords) assert.doesNotMatch(words, /\bMac\b|macOS|Apple/, words);
+  assert.match(script, /if \(onWindows\) \{[^}]*\[data-windows\]/, 'only when the visitor is on Windows and there is a Windows file');
+  assert.match(page, /<span id="install-windows" hidden>/, 'the Install section points a Windows visitor at the steps, once there is a file');
+});
