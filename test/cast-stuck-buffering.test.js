@@ -19,10 +19,26 @@ function watch() {
 
 test('stuck on BUFFERING after playing: a nudge, and then the film again', () => {
   const at = watch();
-  at(0, 'PLAYING', 0.2);
-  assert.deepEqual([1, 4, 7].map((s) => at(s, 'BUFFERING', 0.4)), [null, null, 'nudge']);
-  at(7.5, 'PAUSED', 0.4);
-  assert.deepEqual([8, 11, 14].map((s) => at(s, 'BUFFERING', 0.4)), [null, null, 'resend']);
+  at(0, 'PLAYING', 60);
+  assert.deepEqual([1, 4, 7].map((s) => at(s, 'BUFFERING', 60.2)), [null, null, 'nudge']);
+  at(7.5, 'PAUSED', 60.2);
+  assert.deepEqual([8, 11, 14].map((s) => at(s, 'BUFFERING', 60.2)), [null, null, 'resend']);
+});
+
+test('stuck in the first seconds of a stream: helped at once, and twice before the film is sent again', () => {
+  const at = watch(); at(0, 'PLAYING', 0.2);
+  assert.deepEqual([1, 2.6].map((s) => at(s, 'BUFFERING', 0.3)), [null, 'nudge']); at(3, 'PAUSED', 0.3);
+  assert.deepEqual([4, 5.6].map((s) => at(s, 'BUFFERING', 0.4)), [null, 'nudge']); at(6, 'PAUSED', 0.4);
+  assert.deepEqual([7, 9, 13.1].map((s) => at(s, 'BUFFERING', 0.4)), [null, null, 'resend']);
+});
+
+// On the real TV the first BUFFERING came while it was still taking film, and the count began a report or two late.
+test('at the start the wait counts from the first BUFFERING, and help waits until the TV has stopped taking film', () => {
+  const at = watch(); at(0, 'PLAYING', 0);
+  assert.equal(at(1, 'BUFFERING', 0.6, 0), null); assert.equal(at(1.8, 'BUFFERING', 0.6, 300), null);
+  assert.equal(at(2.6, 'BUFFERING', 0.6, 1100), 'nudge');
+  const slow = watch(); slow(0, 'PLAYING', 0);
+  for (let s = 1; s < 60; s++) assert.equal(slow(s, 'BUFFERING', 0.6, 0), null, 'it is waiting for us');
 });
 
 test('a TV with nothing to read yet is waiting for us, however long', () => {
@@ -43,9 +59,9 @@ test('a film still being opened, one that plays and one that is paused are left 
 });
 
 test('a TV that only twitches after the nudge gets the film again; one that played on starts afresh', () => {
-  for (const [to, want] of [[1.4, 'resend'], [300, 'nudge']]) {
+  for (const [to, want] of [[61.4, 'resend'], [300, 'nudge']]) {
     const at = watch();
-    at(0, 'PLAYING', 0.2); at(1, 'BUFFERING', 0.2); assert.equal(at(6, 'BUFFERING', 0.2), 'nudge');
+    at(0, 'PLAYING', 60); at(1, 'BUFFERING', 60); assert.equal(at(6, 'BUFFERING', 60), 'nudge');
     at(7, 'PLAYING', to); at(8, 'BUFFERING', to);
     assert.equal(at(15, 'BUFFERING', to), want);
   }
@@ -66,6 +82,14 @@ test('the app pauses and plays a stuck TV, and sends the film again from the sam
   const m = await stuck();
   await m.says('BUFFERING', 7); assert.deepEqual(m.tv.told, ['pause', 'play']);
   await m.says('BUFFERING', 8); assert.deepEqual(m.tv.told, ['pause', 'play', 'load 2400']);
+  m.end();
+});
+
+test('the app asks a TV that stalls at the start again, without waiting for the next poll', async () => {
+  const m = await stuck(); let asked = 0; m.main('cast').refresh = () => { asked++; };
+  m.tv.emit('status', { playerState: 'PLAYING', currentTime: 0.2 }); m.tv.emit('status', { playerState: 'BUFFERING', currentTime: 0.3 });
+  await m.pass(1700); assert.equal(asked, 1);
+  m.tv.emit('status', { playerState: 'BUFFERING', currentTime: 0.3 }); assert.deepEqual(m.tv.told, ['pause']);
   m.end();
 });
 

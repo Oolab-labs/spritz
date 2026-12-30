@@ -694,6 +694,7 @@ module.exports = function createCast({ platform = process.platform } = {}) {
 
   return {
     on: (e, fn) => ev.on(e, fn),
+    refresh: () => { if (player) pollStatus(player); }, // ask the TV now, not at the next poll
     startDiscovery, load, play, pause, seek, stop, setVolume, teardown, setManualHosts,
     tracks, setTrack, connectedHost: () => connectedHost,
     capsFor: (host) => { const d = devices.get(host); return d ? d.caps : null; },

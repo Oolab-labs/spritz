@@ -2888,8 +2888,9 @@ if (!gotLock) {
 
   // The TV said BUFFERING and stays there, with film waiting for it: see cast-stuck.js. A Pause and a Play first,
   // and then the film again from the same place. Heard after the handler above has taken the same status.
-  const castStuck = require('./cast-stuck').castStuckWatch({ now: () => Date.now() });
-  let stuckFilm = null, stuckSent = 0;
+  const { castStuckWatch, START_SEC, START_ASK_MS } = require('./cast-stuck');
+  const castStuck = castStuckWatch({ now: () => Date.now() });
+  let stuckFilm = null, stuckSent = 0, stuckAsk = null;
   cast.on('status', (s) => {
     if (!s || !s.playerState) return;
     const film = castMkv;
@@ -2899,6 +2900,10 @@ if (!gotLock) {
     if (s.playerState === 'PAUSED' && film.nudgeUntil > Date.now()) film.paused = false;
     if (film.paused || film.waiting) return castStuck.reset();
     const todo = castStuck.note({ state: s.playerState, cur: s.currentTime, quietMs: s.playerState === 'BUFFERING' ? lan.castQuietMs() : 0 });
+    // The next poll can be 3 s away, which is most of the wait at the start of a film.
+    if (!todo && !stuckAsk && s.playerState === 'BUFFERING' && s.currentTime < START_SEC) {
+      stuckAsk = setTimeout(() => { stuckAsk = null; if (castMkv === film && castEngine === 'chromecast') cast.refresh(); }, START_ASK_MS);
+    }
     if (todo === 'resend') return recoverCast('the TV stays on buffering', true);
     if (todo !== 'nudge') return;
     castLog('the TV stays on buffering with film waiting for it: pausing and playing');
