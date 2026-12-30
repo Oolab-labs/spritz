@@ -27,6 +27,8 @@ const PATH = '/receiver';
 // dead socket and believes a film is still playing on it.
 const IDLE_TIMEOUT_MS = 30000;
 const PING_INTERVAL_MS = 10000;
+// How often a TV that has proved itself is told the Mac is still here (protocol `alive`). The TV allows three to go missing.
+const ALIVE_MS = 5000;
 const MAX_CONNECTIONS = 16;
 const MAX_QUEUED_BYTES = 1024 * 1024;
 
@@ -42,7 +44,7 @@ const MAX_FRESH_CODES = 2;
 // which is what a human reading a log needs to see rather than an undifferentiated failure.
 const STATE = { UNAUTHENTICATED: 'UNAUTHENTICATED', PAIRING: 'PAIRING', AUTHENTICATED: 'AUTHENTICATED', REVOKED: 'REVOKED' };
 
-function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConnections = MAX_CONNECTIONS, maxQueuedBytes = MAX_QUEUED_BYTES } = {}) {
+function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConnections = MAX_CONNECTIONS, maxQueuedBytes = MAX_QUEUED_BYTES, aliveMs = ALIVE_MS } = {}) {
   // The caller owns persistence, exactly as device-memory.js does. The hub mutates the registry
   // object and calls back when something durable changed; it never touches a disk itself.
   const reg = registry || R.emptyRegistry();
@@ -86,7 +88,7 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
     if (!c) return;
     c.dead = true;
     c.buf = Buffer.alloc(0); c.st = null; // release retained frame/fragment storage at retirement
-    clearInterval(c.timer);
+    clearInterval(c.timer); clearInterval(c.beat);
     conns.delete(sessionId);
     // A dead socket's pairing code must die with it, or a code could be redeemed for a connection
     // that is no longer there.
@@ -130,7 +132,7 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
     // The nonce is minted per CONNECTION and never reused. It is what makes a proof captured from an
     // earlier socket useless on this one.
     const conn = { socket, sessionId, receiver: null, dead: false, buf: Buffer.alloc(0), st: null,
-      lastSeen: Date.now(), timer: null, state: STATE.UNAUTHENTICATED, nonce: R.newNonce(), receiverId: null, freshCodes: 0 };
+      lastSeen: Date.now(), timer: null, beat: null, state: STATE.UNAUTHENTICATED, nonce: R.newNonce(), receiverId: null, freshCodes: 0 };
     conns.set(sessionId, conn);
     log('receiver: session ' + sessionId + ' connected from ' + (socket.remoteAddress || '?'));
 
@@ -139,6 +141,9 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
       if (Date.now() - conn.lastSeen > IDLE_TIMEOUT_MS) return drop(sessionId, 'idle timeout');
       writeFrame(conn, wsf.encodePing());
     }, PING_INTERVAL_MS);
+    // The pings above are answered by the TV's browser and never reach its page. This is the one the page hears.
+    // send() lets it through only to a TV that has proved itself.
+    conn.beat = setInterval(() => { if (!conn.dead && conn.state === STATE.AUTHENTICATED) send(sessionId, proto.alive(sessionId)); }, aliveMs);
 
     const receive = (chunk) => {
       if (conn.dead) return;
