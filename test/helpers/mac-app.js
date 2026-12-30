@@ -184,6 +184,9 @@ async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks =
       const p = { mediaId: tvs[id].film, epoch: null, state: paused ? 'paused' : 'playing', paused, currentTime, durationSec: LENGTH };
       tvs[id].playback = p; svc.emit('targets', list()); svc.emit('position', { receiverId: id, ...p });
     }),
+    // A TV drops off the network (its connection is gone; what it last said stands), and comes back.
+    drops: then((id) => { tvs[id].offline = true; svc.emit('targets', list()); }),
+    returns: then((id) => { tvs[id].offline = false; svc.emit('targets', list()); }),
     empties: then((id, more) => { tvs[id].playback = { mediaId: null, epoch: null, state: 'idle', currentTime: null }; svc.emit('playback-stopped', { receiverId: id, ...more }); svc.emit('targets', list()); }),
     device: async (name) => { await m.click(m.el('menu-cast').querySelectorAll('li.cast-dev').find((li) => li.textContent.includes(name) && !li.classList.contains('receiver-dev'))); await settle(); await m.tick(200); },
     // Until release(), main waits for the stream it makes for 'cast' or 'dlna', or mpv for the film it opens ('mpv').

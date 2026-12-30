@@ -29,6 +29,10 @@ const IDLE_TIMEOUT_MS = 30000;
 const PING_INTERVAL_MS = 10000;
 // How often a TV that has proved itself is told the Mac is still here (protocol `alive`). The TV allows three to go missing.
 const ALIVE_MS = 5000;
+// The close code a TV gives when it hangs up for that silence (webos-receiver/index.html MAC_SILENT). 4000-4999 are an
+// application's own.
+const CLOSED_FOR_SILENCE = 4001;
+const closedForSilence = (body) => Buffer.isBuffer(body) && body.length >= 2 && body.readUInt16BE(0) === CLOSED_FOR_SILENCE;
 const MAX_CONNECTIONS = 16;
 const MAX_QUEUED_BYTES = 1024 * 1024;
 
@@ -157,7 +161,11 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
         if (conn.dead) return;
         if (f.type === 'ping') { if (!writeFrame(conn, wsf.encodePong(f.body))) return; continue; }
         if (f.type === 'pong') continue;                       // liveness only; lastSeen already moved
-        if (f.type === 'close') return drop(sessionId, 'closed by receiver');
+        // A clean close is the TV app being quit, and whoever listens lets go of the film: unless the TV says it hung up
+        // because it heard nothing from this Mac (protocol `alive`). That is an outage seen from the other side, and is
+        // treated as one: the film stays that TV's, as when a line simply drops. Before this, a Mac out of reach for
+        // 20 s came back to a TV still playing with nobody in control. See test/tv-notices-mac-gone.test.js.
+        if (f.type === 'close') return drop(sessionId, closedForSilence(f.body) ? 'receiver heard nothing from this Mac' : 'closed by receiver');
         if (f.type !== 'text') continue;                       // binary is not part of this protocol
         const r = proto.parse(f.text);
         if (!r.ok) { log('receiver: bad message on ' + sessionId + ' — ' + r.why); continue; }
