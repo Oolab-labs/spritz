@@ -36,7 +36,12 @@ function tv(port, token, greeting) {
       socket.write(Buffer.concat([h, mask, masked]));
     };
     let up = false, buf = Buffer.alloc(0), st = null, sid = null;
-    const c = { msgs, drop: () => socket.destroy(), report: (kind, body) => send(proto[kind](sid, body)) };
+    // hangUp(code): a clean close, as a web page's socket.close(code) makes one (a masked close frame, then the end).
+    const hangUp = (code) => {
+      const body = code ? Buffer.from([code >> 8, code & 255]) : Buffer.alloc(0), mask = crypto.randomBytes(4);
+      socket.write(Buffer.concat([Buffer.from([0x88, 0x80 | body.length]), mask, Buffer.from(body.map((b, i) => b ^ mask[i & 3]))]));
+    };
+    const c = { msgs, drop: () => socket.destroy(), hangUp, report: (kind, body) => send(proto[kind](sid, body)) };
     socket.on('data', (chunk) => {
       buf = Buffer.concat([buf, chunk]);
       if (!up) { const i = buf.indexOf('\r\n\r\n'); if (i < 0) return; up = true; buf = buf.subarray(i + 4); }

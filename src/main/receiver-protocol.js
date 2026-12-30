@@ -45,6 +45,7 @@ const COMMANDS = ['hello', 'load', 'play', 'pause', 'seek', 'stop',
   // "Still here" (2026-12-30), every few seconds, with nothing in it. The Mac's WebSocket pings never reach the TV's
   // page, so a Mac that slept or dropped off the network looked connected until the film ran dry and the TV blamed the
   // film. A TV that has heard one takes 15 s of silence as the Mac having gone. An older TV ignores it.
+  // Such a TV closes its line with code 4001, which the Mac takes for an outage and not for the TV app being quit.
   'alive'];
 
 // TV -> Mac. These are OBSERVATIONS. The receiver reports what its own player did; it does not
