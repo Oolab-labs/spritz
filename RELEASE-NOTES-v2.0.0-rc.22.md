@@ -56,10 +56,12 @@ Spritz Receiver, install the new TV app, 0.8.0, as well as the new Mac app.**
 
 ### What was tested
 - **In automatic tests**, with pretend TVs: every fix above.
-- **On a real TV** (an LG 55NANO80T6A): TV app 0.8.0 was installed over 0.7.0, stayed paired and played a film. The
-  sound fix for Spritz Receiver was checked with a film that flashes and beeps at the same moment. The sound and
-  subtitle fixes for Google Cast were seen to be needed on that TV, but have not been checked there since.
-  **Nothing else in this release yet.**
+- **On a real TV** (an LG 55NANO80T6A, TV app 0.8.0): the TV app was installed over 0.7.0, stayed paired and played a
+  film. The sound fixes, on Spritz Receiver and on Google Cast, were checked with a film that flashes and beeps at the
+  same moment, and the subtitle fix on Google Cast with lines made to appear at the flashes. On Google Cast a paused
+  film stayed paused for a minute, moving the seek bar while paused kept it paused, and a film with `%` in its name
+  played. **One check failed:** moving the seek bar and pressing an arrow key a third of a second later ended the
+  cast. **Not tried yet:** a 4K film, UTF-16 subtitles, Replay, and DLNA.
 - To check before this goes out, with the app as people will download it:
   1. Install TV app 0.8.0 over 0.7.0. The TV stays paired and plays a film. **Pair again** still works.
   2. Google Cast: pause for a minute, move the seek bar, then press Play on the Mac. Pause again, and press Play on the
