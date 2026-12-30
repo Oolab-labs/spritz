@@ -17,7 +17,7 @@
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
-process.env.TMPDIR = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-torresume-'));
+process.env.TMPDIR = process.env.TEMP = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-torresume-'));
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -91,7 +91,7 @@ test('a late torrent resume on the receiver starts at the keyframe before the po
     assert.ok(/#EXTINF/.test(playlist), 'the announced playlist has no segments');
     // The stream's first picture is the film's picture AT the origin. A copy that landed one keyframe
     // early would start GOP_SEC sooner, and every position and subtitle on the TV would be that wrong.
-    const root = path.join(process.env.TMPDIR, 'spritz', 'hls');
+    const root = path.join(os.tmpdir(), 'spritz', 'hls');
     const first = fs.readdirSync(root, { recursive: true }).filter((f) => f.endsWith('seg00000.m4s'))
       .map((f) => path.dirname(path.join(root, f)))[0];
     assert.ok(first, 'no first segment on disk');
