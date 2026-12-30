@@ -57,10 +57,14 @@ test('extraction whose origin is unchanged still publishes and serves', () => {
   assert.deepEqual(f.served, [VTT]);
 });
 
-test('external subtitle (not cut at the origin) still publishes after an origin change', () => {
+// A subtitle file used to be handed over whole, at film times, so the origin did not matter to it. It is timed from the
+// origin now (test/cast-added-subtitle-timing.test.js), so one converted for the old origin is as stale as a track's.
+test('a subtitle file converted for the old origin is not published after an origin change either', () => {
   const f = fixture('external');
   f.ctx.resolveOrigin(f.ctx.mkvEntry, 200, () => {});
   f.children.ffprobe[0].emit('close', 0);
   f.children.ffmpeg[0].emit('close', 0);
-  assert.equal(f.ctx.mkvEntry.subCache.s, VTT);
+  assert.equal(f.ctx.mkvEntry.subCache.s, undefined, 'stale .vtt was stored under the new origin');
+  assert.ok(f.unlinked.includes(VTT), 'stale .vtt left on disk');
+  assert.deepEqual(f.served, []);
 });

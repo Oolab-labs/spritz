@@ -31,6 +31,7 @@ const { subInput } = require('./subtitle-text');
 // now one pure, unit-tested function and these sites only turn its answer into ffmpeg arguments.
 const { planPlayback } = require('./playback-planner');
 const { trimToCompleteCues, coverageEnd } = require('./vtt-window'); // serving a partially-extracted track
+const { rebaseVtt } = require('./vtt-rebase'); // a subtitle file, timed from where a stream cut from the middle starts
 const { probeWithRetries } = require('./probe-retry');                 // a failed probe means a blind re-encode
 const { resumePosition } = require('./resume-point');                   // where a re-requested stream restarts
 const { canSendOriginal } = require('./send-original');                 // when ffmpeg is not needed at all
@@ -2593,9 +2594,10 @@ module.exports = function createLanServer(opts) {
       if (!mkvEntry || mkvEntry.token !== token) { try { fs.unlinkSync(out); } catch (x) {} return fail(); } // superseded
       // The stream restarted at a new origin while this ran. resolveOrigin dropped the map, but these
       // cues were cut from the old keyframe; publishing them would hand every later fetch of the track
-      // subtitles shifted by the difference. External files are not cut at the origin, so they stand.
+      // subtitles shifted by the difference. A subtitle file is timed from the origin too (below), so
+      // the same goes for it.
       const originNow = Number.isFinite(mkvEntry.origin) ? mkvEntry.origin : Math.max(0, Math.floor((mkvEntry.startSec || 0)));
-      if (sub.kind !== 'external' && originNow !== origin) {
+      if (originNow !== origin) {
         clog('sub extract ' + base + ': cut for origin ' + origin + 's, stream now at ' + originNow + 's — discarded');
         try { fs.unlinkSync(out); } catch (x) {} return fail();
       }
@@ -2624,6 +2626,13 @@ module.exports = function createLanServer(opts) {
         clog('sub extract ' + base + ': serving partial track covering to ' + Math.round(coverageEnd(salvaged)) + 's');
       }
       if (!safeStat(out)) return fail();
+      // A subtitle file was converted whole, every line at its film time, while the stream counts from zero at
+      // its origin: 1:40 into a film the TV showed the lines for 0:00 (LG, Google Cast, 2026-12-30). The film's own
+      // tracks are cut to the origin as ffmpeg reads them (subSeekArgs); ffmpeg cannot do that for a file, so its
+      // times are moved here. See vtt-rebase.js and test/cast-added-subtitle-timing.test.js.
+      if (sub.kind === 'external' && origin > 0) {
+        try { fs.writeFileSync(out, rebaseVtt(fs.readFileSync(out, 'utf8'), origin)); } catch (x) { return fail(); }
+      }
       // A partial track is served to this request but not kept as THE track: it stays in subCache only
       // so the usual cleanup finds it, flagged so the next request for the track extracts again — by
       // then the torrent has more of the film. It used to be cached like a complete one, and every later
