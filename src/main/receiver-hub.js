@@ -25,8 +25,14 @@ const PATH = '/receiver';
 // How long a receiver may say nothing at all before it is assumed gone. A television that has been
 // unplugged does not close its TCP connection politely; without a liveness check the Mac holds a
 // dead socket and believes a film is still playing on it.
-const IDLE_TIMEOUT_MS = 30000;
-const PING_INTERVAL_MS = 10000;
+//
+// 15 s, with a ping every 5 s and a look every second: the same patience the TV has with a silent Mac (ALIVE_MS below
+// and MAC_SILENT_MS in its page). It was 30 s, pinged and looked at every 10 s, so a TV switched off at the wall was
+// noticed after 30 to 40 s, and for that long the window said "Playing on <TV>". Giving up a TV that was only slow
+// costs little: the film is not on this line, the TV reconnects in seconds and its playback is adopted as it is.
+const IDLE_TIMEOUT_MS = 15000;
+const PING_INTERVAL_MS = 5000;
+const LOOK_MS = 1000;
 // How often a TV that has proved itself is told the Mac is still here (protocol `alive`). The TV allows three to go missing.
 const ALIVE_MS = 5000;
 // The close code a TV gives when it hangs up for that silence (webos-receiver/index.html MAC_SILENT). 4000-4999 are an
@@ -48,7 +54,10 @@ const MAX_FRESH_CODES = 2;
 // which is what a human reading a log needs to see rather than an undifferentiated failure.
 const STATE = { UNAUTHENTICATED: 'UNAUTHENTICATED', PAIRING: 'PAIRING', AUTHENTICATED: 'AUTHENTICATED', REVOKED: 'REVOKED' };
 
-function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConnections = MAX_CONNECTIONS, maxQueuedBytes = MAX_QUEUED_BYTES, aliveMs = ALIVE_MS } = {}) {
+function createReceiverHub({ onLog, registry, onRegistryChange, macName, appVersion, tvAppVersion = require('./receiver-version').RECOMMENDED_RECEIVER_VERSION, maxConnections = MAX_CONNECTIONS, maxQueuedBytes = MAX_QUEUED_BYTES, aliveMs = ALIVE_MS } = {}) {
+  // Which Spritz this is and which TV app it was released with: said to a TV that has proved itself, and logged with
+  // the TV's own version, so a report of a fault has both.
+  const versions = { ...(appVersion ? { app: String(appVersion) } : {}), ...(tvAppVersion ? { tvApp: String(tvAppVersion) } : {}) };
   // The caller owns persistence, exactly as device-memory.js does. The hub mutates the registry
   // object and calls back when something durable changed; it never touches a disk itself.
   const reg = registry || R.emptyRegistry();
@@ -140,11 +149,13 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
     conns.set(sessionId, conn);
     log('receiver: session ' + sessionId + ' connected from ' + (socket.remoteAddress || '?'));
 
+    let pinged = Date.now();
     conn.timer = setInterval(() => {
       if (conn.dead) return;
-      if (Date.now() - conn.lastSeen > IDLE_TIMEOUT_MS) return drop(sessionId, 'idle timeout');
-      writeFrame(conn, wsf.encodePing());
-    }, PING_INTERVAL_MS);
+      const t = Date.now();
+      if (t - conn.lastSeen >= IDLE_TIMEOUT_MS) return drop(sessionId, 'idle timeout');
+      if (t - pinged >= PING_INTERVAL_MS) { pinged = t; writeFrame(conn, wsf.encodePing()); }
+    }, LOOK_MS);
     // The pings above are answered by the TV's browser and never reach its page. This is the one the page hears.
     // send() lets it through only to a TV that has proved itself.
     conn.beat = setInterval(() => { if (!conn.dead && conn.state === STATE.AUTHENTICATED) send(sessionId, proto.alive(sessionId)); }, aliveMs);
@@ -239,7 +250,7 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
       return;
     }
     // r.controllerProof answers the television's challenge, so it can tell it reached its own Mac.
-    const ok = proto.authOk(sessionId, { receiverId: r.receiverId, displayName: r.displayName, proof: r.controllerProof, macName: nameOfMac() });
+    const ok = proto.authOk(sessionId, { receiverId: r.receiverId, displayName: r.displayName, proof: r.controllerProof, macName: nameOfMac(), ...versions });
     if (alreadyAuthenticated) {
       send(sessionId, ok);
       return; // acknowledge a duplicate proof without replaying session adoption/load events
@@ -248,7 +259,8 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
     conn.state = STATE.AUTHENTICATED;
     conn.receiverId = r.receiverId;
     saved();
-    log('receiver: ' + R.short(r.receiverId) + ' authenticated');
+    log('receiver: ' + R.short(r.receiverId) + ' authenticated: TV app ' + ((conn.receiver && conn.receiver.version) || 'unknown') +
+      '; Spritz ' + (versions.app || 'unknown') + ', carries TV app ' + (versions.tvApp || 'unknown'));
     send(sessionId, ok);
 
     // A genuine reconnect leaves the previous socket for this television lingering. Dropping it is
@@ -340,7 +352,7 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
     log('receiver: pairing succeeded for ' + R.short(r.receiverId));
     // The credential crosses the wire exactly here, once, immediately after a human approved it.
     send(r.sessionId, proto.pairAccepted(r.sessionId, { receiverId: r.receiverId, token: r.token,
-      displayName: (conn.receiver && conn.receiver.name) || null, macName: nameOfMac() }));
+      displayName: (conn.receiver && conn.receiver.name) || null, macName: nameOfMac(), ...versions }));
     hub.emit('paired', { sessionId: r.sessionId, receiverId: r.receiverId, receiver: conn.receiver });
     replayHello(conn);
     return { ok: true, receiverId: r.receiverId };

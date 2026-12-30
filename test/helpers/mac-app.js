@@ -28,7 +28,7 @@ function pretendMpv(opens, tracks) {
   const end = () => { if (film.file) { say({ type: 'end-file', reason: 2 }); prop('time-pos', null); } Object.assign(film, { file: null, at: 0 }); };
   const pause = (v) => { if (film.paused !== v) { film.paused = v; prop('pause', v); } };
   const seek = (at) => { if (film.file) { film.at = at; prop('time-pos', at); } };
-  return { film, seek, set,
+  return { film, seek, set, size: (w, h) => { prop('dwidth', w); prop('dheight', h); },
     attachTestSurface() {}, startPlayer: () => ({}), detach() {}, mediaStats: () => null, setEventListener: (f) => { say = f; },
     playerStat: () => ({ timePos: film.at, duration: film.file ? LENGTH : 0, paused: film.paused, aid: set.aid === undefined ? '1' : String(set.aid), sid: 'no' }),
     setProperty(name, value) { set[name] = value; if (name === 'pause') soon(() => pause(value)); if (name === 'time-pos') soon(() => seek(value)); },
@@ -57,7 +57,7 @@ function pretendAirplay() {
     play() { air.plays = true; }, pause() { air.plays = false; }, seek(t) { air.at = t; soon(tick); }, stopAirplay: empty, stat: () => ({ cur: air.at }) };
 }
 
-async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks = null, platform = 'darwin', airplay: withAirplay = platform !== 'win32' } = {}) {
+async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks = null, platform = 'darwin', airplay: withAirplay = platform !== 'win32', screen: display = { width: 1920, height: 1080 } } = {}) {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'mac-app-')), timers = [];
   let now = Date.UTC(2026, 0, 1);
   const later = (fn, ms = 0, every = 0) => { const t = { fn, at: now + ms, every, unref: () => t, ref: () => t }; timers.push(t); return t; };
@@ -120,7 +120,7 @@ async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks =
   const area = { x: 0, y: 0, width: 1920, height: 1080 }, past = {}, prefs = {};
   const fake = {
     electron: { BrowserWindow: Win, ipcMain: { on: (n, f) => { on[n] = f; }, handle: (n, f) => { handle[n] = f; } }, Menu: loose({}), shell: loose({}), dialog: loose({}), clipboard: loose({}), powerSaveBlocker: loose({ start: () => 1 }),
-      screen: loose({ getAllDisplays: () => [{ workArea: area, bounds: area }] }), app: loose(Object.assign(new EventEmitter(), { commandLine: loose({}), requestSingleInstanceLock: () => true, getPath: () => data, getVersion: () => '0', isReady: () => true, whenReady: () => Promise.resolve() })) },
+      screen: loose({ getAllDisplays: () => [{ workArea: area, bounds: area }], getDisplayMatching: () => ({ bounds: display, scaleFactor: display.scale || 1 }) }), app: loose(Object.assign(new EventEmitter(), { commandLine: loose({}), requestSingleInstanceLock: () => true, getPath: () => data, getVersion: () => '0', isReady: () => true, whenReady: () => Promise.resolve() })) },
     './torrent': () => loose({ registerProducer: () => null, completeFile: () => null, ensureIndexForCast: (go) => { go(); }, ...torrent }), './lanserver': lanserver, './cast': () => loose(tv), './dlna': () => loose(dl), './receiver-service': (opts) => { serviceLan = opts.lan; service = opts; return svc; },
     './history': () => loose({ get: (k) => past[k] || null, save: (src, pos, dur) => { past[src] = { src, pos, dur }; }, recents: () => [], getPref: (k) => prefs[k] || null, setPref: (k, p) => { prefs[k] = Object.assign({}, prefs[k], p); } }),
     './device-memory-store': () => loose({ keyFor: () => null, profileFor: (_k, c) => c }), './computer-name': { computerName: async () => 'Mac' }, './mpv-log': { createMpvLog: () => ({ handle: () => false }) },
@@ -171,7 +171,7 @@ async function macApp({ file = '/Film.mkv', torrent = {}, audio = null, tracks =
   };
   // A TV needs a second to say whether it takes the film.
   const answer = (t) => async (err) => { await pass(1000); const cb = t.answer; t.answer = null; if (cb) { t.on_ = !err; cb(err || null); } await settle(); };
-  const app = Object.assign(m, { film, mpvSet: mpv.set, air, tv, dl, told, tvs, streams, made, svc, pass, settle, prefs,
+  const app = Object.assign(m, { film, mpvSet: mpv.set, filmSize: mpv.size, air, tv, dl, told, tvs, streams, made, svc, pass, settle, prefs,
     // The remote on a Spritz TV: an audio track picked there, by its place in the film.
     tvAudio: then((id, index) => { service.onSelectTrack(id, { mediaId: tvs[id].film, epoch: null, kind: 'audio', trackId: 'source-audio-' + index }); }),
     main: (what) => ctx.module.exports(what), served, // what the shared server holds, by address

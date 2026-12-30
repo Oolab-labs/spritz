@@ -14,10 +14,12 @@
 - **The unit test suite** runs on a Windows runner on every change that touches the app. It needs neither the addon nor a TV.
 - **The installed app, on a Windows runner.** The same CI job builds the installer, checks its files, installs it, starts Spritz, plays a film, installs over the old copy and uninstalls.
 - **One real PC** (Windows 10 22H2, Intel UHD 620 graphics), by a person: the home screen, playback, the controls, and casting to a TV over **DLNA** worked.
+- **Google Cast from that PC to one Android TV Chromecast**, and DLNA to one Samsung TV, by script (December 2026, short films). Films that have to be sent as a live stream sometimes stick on that Chromecast in the first second; Spritz notices and gets them going again. The Samsung does not play VP9 films over DLNA, and Spritz says so.
 
 ## What nobody has done yet
 
-- **Cast to a real TV from Windows over Google Cast or to Spritz Receiver.** Only DLNA has been tried.
+- **Cast to a real TV from Windows with Spritz Receiver**, or to any other Google Cast device than the one above.
+- Cast a full-length film from Windows, or an HDR film or 5.1 sound, with somebody watching and listening.
 - Try it on Windows 11, on NVIDIA or AMD graphics, on an HDR screen or with more than one monitor.
 - Try magnet links on a PC where another torrent program already has them.
 
