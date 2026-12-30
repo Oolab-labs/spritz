@@ -36,6 +36,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; } /* .button sets its own display */
 body {
   margin: 0; background: var(--bg); color: var(--fg);
   font: 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased;

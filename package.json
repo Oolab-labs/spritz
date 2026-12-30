@@ -194,6 +194,7 @@
     "node-gyp": "^12.4.0"
   },
   "dependencies": {
+    "bittorrent-tracker": "^11.2.3",
     "castv2-client": "^1.2.0",
     "dns-txt": "^2.0.2",
     "multicast-dns": "^7.2.5",

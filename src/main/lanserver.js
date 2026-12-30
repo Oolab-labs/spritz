@@ -1904,7 +1904,12 @@ module.exports = function createLanServer(opts) {
         };
         // A copy cannot start between keyframes, so it seeks just past the origin and lands ON it (see
         // castSeekArgs). An encode starts exactly where it is told, so it is told the origin itself.
-        const originSeekArgs = (mode) => !(timelineOrigin > 0) ? [] : mode === 'copy' ? castSeekArgs(timelineOrigin) : subSeekArgs(timelineOrigin);
+        // -noaccurate_seek with the copy: sound that is converted beside a copied picture is otherwise cut to the
+        // seek point, half a second after the keyframe the picture starts on. The segments record that gap only in
+        // an edit list, which an LG TV does not read: it played the sound half a second early until the next load
+        // (LG, 2026-12-30). Uncut, the converted sound starts at the keyframe, as copied sound always did.
+        // See test/receiver-torrent-resume-sound.test.js.
+        const originSeekArgs = (mode) => !(timelineOrigin > 0) ? [] : mode === 'copy' ? ['-noaccurate_seek', ...castSeekArgs(timelineOrigin)] : subSeekArgs(timelineOrigin);
         const finalizePlaylist = () => {
           if (!finalizeReceiver || !producerExit || hlsToken !== tok) return;
           try {

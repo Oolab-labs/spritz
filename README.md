@@ -2,7 +2,7 @@
 
 **Play almost any video on your Mac, and send it to your TV at the best quality the TV can take.**
 
-[Download](https://github.com/Oolab-labs/spritz/releases) · [Website](https://oolab-labs.github.io/spritz/) · [User guide](./docs/user-guide.md) · [Troubleshooting](./docs/troubleshooting.md)
+**[Download for Mac](https://oolab-labs.github.io/spritz/download/)** · [Website](https://oolab-labs.github.io/spritz/) · [User guide](./docs/user-guide.md) · [Troubleshooting](./docs/troubleshooting.md)
 
 ![A film playing in Spritz](./site/assets/player.webp)
 
@@ -23,8 +23,9 @@
 **You need a Mac with an Apple chip (M1 or newer) and macOS 27 or later.** To check, open the Apple menu → **About This Mac**: the
 chip should start with "Apple M", and macOS should be 27 or higher. Spritz does not run on a Mac with an Intel processor.
 
-**Download:** open the [releases page](https://github.com/Oolab-labs/spritz/releases). Under **Assets** of the newest one, click the
-file that ends in `.dmg`; you do not need the others. Open it, and drag **Spritz** to Applications.
+**Download:** open the [download page](https://oolab-labs.github.io/spritz/download/) on your Mac, and the newest version starts
+downloading. You do not need an account. Open the file, and drag **Spritz** to Applications. (Every version, with checksums, is on
+the [releases page](https://github.com/Oolab-labs/spritz/releases).)
 
 **Opening it the first time.** macOS blocks Spritz, because Apple has not checked it (that takes a paid developer account, which
 this project does not have). To allow it:
