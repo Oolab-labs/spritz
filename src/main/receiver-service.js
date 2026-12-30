@@ -188,7 +188,9 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       const found = hub && sessionFor(receiverId);
       if (!found || offer === undefined) return false;
       const sent = hub.send(found.sessionId, proto.lastwatched(found.sessionId, offer || {}));
-      if (sent && offer && offer.more && typeof lastPictures === 'function' && !holdsFilm(found.s)) {
+      // Any offer with a film in it, not only one with other titles: the first film's picture follows the list when
+      // it was not made in time (receiver-continue.js), and lastPictures knows which are still owed.
+      if (sent && offer && typeof lastPictures === 'function' && !holdsFilm(found.s)) {
         Promise.resolve(lastPictures(receiverId, (id, frame) => hub !== null && !holdsFilm(found.s) && hub.send(found.sessionId, proto.lastframe(found.sessionId, { id, frame })))).catch(() => {});
       }
       return sent;

@@ -57,13 +57,26 @@ test('an older TV app is told that its film is gone before it is offered another
   }, { lastWatched: async () => { offers++; return LIST; } });
 });
 
-test('one title has no other pictures, and an offer that a newer one replaces is not sent', async () => {
+// The list no longer waits for the first film's picture (test/tv-list-does-not-wait-for-picture.test.js), so that picture
+// can follow the list too, and a TV with one film must be asked about as well. It used to be asked only when there
+// were other titles.
+test('one title whose picture was not ready gets it after the list', async () => {
+  await withMac(async ({ connect }) => {
+    const c = await connect(null); await until('the picture', () => of(c, 'lastframe').length === 1);
+    const [m] = of(c, 'lastwatched'); assert.deepEqual([m.id, 'frame' in m, 'more' in m], [ID('a'), false, false]);
+    assert.deepEqual(of(c, 'lastframe').map((x) => [x.id, x.frame]), [[ID('a'), JPEG]]);
+  }, { lastWatched: async () => one(ID('a'), 'A'), lastPictures: async (id, send) => { assert.equal(send(ID('a'), JPEG), true); } });
+});
+
+test('an offer that a newer one replaces is not sent, and "nothing to offer" asks for no pictures', async () => {
   let offer = one(ID('a'), 'A'), asked = 0;
   await withMac(async ({ svc, connect }) => {
     const c = await connect(null); await until('the offer', () => of(c, 'lastwatched').length === 1);
+    await until('asked once, for the one title', () => asked === 1);
     offer = undefined; assert.equal(await svc.announceLast('lg-1'), false); await settle();
-    assert.deepEqual([of(c, 'lastwatched').length, asked], [1, 0], 'silence, not "nothing to offer"');
+    assert.deepEqual([of(c, 'lastwatched').length, asked], [1, 1], 'silence, not "nothing to offer"');
     offer = null; await svc.announceLast('lg-1'); await until('none', () => of(c, 'lastwatched').length === 2); assert.equal('title' in of(c, 'lastwatched')[1], false);
+    await settle(); assert.equal(asked, 1, 'no film, no pictures');
   }, { lastWatched: async () => offer, lastPictures: async () => { asked++; } });
 });
 
