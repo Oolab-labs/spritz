@@ -51,6 +51,12 @@ Spritz Receiver, install the new TV app, 0.8.0, as well as the new Mac app.**
 - **A subtitle file you add shows the right lines on Google Cast.** After *Resume* or a skip it showed lines from
   the wrong part of the film. The *earlier* and *later* items for subtitle timing now work from the start of a film;
   they did nothing in its first hour.
+- **The TV app notices when your Mac has gone.** If the Mac slept or dropped off the network mid-film, the TV said
+  "Can't play" and "Playback error" once the picture ran out, as if the film were bad. It now says within about
+  15 seconds that the Mac has disconnected, and then that Spritz stopped. *(TV app 0.8.0, with the new Mac app)*
+- **The Mac says what is happening while a film is on its way to Spritz Receiver.** It said nothing while the film was
+  prepared, then "Playing on" before the TV had played anything. It now says "Getting … ready", then "Starting on",
+  and "Playing on" only once the TV has the film.
 - **Some torrents found nobody to download from.** Two causes are fixed: the list of other people that some torrents'
   servers send was misread, and on a network that prefers IPv6 the search for people never got started.
 
