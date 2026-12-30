@@ -831,7 +831,8 @@ if (!gotLock) {
     // start. Many webOS firmwares briefly report STOPPED / NO_MEDIA_PRESENT in the second or two right
     // after Play while the item loads — resuming local mpv during that window makes the file play on BOTH
     // the TV and the computer (the double-playback bug). Only resume after a real PLAYING→STOPPED.
-    let sawPlaying = false, dur = 0;
+    // played: the film was really on. A TV that cannot decode it goes from TRANSITIONING straight to STOPPED.
+    let sawPlaying = false, played = false, dur = 0;
     // One round of requests at a time, and a limit on silence. Each SOAP call has a 2.5 s budget, so a
     // 1 s tick with no in-flight guard left ~5 requests open against a slow LG — piling onto the UPnP
     // stack that was already struggling. And a TV switched off or off Wi-Fi only ever answered null,
@@ -851,6 +852,7 @@ if (!gotLock) {
           answered();
           if (!p || castEngine !== 'dlna') return;
           tvCur = p.cur;
+          if (p.cur > 0) played = true;
           if (!startReached(p.cur)) return; // lastAvTime still holds the start position for a hand-back
           lastAvTime = p.cur || lastAvTime;
           dur = p.dur || dur;
@@ -875,6 +877,7 @@ if (!gotLock) {
             send('dlna-event', { type: 'error', message: 'The TV stopped playing (it may have gone to its home screen). Playing here instead.' });
             return;
           }
+          if (s === 'PLAYING' || s === 'PAUSED_PLAYBACK') played = true;
           if (s !== 'STOPPED' && s !== 'NO_MEDIA_PRESENT') sawPlaying = true; // PLAYING / TRANSITIONING / PAUSED_PLAYBACK
           // The TV finished the film: don't reload it on the Mac at its last frame. The renderer moves on to
           // the next episode and sends it to the same TV (dlnaLocation), or goes home.
@@ -886,7 +889,11 @@ if (!gotLock) {
           // that rather than STOPPED when the viewer leaves the player). Before it has played it is the
           // start-up blip above, and in the last seconds it is the end; in between it matched nothing and
           // the Mac sat on "casting" for good (sweep 2026-12-14).
-          else if ((s === 'STOPPED' || s === 'NO_MEDIA_PRESENT') && sawPlaying) { resumeLocalFromDlna(); send('dlna-event', { type: 'stopped' }); }
+          else if ((s === 'STOPPED' || s === 'NO_MEDIA_PRESENT') && sawPlaying) {
+            resumeLocalFromDlna();
+            // Refused, not stopped: a Samsung (2026-12-30) opened every VP9 film and gave up on it, and Spritz said nothing.
+            send('dlna-event', played ? { type: 'stopped' } : { type: 'error', message: 'This TV can’t play this film. Try another way of casting, such as Google Cast.' });
+          }
         });
       } catch (e) { busy = false; }
     }, 1000);
