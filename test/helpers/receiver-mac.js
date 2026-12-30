@@ -95,14 +95,19 @@ async function withMac(fn, opts) {
   const open = [];
   // `also`: whatever else the TV says in its greeting.
   const connect = async (playing, also) => { const c = await tv(server.address().port, token, { playing, ...also }); open.push(c); return c; };
-  // Cast the film and have the TV play it, so the Mac has seen the TV holding it.
-  const casting = async () => {
+  // Cast the film and have the TV play it, so the Mac has seen the TV holding it. `at`: the last place it reports.
+  const casting = async (at) => {
     const c = await connect(null);
     svc.play('lg-1', { ...FILM, url: 'http://mac/a.m3u8' });
     await until('the load', () => c.msgs.some((m) => m.type === 'load'));
     c.report('loaded', { ...FILM, durationSec: 5000 });
     c.report('state', { ...FILM, state: 'playing' });
     await until('the film playing', () => mac.ctx.activeReceiver && mac.ctx.activeReceiver.confirmed);
+    if (at != null) {
+      const heard = new Promise((r) => svc.once('position', r));
+      c.report('position', { ...FILM, currentTime: at, durationSec: 5000, paused: false });
+      await heard;
+    }
     c.drop();
     await until('the drop', () => svc.targets()[0].status === 'offline');
     lists.length = 0;

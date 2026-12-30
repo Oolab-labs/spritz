@@ -1838,6 +1838,9 @@ function onMessage(m) {
      * film restarted from 5905.4s to 7.8s. A follow-up message cannot win that race; a field can. */
     send('hello', { role: 'receiver', receiverId: RECEIVER_ID, name: NAME, platform: 'webos', version: RECEIVER_VERSION,
       stopped: !media.id && typeof lastStop === 'function' ? lastStop() : null,
+      /* Waiting for the film on the "isn't answering" card: which one, and where the picture stopped. The Mac sends it
+       * from there, or says Stop if it is no longer wanted here. An older Spritz ignores it. */
+      lost: !media.id && typeof lostFilm !== 'undefined' && lostFilm ? { mediaId: lostFilm.id, at: lostFilm.at } : null,
       playing: media.id ? {
         mediaId: media.id,
         epoch: media.epoch,
