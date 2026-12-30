@@ -31,7 +31,7 @@ const { subInput } = require('./subtitle-text');
 // now one pure, unit-tested function and these sites only turn its answer into ffmpeg arguments.
 const { planPlayback } = require('./playback-planner');
 const { trimToCompleteCues, coverageEnd } = require('./vtt-window'); // serving a partially-extracted track
-const { rebaseVtt } = require('./vtt-rebase'); // a subtitle file, timed from where a stream cut from the middle starts
+const { rebaseVtt, moveVtt } = require('./vtt-rebase'); // subtitle times: from where a stream cut from the middle starts, and the sync nudge
 const { probeWithRetries } = require('./probe-retry');                 // a failed probe means a blind re-encode
 const { resumePosition } = require('./resume-point');                   // where a re-requested stream restarts
 const { canSendOriginal } = require('./send-original');                 // when ffmpeg is not needed at all
@@ -3945,22 +3945,13 @@ module.exports = function createLanServer(opts) {
 };
 
 function safeStat(f) { try { const s = fs.statSync(f); return s.isFile() ? s : null; } catch (e) { return null; } }
-// Shift every WebVTT cue timestamp (HH:MM:SS.mmm) by deltaSec (may be negative) — the cast subtitle
-// sync control: a positive delta makes subs appear later, negative earlier. Rewrites the file in place.
+// Shift every WebVTT cue by deltaSec (may be negative) — the cast subtitle sync control: a positive
+// delta makes subs appear later, negative earlier. Rewrites the file in place.
 function shiftVtt(file, deltaSec) {
   if (!deltaSec) return;
-  try {
-    const p2 = (n) => String(n).padStart(2, '0'), p3 = (n) => String(n).padStart(3, '0');
-    const txt = fs.readFileSync(file, 'utf8').replace(/(\d{2}):(\d{2}):(\d{2})\.(\d{3})/g, (m, h, mi, s, ms) => {
-      let total = Math.round(((+h) * 3600 + (+mi) * 60 + (+s)) * 1000 + (+ms) + deltaSec * 1000);
-      if (total < 0) total = 0;
-      const msv = total % 1000; total = Math.floor(total / 1000);
-      const ss = total % 60; total = Math.floor(total / 60);
-      const mm = total % 60, hh = Math.floor(total / 60);
-      return p2(hh) + ':' + p2(mm) + ':' + p2(ss) + '.' + p3(msv);
-    });
-    fs.writeFileSync(file, txt);
-  } catch (e) {}
+  // moveVtt reads times with or without hours. This used to look for hours only, and ffmpeg writes none until the first
+  // hour of a stream is over, so the nudge moved nothing before that (test/cast-added-subtitle-timing.test.js).
+  try { fs.writeFileSync(file, moveVtt(fs.readFileSync(file, 'utf8'), deltaSec)); } catch (e) {}
 }
 function countSegs(dir) { // count .m4s segments (recursively) — drives the HLS readiness/progress check
   let n = 0;
