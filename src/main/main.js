@@ -1753,6 +1753,16 @@ if (!gotLock) {
     }
     try {
       mpvAddon.attachTestSurface(mainWindow.getNativeWindowHandle());
+      // Windows: the colour filter follows the size of the film and of the screen it is on (chroma-scaler.js).
+      const filmSize = { dwidth: 0, dheight: 0 };
+      const fitChroma = () => {
+        if (process.platform !== 'win32' || !filmSize.dwidth || !filmSize.dheight) return;
+        try {
+          const d = screen.getDisplayMatching(mainWindow.getBounds()), by = d.scaleFactor || 1;
+          mpvAddon.setProperty('cscale', require('./chroma-scaler').chromaScaler({ width: filmSize.dwidth, height: filmSize.dheight, screenWidth: d.bounds.width * by, screenHeight: d.bounds.height * by }));
+        } catch (e) {}
+      };
+      mainWindow.on('moved', fitChroma);
       const mpvLog = require('./mpv-log').createMpvLog({ file: path.join(app.getPath('userData'), 'mpv.log') });
       mpvAddon.setEventListener((ev) => {
         if (mpvLog.handle(ev)) return; // libmpv error lines go to userData/mpv.log, not the renderer
@@ -1762,6 +1772,7 @@ if (!gotLock) {
           try { fs.appendFileSync(TORRENT_LOG, '[' + new Date().toISOString().slice(11, 23) + '] mpv ' + ev.type + (ev.type === 'end-file' ? ' reason=' + ev.reason : '') + '\n'); } catch (e) {}
         }
         if (ev && ev.type === 'file-loaded') filmOpened();
+        if (ev && ev.type === 'property-change' && ev.name in filmSize) { filmSize[ev.name] = Number(ev.value) || 0; fitChroma(); }
         // Feed the play position to the torrent engine so it can keep its CRITICAL piece window
         // travelling with the play head instead of leaving everything after the prebuffer to plain
         // sequential download. Cheap: a couple of numbers, no allocation, and torrent.js only acts
