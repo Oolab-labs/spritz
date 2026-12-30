@@ -25,8 +25,14 @@ const PATH = '/receiver';
 // How long a receiver may say nothing at all before it is assumed gone. A television that has been
 // unplugged does not close its TCP connection politely; without a liveness check the Mac holds a
 // dead socket and believes a film is still playing on it.
-const IDLE_TIMEOUT_MS = 30000;
-const PING_INTERVAL_MS = 10000;
+//
+// 15 s, with a ping every 5 s and a look every second: the same patience the TV has with a silent Mac (ALIVE_MS below
+// and MAC_SILENT_MS in its page). It was 30 s, pinged and looked at every 10 s, so a TV switched off at the wall was
+// noticed after 30 to 40 s, and for that long the window said "Playing on <TV>". Giving up a TV that was only slow
+// costs little: the film is not on this line, the TV reconnects in seconds and its playback is adopted as it is.
+const IDLE_TIMEOUT_MS = 15000;
+const PING_INTERVAL_MS = 5000;
+const LOOK_MS = 1000;
 // How often a TV that has proved itself is told the Mac is still here (protocol `alive`). The TV allows three to go missing.
 const ALIVE_MS = 5000;
 // The close code a TV gives when it hangs up for that silence (webos-receiver/index.html MAC_SILENT). 4000-4999 are an
@@ -140,11 +146,13 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
     conns.set(sessionId, conn);
     log('receiver: session ' + sessionId + ' connected from ' + (socket.remoteAddress || '?'));
 
+    let pinged = Date.now();
     conn.timer = setInterval(() => {
       if (conn.dead) return;
-      if (Date.now() - conn.lastSeen > IDLE_TIMEOUT_MS) return drop(sessionId, 'idle timeout');
-      writeFrame(conn, wsf.encodePing());
-    }, PING_INTERVAL_MS);
+      const t = Date.now();
+      if (t - conn.lastSeen >= IDLE_TIMEOUT_MS) return drop(sessionId, 'idle timeout');
+      if (t - pinged >= PING_INTERVAL_MS) { pinged = t; writeFrame(conn, wsf.encodePing()); }
+    }, LOOK_MS);
     // The pings above are answered by the TV's browser and never reach its page. This is the one the page hears.
     // send() lets it through only to a TV that has proved itself.
     conn.beat = setInterval(() => { if (!conn.dead && conn.state === STATE.AUTHENTICATED) send(sessionId, proto.alive(sessionId)); }, aliveMs);
