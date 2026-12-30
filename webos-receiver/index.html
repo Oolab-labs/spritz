@@ -1652,12 +1652,14 @@ function watchRemembered() {
   }, RECHECK_MS);
 }
 
-function retry() {
+/* why: only when the line is given up because the Mac fell silent (watchMac). The Mac takes a close without a reason
+ * for this app having been quit, and lets go of the film; with this one it knows the TV is only waiting for it. */
+function retry(why) {
   /* The line given up is closed, not left open behind the search. Its close is not acted on (it is no longer `ws`). */
   var old = ws;
   ws = null;
   macBeat = 0; /* a line given up is not listened for; the next one arms itself */
-  if (old) { try { old.close(); } catch (e) {} }
+  if (old) { try { if (why) old.close(why.code, why.reason); else old.close(); } catch (e) {} }
   strangers = {};
   clearTimeout(retryTimer);
   retryTimer = setTimeout(connect, backoff);
@@ -1707,8 +1709,9 @@ function watchMac() {
   if (!macBeat || Date.now() - macBeat < MAC_SILENT_MS) return;
   if (rememberedHost()) macSearch = 'looking';
   setConn(false, 'Reconnecting\u2026');
-  retry();
+  retry(MAC_SILENT);
 }
+var MAC_SILENT = { code: 4001, reason: 'mac-silent' }; /* the Mac knows this number: receiver-hub.js */
 var macSearch = null; /* what the home screen says while it looks for a Mac this TV knows: see searchLine() */
 function setConn(on, text) {
   var was = macLinked;

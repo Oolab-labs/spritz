@@ -64,3 +64,56 @@ test('the Mac says `alive` to a TV that has proved itself, again and again', asy
     assert.ok(signedIn >= 0 && first > signedIn, 'not before the TV has proved itself');
   }, { aliveMs: 30 });
 });
+
+// A TV that gives up on a silent Mac closes its line, and the Mac took any clean close for "the TV app was quit": it
+// let go of the film, took the stream away and said "The TV stopped". So a Mac that was only out of reach for 20 s came
+// back to a TV still playing, with nobody in control, and a Mac that slept came back to a TV it no longer sent the film
+// to. Found the day #351 went in, by reading and by short runs with these helpers.
+//
+// The TV now says why it hangs up (close code 4001), and the Mac takes that for an outage: it keeps the film for that
+// TV, as it does when a line simply drops, and what the TV says when it is back decides the rest.
+const FILM = { mediaId: 'm1', epoch: 'e1' };
+
+test('the TV hangs up on a silent Mac with a reason', () => {
+  const t = tv(); film(t);
+  t.run('__closed = null; ws = { readyState: 1, close: function (code, reason) { __closed = [code, reason]; }, send: function () {} }');
+  t.msg({ type: 'alive' });
+  t.tick(16000);
+  assert.equal(t.run('JSON.stringify(__closed)'), '[4001,"mac-silent"]');
+});
+
+test('a line the TV gives up for any other reason is closed without one, as before', () => {
+  const t = tv(); film(t);
+  t.run('__closed = null; ws = { readyState: 1, close: function (code, reason) { __closed = [code, reason]; }, send: function () {} }');
+  t.run('retry()');
+  assert.equal(t.run('JSON.stringify(__closed)'), '[null,null]', 'no code, no reason');
+});
+
+test('the Mac takes that hang-up for an outage: the film is still that TV\'s, and is sent again when it is back without it', async () => {
+  await withMac(async ({ svc, stopped, connect }) => {
+    const c = await connect(null);
+    svc.play('lg-1', { ...FILM, url: 'http://mac/a.m3u8' });
+    await until('the load', () => c.msgs.some((m) => m.type === 'load'));
+    c.report('loaded', { ...FILM, durationSec: 5000 }); c.report('state', { ...FILM, state: 'playing' });
+    await until('playing', () => svc.targets()[0].playback && svc.targets()[0].playback.state === 'playing');
+    c.hangUp(4001);
+    await until('the Mac sees the line go', () => svc.targets()[0].status === 'offline');
+    assert.deepEqual(stopped, [], 'not "the TV app was quit": nothing is taken back');
+    const back = await connect(null); // the TV is back, and its film has run dry meanwhile
+    await until('the film again', () => back.msgs.some((m) => m.type === 'load'));
+    assert.deepEqual(stopped, []);
+  });
+});
+
+test('a TV app that is really quit still ends the film on the Mac', async () => {
+  await withMac(async ({ svc, stopped, connect }) => {
+    const c = await connect(null);
+    svc.play('lg-1', { ...FILM, url: 'http://mac/a.m3u8' });
+    await until('the load', () => c.msgs.some((m) => m.type === 'load'));
+    c.report('loaded', { ...FILM, durationSec: 5000 }); c.report('state', { ...FILM, state: 'playing' });
+    await until('playing', () => svc.targets()[0].playback && svc.targets()[0].playback.state === 'playing');
+    c.hangUp(); // no reason: the page was closed
+    await until('the film taken back', () => stopped.length === 1);
+    assert.equal(stopped[0].closed, true);
+  });
+});
