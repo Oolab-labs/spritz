@@ -54,7 +54,10 @@ const MAX_FRESH_CODES = 2;
 // which is what a human reading a log needs to see rather than an undifferentiated failure.
 const STATE = { UNAUTHENTICATED: 'UNAUTHENTICATED', PAIRING: 'PAIRING', AUTHENTICATED: 'AUTHENTICATED', REVOKED: 'REVOKED' };
 
-function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConnections = MAX_CONNECTIONS, maxQueuedBytes = MAX_QUEUED_BYTES, aliveMs = ALIVE_MS } = {}) {
+function createReceiverHub({ onLog, registry, onRegistryChange, macName, appVersion, tvAppVersion = require('./receiver-version').RECOMMENDED_RECEIVER_VERSION, maxConnections = MAX_CONNECTIONS, maxQueuedBytes = MAX_QUEUED_BYTES, aliveMs = ALIVE_MS } = {}) {
+  // Which Spritz this is and which TV app it was released with: said to a TV that has proved itself, and logged with
+  // the TV's own version, so a report of a fault has both.
+  const versions = { ...(appVersion ? { app: String(appVersion) } : {}), ...(tvAppVersion ? { tvApp: String(tvAppVersion) } : {}) };
   // The caller owns persistence, exactly as device-memory.js does. The hub mutates the registry
   // object and calls back when something durable changed; it never touches a disk itself.
   const reg = registry || R.emptyRegistry();
@@ -247,7 +250,7 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
       return;
     }
     // r.controllerProof answers the television's challenge, so it can tell it reached its own Mac.
-    const ok = proto.authOk(sessionId, { receiverId: r.receiverId, displayName: r.displayName, proof: r.controllerProof, macName: nameOfMac() });
+    const ok = proto.authOk(sessionId, { receiverId: r.receiverId, displayName: r.displayName, proof: r.controllerProof, macName: nameOfMac(), ...versions });
     if (alreadyAuthenticated) {
       send(sessionId, ok);
       return; // acknowledge a duplicate proof without replaying session adoption/load events
@@ -256,7 +259,8 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
     conn.state = STATE.AUTHENTICATED;
     conn.receiverId = r.receiverId;
     saved();
-    log('receiver: ' + R.short(r.receiverId) + ' authenticated');
+    log('receiver: ' + R.short(r.receiverId) + ' authenticated: TV app ' + ((conn.receiver && conn.receiver.version) || 'unknown') +
+      '; Spritz ' + (versions.app || 'unknown') + ', carries TV app ' + (versions.tvApp || 'unknown'));
     send(sessionId, ok);
 
     // A genuine reconnect leaves the previous socket for this television lingering. Dropping it is
@@ -348,7 +352,7 @@ function createReceiverHub({ onLog, registry, onRegistryChange, macName, maxConn
     log('receiver: pairing succeeded for ' + R.short(r.receiverId));
     // The credential crosses the wire exactly here, once, immediately after a human approved it.
     send(r.sessionId, proto.pairAccepted(r.sessionId, { receiverId: r.receiverId, token: r.token,
-      displayName: (conn.receiver && conn.receiver.name) || null, macName: nameOfMac() }));
+      displayName: (conn.receiver && conn.receiver.name) || null, macName: nameOfMac(), ...versions }));
     hub.emit('paired', { sessionId: r.sessionId, receiverId: r.receiverId, receiver: conn.receiver });
     replayHello(conn);
     return { ok: true, receiverId: r.receiverId };

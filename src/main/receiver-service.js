@@ -65,7 +65,10 @@ const BEACON_RETRY_MS = 5000;
 // before it is lost contact and the Mac takes the film back. The outage is waited out on purpose — a TV that
 // returns resumes — but it was waited out forever: "casting" with a frozen clock until the viewer pressed Stop.
 const LOST_AFTER_MS = 2 * 60 * 1000;
-function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelectTrack, macName, lastWatched, lastPictures, lostAfterMs = LOST_AFTER_MS, beaconRetryMs = BEACON_RETRY_MS, aliveMs } = {}) {
+// Which Spritz this is: the version in the app's own package.json, which is what Electron's app.getVersion() reads.
+// Said to a TV that has proved itself (receiver-hub.js), with the TV app this Spritz was released with.
+function ownVersion() { try { return String(require('../../package.json').version || '') || null; } catch (e) { return null; } }
+function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelectTrack, macName, lastWatched, lastPictures, lostAfterMs = LOST_AFTER_MS, beaconRetryMs = BEACON_RETRY_MS, aliveMs, appVersion = ownVersion() } = {}) {
   const clock = now || (() => Date.now());
   const lostTimers = new Map(); // receiverId -> timer, while a TV holding the film is away
   const cancelLost = (id) => { const t = lostTimers.get(id); if (t) { clearTimeout(t); lostTimers.delete(id); } };
@@ -218,7 +221,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     const paired = R.listReceivers(registry).filter((r) => r.paired).length;
     log('started with ' + paired + ' paired receiver(s)');
 
-    hub = createReceiverHub({ registry, macName, onLog: (m) => log(m.replace(/^receiver: /, '')), onRegistryChange: persist, ...(aliveMs ? { aliveMs } : {}) });
+    hub = createReceiverHub({ registry, macName, appVersion, onLog: (m) => log(m.replace(/^receiver: /, '')), onRegistryChange: persist, ...(aliveMs ? { aliveMs } : {}) });
     wire(hub);
 
     // Attach to whatever HTTP server lanserver has, now or later, and re-attach if it makes a new
@@ -272,7 +275,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       const body = JSON.stringify({
         spritz: true,
         name: os.hostname().replace(/\.local$/, ''),
-        protocol: 1,
+        protocol: proto.PROTOCOL_VERSION, // the protocol's own number, not one written a second time
         // At the connection limit (2026-12-15): the TV cannot see the handshake's 503, so it reads this and says the
         // Mac is full instead of "Reconnecting…". Only while true, so the reply stays as small as it was.
         ...(hub && hub.isFull() ? { full: true } : {}),
