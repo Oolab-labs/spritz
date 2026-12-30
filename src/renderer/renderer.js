@@ -1911,6 +1911,14 @@ function setCastOverlayState(state) { // 'playing' | 'finished' | 'error'
   castOverlay.classList.remove('connecting', 'finished', 'error');
   if (state === 'finished' || state === 'error') castOverlay.classList.add(state);
 }
+// What the window says while a film is on its way to a Spritz TV (test/tv-getting-ready-words.test.js).
+// Being prepared: the reason nothing has happened on the TV yet. No spinner: the film plays on here until the TV has it.
+function tvGettingReady(r, on) {
+  if (on) toast('Getting ' + (r.name || 'the TV') + ' ready…', 60000, 'info', 'tv-ready');
+  else toastOver('tv-ready');
+}
+// Sent, and now this TV says it has the film: no longer "Starting on".
+function tvHasTheFilm(target) { castOverlay.querySelector('.cast-text').textContent = 'Playing on ' + (target.name || 'TV'); }
 // The overlay's Stop control: a stop square for AirPlay and Cast/DLNA; a laptop with an arrow home for Spritz
 // Receiver's Return to Mac, which is not destructive and so does not turn red on hover.
 const castStopIc = $('#cast-stop-ic'), castStopLabel = $('#cast-stop-label');
@@ -2180,10 +2188,13 @@ function enterReceiver(target, mediaId) {
   setPlaybackEngine('receiver');
   soda.player.pause();
   document.body.classList.add('casting'); setCastRoute('receiver');
-  castOverlay.querySelector('.cast-text').textContent = 'Playing on ' + (target.name || 'TV');
+  // The film has been sent, which is not yet playing: the badge breathes (setCastRoute) and the words say so until this
+  // TV reports that it has the film (syncReceiverPlayback). It used to say "Playing on" from here.
+  castOverlay.querySelector('.cast-text').textContent = 'Starting on ' + (target.name || 'TV') + '…';
   setStopControl('receiver');
   castOverlay.classList.remove('hidden'); hideSpinner();
   if (typeof setCastOverlayState === 'function') setCastOverlayState('playing'); // a failed cast's error mark must not carry over
+  castOverlay.classList.add('connecting'); // and the badge breathes until this TV has the film (castReached)
   showPicker(false); refreshCast(); // the Cast button stays, showing the route
   btnAudio.classList.remove('hidden'); btnSubs.classList.remove('hidden');
   if (typeof receiverTrackMenus === 'function') receiverTrackMenus({ epoch: null, tracks: { audio: [], subtitles: [] } });
@@ -2239,6 +2250,7 @@ function syncReceiverPlayback() {
   // one from before the load arrived. (A replacement load never reports idle in between.)
   if (p && activeReceiver.confirmed && p.state === 'idle' && p.mediaId === null) { releaseFromReceiver(); return; }
   if (!p || p.mediaId !== activeReceiver.mediaId) return;
+  if (!activeReceiver.confirmed && typeof tvHasTheFilm === 'function') tvHasTheFilm(target);
   activeReceiver.confirmed = true;
   if (p.state === 'ended') { if (!activeReceiver.finished) { activeReceiver.finished = true; receiverFinished(target); } return; }
   if (typeof awayHeardPlaying === 'function') awayHeardPlaying(p);
@@ -2537,6 +2549,7 @@ function waitHere(from, holdTv) {
 // Another kind of screen takes the film. Main tells the Spritz TV that has it, or was to get it, to stop.
 function leaveReceiverForCast() {
   receiverPicked = ''; receiverAdvanceId = null; ++receiverSelection; tvRequest.end('replaced');
+  if (typeof tvGettingReady === 'function') tvGettingReady(null, false); // another screen was picked: nobody waits for that TV now
   if (engine === 'receiver') waitHere(activeReceiver, true);
 }
 // A Spritz TV picked in the cast menu. While a film is still opening, the main process has the film before it, and sent
@@ -2567,9 +2580,14 @@ async function playOnReceiver(r, opts) {
   const owner = subtitleOwner(), request = ++receiverSelection;
   const req = tvRequest.preparing(r.id);
   if (req !== undefined) opts = Object.assign({}, opts, { req }); // the TV's number, when it asked for this film
+  // The film is prepared for the TV now, which took 0.6 to 7.7 s in real use, and the window used to say nothing at all
+  // until it said "Playing on". A spinner and the reason, as the other routes have. See test/tv-getting-ready-words.test.js.
+  if (typeof tvGettingReady === 'function') tvGettingReady(r, true);
+  const prepared = () => { if (request === receiverSelection && typeof tvGettingReady === 'function') tvGettingReady(r, false); }; // a newer pick has its own
   const subLang = await receiverSubLang(), audioLang = typeof receiverAudioLang === 'function' ? await receiverAudioLang() : undefined;
-  if (!ownsSubtitle(owner) || request !== receiverSelection) return;
+  if (!ownsSubtitle(owner) || request !== receiverSelection) return void prepared();
   const res = await soda.receiver.play(r.id, subLang || audioLang ? Object.assign({}, opts, subLang && { subLang }, audioLang && { audioLang }) : opts);
+  prepared();
   if (!ownsSubtitle(owner) || request !== receiverSelection || res && res.elsewhere) return; // elsewhere: AirPlay took it, and says so itself
   if (!res || !res.ok) {
     tvRequest.end('prepare'); toast((res && res.why) || 'Could not send to that receiver', 3500, 'error'); flashCastError();

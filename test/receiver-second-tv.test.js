@@ -68,7 +68,7 @@ const shown = (m) => ({
   scrubber: !m.el('seek').disabled, note: up(m, 'handback') ? m.el('handback-text').textContent : null, message: m.el('toast').textContent || null, player: up(m, 'player')
 });
 const ON_LOUNGE = { casting: 'Playing on Lounge', controls: 'lounge', paused: false, at: THERE, button: 'lit', icon: 'pause', scrubber: true, note: null, message: null, player: true };
-const WAITING = { casting: null, controls: 'this Mac', paused: true, at: THERE, button: 'plain', icon: 'play', scrubber: true, note: null, message: null, player: true };
+const WAITING = { casting: null, controls: 'this Mac', paused: true, at: THERE, button: 'plain', icon: 'play', scrubber: true, note: null, message: 'Getting Lounge ready…', player: true }; // the wait is explained (test/tv-getting-ready-words.test.js)
 
 async function open() {
   const m = mac(); await m.settle(); m.run("routeSource('/Film.mkv')"); await m.settle();

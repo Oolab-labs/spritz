@@ -41,7 +41,11 @@ const COMMANDS = ['hello', 'load', 'play', 'pause', 'seek', 'stop',
   'answer',
   // Next episode button (2026-12-22): from which second of the film the TV offers the next one, or that nothing
   // follows. Said in advance: the TV shows it by its own clock. An older TV ignores it.
-  'nextbutton'];
+  'nextbutton',
+  // "Still here" (2026-12-30), every few seconds, with nothing in it. The Mac's WebSocket pings never reach the TV's
+  // page, so a Mac that slept or dropped off the network looked connected until the film ran dry and the TV blamed the
+  // film. A TV that has heard one takes 15 s of silence as the Mac having gone. An older TV ignores it.
+  'alive'];
 
 // TV -> Mac. These are OBSERVATIONS. The receiver reports what its own player did; it does not
 // assert what Spritz should do next.
@@ -83,7 +87,7 @@ const PRE_AUTH_ALLOWED = ['hello', 'pair.request', 'auth'];
 
 // Commands the hub must never send to a socket that has not authenticated. Media URLs are the ones
 // that matter: they are the private thing this channel hands out.
-const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext', 'download', 'lastwatched', 'lastframe', 'episode', 'episodes', 'answer', 'nextbutton'];
+const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext', 'download', 'lastwatched', 'lastframe', 'episode', 'episodes', 'answer', 'nextbutton', 'alive'];
 
 // The playback states a receiver may report. Kept small on purpose — a receiver that invents its
 // own vocabulary is a receiver the Mac cannot reason about generically.
@@ -187,6 +191,7 @@ const upnextChoice = (sessionId, { choice, mediaId, req, now } = {}) => envelope
 const nextbutton = (sessionId, { mediaId, sec, title, queue, none, now } = {}) => envelope('nextbutton', sessionId,
   none ? { mediaId, none: true } : { mediaId, sec, title: String(title || '').slice(0, 256), queue: !!queue }, now);
 const activity = (sessionId, { now } = {}) => envelope('activity', sessionId, {}, now);
+const alive = (sessionId, { now } = {}) => envelope('alive', sessionId, {}, now);
 const away = (sessionId, { hidden, now } = {}) => envelope('away', sessionId, { hidden }, now);
 // from 'episode' (2026-12-21): a row of the offer's episode list, `play`. 'remove': take the title off this TV's list.
 // `id`: which title of the offer. Without one it is the first, as from a TV app that knows only that one.
@@ -475,6 +480,6 @@ module.exports = {
   PROTOCOL_VERSION, STATES, PRE_AUTH_ALLOWED, POST_AUTH_ONLY,
   pairChallenge, pairAccepted, pairDeclined, auth, authOk, authFailed,
   envelope, parse, serialize,
-  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, nextbutton, activity, away, download, lastwatched, lastframe, carryon, subdelay, episode, episodeAsk, episodes, episodesPlay, answer, answerOk, ANSWER, cancel,
+  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, nextbutton, alive, activity, away, download, lastwatched, lastframe, carryon, subdelay, episode, episodeAsk, episodes, episodesPlay, answer, answerOk, ANSWER, cancel,
   helloFrom, loaded, state, position, error, capabilities
 };

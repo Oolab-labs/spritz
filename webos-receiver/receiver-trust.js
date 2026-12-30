@@ -26,7 +26,7 @@
   var HANDSHAKE = { 'hello': 1, 'auth.ok': 1, 'auth.failed': 1 };
   /* A pairing code, its refusal and the credential itself: only in answer to a request this TV made on this socket. */
   var PAIRING = { 'pair.challenge': 1, 'pair.declined': 1, 'pair.accepted': 1 };
-  var COMMANDS = { 'load': 1, 'play': 1, 'pause': 1, 'seek': 1, 'stop': 1, 'subtitles': 1, 'select-track': 1, 'upnext': 1, 'download': 1, 'lastwatched': 1, 'lastframe': 1, 'episode': 1, 'episodes': 1, 'answer': 1, 'nextbutton': 1 };
+  var COMMANDS = { 'load': 1, 'play': 1, 'pause': 1, 'seek': 1, 'stop': 1, 'subtitles': 1, 'select-track': 1, 'upnext': 1, 'download': 1, 'lastwatched': 1, 'lastframe': 1, 'episode': 1, 'episodes': 1, 'answer': 1, 'nextbutton': 1, 'alive': 1 };
 
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 

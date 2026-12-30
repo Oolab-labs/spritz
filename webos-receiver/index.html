@@ -1656,6 +1656,7 @@ function retry() {
   /* The line given up is closed, not left open behind the search. Its close is not acted on (it is no longer `ws`). */
   var old = ws;
   ws = null;
+  macBeat = 0; /* a line given up is not listened for; the next one arms itself */
   if (old) { try { old.close(); } catch (e) {} }
   strangers = {};
   clearTimeout(retryTimer);
@@ -1695,6 +1696,19 @@ function paintQuietActions() {
 
 /* Whether the Mac is on the line now. A media error while it is not is the Mac going away, not the film. */
 var macLinked = false;
+/* Is the Mac still there? A Mac that sleeps or drops off the network says no goodbye, and this socket stays "open" for
+ * minutes: the TV said Connected, the film ran dry, and the player's error was told as a bad film ("Playback error 4",
+ * LG, 2026-12-23). The Mac's WebSocket pings never reach a page, so it also says `alive` every 5 s. Once one has been
+ * heard, 15 s without a word from the Mac means the line is given up, as if it had closed. A Spritz from before
+ * `alive` never arms this, and is judged as before. See test/tv-notices-mac-gone.test.js. */
+var MAC_SILENT_MS = 15000;
+var macBeat = 0; /* when the Mac was last heard, once it has said `alive` on this line; 0: not armed */
+function watchMac() {
+  if (!macBeat || Date.now() - macBeat < MAC_SILENT_MS) return;
+  if (rememberedHost()) macSearch = 'looking';
+  setConn(false, 'Reconnecting\u2026');
+  retry();
+}
 var macSearch = null; /* what the home screen says while it looks for a Mac this TV knows: see searchLine() */
 function setConn(on, text) {
   var was = macLinked;
@@ -1768,6 +1782,9 @@ function onMessage(m) {
   /* Nothing about playback, and no credential, is taken from a Mac that has not proved itself.
    * See receiver-trust.js for why, and for what this still does not cover. */
   if (!SpritzReceiverTrust.accepts(m.type, { authed: authed, pairRequested: pairRequested, paired: !!readToken() })) return;
+  /* Anything a proven Mac says is a sign of life, once it has shown it says `alive` at all. */
+  if (authed && (m.type === 'alive' || macBeat)) macBeat = Date.now();
+  if (m.type === 'alive') return;
   if (m.type === 'hello') {
     sid = m.sid;
     NONCE = m.nonce || null;
@@ -3634,6 +3651,7 @@ function watchLoading() {
   else if (now - stillSince >= STILL_MS) { filmStill = still; paintBadge(); }
 }
 setInterval(watchLoading, 250);
+setInterval(watchMac, 1000);
 
 /* The version comes from appinfo.json (one source of truth). Best effort: if it cannot be read the
  * receiver still starts and simply announces no version, which the Mac shows as "unknown". */
