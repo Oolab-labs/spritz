@@ -14,6 +14,8 @@
 // Pure: no sockets, no I/O, no clock beyond what the caller passes. The hub owns transport.
 
 const PROTOCOL_VERSION = 1;
+// An app's version as it is said on the wire: 2.0.0-rc.22, 0.8.0. Short, and nothing a screen could not show as it is.
+const VERSION_TEXT = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/;
 
 // Mac -> TV. The Mac is authoritative for media preparation, so every one of these is an
 // instruction about playback, never about how to obtain or decode the media.
@@ -349,12 +351,13 @@ const pairChallenge = (sessionId, { code, expiresAt, now: n } = {}) =>
 // Mac -> TV. The long-term credential, sent EXACTLY ONCE, at the moment a human approved it.
 // After this it is never transmitted again — see receiver-registry's proofFor.
 // `answers` and `macName` as in auth.ok (below), which a TV that was just paired does not get until it reconnects.
-const pairAccepted = (sessionId, { receiverId, token, displayName, macName, now: n } = {}) =>
+const pairAccepted = (sessionId, { receiverId, token, displayName, macName, app, tvApp, now: n } = {}) =>
   envelope('pair.accepted', sessionId, {
     receiverId: String(receiverId), token: String(token),
     answers: true,
     displayName: displayName == null ? null : String(displayName),
-    ...(macName ? { macName: String(macName) } : {})
+    ...(macName ? { macName: String(macName) } : {}),
+    ...(app ? { app: String(app) } : {}), ...(tvApp ? { tvApp: String(tvApp) } : {})
   }, n);
 
 const pairDeclined = (sessionId, { reason, now: n } = {}) =>
@@ -373,13 +376,17 @@ const auth = (sessionId, { receiverId, proof, challenge, now: n } = {}) =>
 // 0.6.0+ receiver refuses an auth.ok without a valid one; an older receiver ignores the field.
 // `macName` (2026-12-15) is the Mac's Computer Name, for the TV to say which Mac it is connected to. It goes in
 // auth.ok, after the TV has proved itself, because it often carries a person's name. An older TV ignores it.
-const authOk = (sessionId, { receiverId, displayName, proof, macName, now: n } = {}) =>
+// `app` and `tvApp` (2026-12-30): which Spritz this is, and which TV app it was released with (receiver-version.js).
+// The TV says its own version in its greeting; this is the other half, so either side can tell when the two do not
+// fit and a bug report can carry both. After the proof, like `macName`. An older TV ignores them.
+const authOk = (sessionId, { receiverId, displayName, proof, macName, app, tvApp, now: n } = {}) =>
   envelope('auth.ok', sessionId, {
     receiverId: String(receiverId),
     answers: true, // this Mac answers requests and takes Cancel; an older one does not say so, and the TV keeps its timers
     displayName: displayName == null ? null : String(displayName),
     ...(proof != null ? { proof: String(proof) } : {}),
-    ...(macName ? { macName: String(macName) } : {})
+    ...(macName ? { macName: String(macName) } : {}),
+    ...(app ? { app: String(app) } : {}), ...(tvApp ? { tvApp: String(tvApp) } : {})
   }, n);
 
 // The reason is deliberately coarse — 'bad proof', 'revoked', 'unknown receiver'. Enough for a human
@@ -410,6 +417,7 @@ function parse(text) {
   if (m.type === 'auth' && has(m, 'challenge') && (typeof m.challenge !== 'string' || !/^[0-9a-f]{32,128}$/.test(m.challenge))) return { ok: false, why: 'invalid challenge' };
   if (m.type === 'auth.ok' && has(m, 'proof') && (typeof m.proof !== 'string' || !/^[0-9a-f]{64}$/.test(m.proof))) return { ok: false, why: 'invalid proof' };
   if (m.type === 'auth.ok' && has(m, 'macName') && (typeof m.macName !== 'string' || m.macName.length > 64)) return { ok: false, why: 'invalid macName' };
+  if ((m.type === 'auth.ok' || m.type === 'pair.accepted') && ['app', 'tvApp'].some((k) => has(m, k) && (typeof m[k] !== 'string' || !VERSION_TEXT.test(m[k])))) return { ok: false, why: 'invalid version' };
   if (m.type === 'load' && has(m, 'subtitles') && !validSubtitleList(m.subtitles)) return { ok: false, why: 'invalid subtitles' };
   if (m.type === 'subtitles' && (typeof m.mediaId !== 'string' || !validSubtitleList(m.subtitles) || !m.subtitles.length)) return { ok: false, why: 'invalid subtitles' };
   if (m.type === 'select-track' && (!['audio', 'subtitle'].includes(m.kind) || typeof m.trackId !== 'string' || m.trackId.length > 32 || (m.kind === 'subtitle' && !validSubtitleId(m.trackId)) || typeof m.mediaId !== 'string')) return { ok: false, why: 'invalid track selection' };
