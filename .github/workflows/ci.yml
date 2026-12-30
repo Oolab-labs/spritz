@@ -540,7 +540,13 @@ jobs:
           $uninstall = Get-ChildItem $exe.DirectoryName -Filter 'Uninstall*.exe' | Select-Object -First 1
           if (-not $uninstall) { throw "the installed app has no uninstaller" }
           Start-Process -FilePath $uninstall.FullName -ArgumentList '/S' -Wait
-          Start-Sleep -Seconds 5
+          # The uninstaller copies itself to a temporary folder and carries on from there, so the process waited for
+          # above ends at once and the files go a little later. A fixed 5 s was not always enough on a busy runner
+          # ("the uninstaller left Spritz.exe behind", three runs on 2026-12-30, each green when run again). Wait for
+          # the file to go, for up to a minute; one still there after that was really left behind.
+          $waited = 0
+          while ((Test-Path $exe.FullName) -and $waited -lt 60) { Start-Sleep -Seconds 1; $waited++ }
+          Write-Host "uninstalled after $waited s"
           if (Test-Path $exe.FullName) { throw "the uninstaller left Spritz.exe behind" }
           foreach ($key in 'HKCU:\Software\Classes\Spritz.magnet', 'HKCU:\Software\Spritz\Capabilities', 'HKCU:\Software\Classes\spritz') {
             if (Test-Path $key) { throw "the uninstaller left $key behind" }
