@@ -61,7 +61,8 @@ function film(dir, name, { dur = 480, black = 340, blackFor = 2, lines }) {
     '-map', '0:v', ...(lines ? ['-map', '1:s', '-c:s', 'srt'] : []), '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '25', out], { timeout: 30000 });
   return out;
 }
-const tmp = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-credits-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+// Windows keeps a file for a moment after the ffmpeg that was reading it is stopped, hence the retries.
+const tmp = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-credits-')); t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })); return d; };
 const near = (r, want) => assert.ok(r && Math.abs(r.at - want) <= 1, 'wanted about ' + want + ', got ' + JSON.stringify(r));
 
 test('on a real file: ordinary credits, and a line or a scene after them', { skip, timeout: 60000 }, async (t) => {

@@ -5,7 +5,7 @@
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
-process.env.TMPDIR = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-rkf-'));
+process.env.TMPDIR = process.env.TEMP = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-rkf-'));
 
 const assert = require('assert');
 const http = require('http');

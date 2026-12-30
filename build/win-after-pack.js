@@ -3,8 +3,9 @@
 // Windows only: called by electron-builder once the app's files are in place (build/app-uuid.js, the
 // afterPack hook in package.json, hands a Windows build to this file).
 //
-// The pinned libmpv-2.dll names vulkan-1.dll, the Vulkan loader, in its import table: Windows must find
-// that file before it will load libmpv at all, although Spritz draws with Direct3D 11 and never asks for
+// The libmpv-2.dll that build/windows-media/build.sh makes has no Vulkan in it, and then this does nothing.
+// It is for one that has: such a file names vulkan-1.dll, the Vulkan loader, in its import table, and Windows
+// must find that before it will load libmpv at all, although Spritz draws with Direct3D 11 and never asks for
 // Vulkan. Windows has no vulkan-1.dll of its own. Graphics drivers install one, so it is there on most PCs
 // and missing in a virtual machine, on a PC still using Microsoft's basic display driver, and wherever no
 // driver brought it. A package that counts on it plays on the PC that built it and opens to a player that

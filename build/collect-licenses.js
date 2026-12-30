@@ -72,11 +72,10 @@ function productionPackages() {
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
 }
 
-// The Windows package carries programs that are other people's builds, downloaded as they are: ffmpeg.exe
-// and ffprobe.exe with their DLLs, libmpv-2.dll and yt-dlp.exe (build/win-deps.json). build/fetch-win-deps.js
-// keeps the licence files found inside those downloads in vendor/win-licenses/, named <download>-<file>, and
-// they are copied here unchanged. A download that contains no licence file gets none: nothing is written on
-// its behalf. `without` names those downloads, so that the gap is said out loud at every build.
+// The Windows package carries ffmpeg.exe, ffprobe.exe and libmpv-2.dll, which are our own build
+// (build/windows-media), and yt-dlp.exe, which is not. The licence of every part inside them is in
+// vendor/win-licenses/, put there by build/fetch-win-deps.js as media-<part>.txt and yt-dlp-<file>.txt, and is
+// copied here unchanged. `without` names a program that has none.
 function windowsLicences(root, out, deps = require('./win-deps.json')) {
   const from = path.join(root, 'vendor', 'win-licenses');
   let names = [];
@@ -108,15 +107,11 @@ function main(platform = process.platform) {
     return;
   }
   const win = windowsLicences(ROOT, OUT);
-  // FFmpeg's programs are conveyed under the GPL, and the archive they come from carries its text.
-  if (!win.copied.includes('ffmpeg-LICENSE.txt')) {
-    console.error('collect-licenses: the licence file of the FFmpeg build was not found at vendor/win-licenses/ffmpeg-LICENSE.txt. Run: npm run fetch:win -- --force');
+  if (win.without.length || !win.copied.includes('media-ffmpeg.txt')) {
+    console.error('collect-licenses: no licence files in vendor/win-licenses/ for ' + (win.without.join(' and ') || 'ffmpeg') + '. Run: npm run fetch:win -- --force');
     process.exit(1);
   }
-  console.log(`licences collected: ${pkgs.length} npm packages, Electron, Chromium, GPL, notices, and from the Windows downloads ${win.copied.join(', ')} → dist-licenses/`);
-  if (win.without.length) {
-    console.log(`not collected, because the download contains no licence file: ${win.without.join(', ')}. Nor are the licences of the libraries built into these programs. THIRD_PARTY_NOTICES.md ("Windows") says what is missing.`);
-  }
+  console.log(`licences collected: ${pkgs.length} npm packages, Electron, Chromium, GPL, notices, and ${win.copied.length} for the Windows programs → dist-licenses/`);
 }
 
 if (require.main === module) main();

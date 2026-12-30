@@ -17,7 +17,8 @@
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
-process.env.TMPDIR = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-torsound-'));
+// TEMP as well: Windows reads that one, and the LAN server makes the stream under os.tmpdir().
+process.env.TMPDIR = process.env.TEMP = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-torsound-'));
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -92,7 +93,7 @@ async function resumedStream(t, audioCodec) {
   const { url, metadata, timedOut } = await prepare(lan, input, RESUME_AT);
   assert.ok(!timedOut && url, 'the preparation was never announced');
   assert.equal(metadata.timelineOrigin, 50, 'the stream starts at the keyframe before the place');
-  const root = path.join(process.env.TMPDIR, 'spritz', 'hls');
+  const root = path.join(os.tmpdir(), 'spritz', 'hls');
   const first = fs.readdirSync(root, { recursive: true }).filter((f) => f.endsWith('seg00000.m4s'))
     .map((f) => path.dirname(path.join(root, f))).pop();
   assert.ok(first, 'no first segment on disk');
