@@ -56,3 +56,29 @@ test('another screen picked while the TV is still getting ready takes the words 
   await m.device('Cast TV');
   assert.doesNotMatch(says(m).message || '', /Getting Den ready/, 'nobody waits for that TV now');
 });
+
+// A TV that dropped off the network mid-film changed nothing in the window except a seek bar that stopped working: it
+// went on saying "Playing on <TV>" for the two minutes the Mac waits for it. Now it says the TV isn't answering, and
+// "Playing on" comes back when the TV does.
+test('a TV that drops off the network is said to be out of touch, until it is back', async (t) => {
+  const m = await macApp(); t.after(m.end); await m.open(60);
+  await m.spritz('Den'); await m.ready(); await m.plays('den', 60);
+  assert.equal(says(m).overlay, 'Playing on Den');
+
+  await m.drops('den');
+  let s = says(m);
+  assert.deepEqual([s.overlay, s.breathing, s.on], ['Den isn\u2019t answering \u00b7 waiting', true, 'receiver'], 'the film may still be playing there: the Mac waits, and says so');
+
+  await m.returns('den'); await m.plays('den', 75);
+  s = says(m);
+  assert.deepEqual([s.overlay, s.breathing], ['Playing on Den', false]);
+});
+
+test('a TV that drops off before it has played anything goes back to "Starting on" when it returns', async (t) => {
+  const m = await macApp(); t.after(m.end); await m.open(60);
+  await m.spritz('Den'); await m.ready();
+  await m.drops('den');
+  assert.equal(says(m).overlay, 'Den isn\u2019t answering \u00b7 waiting');
+  await m.returns('den');
+  assert.equal(says(m).overlay, 'Starting on Den\u2026');
+});
