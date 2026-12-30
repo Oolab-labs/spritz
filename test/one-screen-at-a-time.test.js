@@ -156,7 +156,7 @@ for (const [name, c] of Object.entries(CASTS)) {
     const m = await onCast(t, c); await m.spritz('Lounge');
     assert.deepEqual([m.screens(), m.film], [[], FILM('/Film.mkv', THERE)], 'let go at the pick, and the film is back in the Mac\'s player');
     if (c.told) assert.deepEqual(c.told(m), ['stop']);
-    assert.deepEqual(shown(m), HERE_AT('8:20'), 'where it waits, at its place');
+    assert.deepEqual(shown(m), HERE_AT('8:20', { message: 'Getting Lounge ready…' }), 'where it waits, at its place, and says what for');
     await m.ready(); await m.plays('lounge', THERE + 10);
     assert.deepEqual([m.told, m.screens(), m.main('castEngine')], [[['lounge', 'load', THERE]], ['Lounge'], 'mpv']);
     assert.deepEqual(shown(m), ON('Playing on Lounge', 'lounge', '8:30'));
@@ -223,7 +223,7 @@ for (const name of ['Google Cast', 'DLNA']) {
 
   test(name + ' picked, the TV still to answer, and then a Spritz TV: only that one plays', async (t) => {
     const m = await app(t); await c.pick(m); await m.spritz('Lounge');
-    assert.deepEqual([m.film, shown(m)], [FILM('/Film.mkv', HERE), HERE_AT('1:00')]);
+    assert.deepEqual([m.film, shown(m)], [FILM('/Film.mkv', HERE), HERE_AT('1:00', { message: 'Getting Lounge ready…' })]);
     await c.takes(m); await m.ready(); await m.plays('lounge', HERE + 5);
     assert.deepEqual([m.screens(), m.told, c.told(m)], [['Lounge'], [['lounge', 'load', HERE]], ['load ' + HERE, 'stop']]);
     assert.deepEqual(shown(m), ON('Playing on Lounge', 'lounge', '1:05'));
