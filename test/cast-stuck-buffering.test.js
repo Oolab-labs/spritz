@@ -117,3 +117,14 @@ test('film counts as waiting for the TV for as long as the TV takes none of it',
   res.resume(); await wait(300);
   assert.ok(lan.castQuietMs() < 1000, 'it is taking film again: ' + lan.castQuietMs());
 });
+
+// A 20 s film stuck on the real TV and was not helped: all of it had been sent, so none was "waiting" (2026-12-30).
+test('a film that has all been sent counts too, and not while it is being asked for again', { timeout: 60000, skip: !ffmpeg && 'ffmpeg not installed' }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-sent-')), input = path.join(root, 'film.mkv'), lan = createLan({});
+  t.after(() => { lan.teardown(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 10 }); });
+  execFileSync(ffmpeg, ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=10', '-t', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', input]);
+  const url = await new Promise((done) => lan.serveMkv(input, { audioTrack: 0 }, done)), wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  await new Promise((done, fail) => http.get(url, (res) => { res.resume(); res.on('end', done); }).on('error', fail));
+  await wait(600); assert.ok(lan.castQuietMs() >= 500, 'sent, and nothing since: ' + lan.castQuietMs());
+  const again = await new Promise((done, fail) => http.get(url, done).on('error', fail)); assert.ok(lan.castQuietMs() < 500, 'a new request starts afresh'); again.destroy();
+});
