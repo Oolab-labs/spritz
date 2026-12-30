@@ -891,8 +891,10 @@ if (!gotLock) {
           // the Mac sat on "casting" for good (sweep 2026-12-14).
           else if ((s === 'STOPPED' || s === 'NO_MEDIA_PRESENT') && sawPlaying) {
             resumeLocalFromDlna();
-            // Refused, not stopped: a Samsung (2026-12-30) opened every VP9 film and gave up on it, and Spritz said nothing.
-            send('dlna-event', played ? { type: 'stopped' } : { type: 'error', message: 'This TV can’t play this film. Try another way of casting, such as Google Cast.' });
+            // It never played: a Samsung (2026-12-30) opened every VP9 film and gave up on it, and Spritz said nothing.
+            // Stop on the TV's remote before the film has started looks the same from here, so the words say what is
+            // known (it did not start) and do not tell that viewer their TV is at fault.
+            send('dlna-event', played ? { type: 'stopped' } : { type: 'error', message: 'The TV didn’t start this film. If it can’t play it, try another way of casting, such as Google Cast.' });
           }
         });
       } catch (e) { busy = false; }
