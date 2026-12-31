@@ -10,12 +10,13 @@
     var s = Math.floor(sec), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60;
     return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (r < 10 ? '0' : '') + r;
   }
-  /* played: seconds of the film shown in this load, null when not known. at: the film's own time where it stopped. */
-  function view(played, at) {
+  /* played: seconds of the film shown in this load, null when not known. at: the film's own time where it stopped.
+   * again: the screen has a Try again button (the Mac knows the word), so the words may name it. */
+  function view(played, at, again) {
     if (typeof played === 'number' && played >= PLAYED_SEC) {
       return { kind: 'stopped', eyebrow: 'The film stopped',
         lines: ['Something went wrong part of the way in.',
-          typeof at === 'number' && at >= 1 ? 'Go back to carry on from ' + clock(at) + '.' : 'Go back to play it again.'] };
+          typeof at === 'number' && at >= 1 ? (again ? 'Try again' : 'Go back') + ' to carry on from ' + clock(at) + '.' : (again ? 'Try again to carry on.' : 'Go back to play it again.')] };
     }
     return { kind: 'format', eyebrow: 'This TV can\u2019t play it',
       lines: ['It\u2019s in a format this TV doesn\u2019t support.', 'You can still watch it on your Mac.'] };

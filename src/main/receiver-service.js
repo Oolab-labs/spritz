@@ -577,7 +577,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     h.on('carryon', ({ sessionId, msg }) => {
       const s = sessions.get(sessionId);
       const row = msg.from === 'episode' && Number.isInteger(msg.play) ? msg.play : null;
-      if (!s || !s.receiverId || (!['resume', 'start', 'remove'].includes(msg.from) && row === null)) return;
+      if (!s || !s.receiverId || (!['resume', 'start', 'remove', 'again'].includes(msg.from) && row === null)) return;
       log(R.short(s.receiverId) + ' carry on: ' + msg.from + (row !== null ? ' row ' + row : ''));
       ev.emit('carryon', { receiverId: s.receiverId, from: msg.from, ...(row !== null ? { play: row } : {}), ...(msg.id === undefined ? {} : { id: msg.id }), ...reqOf(msg) });
     });
