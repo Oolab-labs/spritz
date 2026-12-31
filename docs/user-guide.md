@@ -122,6 +122,7 @@ asks whether you are still watching.
 | Ask "Still watching?" | After three episodes in a row have started by themselves, with no key pressed for 90 minutes, waits before playing the next one |
 | Get the next episode ready | Fetches the first minute of the next episode in a season torrent; off to begin with |
 | Continue watching on the TV | The Spritz TV app lists the last films and shows played on that TV, up to eight; when off, only the last one |
+| With a picture of where you stopped | Under the setting above. The Spritz TV app's home screen shows the frame where you stopped, full screen, behind its list. Needs Spritz Receiver 0.9.0 or newer; when off, the home screen stays plain |
 | Get ready for Resume on the TV | Starts fetching a season torrent, opened from a magnet link, as soon as the TV offers to resume it; off to begin with |
 | TV addresses (manual) | For a TV that never shows up: type its IP address. Separate several with commas |
 
