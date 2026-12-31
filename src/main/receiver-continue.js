@@ -127,6 +127,15 @@ function create({ store, choose, episodes, picture, still, over, gone, newest = 
   // What the TV asked for, checked again now: { key, title, resume } to open, { refused: reason }, or neither when a new
   // offer is the whole answer ({ gone }: with the name of the film that has left this Mac).
   async function request(receiverId, { id, from, play } = {}) {
+    // Try again on the TV's "Can't play" (2026-12-31): the film this TV last had from this Mac, which is noted as it is
+    // sent there. Not `choose`: that film may have no place worth offering (it failed in its first seconds), and it
+    // must be that film, not the episode after it. Not the list either: the TV may never have been offered this film.
+    if (from === 'again') {
+      const last = store.get(receiverId);
+      if (!last) return { refused: 'changed' };
+      if (await gone(last).catch(() => null)) return { refused: 'gone' };
+      return { key: last.key, title: titleOf(last), resume: true };
+    }
     const titles = offers.get(receiverId) || [];
     const t = id === undefined ? titles[0] : titles.find((x) => x.id === id);
     const entry = t || id !== undefined ? store.list(receiverId).find((e) => idOf(receiverId, e) === (t ? t.id : id)) : store.get(receiverId);
