@@ -24,7 +24,7 @@ Developer account ($99/yr):
    [GPL binaries and corresponding source](#gpl-binaries-and-corresponding-source)) and
    `SHA256SUMS`; use `RELEASE-NOTES-v<version>.md` as the notes:
    ```sh
-   V=2.0.0-rc.21
+   V=2.0.0-rc.22
    gh release create v$V --target <build-commit> --prerelease --title "Spritz $V" \
      --notes-file RELEASE-NOTES-v$V.md \
      dist/Spritz-$V-arm64.dmg dist/Spritz-$V-arm64-mac.zip \
@@ -38,6 +38,11 @@ Developer account ($99/yr):
    bundled binary is byte-identical to the previous release's (compare them ignoring code
    signatures), reuse the previous tar under the new name and say so in its index.
    **`SHA256SUMS`** is `shasum -a 256` over the other four files, run in the folder that holds them.
+
+   **A release with a Windows version** carries two more files, both taken from the `windows-package` and
+   `windows-source` jobs of the CI run on the release commit, not built by hand:
+   `Spritz-<version>-windows-x64-setup.exe` and `Spritz-<version>-windows-corresponding-source.tar`. `SHA256SUMS` then
+   covers six files. Check that each file's checksum equals the one GitHub shows for the job's output.
 
    The website needs no change: its download buttons and [download page](https://oolab-labs.github.io/spritz/download/) find
    the newest published release by the names of its files (`site/assets/releases.js`), so keep the names as they are.

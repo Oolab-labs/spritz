@@ -6,7 +6,7 @@
 
 ![A film playing in Spritz](./site/assets/player.webp)
 
-> Status: `2.0.0-rc.21` (release candidate), for macOS 27+ on Apple Silicon. Read [Status & known limitations](#status--known-limitations) before relying on it.
+> Status: `2.0.0-rc.22` (release candidate), for macOS 27+ on Apple Silicon. Read [Status & known limitations](#status--known-limitations) before relying on it.
 
 ## What it does
 
