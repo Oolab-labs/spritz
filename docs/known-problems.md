@@ -2,6 +2,12 @@
 
 **Spritz is a release candidate, built and tested by one person on one Mac and one TV.** It works day to day, but expect rough edges. These are the known problems, stated plainly.
 
+## Found while testing rc.22
+
+- **After a pause on Google Cast, Play on the TV's remote can go wrong.** In one of five tries the TV dropped the film and asked for it again; it waited about 45 seconds before carrying on, and the place Spritz showed and saved was about a minute too far on. The other four carried on from the pause. Play on the Mac has not shown this.
+- **Spritz Receiver changes Dolby sound to AAC.** A film's Dolby 5.1 (AC-3 or E-AC-3) reaches the TV as AAC 5.1, although the TV can play Dolby. DLNA sends the sound as it is.
+- **On Windows, Spritz can stay running after its window is closed** (seen twice on the test machine). An update or an uninstall can then say Spritz is still running: end it in Task Manager and try again.
+
 ## Found while testing rc.21
 
 Each is explained in full in the [release notes of rc.21](https://github.com/Oolab-labs/spritz/releases/tag/v2.0.0-rc.21).
