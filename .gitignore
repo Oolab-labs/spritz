@@ -83,7 +83,9 @@ dist-receiver/
 !build/icon.icns
 
 # Windows build products. The icon is drawn by build/render-win-icon.js; build/fetch-win-deps.js keeps the
-# licence files that came inside its downloads, and a note of which builds it put in bin/ and vendor/mpv/.
+# licence files of the programs it puts in bin/ and vendor/mpv/, and a note of which builds those are.
 build/icon.ico
 vendor/win-licenses/
+vendor/win-media/
+dist-source/
 vendor/win-deps.stamp.json

@@ -18,7 +18,7 @@ const path = require('path');
 
 // A private temp root, set BEFORE lanserver is required, because the parents are module-level consts
 // derived from os.tmpdir(). Keeps this file's two servers arguing only with each other.
-process.env.TMPDIR = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-mediaowner-'));
+process.env.TMPDIR = process.env.TEMP = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-mediaowner-'));
 
 const { test } = require('node:test');
 const assert = require('assert');

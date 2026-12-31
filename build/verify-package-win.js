@@ -20,10 +20,12 @@ const ROOT = path.join(__dirname, '..');
 const APP = path.join(ROOT, 'dist', 'win-unpacked');
 
 const REQUIRED_BINS = ['ffmpeg.exe', 'ffprobe.exe', 'yt-dlp.exe'];
-// Besides the texts both packages carry: the licence file that came inside the FFmpeg archive whose programs
-// are in resources\bin (build/fetch-win-deps.js keeps it, build/collect-licenses.js copies it on Windows).
+// Besides the texts both packages carry: those of the media programs, which build/windows-media/build.sh collects,
+// and yt-dlp's own (build/fetch-win-deps.js keeps them, build/collect-licenses.js copies them on Windows).
 const WINDOWS_LICENSES = [
-  ['ffmpeg-LICENSE.txt', /GNU GENERAL PUBLIC LICENSE/i, 'the licence that came with the bundled FFmpeg build']
+  ['media-ffmpeg.txt', /GNU GENERAL PUBLIC LICENSE/i, 'the licence of the bundled FFmpeg'],
+  ['media-mpv.txt', /GNU GENERAL PUBLIC LICENSE/i, 'the licence of libmpv-2.dll'],
+  ['yt-dlp-THIRD_PARTY_LICENSES.txt', /mutagen/, 'the licences of what is inside yt-dlp.exe']
 ];
 
 // The fuse "wire" in an Electron executable: this marker, one byte for the version, one for the count, then
@@ -141,7 +143,7 @@ function verify(app) {
     const file = path.join(resBin, name);
     if (!/\.(exe|dll)$/i.test(name)) continue;
     const info = program(file, 'npm run fetch:win -- --force');
-    if (info) needs(file, info, 'npm run fetch:win -- --force puts the DLLs of the pinned FFmpeg build beside its programs; a DLL that does ship with every Windows belongs in WINDOWS_DLLS (build/pe.js)');
+    if (info) needs(file, info, 'the programs build/windows-media/build.sh makes need only what is part of Windows: build them again; a DLL that does ship with every Windows belongs in WINDOWS_DLLS (build/pe.js)');
   }
 
   // The video addon. Its absence is silent: the app launches and plays nothing.
@@ -194,7 +196,7 @@ function verify(app) {
     try { text = fs.readFileSync(path.join(licDir, name), 'utf8'); } catch (e) { /* missing */ }
     if (text === null) problems.push({ what: `resources/licenses/${name} is not in the package (${why})`, fix: 'node build/collect-licenses.js (after npm run fetch:win), and check build.extraResources maps dist-licenses → licenses' });
     else if (!text.trim()) problems.push({ what: `resources/licenses/${name} is empty`, fix: 'node build/collect-licenses.js' });
-    else if (!pattern.test(text.slice(0, 20000))) problems.push({ what: `resources/licenses/${name} does not look like ${/GNU GENERAL/.test(pattern.source) ? 'the GPL' : 'what it should be'}`, fix: 'node build/collect-licenses.js' });
+    else if (!pattern.test(text)) problems.push({ what: `resources/licenses/${name} does not look like ${/GNU GENERAL/.test(pattern.source) ? 'the GPL' : 'what it should be'}`, fix: 'node build/collect-licenses.js' });
   }
 
   // Every npm package the code needs must be inside app.asar. A symlinked node_modules once made

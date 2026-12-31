@@ -17,9 +17,11 @@ const { makePe } = require('./helpers/pe');
 
 const EXPORTS = ['attachTestSurface', 'startPlayer', 'command', 'surfaceInfo'];
 const YTDLP = makePe({ imports: ['KERNEL32.dll', 'msvcrt.dll'] });
+const MEDIA = makePe({ imports: ['KERNEL32.dll', 'USER32.dll'] });
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 // What build/win-deps.json holds for the tree below: its own pins, so the test does not move when the real ones do.
-const DEPS = { libmpv: { sha256: 'a'.repeat(64) }, ffmpeg: { sha256: 'b'.repeat(64) }, 'yt-dlp': { sha256: sha(YTDLP) } };
+const RECIPE = '#!/bin/bash\n# builds ffmpeg and libmpv\n';
+const DEPS = { media: { recipe: 'build/windows-media/build.sh' }, 'yt-dlp': { sha256: sha(YTDLP) } };
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]);
 
 // A Windows tree that is ready to package. `edit` then spoils it for one test.
@@ -30,12 +32,12 @@ function tree(t, edit) {
   const write = (rel, content) => { fs.mkdirSync(path.dirname(file(rel)), { recursive: true }); fs.writeFileSync(file(rel), content); return file(rel); };
   const age = (rel, secondsAgo) => { const at = new Date(Date.now() - secondsAgo * 1000); fs.utimesSync(file(rel), at, at); };
 
-  write('bin/ffmpeg.exe', makePe({ imports: ['KERNEL32.dll', 'avcodec-62.dll'] }));
-  write('bin/ffprobe.exe', makePe({ imports: ['KERNEL32.dll', 'avcodec-62.dll'] }));
-  write('bin/avcodec-62.dll', makePe({ imports: ['KERNEL32.dll'] }));
+  write('bin/ffmpeg.exe', MEDIA);
+  write('bin/ffprobe.exe', MEDIA);
   write('bin/yt-dlp.exe', YTDLP);
-  write('vendor/mpv/libmpv-2.dll', makePe({ imports: ['KERNEL32.dll', 'vulkan-1.dll'] }));
-  write('vendor/win-deps.stamp.json', JSON.stringify({ libmpv: { sha256: DEPS.libmpv.sha256 }, ffmpeg: { sha256: DEPS.ffmpeg.sha256 }, 'yt-dlp': { sha256: DEPS['yt-dlp'].sha256 } }));
+  write('vendor/mpv/libmpv-2.dll', MEDIA);
+  write('vendor/win-deps.stamp.json', JSON.stringify({ media: { recipe: sha(RECIPE), programs: Object.fromEntries(['bin/ffmpeg.exe', 'bin/ffprobe.exe', 'vendor/mpv/libmpv-2.dll'].map((f) => [f, sha(MEDIA)])) }, 'yt-dlp': { sha256: DEPS['yt-dlp'].sha256 } }));
+  write('build/windows-media/build.sh', RECIPE);
   write('native/mpv/binding.gyp', '{ "targets": [] }');
   write('native/mpv/mpv_addon.mm', '  exports.Set("macOnlyThing", Napi::Function::New(env, X));');   // the Mac addon's source: not this build's
   write('native/mpv/win/mpv_addon_win.cc', EXPORTS.map((e) => `  exports.Set("${e}", Napi::Function::New(env, X));`).join('\n'));
@@ -60,6 +62,18 @@ test('a missing media program or player library is refused, not shipped', (t) =>
   refused(tree(t, ({ remove }) => remove('bin/ffprobe.exe')), /^bin\/ffprobe\.exe is missing/);
   refused(tree(t, ({ remove }) => remove('bin/yt-dlp.exe')), /^bin\/yt-dlp\.exe is missing — the package would ship without link playback/);
   refused(tree(t, ({ remove }) => remove('vendor/mpv/libmpv-2.dll')), /^vendor\/mpv\/libmpv-2\.dll is missing/);
+});
+
+// A checkout that once held somebody else's FFmpeg still has its DLLs, and everything in bin/ is packaged.
+test('a program or library in bin/ that is not one of ours is refused', (t) => {
+  refused(tree(t, ({ write }) => write('bin/avcodec-62.dll', MEDIA)), /^bin\/ holds avcodec-62\.dll, which Spritz does not use/);
+  assert.deepStrictEqual(whats(tree(t, ({ write }) => write('bin/.gitkeep', ''))), []);
+});
+
+test('a media program that is not the file that was put there is refused', (t) => {
+  for (const f of ['bin/ffmpeg.exe', 'bin/ffprobe.exe', 'vendor/mpv/libmpv-2.dll']) {
+    assert.deepStrictEqual(whats(tree(t, ({ write }) => write(f, makePe({ imports: ['KERNEL32.dll'] })))), [f + ' is not the file build/fetch-win-deps.js put there']);
+  }
 });
 
 // The Mac's names. A tree that holds bin/ffmpeg and no bin/ffmpeg.exe is a Mac tree.
@@ -130,17 +144,20 @@ test('a missing export is found although the name is the tail of another string 
   refused(root, /mpv_render\.node lacks command, which its source exports/);
 });
 
-// ---- the builds the notices name ----
+// ---- the builds whose source is offered ----
 
-// THIRD_PARTY_NOTICES.md, which ships inside the package, names the Windows programs by address and SHA-256.
-test('programs that are not the pinned builds are refused', (t) => {
-  const other = tree(t, ({ write }) => write('vendor/win-deps.stamp.json', JSON.stringify({ libmpv: { sha256: DEPS.libmpv.sha256 }, ffmpeg: { sha256: 'c'.repeat(64) } })));
-  refused(other, /^bin\/ffmpeg\.exe is not the build pinned in build\/win-deps\.json \(the tree holds the download cccccccccccc…, the pin is bbbbbbbbbbbb…\)/);
+// The source attached to a release is what build/windows-media/build.sh fetched. Programs from anywhere else, or from
+// another version of that script, would be passed on without theirs.
+test('media programs that are not our own current build are refused', (t) => {
+  const other = tree(t, ({ write }) => write('build/windows-media/build.sh', RECIPE + '# changed since\n'));
+  refused(other, /^bin\/ffmpeg\.exe was built by another version of build\/windows-media\/build\.sh/);
+  refused(other, /^vendor\/mpv\/libmpv-2\.dll was built by another version/);
+  refused(tree(t, ({ remove }) => remove('build/windows-media')), /^build\/windows-media\/build\.sh is missing/);
   const byHand = tree(t, ({ remove }) => remove('vendor/win-deps.stamp.json'));
   const w = whats(byHand);
   assert.ok(w.some((x) => /^bin\/ffmpeg\.exe was not put there by build\/fetch-win-deps\.js/.test(x)), JSON.stringify(w));
   assert.ok(w.some((x) => /^vendor\/mpv\/libmpv-2\.dll was not put there by build\/fetch-win-deps\.js/.test(x)));
-  assert.strictEqual(w.length, 2, 'yt-dlp.exe is its own download and is checked against the pin itself');
+  assert.strictEqual(w.length, 3, 'yt-dlp.exe is its own download and is checked against the pin itself');
 });
 
 test('a yt-dlp.exe that is not the pinned file is refused', (t) => {

@@ -117,6 +117,7 @@ function page({ token } = {}) {
   const calls = [];
   const rec = (name) => (...a) => { calls.push([name, ...a]); };
   const ctx = {
+    macBeat: 0, // the page's own: when the Mac was last heard (test/tv-notices-mac-gone.test.js)
     window: { SpritzHmac: H }, SpritzReceiverTrust: T, SpritzHomeFlow: require('../webos-receiver/home-flow'), SpritzRefusal: require('../webos-receiver/refusal'), refusalView: null,
     sid: null, NONCE: null, CHALLENGE: null, authed: false, pairRequested: false, lastCodeRequestAt: 0,
     refusal: null, backoff: 1000, RECONNECT_MIN: 1000,

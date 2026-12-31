@@ -151,23 +151,19 @@ function licenceTree(t, fetched) {
   return { dir, out };
 }
 
-test('on Windows the licence files that came inside the downloads go into the package unchanged', (t) => {
-  const { dir, out } = licenceTree(t, { 'ffmpeg-LICENSE.txt': 'GNU GENERAL PUBLIC LICENSE\nVersion 3', 'ffmpeg-README.txt': 'FFmpeg 64-bit shared Windows build from www.gyan.dev' });
+test('on Windows the licence files of the programs go into the package unchanged', (t) => {
+  const { dir, out } = licenceTree(t, { 'media-ffmpeg.txt': 'GNU GENERAL PUBLIC LICENSE\nVersion 3', 'yt-dlp-THIRD_PARTY_LICENSES.txt': 'mutagen' });
   const r = windowsLicences(dir, out, deps);
-  assert.deepStrictEqual(r.copied, ['ffmpeg-LICENSE.txt', 'ffmpeg-README.txt']);
-  assert.strictEqual(fs.readFileSync(path.join(out, 'ffmpeg-LICENSE.txt'), 'utf8'), 'GNU GENERAL PUBLIC LICENSE\nVersion 3');
+  assert.deepStrictEqual(r, { copied: ['media-ffmpeg.txt', 'yt-dlp-THIRD_PARTY_LICENSES.txt'], without: [] });
+  assert.strictEqual(fs.readFileSync(path.join(out, 'media-ffmpeg.txt'), 'utf8'), 'GNU GENERAL PUBLIC LICENSE\nVersion 3');
   assert.strictEqual(fs.readFileSync(path.join(out, 'LICENSE'), 'utf8'), 'GNU GENERAL PUBLIC LICENSE', 'the texts collected before are left alone');
 });
 
-// libmpv's archive holds a DLL, an import library and four headers; yt-dlp.exe is a single file. Neither
-// brings a licence file, and none is written for them: the build says which downloads came without one.
-test('a download that brought no licence file is named, and gets none made up', (t) => {
-  const { dir, out } = licenceTree(t, { 'ffmpeg-LICENSE.txt': 'GPL' });
-  const r = windowsLicences(dir, out, deps);
-  assert.deepStrictEqual(r.without, ['libmpv', 'yt-dlp']);
-  assert.deepStrictEqual(fs.readdirSync(out).sort(), ['LICENSE', 'ffmpeg-LICENSE.txt']);
+test('a program that has no licence file is named', (t) => {
+  const { dir, out } = licenceTree(t, { 'media-ffmpeg.txt': 'GPL' });
+  assert.deepStrictEqual(windowsLicences(dir, out, deps).without, ['yt-dlp']);
   const none = licenceTree(t, null);
-  assert.deepStrictEqual(windowsLicences(none.dir, none.out, deps), { copied: [], without: ['libmpv', 'ffmpeg', 'yt-dlp'] });
+  assert.deepStrictEqual(windowsLicences(none.dir, none.out, deps), { copied: [], without: ['media', 'yt-dlp'] });
 });
 
 test('a fetched file never replaces one of the texts every package carries', (t) => {
@@ -176,10 +172,10 @@ test('a fetched file never replaces one of the texts every package carries', (t)
   assert.strictEqual(fs.readFileSync(path.join(out, 'LICENSE'), 'utf8'), 'GNU GENERAL PUBLIC LICENSE');
 });
 
-test('the Windows part of the licence collector runs on Windows only, and stops without FFmpeg\'s licence', () => {
+test('the Windows part of the licence collector runs on Windows only, and stops when a program has no licence file', () => {
   const src = read('build/collect-licenses.js');
   assert.match(src, /if \(platform !== 'win32'\) \{[\s\S]{0,200}return;/);
-  assert.match(src, /win\.copied\.includes\('ffmpeg-LICENSE\.txt'\)\) \{[\s\S]{0,300}process\.exit\(1\)/);
+  assert.match(src, /win\.without\.length \|\| !win\.copied\.includes\('media-ffmpeg\.txt'\)\) \{[\s\S]{0,300}process\.exit\(1\)/);
 });
 
 // ---- the icon ----
@@ -267,24 +263,27 @@ test('the Windows job does not shadow what the Mac job\'s tests look for', () =>
 
 test('what a Windows build generates is not committed', () => {
   const ignored = read('.gitignore').split('\n').map((l) => l.trim());
-  for (const p of ['build/icon.ico', 'vendor/win-licenses/', 'vendor/win-deps.stamp.json', 'vendor/mpv/', 'bin/', 'dist/']) assert.ok(ignored.includes(p), p);
+  for (const p of ['build/icon.ico', 'vendor/win-licenses/', 'vendor/win-media/', 'vendor/win-deps.stamp.json', 'vendor/mpv/', 'bin/', 'dist/']) assert.ok(ignored.includes(p), p);
 });
 
-// The notices travel inside the package. They name the Windows programs by address and checksum, so they are
-// held to the file the build downloads from; and they say what a Windows package still lacks.
-test('the notices name the exact Windows builds that are pinned, and what is missing', () => {
+// The notices travel inside the package. They are held to what is really built and downloaded.
+test('the notices name every part of the Windows programs, and where the source is', () => {
   const notices = read('THIRD_PARTY_NOTICES.md');
   const section = notices.slice(notices.indexOf('\n## 6. The Windows build'), notices.indexOf('\n## GPL source offer'));
-  assert.ok(section.length > 1000, 'a Windows section, before the source offer');
-  for (const [name, d] of Object.entries(deps)) {
-    assert.ok(section.includes(d.url), name + ': address');
-    assert.ok(section.includes(d.sha256), name + ': SHA-256');
-    assert.ok(section.includes(d.version), name + ': version');
+  const script = read(deps.media.recipe);
+  const parts = [...script.matchAll(/^get (\S+) (https\S+) ([0-9a-f]{40})/gm)];
+  assert.ok(parts.length > 15, 'the parts, read from the script');
+  for (const [, name, url, commit] of parts) {
+    assert.ok(section.split('\n').some((l) => l.startsWith('| ' + name + ' |') && l.includes(url) && l.includes(commit.slice(0, 12))), name);
+    assert.match(script, new RegExp('^(.*; )?part ' + name + ' ', 'm'), name + ': its licence is collected');
   }
+  for (const said of [deps['yt-dlp'].url, deps['yt-dlp'].sha256, deps['yt-dlp'].version]) assert.ok(section.includes(said), said);
   assert.match(section, /No Windows build of Spritz has been released/);
-  assert.match(section, /### What is missing/);
-  assert.match(section, /Corresponding source/);
-  assert.match(section, /resources\\licenses\\/);
+  assert.match(section, /windows-corresponding-source\.tar/);
+  const sources = JSON.parse(read('build/yt-dlp-sources.json'));
+  assert.strictEqual(sources['yt-dlp'], deps['yt-dlp'].version, 'the source list is for the yt-dlp that is shipped');
+  for (const f of sources.files) { assert.match(f.url, /^https:\/\//); assert.match(f.sha256, /^[0-9a-f]{64}$/); }
+  assert.ok(sources.files.some((f) => f.file.startsWith('python-mutagen-')), 'the GPL package in yt-dlp.exe');
 });
 
 test('the Windows page says what the Windows beta is and is not, and the README says how to install it', () => {

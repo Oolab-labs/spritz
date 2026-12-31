@@ -4,7 +4,7 @@
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
-const TMP = process.env.TMPDIR = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-audiolang-'));
+const TMP = process.env.TMPDIR = process.env.TEMP = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-audiolang-'));
 process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {} });
 
 const { test } = require('node:test');

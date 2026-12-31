@@ -248,7 +248,7 @@ jobs:
           SPRITZ_SOAP_TIMEOUT_SCALE: '0.02'
         run: node --test --test-timeout=60000 "test/**/*.test.js"
 
-  # Lists the newest upstream builds of what build/win-deps.json pins (libmpv, ffmpeg, yt-dlp), for whoever
+  # Lists the newest builds of what build/win-deps.json takes from upstream (yt-dlp), for whoever
   # moves a pin forward. Manual only; it changes nothing.
   win-deps-discover:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.only == 'win-deps-discover' }}
@@ -263,6 +263,75 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node build/fetch-win-deps.js --discover
 
+  # ffmpeg.exe, ffprobe.exe and libmpv-2.dll, built from pinned sources with the MinGW-w64 cross compiler. The programs are kept from run to run under the hash of
+  # the script that builds them, so this takes its half hour only when that changes.
+  windows-media:
+    if: ${{ inputs.only == '' || inputs.only == 'all' || inputs.only == 'windows' || inputs.only == 'windows-package' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - id: made
+        uses: actions/cache@v4
+        with:
+          path: vendor/win-media
+          key: windows-media-${{ hashFiles('build/windows-media/build.sh') }}
+
+      - name: Build ffmpeg and libmpv for Windows
+        if: steps.made.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++-mingw-w64-x86-64-posix gcc-mingw-w64-x86-64-posix mingw-w64-tools nasm ninja-build cmake autoconf automake libtool pkg-config gperf pipx
+          pipx install meson==1.9.1
+          build/windows-media/build.sh "$RUNNER_TEMP/windows-media" vendor/win-media
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-media
+          path: vendor/win-media
+          if-no-files-found: error
+          retention-days: 14
+
+  # The corresponding-source file a Windows release has to carry. On its own, because it downloads about 40 files from
+  # other people's sites, and one that does not answer must not stop the app's own checks.
+  windows-source:
+    needs: windows-media
+    if: ${{ inputs.only == '' || inputs.only == 'all' || inputs.only == 'windows' || inputs.only == 'windows-package' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-media
+          path: vendor/win-media
+
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/spritz-yt-dlp-source
+          key: yt-dlp-source-${{ hashFiles('build/yt-dlp-sources.json') }}
+
+      - name: Collect the corresponding source
+        run: node build/windows-source.js
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-corresponding-source
+          path: dist-source/*.tar
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
   # Builds the Windows video addon and checks, on a real Windows desktop, the one thing nothing else can: that
   # a film shows UNDER the page. The video is a child window mpv draws into by itself, placed under Chromium's
   # own, in a transparent BrowserWindow; a build where that fails still starts and still "plays". The smoke
@@ -272,6 +341,7 @@ jobs:
   # (build/verify-package-win.js, for the reason `package` exists), and the installer, kept as an artifact
   # so that it can be tried on a PC. docs/windows.md says what has been checked.
   windows-package:
+    needs: windows-media
     if: ${{ inputs.only == '' || inputs.only == 'all' || inputs.only == 'windows' || inputs.only == 'windows-package' }}
     # This image and no other: Windows Server 2025 with Visual Studio 2026, the one the addon and the smoke
     # test were first run on. node-gyp knows Visual Studio up to 2026 (12.4, which is installed, and 13.2,
@@ -298,16 +368,27 @@ jobs:
         timeout-minutes: 3
         run: npm rebuild node-datachannel
 
-      # libmpv, ffmpeg and yt-dlp by exact URL and SHA-256 (build/win-deps.json). Cached under the manifest's
-      # hash: 150 MB that does not change between runs.
+      # ffmpeg and libmpv from the job above; yt-dlp by exact URL and SHA-256 (build/win-deps.json), cached.
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-media
+          path: vendor/win-media
+
       - uses: actions/cache@v4
         with:
           path: node_modules/.cache/spritz-win-deps
           key: win-deps-${{ hashFiles('build/win-deps.json') }}
 
-      - name: Fetch libmpv, ffmpeg and yt-dlp
+      - name: Put ffmpeg, libmpv and yt-dlp in place
         timeout-minutes: 10
         run: node build/fetch-win-deps.js
+
+      # The tests that run ffmpeg for real skip themselves where there is none, as in the fast Windows job. Here is the
+      # one that ships: what the app asks of it, and the streams it makes for a TV.
+      - name: The app's own ffmpeg does what the app asks of it
+        timeout-minutes: 10
+        shell: bash
+        run: node --env-file=test/test.env --test --test-timeout=120000 $(grep -l "helpers/ffmpeg" test/*.test.js) test/win-ffmpeg-formats.test.js
 
       # `npm ci --ignore-scripts` skipped Electron's own download.
       - name: Download Electron
@@ -459,7 +540,13 @@ jobs:
           $uninstall = Get-ChildItem $exe.DirectoryName -Filter 'Uninstall*.exe' | Select-Object -First 1
           if (-not $uninstall) { throw "the installed app has no uninstaller" }
           Start-Process -FilePath $uninstall.FullName -ArgumentList '/S' -Wait
-          Start-Sleep -Seconds 5
+          # The uninstaller copies itself to a temporary folder and carries on from there, so the process waited for
+          # above ends at once and the files go a little later. A fixed 5 s was not always enough on a busy runner
+          # ("the uninstaller left Spritz.exe behind", three runs on 2026-12-30, each green when run again). Wait for
+          # the file to go, for up to a minute; one still there after that was really left behind.
+          $waited = 0
+          while ((Test-Path $exe.FullName) -and $waited -lt 60) { Start-Sleep -Seconds 1; $waited++ }
+          Write-Host "uninstalled after $waited s"
           if (Test-Path $exe.FullName) { throw "the uninstaller left Spritz.exe behind" }
           foreach ($key in 'HKCU:\Software\Classes\Spritz.magnet', 'HKCU:\Software\Spritz\Capabilities', 'HKCU:\Software\Classes\spritz') {
             if (Test-Path $key) { throw "the uninstaller left $key behind" }

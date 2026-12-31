@@ -26,11 +26,12 @@ const path = require('path');
 const crypto = require('crypto');
 const { containedPath } = require('./ipc-validate'); // resolve-and-verify for LAN-exposed paths
 const { spawn } = require('child_process');
-const { subInput } = require('./subtitle-text');
+const { subInput, utf8Path } = require('./subtitle-text');
 // The copy-vs-transcode decision. It used to live here, inline, twice (serveHls and mkvArgs); it is
 // now one pure, unit-tested function and these sites only turn its answer into ffmpeg arguments.
 const { planPlayback } = require('./playback-planner');
 const { trimToCompleteCues, coverageEnd } = require('./vtt-window'); // serving a partially-extracted track
+const { rebaseVtt, moveVtt } = require('./vtt-rebase'); // subtitle times: from where a stream cut from the middle starts, and the sync nudge
 const { probeWithRetries } = require('./probe-retry');                 // a failed probe means a blind re-encode
 const { resumePosition } = require('./resume-point');                   // where a re-requested stream restarts
 const { canSendOriginal } = require('./send-original');                 // when ffmpeg is not needed at all
@@ -1904,7 +1905,12 @@ module.exports = function createLanServer(opts) {
         };
         // A copy cannot start between keyframes, so it seeks just past the origin and lands ON it (see
         // castSeekArgs). An encode starts exactly where it is told, so it is told the origin itself.
-        const originSeekArgs = (mode) => !(timelineOrigin > 0) ? [] : mode === 'copy' ? castSeekArgs(timelineOrigin) : subSeekArgs(timelineOrigin);
+        // -noaccurate_seek with the copy: sound that is converted beside a copied picture is otherwise cut to the
+        // seek point, half a second after the keyframe the picture starts on. The segments record that gap only in
+        // an edit list, which an LG TV does not read: it played the sound half a second early until the next load
+        // (LG, 2026-12-30). Uncut, the converted sound starts at the keyframe, as copied sound always did.
+        // See test/receiver-torrent-resume-sound.test.js.
+        const originSeekArgs = (mode) => !(timelineOrigin > 0) ? [] : mode === 'copy' ? ['-noaccurate_seek', ...castSeekArgs(timelineOrigin)] : subSeekArgs(timelineOrigin);
         const finalizePlaylist = () => {
           if (!finalizeReceiver || !producerExit || hlsToken !== tok) return;
           try {
@@ -2186,6 +2192,11 @@ module.exports = function createLanServer(opts) {
     // `startSec` here is the stream's ORIGIN (a keyframe, see castSeekArgs), not the position the viewer
     // asked for. No -copyts: the MP4 muxer zeroes the clock regardless.
     const seek = castSeekArgs(startSec);
+    // Beside a copied picture the converted sound must not be cut to the seek point, half a second after the keyframe
+    // the picture starts on: the MP4 records that gap only in an edit list, which the LG's Google Cast receiver does
+    // not read, so it played the sound half a second early until the next load (LG, 2026-12-30; the same fault and
+    // the same cure as the TV app's stream, see originSeekArgs). See test/cast-resume-sound.test.js.
+    const copySeek = seek.length ? ['-noaccurate_seek', ...seek] : seek;
     if (burnSub != null && burnSub >= 0) {
       // BURN-IN a BITMAP subtitle (PGS/VOBSUB) into the video — image-based subs can't be sideloaded
       // as WebVTT, so the only way to show them on the Cast receiver is to composite them onto the
@@ -2199,7 +2210,7 @@ module.exports = function createLanServer(opts) {
     const vArgs = canCopyV
       ? ['-c:v', 'copy', ...(isHevc ? ['-tag:v', 'hvc1'] : []), ...(plan.stripDovi ? DOVI_STRIP : [])]
       : [...(needScale ? ['-vf', 'scale=-2:' + cap] : []), ...vEnc];
-    return ['-hide_banner', '-nostdin', '-loglevel', 'warning', ...seek, ...inOpts, '-i', input,
+    return ['-hide_banner', '-nostdin', '-loglevel', 'warning', ...(canCopyV ? copySeek : seek), ...inOpts, '-i', input,
       '-map', '0:v:0', '-map', '0:a:' + audioTrack + '?', '-sn',
       ...vArgs, ...aArgs, '-max_muxing_queue_size', '1024', ...CAST_HYGIENE, ...MKV_MUXFLAGS, '-f', MKV_CONTAINER, 'pipe:1'];
   }
@@ -2583,9 +2594,10 @@ module.exports = function createLanServer(opts) {
       if (!mkvEntry || mkvEntry.token !== token) { try { fs.unlinkSync(out); } catch (x) {} return fail(); } // superseded
       // The stream restarted at a new origin while this ran. resolveOrigin dropped the map, but these
       // cues were cut from the old keyframe; publishing them would hand every later fetch of the track
-      // subtitles shifted by the difference. External files are not cut at the origin, so they stand.
+      // subtitles shifted by the difference. A subtitle file is timed from the origin too (below), so
+      // the same goes for it.
       const originNow = Number.isFinite(mkvEntry.origin) ? mkvEntry.origin : Math.max(0, Math.floor((mkvEntry.startSec || 0)));
-      if (sub.kind !== 'external' && originNow !== origin) {
+      if (originNow !== origin) {
         clog('sub extract ' + base + ': cut for origin ' + origin + 's, stream now at ' + originNow + 's — discarded');
         try { fs.unlinkSync(out); } catch (x) {} return fail();
       }
@@ -2614,6 +2626,13 @@ module.exports = function createLanServer(opts) {
         clog('sub extract ' + base + ': serving partial track covering to ' + Math.round(coverageEnd(salvaged)) + 's');
       }
       if (!safeStat(out)) return fail();
+      // A subtitle file was converted whole, every line at its film time, while the stream counts from zero at
+      // its origin: 1:40 into a film the TV showed the lines for 0:00 (LG, Google Cast, 2026-12-30). The film's own
+      // tracks are cut to the origin as ffmpeg reads them (subSeekArgs); ffmpeg cannot do that for a file, so its
+      // times are moved here. See vtt-rebase.js and test/cast-added-subtitle-timing.test.js.
+      if (sub.kind === 'external' && origin > 0) {
+        try { fs.writeFileSync(out, rebaseVtt(fs.readFileSync(out, 'utf8'), origin)); } catch (x) { return fail(); }
+      }
       // A partial track is served to this request but not kept as THE track: it stays in subCache only
       // so the usual cleanup finds it, flagged so the next request for the track extracts again — by
       // then the torrent has more of the film. It used to be cached like a complete one, and every later
@@ -2649,6 +2668,7 @@ module.exports = function createLanServer(opts) {
     res.writeHead(200, { 'Content-Type': MKV_MIME, 'Accept-Ranges': 'none', 'Cache-Control': 'no-cache', 'Connection': 'close' });
     let produced = false, triedSw = false;
     let errTail = '';   // last stderr of the CURRENT launch; onEnd is declared out here and needs it
+    e.sentAt = 0; res.takenAt = Date.now(); res.on('drain', () => { res.takenAt = Date.now(); }); // when the TV last took what was waiting (castQuietMs)
     const onEnd = (ff, code) => {
       if (ff !== mkvProc) return;
       mkvProc = null;
@@ -2670,7 +2690,7 @@ module.exports = function createLanServer(opts) {
       // crashed or was killed mid-film made the TV report IDLE/FINISHED — playback "ending" early
       // with the resume marker cleared. Only end cleanly on a genuine exit 0; otherwise destroy the
       // socket so the receiver sees a truncated stream and can surface/retry it as an error.
-      if (code === 0) { try { res.end(); } catch (x) {} }
+      if (code === 0) { e.sentAt = Date.now(); try { res.end(); } catch (x) {} }
       else { try { res.destroy(); } catch (x) {} }
       if (mkvRes === res) mkvRes = null;
     };
@@ -2751,7 +2771,7 @@ module.exports = function createLanServer(opts) {
   function serveSubtitleForDlna(filePath, cb) {
     if (!filePath) return cb(null);
     const ext = path.extname(filePath).toLowerCase();
-    if (ext === '.srt' || ext === '.smi') return serve(filePath, cb); // LG loads these directly
+    if (ext === '.srt' || ext === '.smi') return serve(utf8Path(filePath), cb); // LG loads these directly
     try { fs.mkdirSync(remuxRoot, { recursive: true }); } catch (e) {}
     const out = path.join(remuxRoot, newToken() + '.srt');
     const ff = spawn(FFMPEG, ['-loglevel', 'error', '-y', ...subInput(filePath), '-c:s', 'subrip', '-f', 'srt', out]);
@@ -3915,6 +3935,14 @@ module.exports = function createLanServer(opts) {
     // the URL on its own — and re-casting on top of a stream that is already flowing tears down a
     // working one and costs the viewer a visible bounce.
     hasLiveCastStream: () => !!(mkvProc && mkvRes),
+    // Film is waiting for the TV: how long ago did it last take any? 0 when none waits, as on a slow torrent.
+    // The system holds a few MB for the TV, so on a slow link seconds pass between takes (cast-stuck.js).
+    // And once all of it is sent (a short film, or the end of a long one), how long ago that was: a TV that
+    // buffers then has everything it could wait for.
+    castQuietMs: () => {
+      if (mkvProc && mkvRes) return mkvRes.writableNeedDrain ? Date.now() - mkvRes.takenAt : 0;
+      return !mkvProc && mkvEntry && mkvEntry.sentAt ? Date.now() - mkvEntry.sentAt : 0;
+    },
     serverPort: () => (server && server.listening ? port : null), // diagnostics: where receivers are pointed
     // The receiver control channel attaches to this server's `upgrade` event; see onServer above.
     onServer,
@@ -3926,22 +3954,13 @@ module.exports = function createLanServer(opts) {
 };
 
 function safeStat(f) { try { const s = fs.statSync(f); return s.isFile() ? s : null; } catch (e) { return null; } }
-// Shift every WebVTT cue timestamp (HH:MM:SS.mmm) by deltaSec (may be negative) — the cast subtitle
-// sync control: a positive delta makes subs appear later, negative earlier. Rewrites the file in place.
+// Shift every WebVTT cue by deltaSec (may be negative) — the cast subtitle sync control: a positive
+// delta makes subs appear later, negative earlier. Rewrites the file in place.
 function shiftVtt(file, deltaSec) {
   if (!deltaSec) return;
-  try {
-    const p2 = (n) => String(n).padStart(2, '0'), p3 = (n) => String(n).padStart(3, '0');
-    const txt = fs.readFileSync(file, 'utf8').replace(/(\d{2}):(\d{2}):(\d{2})\.(\d{3})/g, (m, h, mi, s, ms) => {
-      let total = Math.round(((+h) * 3600 + (+mi) * 60 + (+s)) * 1000 + (+ms) + deltaSec * 1000);
-      if (total < 0) total = 0;
-      const msv = total % 1000; total = Math.floor(total / 1000);
-      const ss = total % 60; total = Math.floor(total / 60);
-      const mm = total % 60, hh = Math.floor(total / 60);
-      return p2(hh) + ':' + p2(mm) + ':' + p2(ss) + '.' + p3(msv);
-    });
-    fs.writeFileSync(file, txt);
-  } catch (e) {}
+  // moveVtt reads times with or without hours. This used to look for hours only, and ffmpeg writes none until the first
+  // hour of a stream is over, so the nudge moved nothing before that (test/cast-added-subtitle-timing.test.js).
+  try { fs.writeFileSync(file, moveVtt(fs.readFileSync(file, 'utf8'), deltaSec)); } catch (e) {}
 }
 function countSegs(dir) { // count .m4s segments (recursively) — drives the HLS readiness/progress check
   let n = 0;

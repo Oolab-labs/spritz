@@ -18,10 +18,12 @@ Open the [download page](https://oolab-labs.github.io/spritz/download/) on your 
 - **The unit test suite** runs on a Windows runner on every change that touches the app. It needs neither the addon nor a TV.
 - **The installed app, on a Windows runner.** The same CI job builds the installer, checks its files, installs it, starts Spritz, plays a film, installs over the old copy and uninstalls.
 - **One real PC** (Windows 10 22H2, Intel UHD 620 graphics), by a person: the home screen, playback, the controls, and casting to a TV over **DLNA** worked.
+- **Google Cast from that PC to one Android TV Chromecast**, and DLNA to one Samsung TV, by script (December 2026, short films). Films that have to be sent as a live stream sometimes stick on that Chromecast in the first second; Spritz notices and gets them going again. The Samsung does not play VP9 films over DLNA, and Spritz says so.
 
 ## What nobody has done yet
 
-- **Cast to a real TV from Windows over Google Cast or to Spritz Receiver.** Only DLNA has been tried.
+- **Cast to a real TV from Windows with Spritz Receiver**, or to any other Google Cast device than the one above.
+- Cast a full-length film from Windows, or an HDR film or 5.1 sound, with somebody watching and listening.
 - Try it on Windows 11, on NVIDIA or AMD graphics, on an HDR screen or with more than one monitor.
 - Try magnet links on a PC where another torrent program already has them.
 
@@ -29,6 +31,7 @@ Open the [download page](https://oolab-labs.github.io/spritz/download/) on your 
 
 - **AirPlay.** Spritz's AirPlay is macOS's own; Windows has none.
 - **Now Playing and the keyboard's media keys.**
+- **Teletext and Japanese broadcast (ARIB) subtitles** in recordings of TV programmes. The ffmpeg and libmpv built for Windows have no decoder for them.
 - **Hardware-accelerated conversion.** When a film has to be converted for a TV, the Mac uses its video hardware (VideoToolbox). On Windows FFmpeg's software encoders do it, which is slower and keeps the processor busy.
 - **A signed installer.** Windows SmartScreen warns about a program it does not know.
 
@@ -38,7 +41,17 @@ Spritz listens on your network so that a TV can fetch the film from your PC. The
 
 ## Build it from source
 
-You need Windows 10 or 11 (x64), [Node.js](https://nodejs.org) 22+, Git, and what node-gyp needs to compile the video addon: Visual Studio 2022 or its Build Tools with the *Desktop development with C++* workload, and Python 3.
+**First, ffmpeg and libmpv.** They are our own build, because whoever passes them on has to offer their exact source. Take the `windows-media` file of a [CI run](https://github.com/Oolab-labs/spritz/actions/workflows/ci.yml) for the same source (you need to be signed in to GitHub) and unpack it into `vendor\win-media\`. Or build them on Ubuntu 24.04, which can be WSL, in a clone of this repository; it takes about half an hour:
+
+```sh
+sudo apt-get install g++-mingw-w64-x86-64-posix gcc-mingw-w64-x86-64-posix mingw-w64-tools nasm ninja-build cmake autoconf automake libtool pkg-config gperf pipx
+pipx install meson==1.9.1 && export PATH="$HOME/.local/bin:$PATH"
+build/windows-media/build.sh ~/windows-media vendor/win-media
+```
+
+The first folder is where it works. Give an empty one when the script has changed.
+
+For the app you need Windows 10 or 11 (x64), [Node.js](https://nodejs.org) 22+, Git, and what node-gyp needs to compile the video addon: Visual Studio 2022 or its Build Tools with the *Desktop development with C++* workload, and Python 3.
 
 ```sh
 git clone https://github.com/Oolab-labs/spritz.git
@@ -50,8 +63,8 @@ npm ci --ignore-scripts
 npm rebuild node-datachannel
 node node_modules/electron/install.js
 
-# 2. libmpv, ffmpeg and yt-dlp for Windows: three pinned downloads, each checked against its SHA-256
-#    (build/win-deps.json). They go to vendor\mpv and bin\, which are not in git.
+# 2. Puts libmpv and ffmpeg from vendor\win-media in place, and downloads yt-dlp, checked against its
+#    SHA-256 (build/win-deps.json). They go to vendor\mpv and bin\, which are not in git.
 npm run fetch:win
 
 # 3. The video addon, against the Electron version in package.json.
@@ -65,4 +78,4 @@ Steps 1 to 3 are what the CI job runs; it then tests the built app, not `npm sta
 
 ## Licences
 
-A Windows package bundles other people's builds of libmpv, FFmpeg and yt-dlp, and the licence texts and source that would have to go with them are not all there yet. [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) lists what is missing. Until that is done a Windows build is for testing only: do not pass one on.
+ffmpeg, libmpv and yt-dlp are GPL programs. Their licences are in the package, and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) lists every part of them. Whoever passes a Windows build on has to pass on, or offer, the source too: `node build/windows-source.js` makes that file, and the CI job keeps it as `windows-corresponding-source`.

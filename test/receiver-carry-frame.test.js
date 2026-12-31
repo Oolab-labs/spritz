@@ -26,7 +26,8 @@ test('grabs one frame at the spot, 360 wide, as a JPEG data URL', async () => {
   const f = fakeSpawn([JPEG]);
   const url = await F.grab('/films/F.mkv', 2530.4, { spawn: f.spawn, ffmpeg: 'ff' });
   assert.equal(url, 'data:image/jpeg;base64,' + JPEG.toString('base64'));
-  assert.deepEqual(f.calls[0].slice(0, 4), ['-ss', '2530', '-i', '/films/F.mkv']);
+  const at = f.calls[0].indexOf('-ss'); // after what says how to read the film gently (test/carry-frame-gentle.test.js)
+  assert.deepEqual(f.calls[0].slice(at, at + 4), ['-ss', '2530', '-i', '/films/F.mkv']);
   assert.ok(f.calls[0].includes('scale=360:-2'));
 });
 

@@ -615,7 +615,13 @@ if (!gotLock) {
     mainWindow.on('unmaximize', () => windowMaximized(false));
 
     mainWindow.on('closed', () => {
+      // Each step is named in the log before it runs. On Windows the installed app has stayed alive for more than 10 s
+      // after its window closed, where half a second is usual (CI, 2026-12-30, twice; the last line was the receiver
+      // service stopping), and nothing said which step it was in.
+      const closing = (what) => { try { console.log('[spritz] ' + new Date().toISOString() + ' closing: ' + what); } catch (e) {} };
+      closing('the player');
       try { if (mpvAddon && mpvAddon.detach) mpvAddon.detach(); } catch (e) {}
+      closing('the torrent');
       // cancel, not teardown: on macOS the app outlives its window and the Dock re-creates it, but this
       // one torrent instance is never rebuilt. teardown() disposes it for good, so every magnet opened in
       // the reopened window sat on 'connecting…' forever with no error. before-quit still tears it down.
@@ -624,11 +630,16 @@ if (!gotLock) {
       // stopped instance was what startReceivers() returned for the rest of the run, and nothing started
       // it again: after a Dock reopen there was no control channel or beacon, and the TV app could not
       // reconnect until Spritz was quit. 'activate' starts it again with the new window.
+      closing('the receiver service');
       try { if (receivers) receivers.stop(); } catch (e) {}
       receivers = null;
+      closing('the film server');
       try { lan.teardown(); } catch (e) {}
+      closing('Google Cast');
       try { cast.teardown(); } catch (e) {}
+      closing('DLNA');
       try { dlna.teardown(); } catch (e) {}
+      closing('done');
       // The renderer's stop() is the only power:unblock, and closing the window mid-film never reaches it. The app
       // stays alive windowless, so the prevent-display-sleep assertion was held until quit and the display never slept.
       if (psbId >= 0) { try { powerSaveBlocker.stop(psbId); } catch (e) {} psbId = -1; }
@@ -831,7 +842,8 @@ if (!gotLock) {
     // start. Many webOS firmwares briefly report STOPPED / NO_MEDIA_PRESENT in the second or two right
     // after Play while the item loads — resuming local mpv during that window makes the file play on BOTH
     // the TV and the computer (the double-playback bug). Only resume after a real PLAYING→STOPPED.
-    let sawPlaying = false, dur = 0;
+    // played: the film was really on. A TV that cannot decode it goes from TRANSITIONING straight to STOPPED.
+    let sawPlaying = false, played = false, dur = 0;
     // One round of requests at a time, and a limit on silence. Each SOAP call has a 2.5 s budget, so a
     // 1 s tick with no in-flight guard left ~5 requests open against a slow LG — piling onto the UPnP
     // stack that was already struggling. And a TV switched off or off Wi-Fi only ever answered null,
@@ -851,6 +863,7 @@ if (!gotLock) {
           answered();
           if (!p || castEngine !== 'dlna') return;
           tvCur = p.cur;
+          if (p.cur > 0) played = true;
           if (!startReached(p.cur)) return; // lastAvTime still holds the start position for a hand-back
           lastAvTime = p.cur || lastAvTime;
           dur = p.dur || dur;
@@ -875,6 +888,7 @@ if (!gotLock) {
             send('dlna-event', { type: 'error', message: 'The TV stopped playing (it may have gone to its home screen). Playing here instead.' });
             return;
           }
+          if (s === 'PLAYING' || s === 'PAUSED_PLAYBACK') played = true;
           if (s !== 'STOPPED' && s !== 'NO_MEDIA_PRESENT') sawPlaying = true; // PLAYING / TRANSITIONING / PAUSED_PLAYBACK
           // The TV finished the film: don't reload it on the Mac at its last frame. The renderer moves on to
           // the next episode and sends it to the same TV (dlnaLocation), or goes home.
@@ -886,7 +900,13 @@ if (!gotLock) {
           // that rather than STOPPED when the viewer leaves the player). Before it has played it is the
           // start-up blip above, and in the last seconds it is the end; in between it matched nothing and
           // the Mac sat on "casting" for good (sweep 2026-12-14).
-          else if ((s === 'STOPPED' || s === 'NO_MEDIA_PRESENT') && sawPlaying) { resumeLocalFromDlna(); send('dlna-event', { type: 'stopped' }); }
+          else if ((s === 'STOPPED' || s === 'NO_MEDIA_PRESENT') && sawPlaying) {
+            resumeLocalFromDlna();
+            // It never played: a Samsung (2026-12-30) opened every VP9 film and gave up on it, and Spritz said nothing.
+            // Stop on the TV's remote before the film has started looks the same from here, so the words say what is
+            // known (it did not start) and do not tell that viewer their TV is at fault.
+            send('dlna-event', played ? { type: 'stopped' } : { type: 'error', message: 'The TV didn’t start this film. If it can’t play it, try another way of casting, such as Google Cast.' });
+          }
         });
       } catch (e) { busy = false; }
     }, 1000);
@@ -1753,6 +1773,16 @@ if (!gotLock) {
     }
     try {
       mpvAddon.attachTestSurface(mainWindow.getNativeWindowHandle());
+      // Windows: the colour filter follows the size of the film and of the screen it is on (chroma-scaler.js).
+      const filmSize = { dwidth: 0, dheight: 0 };
+      const fitChroma = () => {
+        if (process.platform !== 'win32' || !filmSize.dwidth || !filmSize.dheight) return;
+        try {
+          const d = screen.getDisplayMatching(mainWindow.getBounds()), by = d.scaleFactor || 1;
+          mpvAddon.setProperty('cscale', require('./chroma-scaler').chromaScaler({ width: filmSize.dwidth, height: filmSize.dheight, screenWidth: d.bounds.width * by, screenHeight: d.bounds.height * by }));
+        } catch (e) {}
+      };
+      mainWindow.on('moved', fitChroma);
       const mpvLog = require('./mpv-log').createMpvLog({ file: path.join(app.getPath('userData'), 'mpv.log') });
       mpvAddon.setEventListener((ev) => {
         if (mpvLog.handle(ev)) return; // libmpv error lines go to userData/mpv.log, not the renderer
@@ -1762,6 +1792,7 @@ if (!gotLock) {
           try { fs.appendFileSync(TORRENT_LOG, '[' + new Date().toISOString().slice(11, 23) + '] mpv ' + ev.type + (ev.type === 'end-file' ? ' reason=' + ev.reason : '') + '\n'); } catch (e) {}
         }
         if (ev && ev.type === 'file-loaded') filmOpened();
+        if (ev && ev.type === 'property-change' && ev.name in filmSize) { filmSize[ev.name] = Number(ev.value) || 0; fitChroma(); }
         // Feed the play position to the torrent engine so it can keep its CRITICAL piece window
         // travelling with the play head instead of leaving everything after the prebuffer to plain
         // sequential download. Cheap: a couple of numbers, no allocation, and torrent.js only acts
@@ -2430,15 +2461,24 @@ if (!gotLock) {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) { createMainWindow(); startReceivers(); } });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
   // The window's last save (flushProgress on beforeunload) arrives after before-quit has flushed; write it.
-  app.on('will-quit', () => { try { history.flush(); } catch (e) {} });
+  app.on('will-quit', () => { try { history.flush(); } catch (e) {} try { console.log('[spritz] ' + new Date().toISOString() + ' quitting: leaving'); } catch (e) {} });
   app.on('before-quit', () => {
+    // Named step by step, as when the window closes (see there): the program has outlived its window on Windows.
+    const quitting = (what) => { try { console.log('[spritz] ' + new Date().toISOString() + ' quitting: ' + what); } catch (e) {} };
+    quitting('history');
     invalidateLoad();
     try { history.flush(); } catch (e) {}
+    quitting('the player');
     try { if (mpvAddon && mpvAddon.detach) mpvAddon.detach(); } catch (e) {}
+    quitting('the torrent');
     try { torrent.teardown(); } catch (e) {}
-      try { lan.teardown(); } catch (e) {}
-      try { cast.teardown(); } catch (e) {}
-      try { dlna.teardown(); } catch (e) {}
+    quitting('the film server');
+    try { lan.teardown(); } catch (e) {}
+    quitting('Google Cast');
+    try { cast.teardown(); } catch (e) {}
+    quitting('DLNA');
+    try { dlna.teardown(); } catch (e) {}
+    quitting('done');
   });
 
   // Tear down any active cast when the source changes — otherwise the TV keeps playing the OLD
@@ -2794,7 +2834,7 @@ if (!gotLock) {
       // left the guard shut for the rest of the session and the TV remote's subtitle picks were ignored.
       subGuard.supersede(guard);
       const paused = !!castMkv.paused; // a seek, audio or subtitle change made while paused stays paused
-      castMkv.waiting = castMkv.playAsked = false;
+      castMkv.waiting = castMkv.playAsked = false; castMkv.nudgeUntil = 0; castMkv.sent = (castMkv.sent || 0) + 1;
       cast.load(host, { url: u, title: lastCastTitle, contentType: lan.castMime(), livePipe: true, paused, currentTime: Math.max(0, startSec || 0), subs: sideloadSubs || [] }, (err) => {
         if (err) {
           subGuard.end(0, guard);
@@ -2824,7 +2864,8 @@ if (!gotLock) {
     send('cast-event', { type: 'error', message: 'Stopped on the TV.' });
   }
 
-  function recoverCast(why) {
+  // `stuck`: the TV holds a stream that is open but going nowhere, so there is nothing to wait for or to spare.
+  function recoverCast(why, stuck) {
     if (castEngine !== 'chromecast' || !castMkv) return;
     if (castRecovery.endedByViewer(lastIdleReason)) return endCastByViewer(lastIdleReason);
     // A paused TV stops reading and drops the stream after about half a minute. A re-cast then played the film on with
@@ -2845,6 +2886,7 @@ if (!gotLock) {
     const at = lastCastPos || lastAvTime || 0;
     castRecoveries = decision.state;
     castLog('recovering the cast (' + why + ') from ' + Math.round(at) + 's — ' + decision.reason);
+    if (stuck) return recastMkv(at);
     // A moment's grace: the receiver has just closed a socket, and re-offering it a stream in the
     // same tick tends to be refused.
     //
@@ -2866,6 +2908,34 @@ if (!gotLock) {
     }, 1200);
   }
 
+  // The TV said BUFFERING and stays there, with film waiting for it: see cast-stuck.js. A Pause and a Play first,
+  // and then the film again from the same place. Heard after the handler above has taken the same status.
+  const { castStuckWatch, START_SEC, START_ASK_MS } = require('./cast-stuck');
+  const castStuck = castStuckWatch({ now: () => Date.now() });
+  let stuckFilm = null, stuckSent = 0, stuckAsk = null;
+  cast.on('status', (s) => {
+    if (!s || !s.playerState) return;
+    const film = castMkv;
+    if (castEngine !== 'chromecast' || !film || film.direct) return castStuck.reset();
+    if (film !== stuckFilm || film.sent !== stuckSent) { castStuck.reset(); stuckFilm = film; stuckSent = film.sent; } // a new stream
+    // Our own Pause, not the viewer's: it must not leave the film marked as paused.
+    if (s.playerState === 'PAUSED' && film.nudgeUntil > Date.now()) film.paused = false;
+    if (film.paused || film.waiting) return castStuck.reset();
+    const todo = castStuck.note({ state: s.playerState, cur: s.currentTime, quietMs: s.playerState === 'BUFFERING' ? lan.castQuietMs() : 0 });
+    // The next poll can be 3 s away, which is most of the wait at the start of a film.
+    if (!todo && !stuckAsk && s.playerState === 'BUFFERING' && s.currentTime < START_SEC) {
+      stuckAsk = setTimeout(() => { stuckAsk = null; if (castMkv === film && castEngine === 'chromecast') cast.refresh(); }, START_ASK_MS);
+    }
+    if (todo === 'resend') return recoverCast('the TV stays on buffering', true);
+    if (todo !== 'nudge') return;
+    castLog('the TV stays on buffering with film waiting for it: pausing and playing');
+    film.nudgeUntil = Date.now() + 3000;
+    try { cast.pause(); } catch (e) {}
+    setTimeout(() => {
+      if (castMkv !== film || castEngine !== 'chromecast' || film.paused) return; // stopped, or the viewer paused it
+      try { cast.play(); } catch (e) {}
+    }, 700);
+  });
   ipcMain.on('cast:play', () => {
     if (castMkv && castEngine === 'chromecast') {
       castMkv.paused = false; castMkv.playAsked = true;
@@ -2873,7 +2943,7 @@ if (!gotLock) {
     }
     try { cast.play(); } catch (e) {}
   });
-  ipcMain.on('cast:pause', () => { if (castMkv) castMkv.paused = true; try { cast.pause(); } catch (e) {} });
+  ipcMain.on('cast:pause', () => { if (castMkv) { castMkv.paused = true; castMkv.nudgeUntil = 0; } try { cast.pause(); } catch (e) {} });
   // A single MKV-cast "seek" is a whole re-cast: fresh ffmpeg + a receiver LOAD. Dragging the
   // scrubber emits a stream of them, so without coalescing every intermediate value spawns a
   // transcode that's abandoned milliseconds later. Debounce to the final target; the native

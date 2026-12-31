@@ -5,7 +5,7 @@
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
-process.env.TMPDIR = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-rkf-'));
+process.env.TMPDIR = process.env.TEMP = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-rkf-'));
 
 const assert = require('assert');
 const http = require('http');
@@ -36,12 +36,19 @@ function tv(port, token, greeting) {
       socket.write(Buffer.concat([h, mask, masked]));
     };
     let up = false, buf = Buffer.alloc(0), st = null, sid = null;
-    const c = { msgs, drop: () => socket.destroy(), report: (kind, body) => send(proto[kind](sid, body)) };
+    // hangUp(code): a clean close, as a web page's socket.close(code) makes one (a masked close frame, then the end).
+    const hangUp = (code) => {
+      const body = code ? Buffer.from([code >> 8, code & 255]) : Buffer.alloc(0), mask = crypto.randomBytes(4);
+      socket.write(Buffer.concat([Buffer.from([0x88, 0x80 | body.length]), mask, Buffer.from(body.map((b, i) => b ^ mask[i & 3]))]));
+    };
+    let pings = 0; // the Mac's pings, which this TV never answers
+    const c = { msgs, drop: () => socket.destroy(), hangUp, report: (kind, body) => send(proto[kind](sid, body)), pings: () => pings };
     socket.on('data', (chunk) => {
       buf = Buffer.concat([buf, chunk]);
       if (!up) { const i = buf.indexOf('\r\n\r\n'); if (i < 0) return; up = true; buf = buf.subarray(i + 4); }
       const out = wsf.decode(buf, st); buf = out.rest; st = out.state || st;
       for (const f of out.frames) {
+        if (f.type === 'ping') pings++;
         const r = f.type === 'text' ? proto.parse(f.text) : { ok: false };
         if (!r.ok) continue;
         msgs.push(r.msg);
@@ -88,14 +95,19 @@ async function withMac(fn, opts) {
   const open = [];
   // `also`: whatever else the TV says in its greeting.
   const connect = async (playing, also) => { const c = await tv(server.address().port, token, { playing, ...also }); open.push(c); return c; };
-  // Cast the film and have the TV play it, so the Mac has seen the TV holding it.
-  const casting = async () => {
+  // Cast the film and have the TV play it, so the Mac has seen the TV holding it. `at`: the last place it reports.
+  const casting = async (at) => {
     const c = await connect(null);
     svc.play('lg-1', { ...FILM, url: 'http://mac/a.m3u8' });
     await until('the load', () => c.msgs.some((m) => m.type === 'load'));
     c.report('loaded', { ...FILM, durationSec: 5000 });
     c.report('state', { ...FILM, state: 'playing' });
     await until('the film playing', () => mac.ctx.activeReceiver && mac.ctx.activeReceiver.confirmed);
+    if (at != null) {
+      const heard = new Promise((r) => svc.once('position', r));
+      c.report('position', { ...FILM, currentTime: at, durationSec: 5000, paused: false });
+      await heard;
+    }
     c.drop();
     await until('the drop', () => svc.targets()[0].status === 'offline');
     lists.length = 0;

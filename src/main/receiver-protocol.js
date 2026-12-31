@@ -14,6 +14,8 @@
 // Pure: no sockets, no I/O, no clock beyond what the caller passes. The hub owns transport.
 
 const PROTOCOL_VERSION = 1;
+// An app's version as it is said on the wire: 2.0.0-rc.22, 0.8.0. Short, and nothing a screen could not show as it is.
+const VERSION_TEXT = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/;
 
 // Mac -> TV. The Mac is authoritative for media preparation, so every one of these is an
 // instruction about playback, never about how to obtain or decode the media.
@@ -41,7 +43,12 @@ const COMMANDS = ['hello', 'load', 'play', 'pause', 'seek', 'stop',
   'answer',
   // Next episode button (2026-12-22): from which second of the film the TV offers the next one, or that nothing
   // follows. Said in advance: the TV shows it by its own clock. An older TV ignores it.
-  'nextbutton'];
+  'nextbutton',
+  // "Still here" (2026-12-30), every few seconds, with nothing in it. The Mac's WebSocket pings never reach the TV's
+  // page, so a Mac that slept or dropped off the network looked connected until the film ran dry and the TV blamed the
+  // film. A TV that has heard one takes 15 s of silence as the Mac having gone. An older TV ignores it.
+  // Such a TV closes its line with code 4001, which the Mac takes for an outage and not for the TV app being quit.
+  'alive'];
 
 // TV -> Mac. These are OBSERVATIONS. The receiver reports what its own player did; it does not
 // assert what Spritz should do next.
@@ -83,7 +90,7 @@ const PRE_AUTH_ALLOWED = ['hello', 'pair.request', 'auth'];
 
 // Commands the hub must never send to a socket that has not authenticated. Media URLs are the ones
 // that matter: they are the private thing this channel hands out.
-const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext', 'download', 'lastwatched', 'lastframe', 'episode', 'episodes', 'answer', 'nextbutton'];
+const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext', 'download', 'lastwatched', 'lastframe', 'episode', 'episodes', 'answer', 'nextbutton', 'alive'];
 
 // The playback states a receiver may report. Kept small on purpose — a receiver that invents its
 // own vocabulary is a receiver the Mac cannot reason about generically.
@@ -187,6 +194,7 @@ const upnextChoice = (sessionId, { choice, mediaId, req, now } = {}) => envelope
 const nextbutton = (sessionId, { mediaId, sec, title, queue, none, now } = {}) => envelope('nextbutton', sessionId,
   none ? { mediaId, none: true } : { mediaId, sec, title: String(title || '').slice(0, 256), queue: !!queue }, now);
 const activity = (sessionId, { now } = {}) => envelope('activity', sessionId, {}, now);
+const alive = (sessionId, { now } = {}) => envelope('alive', sessionId, {}, now);
 const away = (sessionId, { hidden, now } = {}) => envelope('away', sessionId, { hidden }, now);
 // from 'episode' (2026-12-21): a row of the offer's episode list, `play`. 'remove': take the title off this TV's list.
 // `id`: which title of the offer. Without one it is the first, as from a TV app that knows only that one.
@@ -343,12 +351,13 @@ const pairChallenge = (sessionId, { code, expiresAt, now: n } = {}) =>
 // Mac -> TV. The long-term credential, sent EXACTLY ONCE, at the moment a human approved it.
 // After this it is never transmitted again — see receiver-registry's proofFor.
 // `answers` and `macName` as in auth.ok (below), which a TV that was just paired does not get until it reconnects.
-const pairAccepted = (sessionId, { receiverId, token, displayName, macName, now: n } = {}) =>
+const pairAccepted = (sessionId, { receiverId, token, displayName, macName, app, tvApp, now: n } = {}) =>
   envelope('pair.accepted', sessionId, {
     receiverId: String(receiverId), token: String(token),
     answers: true,
     displayName: displayName == null ? null : String(displayName),
-    ...(macName ? { macName: String(macName) } : {})
+    ...(macName ? { macName: String(macName) } : {}),
+    ...(app ? { app: String(app) } : {}), ...(tvApp ? { tvApp: String(tvApp) } : {})
   }, n);
 
 const pairDeclined = (sessionId, { reason, now: n } = {}) =>
@@ -367,13 +376,17 @@ const auth = (sessionId, { receiverId, proof, challenge, now: n } = {}) =>
 // 0.6.0+ receiver refuses an auth.ok without a valid one; an older receiver ignores the field.
 // `macName` (2026-12-15) is the Mac's Computer Name, for the TV to say which Mac it is connected to. It goes in
 // auth.ok, after the TV has proved itself, because it often carries a person's name. An older TV ignores it.
-const authOk = (sessionId, { receiverId, displayName, proof, macName, now: n } = {}) =>
+// `app` and `tvApp` (2026-12-30): which Spritz this is, and which TV app it was released with (receiver-version.js).
+// The TV says its own version in its greeting; this is the other half, so either side can tell when the two do not
+// fit and a bug report can carry both. After the proof, like `macName`. An older TV ignores them.
+const authOk = (sessionId, { receiverId, displayName, proof, macName, app, tvApp, now: n } = {}) =>
   envelope('auth.ok', sessionId, {
     receiverId: String(receiverId),
     answers: true, // this Mac answers requests and takes Cancel; an older one does not say so, and the TV keeps its timers
     displayName: displayName == null ? null : String(displayName),
     ...(proof != null ? { proof: String(proof) } : {}),
-    ...(macName ? { macName: String(macName) } : {})
+    ...(macName ? { macName: String(macName) } : {}),
+    ...(app ? { app: String(app) } : {}), ...(tvApp ? { tvApp: String(tvApp) } : {})
   }, n);
 
 // The reason is deliberately coarse — 'bad proof', 'revoked', 'unknown receiver'. Enough for a human
@@ -404,6 +417,7 @@ function parse(text) {
   if (m.type === 'auth' && has(m, 'challenge') && (typeof m.challenge !== 'string' || !/^[0-9a-f]{32,128}$/.test(m.challenge))) return { ok: false, why: 'invalid challenge' };
   if (m.type === 'auth.ok' && has(m, 'proof') && (typeof m.proof !== 'string' || !/^[0-9a-f]{64}$/.test(m.proof))) return { ok: false, why: 'invalid proof' };
   if (m.type === 'auth.ok' && has(m, 'macName') && (typeof m.macName !== 'string' || m.macName.length > 64)) return { ok: false, why: 'invalid macName' };
+  if ((m.type === 'auth.ok' || m.type === 'pair.accepted') && ['app', 'tvApp'].some((k) => has(m, k) && (typeof m[k] !== 'string' || !VERSION_TEXT.test(m[k])))) return { ok: false, why: 'invalid version' };
   if (m.type === 'load' && has(m, 'subtitles') && !validSubtitleList(m.subtitles)) return { ok: false, why: 'invalid subtitles' };
   if (m.type === 'subtitles' && (typeof m.mediaId !== 'string' || !validSubtitleList(m.subtitles) || !m.subtitles.length)) return { ok: false, why: 'invalid subtitles' };
   if (m.type === 'select-track' && (!['audio', 'subtitle'].includes(m.kind) || typeof m.trackId !== 'string' || m.trackId.length > 32 || (m.kind === 'subtitle' && !validSubtitleId(m.trackId)) || typeof m.mediaId !== 'string')) return { ok: false, why: 'invalid track selection' };
@@ -440,6 +454,12 @@ function parse(text) {
     const s = m.stopped;
     if (!s || typeof s !== 'object' || typeof s.mediaId !== 'string' || !isFiniteNum(s.agoMs) || s.agoMs < 0) return { ok: false, why: 'invalid stopped' };
   }
+  // The film a TV is waiting for because this Mac fell silent, and where its picture stopped (2026-12-30). Said beside
+  // an empty `playing`, which is the truth: it holds nothing. The Mac decides what to believe (receiver-service.js).
+  if (m.type === 'hello' && has(m, 'lost') && m.lost !== null) {
+    const l = m.lost;
+    if (!l || typeof l !== 'object' || typeof l.mediaId !== 'string' || !l.mediaId || l.mediaId.length > 512 || !isFiniteNum(l.at) || l.at < 0) return { ok: false, why: 'invalid lost' };
+  }
   if (m.type === 'upnext') {
     if (has(m, 'choice') && m.choice !== 'play' && m.choice !== 'cancel') return { ok: false, why: 'invalid upnext choice' };
     if (['title', 'detail'].some(k => has(m, k) && (typeof m[k] !== 'string' || m[k].length > 256))) return { ok: false, why: 'invalid upnext text' };
@@ -475,6 +495,6 @@ module.exports = {
   PROTOCOL_VERSION, STATES, PRE_AUTH_ALLOWED, POST_AUTH_ONLY,
   pairChallenge, pairAccepted, pairDeclined, auth, authOk, authFailed,
   envelope, parse, serialize,
-  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, nextbutton, activity, away, download, lastwatched, lastframe, carryon, subdelay, episode, episodeAsk, episodes, episodesPlay, answer, answerOk, ANSWER, cancel,
+  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, nextbutton, alive, activity, away, download, lastwatched, lastframe, carryon, subdelay, episode, episodeAsk, episodes, episodesPlay, answer, answerOk, ANSWER, cancel,
   helloFrom, loaded, state, position, error, capabilities
 };

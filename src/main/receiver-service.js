@@ -65,7 +65,10 @@ const BEACON_RETRY_MS = 5000;
 // before it is lost contact and the Mac takes the film back. The outage is waited out on purpose — a TV that
 // returns resumes — but it was waited out forever: "casting" with a frozen clock until the viewer pressed Stop.
 const LOST_AFTER_MS = 2 * 60 * 1000;
-function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelectTrack, macName, lastWatched, lastPictures, lostAfterMs = LOST_AFTER_MS, beaconRetryMs = BEACON_RETRY_MS } = {}) {
+// Which Spritz this is: the version in the app's own package.json, which is what Electron's app.getVersion() reads.
+// Said to a TV that has proved itself (receiver-hub.js), with the TV app this Spritz was released with.
+function ownVersion() { try { return String(require('../../package.json').version || '') || null; } catch (e) { return null; } }
+function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelectTrack, macName, lastWatched, lastPictures, lostAfterMs = LOST_AFTER_MS, beaconRetryMs = BEACON_RETRY_MS, aliveMs, appVersion = ownVersion() } = {}) {
   const clock = now || (() => Date.now());
   const lostTimers = new Map(); // receiverId -> timer, while a TV holding the film is away
   const cancelLost = (id) => { const t = lostTimers.get(id); if (t) { clearTimeout(t); lostTimers.delete(id); } };
@@ -103,6 +106,9 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
   // television is actually doing is in `sessions`. Keeping them apart is what lets shouldLoad
   // compare the two instead of guessing.
   const desired = new Map();    // receiverId -> { mediaId, url, title, startSec }
+  // How far past the last place heard a TV's own account of where it lost the film is believed. It plays on from what
+  // it has fetched while the Mac is silent: about 25 s on the LG. Two minutes leaves room for a TV that holds more.
+  const LOST_AHEAD_SEC = 120;
   // The film the Mac last let go of on each TV. A TV that was out of touch then did not hear it: see its greeting.
   const letGoOf = new Map();    // receiverId -> mediaId
   function letGo(receiverId) {
@@ -188,7 +194,9 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       const found = hub && sessionFor(receiverId);
       if (!found || offer === undefined) return false;
       const sent = hub.send(found.sessionId, proto.lastwatched(found.sessionId, offer || {}));
-      if (sent && offer && offer.more && typeof lastPictures === 'function' && !holdsFilm(found.s)) {
+      // Any offer with a film in it, not only one with other titles: the first film's picture follows the list when
+      // it was not made in time (receiver-continue.js), and lastPictures knows which are still owed.
+      if (sent && offer && typeof lastPictures === 'function' && !holdsFilm(found.s)) {
         Promise.resolve(lastPictures(receiverId, (id, frame) => hub !== null && !holdsFilm(found.s) && hub.send(found.sessionId, proto.lastframe(found.sessionId, { id, frame })))).catch(() => {});
       }
       return sent;
@@ -216,7 +224,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
     const paired = R.listReceivers(registry).filter((r) => r.paired).length;
     log('started with ' + paired + ' paired receiver(s)');
 
-    hub = createReceiverHub({ registry, macName, onLog: (m) => log(m.replace(/^receiver: /, '')), onRegistryChange: persist });
+    hub = createReceiverHub({ registry, macName, appVersion, onLog: (m) => log(m.replace(/^receiver: /, '')), onRegistryChange: persist, ...(aliveMs ? { aliveMs } : {}) });
     wire(hub);
 
     // Attach to whatever HTTP server lanserver has, now or later, and re-attach if it makes a new
@@ -270,7 +278,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       const body = JSON.stringify({
         spritz: true,
         name: os.hostname().replace(/\.local$/, ''),
-        protocol: 1,
+        protocol: proto.PROTOCOL_VERSION, // the protocol's own number, not one written a second time
         // At the connection limit (2026-12-15): the TV cannot see the handshake's 503, so it reads this and says the
         // Mac is full instead of "Reconnecting…". Only while true, so the reply stays as small as it was.
         ...(hub && hub.isFull() ? { full: true } : {}),
@@ -389,6 +397,21 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
         ev.emit('playback-stopped', { receiverId: s.receiverId });
         emitTargets();
         return;
+      }
+      // The TV waited for this film on its "isn't answering" card, and says where its picture stopped. That is later
+      // than the last place heard here, by what it played while this Mac was silent (11 s on the LG, 2026-12-30). It is
+      // believed only where the TV could have got to: a place before the last one heard is a clock that was reset,
+      // and one far past it is not this viewing.
+      const lost = !(msg.playing && msg.playing.mediaId) ? msg.lost || null : null;
+      if (want && lost && lost.mediaId === want.mediaId && lost.at >= want.startSec && lost.at <= want.startSec + LOST_AHEAD_SEC) {
+        if (lost.at !== want.startSec) log(R.short(s.receiverId) + ' lost the film at ' + lost.at.toFixed(1) + 's, ' + (lost.at - want.startSec).toFixed(1) + 's past the last place heard');
+        want.startSec = lost.at;
+      }
+      // Nothing is wanted there any more (Stop or Return to Mac while it was away, or two minutes passed): it would
+      // wait on that card for a film that is not coming. Stop sends it home, where the film is offered again.
+      if (!want && lost) {
+        log(R.short(s.receiverId) + ' is waiting for a film that is no longer wanted there; telling it to stop');
+        h.send(sessionId, proto.stop(sessionId));
       }
       // The list of episodes goes with the film, not with the connection it was sent on.
       if (want && want.episodes) s.episodes = want.episodes;

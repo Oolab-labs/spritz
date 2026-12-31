@@ -30,7 +30,7 @@ const path = require('path');
 // const derived from os.tmpdir(). This is not the fix — it is what keeps THIS file's two servers
 // arguing only with each other, so a failure here means the ownership rule broke rather than some
 // other test file wandering through.
-process.env.TMPDIR = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-owner-'));
+process.env.TMPDIR = process.env.TEMP = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-owner-'));
 
 const { test } = require('node:test');
 const assert = require('assert');
