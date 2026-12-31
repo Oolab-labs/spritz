@@ -17,8 +17,9 @@ const rules = [...flat.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1
 const root = rules.find((r) => r.sel === ':root');
 const token = (name) => (root.body.match(new RegExp(name + ':\\s*([^;]+);')) || [])[1];
 const real = (v) => v && v.replace(/var\((--[\w-]+)\)/g, (_, n) => token(n) || n);
-/* The debug panel goes with step 5 of the plan. A subtitle sample has the look of the subtitles it stands for. */
-const others = rules.filter((r) => r !== root && !/#dbg\b|\.swatch\b|\.sample\b/.test(r.sel));
+/* A subtitle sample has the look of the subtitles it stands for. (The debug panel, the one other thing with a look of
+ * its own, went with step 5 of the plan: Info has the page's.) */
+const others = rules.filter((r) => r !== root && !/\.swatch\b|\.sample\b/.test(r.sel));
 const wrong = (check) => others.map((r) => { const v = check(r); return v ? r.sel.slice(0, 60) + ' → ' + v : null; }).filter(Boolean);
 
 test('four text sizes; only the pairing code is bigger', () => {
@@ -65,7 +66,7 @@ test('one button: 76 high, 36 at the sides, 30 px words', () => {
 test('one panel: every card, the timing and the messages have the same place, width and look', () => {
   const card = rules.find((r) => r.sel === '.card');
   assert.deepEqual(['right', 'top', 'width', 'padding', 'border-radius', 'background'].map((p) => real(card.get(p))), ['128px', '184px', '660px', '28px 32px', '24px', 'rgba(18,19,26,.95)']);
-  for (const id of ['track-panel', 'set-panel', 'ep-panel', 'style-panel', 'nudge', 'note', 'eplist']) {
+  for (const id of ['track-panel', 'set-panel', 'ep-panel', 'style-panel', 'info-panel', 'nudge', 'note', 'eplist', 'hset', 'hstyle', 'hinfo']) {
     assert.match(markup, new RegExp(`<div id="${id}" class="card[ "]`), id);
     assert.deepEqual(rules.filter((r) => r.sel === '#' + id && /(^|;)\s*(right|left|top|width|padding|border-radius|background):/.test(r.body)).map((r) => r.body), [], id + ' has a look of its own');
   }

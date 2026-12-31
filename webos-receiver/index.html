@@ -109,7 +109,17 @@
   html.launching #home #mark { opacity: 0; animation: launchreveal .3s 2s forwards; }
   @keyframes launchreveal { to { opacity: 1; } }
 
-  #statusline { position: absolute; right: var(--safe); top: 98px; font-size: var(--t4); line-height: 36px; color: var(--soft); }
+  /* It keeps room for the dots beside it on every screen (76 for them, 24 between, 28 less to the edge), so the words
+     stay where they are when the dots come with the Mac. */
+  #statusline { position: absolute; right: calc(var(--safe) + 72px); top: 98px; font-size: var(--t4); line-height: 36px; color: var(--soft); }
+  /* Settings from home (home-settings.js; mockup whole-app `settings`): the player's dots, as far from the edge as there,
+     in line with the mark and the Mac's name. The panels they open are the player's. */
+  #home-more { position: absolute; right: calc(var(--safe) - 28px); top: 78px; display: flex; align-items: center; justify-content: center; width: 76px; padding: 0; border-radius: 50%; background: transparent; }
+  #home-more svg { flex: none; width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #home-more.open { background: rgba(255,255,255,.24); }
+  #home-more:focus { background: var(--ink); color: var(--on-ink); }
+  #home-more b { display: none; position: absolute; top: 80px; left: 50%; transform: translateX(-50%); font: 600 var(--t4)/36px var(--f); color: #fff; }
+  #home-more:focus b { display: block; }
   .dot { position: relative; display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--soft); margin-right: 14px; vertical-align: 2px; }
   .dot.on { background: var(--green); box-shadow: 0 0 0 6px rgba(61,220,132,.14); }
   .dot.wait { background: var(--amber); }
@@ -313,11 +323,17 @@
   .cells + h3 { margin-top: 24px; }
   .cells button { position: relative; display: flex; align-items: center; justify-content: center; flex: 1; height: 104px; padding: 0; border-radius: var(--r2); background: transparent; }
   .cells button:focus { background: var(--ink); color: var(--on-ink); }
-  #style-presets button { height: 128px; }
+  #style-presets button, #hstyle-presets button { height: 128px; }
   .cells .swatch { width: 104px; height: 104px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 42px; box-shadow: 0 0 0 2px rgba(255,255,255,.22); }
   .cells .on::after { content: '\2713'; position: absolute; right: 4px; top: 4px; width: 36px; height: 36px; border-radius: 50%; background: var(--ink); color: var(--on-ink);
     font: 600 var(--t4)/36px var(--f); text-align: center; box-shadow: 0 0 0 3px var(--ground); }
   .card .foretell { margin: 16px 20px 0; font-size: var(--t4); line-height: 36px; color: var(--soft); }
+  /* Info (info.js; mockup whole-app `infohome`): a line is what it is on the left and the number on the right. */
+  .info .sub { margin: -20px 20px 18px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* the line under the title, and the first number, where the mockup has them */
+  .info .v { display: flex; justify-content: space-between; margin: 0 20px; line-height: 48px; }
+  .info .v span { flex: none; color: var(--soft); }
+  .info .v b { min-width: 0; padding-left: 20px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .info .btnrow { margin: 20px 20px 4px; }
   /* Subtitle timing (subtitle-timing.js): the film keeps playing. */
   #nudge { z-index: 6; }
   #nudge .v { display: flex; align-items: center; justify-content: space-between; margin: 0 20px; }
@@ -399,13 +415,6 @@
   #nowtitle.in { opacity: 1; }
   #nowtitle.in div { transform: none; }
   @media (prefers-reduced-motion: reduce) { #upnext.in, #upnext.out { animation: none; } #upnext-shade { transition: none; } #nowtitle, #nowtitle div { transform: none; transition: none; } }
-  /* Debug overlay (debug-overlay.js): top-left, monospace, never focusable. */
-  #dbg { position: absolute; left: var(--safe); top: 56px; z-index: 6; width: 900px; padding: 26px 30px; border-radius: 16px; pointer-events: none;
-    background: rgba(0,0,0,.78); border: 1.5px solid rgba(255,255,255,.14); font: 22px/1.55 Menlo, monospace; color: #d8dbe2; }
-  #dbg .r { display: grid; grid-template-columns: 220px 1fr; }
-  #dbg .r b { color: rgba(255,255,255,.40); font-weight: 400; }
-  #dbg .r:first-child { color: #fff; font-weight: 700; margin-bottom: 8px; }
-  #dbg .ok { color: var(--green); } #dbg .w { color: var(--amber); }
 </style>
 <style id="cue-style"></style>
 
@@ -443,6 +452,23 @@
     <h2 id="eplist-head">Episodes</h2>
     <div id="eplist-rows" class="rows"><div id="eplist-options" class="list"></div><div id="eplist-rail" class="rail" hidden><i id="eplist-mark"></i></div></div>
   </div>
+  <div id="hset" class="card" hidden role="dialog" aria-labelledby="hset-head">
+    <h2 id="hset-head">Settings</h2>
+    <div class="rows"><div id="hset-options" class="list"></div></div>
+  </div>
+  <div id="hstyle" class="card" hidden role="dialog" aria-labelledby="hstyle-head">
+    <h2 id="hstyle-head">Subtitles</h2>
+    <h3>Size<em id="hstyle-size-name"></em></h3><div id="hstyle-sizes" class="cells"></div>
+    <h3>Colours<em id="hstyle-preset-name"></em></h3><div id="hstyle-presets" class="cells"></div>
+    <p class="foretell">OK keeps it for every film, Back undoes it</p>
+  </div>
+  <div id="hinfo" class="card info" hidden role="dialog" aria-labelledby="hinfo-head">
+    <h2 id="hinfo-head">Info</h2>
+    <p class="sub" id="hinfo-sub"></p>
+    <div id="hinfo-rows"></div>
+    <div class="btnrow"><button id="hinfo-back" type="button">Back</button></div>
+  </div>
+  <button id="home-more" type="button" aria-label="Settings" hidden><svg viewBox="0 0 24 24"><path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="4"/></svg><b>Settings</b></button>
   <div id="statusline"><span id="dot" class="dot wait"><span id="conn-bubble" class="pop" aria-hidden="true"></span></span><span id="conn">Connecting…</span></div>
 </div>
 
@@ -451,7 +477,6 @@
   <!-- Loading (D5): a ring after 0.7 s, one line under it after 5 s. See loading.js. -->
   <div id="loading" class="center" hidden><div class="stack"><div class="ring"></div><div class="cap" id="loading-line" hidden></div></div></div>
   <div id="bigstate" class="bigstate" hidden aria-hidden="true"><svg width="52" height="52" viewBox="0 0 22 22"><rect x="5" y="3.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="13" y="3.5" width="4" height="15" rx="1" fill="currentColor"/></svg></div>
-  <div id="dbg" hidden aria-hidden="true"></div>
   <div id="nudge" class="card" hidden role="dialog" aria-labelledby="nudge-head"><h2 id="nudge-head">Timing</h2><div class="v"><span class="arr"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="num"><span id="nudge-num">0.0</span><small>s</small></span><span class="arr"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><div class="lbls"><span>Earlier</span><span>Later</span></div><p class="foretell">OK keeps it, Back undoes it</p></div>
   <!-- What the TV has to say over a film: one box, where the panels open, one message at a time. See messages.js. -->
   <div id="note" class="card note" hidden role="status"><span class="sign" id="note-ic" aria-hidden="true"></span><div><div id="note-t"></div><div id="note-h"></div></div>
@@ -491,6 +516,11 @@
     <div id="set-panel" class="card" hidden role="dialog" aria-labelledby="set-head">
       <h2 id="set-head">Settings</h2>
       <div class="rows"><div id="set-options" class="list"></div></div>
+    </div>
+    <div id="info-panel" class="card info" hidden role="dialog" aria-labelledby="info-head">
+      <div id="info-up" class="up"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></div><h2 id="info-head">Info</h2>
+      <div id="info-rows"></div>
+      <div class="btnrow"><button id="info-back" type="button">Back</button></div>
     </div>
     <div id="ep-panel" class="card" hidden role="dialog" aria-labelledby="ep-head">
       <div id="ep-up" class="up"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></div><h2 id="ep-head">Episodes</h2>
@@ -541,7 +571,8 @@
 <script src="home-flow.js"></script>
 <script src="loading.js"></script>
 <script src="subtitle-timing.js"></script>
-<script src="debug-overlay.js"></script>
+<script src="info.js"></script>
+<script src="home-settings.js"></script>
 <script src="picture-format.js"></script>
 <script src="waiting.js"></script>
 <script src="lost-mac.js"></script>
@@ -1227,12 +1258,14 @@ function paintCarry() {
   var home = macLinked && authed && !media.id && !refusal, allowed = !!(v && home && el('statusbox').style.display !== 'none');
   /* The panel belongs to the film: when that can't be shown (disconnect, refusal, a film), neither can the panel, or it
    * keeps the remote (review 2026-12-21 #2). */
+  var panel = false; /* Settings from home (home-settings.js): its dots and panels go when home does, and a panel takes the row's place */
+  if (typeof homeSettings !== 'undefined' && homeSettings) { homeSettings.sync(); panel = homeSettings.up(); }
   if (readyEps && !allowed) { closeReadyEpisodes(); return; }
   el('statusbox').style.visibility = allowed || (home && carrySoon) ? 'hidden' : '';
   el('carry').hidden = !allowed;
   paintStill(allowed); /* the picture belongs to the film in hand: no panel, no picture (pairing, a refusal, no Mac, a film) */
-  el('carry-btns').style.pointerEvents = readyEps ? 'none' : ''; /* they are not what the panel is about */
-  paintRail(allowed && !readyEps);
+  el('carry-btns').style.pointerEvents = readyEps || panel ? 'none' : ''; /* they are not what the panel is about */
+  paintRail(allowed && !readyEps && !panel);
   if (!allowed) return;
   var ask = carryAsk && (carryWaiting || carryNote) ? carryAsk : null, note = ask && carryNote, busy = !!v.starting, next = v.kind === 'next';
   var slow = !!(ask && busy && Date.now() - ask.at >= SpritzAnswers.SLOW_MS), missed = !ask && !busy && !v.gone && !v.failed && carryMissed;
@@ -1263,6 +1296,7 @@ function carryTileAt(n) { for (var i = 0; !el('rail').hidden && i < carryTiles.l
 function focusOn(b) { try { b.focus({ preventScroll: true }); } catch (e) {} }
 function carryFocus() {
   var a = document.activeElement, on = carryButtons();
+  if (typeof homeSettings !== 'undefined' && homeSettings && homeSettings.holds()) return; /* the remote is on the dots or in their panel */
   if (readyEps || !on.length || el('carry').hidden || el('home').style.display === 'none' || on.indexOf(a) >= 0 || (!carryWaiting && carryTileAt(a) >= 0)) return;
   focusOn(on[0]);
 }
@@ -1303,7 +1337,7 @@ function carryShow(at) {
 /* The arrows on home: along the buttons or along the row, and between the two. true when they were used. */
 function carryNav(k) {
   if (el('carry').hidden) return false;
-  if (railStill) { railStill = false; paintRail(!readyEps); }
+  if (railStill) { railStill = false; paintRail(!readyEps && !(typeof homeSettings !== 'undefined' && homeSettings && homeSettings.up())); }
   var a = document.activeElement, tile = carryTileAt(a), on = carryButtons(), here = carryList.indexOf(lastOffer), step = k === KEY.RIGHT ? 1 : -1;
   if (k === KEY.DOWN) { if (tile < 0 && !el('rail').hidden && !carryWaiting) { carryShow(here < 0 ? 0 : here); focusOn(carryTiles[here < 0 ? 0 : here].b); } return true; }
   if (k === KEY.UP) { if (on.length && on.indexOf(a) < 0) focusOn(on[0]); return true; }
@@ -1559,6 +1593,21 @@ el('carry-again').addEventListener('click', function () { carryAgain(); });
 el('carry-ok').addEventListener('click', function () { if (carryRead()) carryPressed(); });
 el('carry-remove').addEventListener('click', function () { carryRemove(); });
 el('carry-eps').addEventListener('click', function () { openReadyEpisodes(); });
+/* Settings from home (home-settings.js): the dots beside the Mac's name and the panels under them. The page says when
+ * home is up and hands over what it knows; the rest is there. Nothing in it is said to the Mac. */
+var macApp = null; /* the version the Mac on the line gave for itself (auth.ok, pair.accepted); a Spritz before 2026-12-30 gives none */
+function noteMacApp(m) { macApp = typeof SpritzInfo === 'undefined' ? null : SpritzInfo.version(m.app); }
+function homeIsUp() { return !!(macLinked && authed && !media.id && !refusal && el('statusbox').style.display !== 'none' && el('home').style.display !== 'none'); }
+var homeSettings = typeof SpritzHomeSettings === 'undefined' ? null : SpritzHomeSettings.create({
+  el: el, document: document, home: homeIsUp,
+  top: function (a) { return el('carry').hidden || carryButtons().indexOf(a) >= 0; }, /* with nothing to resume, home has no button of its own */
+  rest: function () { var on = carryButtons(), a = document.activeElement; if (on.length && !el('carry').hidden) focusOn(on[0]); else if (a && a.blur) a.blur(); },
+  changed: function () { if (readyEps && homeSettings.up()) closeReadyEpisodes(); else paintCarry(); }, /* one panel at a time; both repaint home */
+  style: typeof SpritzSubtitleStyle === 'undefined' ? null : SpritzSubtitleStyle, savedStyle: function () { return savedCueStyle(); },
+  keepStyle: function (style) { try { localStorage.setItem(CUE_STYLE_KEY, JSON.stringify(style)); } catch (e) {} loadCueStyle(); },
+  info: function () { return SpritzInfo.home({ mac: macNameText(), caps: reportedCapabilities(), tvApp: RECEIVER_VERSION, macApp: macApp }); },
+  drawInfo: function (box, rows) { SpritzInfo.draw(document, box, rows); }
+});
 /* A double click is one press, like a double OK: the second one would land on the button that took its place. And a click on
  * nothing leaves the remote where it can go on. */
 el('home').addEventListener('click', function (e) {
@@ -1968,7 +2017,7 @@ function onMessage(m) {
     authed = true; macAnswers = m.answers === true;
     if (typeof hideRemovedOver === 'function') hideRemovedOver();
     rememberHost(macHost);
-    rememberMacName(m.macName);
+    rememberMacName(m.macName); if (typeof noteMacApp === 'function') noteMacApp(m);
     refusal = null;
     backoff = RECONNECT_MIN;   // only a PROVEN Mac earns a fast reconnect; see sock.onopen
     hidePairing();
@@ -2018,7 +2067,7 @@ function onMessage(m) {
     if (typeof m.token !== 'string' || !m.token) return;
     writeToken(m.token);
     authed = true; macAnswers = m.answers === true; /* as in auth.ok, which comes only after a reconnect */
-    rememberMacName(m.macName);
+    rememberMacName(m.macName); if (typeof noteMacApp === 'function') noteMacApp(m);
     refusal = null;
     backoff = RECONNECT_MIN;
     hidePairing();
@@ -2172,10 +2221,11 @@ function reportMediaTracks() {
 var trackInventory = { audio: [], subtitles: [] }, trackMenu = null;
 /* One card at a time. `cardFrom` 'settings': the card was opened from the Settings card, so Back returns there; from its
  * own icon, Back returns to the icon. A pick closes everything. */
-var cardFrom = null, trackRows = [], setMenu = null, styleMenu = null;
+var cardFrom = null, trackRows = [], setMenu = null, styleMenu = null, infoMenu = null;
 function hideCards() {
   dropStyleCard();
   trackMenu = null; setMenu = null; trackRows = []; el('track-panel').hidden = true; el('set-panel').hidden = true;
+  dropInfo();
   if (typeof epMenu !== 'undefined') { epMenu = null; el('ep-panel').hidden = true; }
 }
 /* `up`: Back, one level. */
@@ -2270,7 +2320,7 @@ function settingsRows() {
     return m.items.length ? SpritzTrackMenu.name(m, m.index) + (fmt ? ' \u00b7 ' + fmt : '') : '';
   }
   var eps = typeof epList !== 'undefined' && epList && epList.mediaId === media.id ? SpritzEpisodeList.row(epList, epList.now).label.split(' \u00b7 ')[0] : ''; /* the number; the title is in the list */
-  return SpritzSettingsCard.rows({ subtitle: on('subtitle'), subtitles: trackInventory.subtitles.length, audio: on('audio'), audios: trackInventory.audio.length, episode: eps });
+  return SpritzSettingsCard.rows({ subtitle: on('subtitle'), subtitles: trackInventory.subtitles.length, audio: on('audio'), audios: trackInventory.audio.length, episode: eps, info: typeof SpritzInfo !== 'undefined' });
 }
 function openSettings(row) {
   hideCards(); cardFrom = null;
@@ -2280,22 +2330,45 @@ function openSettings(row) {
 }
 function paintSettings() {
   var menu = setMenu, list = el('set-options');
-  list.innerHTML = '';
+  list.innerHTML = ''; menu.buttons = [];
   menu.rows.forEach(function (r, i) {
     var b = document.createElement('button'); b.type = 'button'; b.className = r.open ? '' : 'plain'; b.disabled = !r.open;
     b.appendChild(cardSpan('track-name', r.label)); b.appendChild(cardSpan('track-detail', r.value));
     b.onfocus = function () { if (setMenu === menu) menu.index = i; };
     b.onclick = function () { if (setMenu === menu && r.open) { menu.index = i; pickSetting(); } };
-    list.appendChild(b);
+    if (r.rule) list.appendChild(document.createElement('hr')); /* a line over it */
+    list.appendChild(b); menu.buttons.push(b);
   });
   focusSetting();
 }
-function focusSetting() { var b = el('set-options').children[setMenu.index]; if (b) b.focus(); }
+function focusSetting() { var b = setMenu.buttons[setMenu.index]; if (b) b.focus(); }
 function pickSetting() {
   var r = setMenu.rows[setMenu.index];
   if (!r) return;
-  if (r.id === 'episodes') openEpisodes('settings'); else openTrackMenu(r.id, 'settings');
+  if (r.id === 'info') openInfo(); else if (r.id === 'episodes') openEpisodes('settings'); else openTrackMenu(r.id, 'settings');
 }
+/* Info (info.js): the numbers this TV has about the film, from Settings, where pressing 0 five times used to be the only
+ * way to them. Read anew each second while it is up. Back, or OK on its one button, returns to Settings. */
+function infoFacts() {
+  var ahead = null, q = null, size = typeof SpritzPictureFormat === 'undefined' ? [] : SpritzPictureFormat.chips(null, video.videoWidth, video.videoHeight);
+  try { var b = video.buffered; if (b && b.length) ahead = b.end(b.length - 1); } catch (e) {}
+  try { q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null; } catch (e) {}
+  return { size: size[0] || '', height: video.videoHeight, picture: media.picture, currentTime: video.currentTime, bufferedEnd: ahead,
+    dropped: q ? q.droppedVideoFrames : null, total: q ? q.totalVideoFrames : null,
+    download: typeof downloadFor !== 'undefined' && downloadFor === media.id && media.id ? downloadNews : null };
+}
+function paintInfo() { SpritzInfo.draw(document, el('info-rows'), SpritzInfo.film(infoFacts())); }
+function openInfo() {
+  hideCards(); cardFrom = 'settings';
+  infoMenu = { timer: setInterval(paintInfo, 1000) };
+  el('info-panel').hidden = false; paintInfo(); showUi(); el('info-back').focus();
+  if (typeof keyDone === 'function') keyDone(KEY.OK); /* OK held on the row opens it, and does not go on to close it */
+}
+function dropInfo() {
+  if (!infoMenu) return;
+  clearInterval(infoMenu.timer); infoMenu = null; el('info-panel').hidden = true;
+}
+function closeInfo() { if (infoMenu) leaveCard('settings-choice', 'info', true); }
 /* Size and colours (subtitle-style.js): opened from the Subtitles card, so Back returns there. Moving tries a choice on
  * the film; only OK keeps it. One style for every film, kept on this TV. */
 var CUE_STYLE_KEY = 'spritz.subtitleStyle';
@@ -2394,6 +2467,7 @@ function dropFilmPanels() {
   if (typeof switchingAudio !== 'undefined') switchingAudio = null;
   if (typeof epMenu !== 'undefined' && epMenu) { epMenu = null; el('ep-panel').hidden = true; }
   if (typeof setMenu !== 'undefined' && setMenu) { setMenu = null; el('set-panel').hidden = true; }
+  if (typeof dropInfo === 'function') dropInfo();
   if (typeof styleMenu !== 'undefined' && styleMenu) dropStyleCard();
   if (typeof paintEpisodesButton === 'function') paintEpisodesButton();
 }
@@ -3256,41 +3330,6 @@ function showPictureFormat() {
   note('format', SpritzPictureFormat.view(media.picture, video.videoHeight, video.videoWidth));
   fmtTimer = setTimeout(function () { note('format', null); }, SpritzPictureFormat.SHOW_MS);
 }
-/* Debug overlay (debug-overlay.js): 0 five times toggles it. A 0 typed into the address field is not a tap. */
-var debugTaps = null, debugTimer = null;
-function typingInField() {
-  var a = document.activeElement;
-  return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'));
-}
-function debugTap() {
-  if (typeof SpritzDebugOverlay === 'undefined') return;
-  debugTaps = SpritzDebugOverlay.tap(debugTaps || SpritzDebugOverlay.initial(), Date.now());
-  if (!debugTaps.toggle) return;
-  var box = el('dbg');
-  if (!box.hidden) { box.hidden = true; clearInterval(debugTimer); debugTimer = null; return; }
-  box.hidden = false; paintDebug(); debugTimer = setInterval(paintDebug, 1000);
-}
-function paintDebug() {
-  var buffered = null, q = null, macHost = null;
-  try { var b = video.buffered; if (b && b.length) buffered = b.end(b.length - 1); } catch (e) {}
-  try { q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null; } catch (e) {}
-  try { macHost = ws && ws.url ? String(ws.url).replace(/^wss?:\/\//, '').replace(/\/.*$/, '') : null; } catch (e) {}
-  var rows = SpritzDebugOverlay.rows({
-    version: RECEIVER_VERSION, macName: typeof macNameText === 'function' ? macNameText() : null, macHost: macHost,
-    url: media.url, videoWidth: video.videoWidth, videoHeight: video.videoHeight, picture: media.picture,
-    currentTime: video.currentTime, bufferedEnd: buffered,
-    dropped: q ? q.droppedVideoFrames : null, total: q ? q.totalVideoFrames : null,
-    download: typeof downloadFor !== 'undefined' && downloadFor === media.id && media.id ? downloadNews : null,
-    filmPos: media.id ? filmTime(video.currentTime) : null
-  });
-  var box = el('dbg'); box.textContent = '';
-  for (var i = 0; i < rows.length; i++) {
-    var r = document.createElement('div'); r.className = 'r';
-    var l = document.createElement('b'); l.textContent = rows[i][0];
-    var v = document.createElement('span'); v.textContent = rows[i][1]; if (rows[i][2]) v.className = rows[i][2];
-    r.appendChild(l); r.appendChild(v); box.appendChild(r);
-  }
-}
 function filmEnded() { return !!(media.id && (video.ended || media.ranOut)); }
 function playingIntent() { return pendingMetadataLoad ? media.autoplay : !video.paused; }
 
@@ -3335,7 +3374,7 @@ function paintUiClass() {
   var c = [];
   if (uiShown) c.push('show');
   var epOpen = typeof epMenu !== 'undefined' && epMenu;
-  var card = typeof styleMenu !== 'undefined' && styleMenu ? 'tracks-choice' : trackMenu ? (trackMenu.kind === 'audio' ? 'audio-choice' : 'tracks-choice') : epOpen ? 'episodes-choice' : typeof setMenu !== 'undefined' && setMenu ? 'settings-choice' : '';
+  var card = typeof styleMenu !== 'undefined' && styleMenu ? 'tracks-choice' : trackMenu ? (trackMenu.kind === 'audio' ? 'audio-choice' : 'tracks-choice') : epOpen ? 'episodes-choice' : typeof setMenu !== 'undefined' && (setMenu || infoMenu) ? 'settings-choice' : '';
   if (card) c.push('sheet');
   else if (pointerMode) c.push('pointer'); /* the pointer's buttons lift the bar into the card */
   if (card && pointerMode) c.push('hand'); /* the card's own way back */
@@ -3539,6 +3578,7 @@ el('settings-choice').onclick = function () { openSettings(); };
 el('track-up').onclick = function () { closeTrackMenu(true); };
 el('ep-up').onclick = function () { closeEpisodes(true); };
 el('style-up').onclick = function () { closeStyleCard(); };
+el('info-up').onclick = el('info-back').onclick = function () { closeInfo(); };
 
 /* ---- remote --------------------------------------------------------------------------------- */
 
@@ -3563,7 +3603,7 @@ function noteRemoteActivity() {
 (function () { var b = el('fail-back'); if (b && b.addEventListener) b.addEventListener('click', function () { stop(); }); })();
 /* Subtitle timing, the track sheet or the Episodes list is up over the film. The one place that names them: a new
  * panel goes here, so nothing takes the remote from it. */
-function filmPanel() { return (typeof timingOpen !== 'undefined' && timingOpen) || trackMenu || (typeof epMenu !== 'undefined' && epMenu) || (typeof setMenu !== 'undefined' && setMenu) || (typeof styleMenu !== 'undefined' && styleMenu) || null; }
+function filmPanel() { return (typeof timingOpen !== 'undefined' && timingOpen) || trackMenu || (typeof epMenu !== 'undefined' && epMenu) || (typeof setMenu !== 'undefined' && setMenu) || (typeof infoMenu !== 'undefined' && infoMenu) || (typeof styleMenu !== 'undefined' && styleMenu) || null; }
 function filmPanelOpen() { return !!filmPanel(); }
 /* A press that answered a card is done, however long the key is held: the LG repeats a held key 10 to 20 times a second,
  * and once the card has gone the rest would reach the film. The same for an OK that closed a panel or answered a question,
@@ -3582,7 +3622,6 @@ function onKey(e) {
   var held = k === doneKey && Date.now() - doneAt < doneFor;
   if (held || (playKey && !media.id)) keyDone(k);
   if (held) { doneFor = KEY_AGAIN_MS; e.preventDefault(); return; }
-  if ((k === 48 || k === 96) && !typingInField()) debugTap();
   if (typeof launch !== 'undefined' && launch && launch.running()) launch.skip(); /* a key ends the launch animation and still acts (OK at 0.4 s resumes) */
   /* Mid-film pairing overlay: it owns the remote while it is up. OK asks for a code, Back dismisses it
      and leaves the film playing; nothing reaches the film behind it (ui-ux-review #5). */
@@ -3616,6 +3655,10 @@ function onKey(e) {
       var rk = k === KEY.UP ? 'up' : k === KEY.DOWN ? 'down' : k === KEY.OK ? 'ok' : (k === KEY.BACK || k === 27) ? 'back' : '';
       if (rk && readyEpisodesKey(rk)) { e.preventDefault(); e.stopPropagation(); return; }
       if (k === KEY.LEFT || k === KEY.RIGHT) { e.preventDefault(); return; }
+    }
+    if (typeof homeSettings !== 'undefined' && homeSettings) { /* the dots, and the panels under them: before Back means anything else */
+      var hk = homeSettings.key(k === KEY.UP ? 'Up' : k === KEY.DOWN ? 'Down' : k === KEY.LEFT ? 'Left' : k === KEY.RIGHT ? 'Right' : k === KEY.OK ? 'Enter' : (k === KEY.BACK || k === 27) ? 'Back' : '');
+      if (hk) { if (hk === 'done') keyDone(k); e.preventDefault(); e.stopPropagation(); return; }
     }
     if ((k === KEY.BACK || k === 27) && typeof carryCancel === 'function' && (carryCancel() || carryRead())) { e.preventDefault(); return; } /* Back while waiting, or on what the Mac said: not out of the app */
     if ((k === KEY.BACK || k === 27) && backFromAddress()) { e.preventDefault(); return; }
@@ -3679,6 +3722,12 @@ function onKey(e) {
     else if (k === KEY.UP || k === KEY.DOWN) { SpritzSubtitleStyle.row(styleMenu, k === KEY.DOWN ? 1 : 0); focusStyle(); }
     else if (k === KEY.OK) keepCueStyle();
     else if (k === KEY.BACK || k === 27) closeStyleCard();
+    else return;
+    showUi(); e.preventDefault(); e.stopPropagation(); return;
+  }
+  if (typeof infoMenu !== 'undefined' && infoMenu) { /* Info has one button: OK and Back leave by it, the arrows stay on it */
+    if (k === KEY.OK || k === KEY.BACK || k === 27) { closeInfo(); if (k === KEY.OK) keyDone(k); } /* OK held would open it again; Back pressed again goes on up */
+    else if (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN) el('info-back').focus();
     else return;
     showUi(); e.preventDefault(); e.stopPropagation(); return;
   }
