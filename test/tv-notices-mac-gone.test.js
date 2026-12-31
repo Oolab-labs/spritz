@@ -46,7 +46,7 @@ test('a Spritz that never says `alive` is not judged by its silence', () => {
   t.tick(120000);
   assert.equal(t.run('macLinked'), true, 'an older Spritz on the Mac: as before');
   t.run(FORMAT_ERROR);
-  assert.match(failure(t), /Playback error 4/, 'and a film that fails is still the film\'s problem');
+  assert.match(failure(t), /This TV can’t play it/, 'and a film that fails is still the film\'s problem');
 });
 
 test('`alive` from something that has not proved itself to be the Mac arms nothing', () => {

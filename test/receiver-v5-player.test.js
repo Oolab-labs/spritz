@@ -22,7 +22,7 @@ function player({ paused = false } = {}) {
   doc.body = el('body');
   let now = 0; const timers = [];
   const calls = [];
-  const ctx = { document: doc, el, window: {}, upNextUp: false, KEY_OVERRIDE: null, SpritzTrackMenu: require('../webos-receiver/track-menu'), SpritzMessages: require('../webos-receiver/messages'),
+  const ctx = { document: doc, el, window: {}, upNextUp: false, KEY_OVERRIDE: null, SpritzTrackMenu: require('../webos-receiver/track-menu'), SpritzCantPlay: require('../webos-receiver/cant-play'), SpritzMessages: require('../webos-receiver/messages'),
     media: { id: 'film', title: 'Show.S01E02.mp4', autoplay: !paused }, video: { currentTime: 962, paused, ended: false, readyState: 4 },
     pendingMetadataLoad: null, uiTimer: null, trackInventory: { audio: [{ id: 'a', selected: true }], subtitles: [] },
     filmDuration: () => 2532, filmTime: (t) => t, bufferedUntil: () => 1500, relativeSeekBase: () => 962,
@@ -111,14 +111,14 @@ test('a playback error is its own screen, and Back leaves it for home instead of
 test('a second media error after the film is released keeps its name, and an empty message leaves no dangling dash', () => {
   // Measured on the LG 2026-12-08: the element fired `error` again after the handler had cleared
   // `media`, and the screen went from the film's name to "This film" and "Playback error 3 —".
-  const p = player();
+  const p = player(), PLAIN = 'It’s in a format this TV doesn’t support.\nYou can still watch it on your Mac.';
   p.ctx.macLinked = true; // the Mac is still there: this is the file's error (audit #9 covers the Mac going away)
   p.ctx.showPlaybackError('Show.S01E02.mp4', { code: 3, message: '' });
   assert.equal(p.el('fail-title').textContent, 'Show.S01E02.mp4');
-  assert.equal(p.el('fail-code').textContent, 'Playback error 3');
+  assert.equal(p.el('fail-code').textContent, PLAIN, 'in plain words; the number goes to the Mac only (tv-cantplay-home-layout.test.js)');
   p.ctx.showPlaybackError(null, { code: 3, message: '' });
   assert.equal(p.el('fail-title').textContent, 'Show.S01E02.mp4');
   p.ctx.showPlaybackError('Show.S01E02.mp4', { code: 4, message: 'MEDIA_ERR_SRC_NOT_SUPPORTED' });
-  assert.equal(p.el('fail-code').textContent, 'Playback error 4 — MEDIA_ERR_SRC_NOT_SUPPORTED');
+  assert.equal(p.el('fail-code').textContent, PLAIN);
   assert.match(source, /if \(name === 'error'\) \{\s*var e = video\.error \|\| \{\};\s*if \(!\(typeof episodeGap === 'function' && episodeGap\(\)\)\) showPlaybackError\(media\.title, e\);/);
 });

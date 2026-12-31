@@ -259,13 +259,19 @@
   /* The loading caption wraps in a column, three lines at most (mockup next-ui long-loading). */
   #loading-line { max-width: 1200px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   /* A film the TV cannot play: its own screen over the dimmed picture. */
-  #fail { position: absolute; inset: 0; width: auto; padding: 380px var(--safe) 0; background: var(--dim); z-index: 2; }
+  /* "Can't play" in the home layout (step 4; mockups whole-app `cantplay`, polish-round `cantplay-format`): the words
+     where the home screen's stand, set from the bottom up so the buttons end where its buttons end, under the home
+     picture's shade. What is left of the film behind them can be bright, so they keep that picture's width and white. */
+  #fail { position: absolute; inset: 0; z-index: 2; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 var(--safe) 352px; background: linear-gradient(90deg, rgba(0,0,0,.9), rgba(0,0,0,.76) 34%, rgba(0,0,0,.3) 62%, rgba(0,0,0,0) 82%), linear-gradient(rgba(0,0,0,.88), rgba(0,0,0,.74) 14%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 52%, rgba(0,0,0,.86) 78%, rgba(0,0,0,.95)); }
+  #fail[hidden] { display: none; }
+  #fail .k, #fail-title, #fail .lede, #fail .errcode { max-width: 754px; color: var(--ink); }
+  #fail .k { display: flex; align-items: center; gap: 14px; height: 42px; margin-bottom: 10px; }
+  /* A long file name: up to three lines, with the soft breaks a release name needs (name-breaks.js). */
+  #fail-title { font: 600 var(--t1)/72px var(--f); letter-spacing: -1px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  #fail .btnrow { margin-top: 36px; }
   /* The code under the words; or, plain, what happened and what to do (the Mac went away, rc.19 audit #9). */
   .errcode { margin-top: 12px; font-size: var(--t4); line-height: 36px; color: var(--soft); }
-  .errcode.plain { font-size: var(--t3); line-height: 42px; }
-  /* A long file name: three lines on a 1500 px column (mockup next-ui long-error). */
-  #fail-title.fname { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-  #fail.wide h1, #fail.wide .lede { max-width: 1500px; }
+  .errcode.plain { font-size: var(--t3); line-height: 42px; white-space: pre-line; }
 
   /* The panel: one at a time, under the icons, over the film and its controls. Every choice opens here, and every message
      is said here. A list scrolls inside it (card-scroll.js). */
@@ -450,7 +456,7 @@
   <!-- What the TV has to say over a film: one box, where the panels open, one message at a time. See messages.js. -->
   <div id="note" class="card note" hidden role="status"><span class="sign" id="note-ic" aria-hidden="true"></span><div><div id="note-t"></div><div id="note-h"></div></div>
     <div class="btnrow" id="note-btns" hidden><button id="wait-keep" type="button" hidden>Keep waiting</button><button id="wait-stop" type="button" hidden>Stop</button><button id="ep-cancel" type="button" hidden>Cancel</button></div></div>
-  <div id="fail" class="body" hidden><div class="eyebrow warn" id="fail-eyebrow">Can’t play</div><h1 id="fail-title"></h1><p class="lede" id="fail-lede" hidden></p><div class="errcode" id="fail-code"></div><div class="btnrow"><button id="fail-back" type="button">Back</button></div></div>
+  <div id="fail" hidden role="alertdialog" aria-labelledby="fail-title"><div class="k"><span class="sign" aria-hidden="true">!</span><span id="fail-eyebrow">Can’t play</span></div><h1 id="fail-title"></h1><p class="lede" id="fail-lede" hidden></p><div class="errcode" id="fail-code"></div><div class="btnrow"><button id="fail-back" type="button">Back</button></div></div>
   <div id="upnext-shade" aria-hidden="true"></div>
   <div id="upnext" hidden role="dialog" aria-labelledby="upnext-name">
     <div class="kicker" id="upnext-k"></div>
@@ -529,6 +535,7 @@
 <script src="settings-card.js"></script>
 <script src="subtitle-style.js"></script>
 <script src="upnext.js"></script>
+<script src="cant-play.js"></script>
 <script src="remote-activity.js"></script>
 <script src="connected-anim.js"></script>
 <script src="home-flow.js"></script>
@@ -2128,6 +2135,16 @@ var subtitleLoader = window.SpritzSubtitleLoader ? SpritzSubtitleLoader.create({
   }
 }) : null;
 video.addEventListener('timeupdate', function () { if (subtitleLoader && media.id) subtitleLoader.tick(Math.max(0, filmTime(video.currentTime) || 0), false); });
+/* For "Can't play": where the picture has got to (kept apart from the element: after an error it can read 0 again), and
+ * how much picture this load has shown. Only steps the clock makes by itself count: the jump to where you stopped, and
+ * every seek, is not picture shown. */
+video.addEventListener('timeupdate', function () {
+  if (!media.id) return;
+  var at = filmTime(video.currentTime); if (typeof at !== 'number') return;
+  var step = typeof media.lastAt === 'number' ? at - media.lastAt : 0;
+  if (step > 0 && step < 2) media.playedSec = (media.playedSec || 0) + step;
+  media.lastAt = at;
+});
 var lastTrackSnapshot = null;
 function reportMediaTracks() {
   if (!media.id || media.letGo || !window.SpritzMediaTracks) return;
@@ -3454,10 +3471,6 @@ var failUp = false;
 function showFailure(title, code, why) {
   if (typeof dropFilmPanels === 'function') dropFilmPanels(); // nothing of the film's sits over "Can't play"
   el('fail-eyebrow').textContent = why ? why.eyebrow : 'Can\u2019t play';
-  el('fail-eyebrow').className = 'eyebrow warn';
-  var long = String(title || '').length > 40;
-  el('fail').className = 'body' + (long ? ' wide' : '');
-  el('fail-title').className = long ? 'fname' : '';
   el('fail-title').textContent = typeof SpritzNameBreaks === 'undefined' ? (title || 'This film') : SpritzNameBreaks.soft(title || 'This film');
   el('fail-lede').textContent = 'This TV stopped with an error. Choose the file again in Spritz, or play it on the Mac.';
   el('fail-lede').hidden = !!why;
@@ -3478,7 +3491,11 @@ function showPlaybackError(title, e) {
   /* Quitting Spritz takes its media server with it, and the TV's player reports that as a format error
    * (MEDIA_ELEMENT_ERROR 4, measured on the LG). The film is fine; say what happened and what to do. */
   if (!macLinked) return showFailure(title, 'Spritz on your Mac stopped. Play it again from Spritz.', { eyebrow: 'Spritz stopped' });
-  showFailure(title, 'Playback error ' + (e.code || '?') + (e.message ? ' \u2014 ' + e.message : ''));
+  /* Plain words (cant-play.js): it never got going, or it broke part of the way in, and where. The error's number
+   * means nothing on a sofa; the Mac still gets it (the `error` message). */
+  var m = typeof media === 'object' && media ? media : {};
+  var v = SpritzCantPlay.view(typeof m.playedSec === 'number' ? m.playedSec : null, typeof m.lastAt === 'number' ? m.lastAt : null);
+  showFailure(title, v.lines.join('\n'), { eyebrow: v.eyebrow });
 }
 
 /* Back asks before stopping: one press says how, a second within 3 s stops (ui-ux-review, TV lens). */

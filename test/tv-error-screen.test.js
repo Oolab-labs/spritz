@@ -11,14 +11,14 @@ const html = fs.readFileSync(path.join(__dirname, '../webos-receiver/index.html'
 test('markup: lede, Back button, no hint', () => {
   assert.match(html, /<h1 id="fail-title"><\/h1><p class="lede" id="fail-lede" hidden><\/p><div class="errcode" id="fail-code"><\/div><div class="btnrow"><button id="fail-back" type="button">Back<\/button><\/div><\/div>/);
   assert.doesNotMatch(html, /Press Back for home/);
-  assert.match(html, /#fail-title\.fname \{[^}]*-webkit-line-clamp: 3;[^}]*overflow: hidden;[^}]*\}/);
-  assert.match(html, /#fail\.wide h1, #fail\.wide \.lede \{ max-width: 1500px; \}/);
+  // In the home layout (tv-cantplay-home-layout.test.js) every name has its three lines, in the home screen's width.
+  assert.match(html, /#fail-title \{[^}]*-webkit-line-clamp: 3;[^}]*overflow: hidden;[^}]*\}/);
+  assert.doesNotMatch(html, /#fail\.wide|#fail-title\.fname/);
 });
 
 test('showFailure: long names, the lede only for a playback error, Back focused', () => {
   const f = html.slice(html.indexOf('function showFailure('), html.indexOf('function showPlaybackError('));
-  assert.match(f, /var long = String\(title \|\| ''\)\.length > 40;/);
-  assert.match(f, /el\('fail-title'\)\.className = long \? 'fname' : '';/);
+  assert.doesNotMatch(f, /el\('fail(-title)?'\)\.className/, 'no long-name class: the layout takes every name');
   assert.match(f, /el\('fail-lede'\)\.hidden = !!why;/);
   assert.match(f, /This TV stopped with an error\. Choose the file again in Spritz, or play it on the Mac\./);
   assert.match(f, /fb\.focus\(\)/);
