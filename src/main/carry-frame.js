@@ -49,19 +49,22 @@ function grab(file, time, { spawn, ffmpeg, timeoutMs = TIMEOUT_MS, setPriority =
 // film takes over. Quality 5 is about 150 KB; over 600 KB it is tried once more, coarser, and then given up.
 // An HDR film read as it is comes out flat and grey: its colours are turned where this ffmpeg can (`canTonemap`, which
 // lanserver.js finds out), and otherwise it gets no picture at all. Made as gently as the small one.
+// Where reading the film through the graphics hardware gives nothing, it is read once more by the processor alone: on a
+// PC `-hwaccel auto` does not always fall back by itself (a 10-bit film gave no picture on the Windows test machine).
 const STILL_W = 1920, STILL_H = 1080;
 const STILL_MAX_BYTES = 600 * 1024;   // tv-stills.js refuses more
 const STILL_TIMEOUT_MS = 12000;
 const FIT = `scale=${STILL_W}:${STILL_H}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${STILL_W}:${STILL_H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuvj420p`;
 const TURN = 'zscale=t=linear:npl=100,format=gbrpf32le,tonemap=tonemap=hable:desat=0,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p';
 
-function stillOnce(file, time, quality, { spawn, ffmpeg, timeoutMs = STILL_TIMEOUT_MS, setPriority = os.setPriority, hdr = false }) {
+const stillArgs = (file, time, quality, { hdr = false, hardware = true } = {}) => ['-threads', '2', ...(hardware ? ['-hwaccel', HWACCEL] : []),
+  '-ss', String(Math.floor(time)), '-i', file, '-frames:v', '1', '-vf', (hdr ? TURN + ',' : '') + FIT, '-q:v', String(quality), '-f', 'mjpeg', 'pipe:1'];
+
+function stillOnce(file, time, quality, hardware, { spawn, ffmpeg, timeoutMs = STILL_TIMEOUT_MS, setPriority = os.setPriority, hdr = false }) {
   return new Promise((resolve) => {
     let ff;
-    try {
-      ff = spawn(ffmpeg, ['-threads', '2', '-hwaccel', HWACCEL, '-ss', String(Math.floor(time)), '-i', file, '-frames:v', '1',
-        '-vf', (hdr ? TURN + ',' : '') + FIT, '-q:v', String(quality), '-f', 'mjpeg', 'pipe:1'], { timeout: timeoutMs });
-    } catch (e) { return resolve({ bytes: null }); }
+    try { ff = spawn(ffmpeg, stillArgs(file, time, quality, { hdr, hardware }), { timeout: timeoutMs }); }
+    catch (e) { return resolve({ bytes: null }); }
     try { setPriority(ff.pid, PRIORITY); } catch (e) { /* not allowed here: the picture is still made */ }
     const chunks = []; let bytes = 0, done = false;
     const finish = (v) => { if (done) return; done = true; clearTimeout(timer); resolve(v); };
@@ -83,9 +86,12 @@ function stillOnce(file, time, quality, { spawn, ffmpeg, timeoutMs = STILL_TIMEO
 async function grabStill(file, time, opts = {}) {
   if (!isLocalPath(file) || !Number.isFinite(time) || time < 0 || !opts.spawn || !opts.ffmpeg) return null;
   if (opts.hdr && !opts.canTonemap) return null;
-  const first = await stillOnce(file, time, 5, opts);
-  if (first.bytes || !first.tooBig) return first.bytes;
-  return (await stillOnce(file, time, 9, opts)).bytes;
+  for (const hardware of [true, false]) {
+    const first = await stillOnce(file, time, 5, hardware, opts);
+    if (first.bytes) return first.bytes;
+    if (first.tooBig) return (await stillOnce(file, time, 9, hardware, opts)).bytes; // it can be read: only too large
+  }
+  return null;
 }
 
 // One grab per file and spot (to the second): the offer is re-sent on every connect and after every stop.
@@ -133,4 +139,4 @@ function createCache(max = 8, { maxStills = 24, maxStillBytes = 6 * 1024 * 1024 
 
 const valid = (s) => typeof s === 'string' && s.length <= MAX_URL && FRAME_RE.test(s);
 
-module.exports = { grab, grabStill, createCache, valid, MAX_BYTES, MAX_URL, STILL_MAX_BYTES };
+module.exports = { grab, grabStill, stillArgs, createCache, valid, MAX_BYTES, MAX_URL, STILL_MAX_BYTES };

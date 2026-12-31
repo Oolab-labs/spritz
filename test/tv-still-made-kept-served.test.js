@@ -34,6 +34,8 @@ const { tool } = require('./helpers/ffmpeg');
 
 const jpeg = (n, fill = 7) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(Math.max(0, n - 6), fill), Buffer.from([0xff, 0xd9])]);
 const tick = () => new Promise((r) => setImmediate(r));
+// Wait for something that is on its way (a file being looked at, a program being started), not for a number of turns.
+async function until(what, cond, ms = 5000) { const t = Date.now(); while (!cond()) { if (Date.now() - t > ms) assert.fail('waited ' + ms + ' ms for: ' + what); await new Promise((r) => setTimeout(r, 5)); } }
 
 function request(url, method = 'GET') {
   return new Promise((resolve, reject) => {
@@ -203,18 +205,38 @@ test('the big picture is asked for gently, 1920x1080 with bars, and comes back a
 test('over 600 KB it is tried once more, coarser, and then given up', async () => {
   const h = heldSpawn(), opts = { spawn: h.spawn, ffmpeg: 'ff', setPriority() {} };
   const p = F.grabStill('/films/F.mkv', 10, opts);
-  h.finish(0, jpeg(600 * 1024 + 10)); await tick(); await tick();
-  assert.equal(h.started.length, 2, 'a second try');
+  h.finish(0, jpeg(600 * 1024 + 10)); await until('the second try', () => h.started.length === 2);
   assert.equal(arg(h.started[1].args, '-q:v'), '9');
+  assert.ok(h.started[1].args.includes('-hwaccel'), 'read the same way: the film was readable, only the picture too large');
   h.finish(1, jpeg(300000));
   assert.equal((await p).length, 300000);
 
   const h2 = heldSpawn();
   const p2 = F.grabStill('/films/F.mkv', 10, { spawn: h2.spawn, ffmpeg: 'ff', setPriority() {} });
-  h2.finish(0, jpeg(700000)); await tick(); await tick();
+  h2.finish(0, jpeg(700000)); await until('the second try', () => h2.started.length === 2);
   h2.finish(1, jpeg(650000));
   assert.equal(await p2, null);
   assert.equal(h2.started.length, 2, 'and no third');
+});
+
+test('where the graphics hardware gives nothing, the processor alone reads the film once more', async () => {
+  const h = heldSpawn(), o = { spawn: h.spawn, ffmpeg: 'ff', setPriority() {} };
+  const p = F.grabStill('/films/F.mkv', 10, o);
+  assert.ok(h.started[0].args.includes('-hwaccel'), 'first through the hardware');
+  h.finish(0, null, 1); await until('the second way', () => h.started.length === 2);
+  assert.ok(!h.started[1].args.includes('-hwaccel'), 'then without it');
+  assert.equal(arg(h.started[1].args, '-threads'), '2', 'still two threads');
+  assert.equal(arg(h.started[1].args, '-q:v'), '5');
+  h.finish(1, jpeg(1000));
+  assert.equal((await p).length, 1000);
+  // Too large that way as well: one coarser try the same way, and that is all.
+  const h2 = heldSpawn(), p2 = F.grabStill('/films/F.mkv', 10, { spawn: h2.spawn, ffmpeg: 'ff', setPriority() {} });
+  h2.finish(0, null, 1); await until('the second way', () => h2.started.length === 2);
+  h2.finish(1, jpeg(700000)); await until('the coarser try', () => h2.started.length === 3);
+  assert.ok(!h2.started[2].args.includes('-hwaccel')); assert.equal(arg(h2.started[2].args, '-q:v'), '9');
+  h2.finish(2, jpeg(500));
+  assert.equal((await p2).length, 500);
+  assert.equal(h2.started.length, 3);
 });
 
 test('an HDR film has its colours turned, or gets no picture', async () => {
@@ -234,10 +256,16 @@ test('nothing is made of a link, a bad time, or what is not a JPEG', async () =>
   assert.equal(await F.grabStill('/films/F.mkv', -1, o), null);
   assert.equal(await F.grabStill('/films/F.mkv', NaN, o), null);
   assert.equal(h.started.length, 0);
+  // What comes out is not a JPEG, both ways: no picture, after two tries and no more.
   const p = F.grabStill('/films/F.mkv', 10, o); h.finish(0, Buffer.from('<html>no</html>'));
+  await until('the second way', () => h.started.length === 2); h.finish(1, Buffer.from('<html>no</html>'));
   assert.equal(await p, null);
-  const q = F.grabStill('/films/F.mkv', 10, o); h.finish(1, jpeg(1000), 1);
+  assert.equal(h.started.length, 2);
+  // ffmpeg says it failed, both ways.
+  const q = F.grabStill('/films/F.mkv', 10, o); h.finish(2, jpeg(1000), 1);
+  await until('the second way', () => h.started.length === 4); h.finish(3, jpeg(1000), 1);
   assert.equal(await q, null, 'ffmpeg said it failed');
+  assert.equal(h.started.length, 4);
 });
 
 test('big pictures wait their turn with the small ones, and a film is done once per place', async () => {
@@ -245,18 +273,17 @@ test('big pictures wait their turn with the small ones, and a film is done once 
   try {
     const h = heldSpawn(), cache = F.createCache(8), o = { spawn: h.spawn, ffmpeg: 'ff', setPriority() {} };
     const small = cache.frame(film, 100, o), big = cache.still(film, 100, o), again = cache.still(film, 100.9, o);
-    await tick(); await tick();
-    assert.equal(h.started.length, 1, 'one program at a time');
-    h.finish(0, jpeg(100)); await small; await tick(); await tick(); await tick();
-    assert.equal(h.started.length, 2);
+    await until('the small picture to start', () => h.started.length === 1);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(h.started.length, 1, 'one program at a time: the big one waits');
+    h.finish(0, jpeg(100)); await small; await until('the big picture to start', () => h.started.length === 2);
     h.finish(1, jpeg(2000)); const b = await big;
     assert.equal(b.length, 2000);
     assert.equal(await again, b, 'the same second of the same file: the same picture, not made twice');
     assert.equal(h.started.length, 2);
     // The file changed (another size): a new picture.
     fs.writeFileSync(film, 'y'.repeat(200));
-    const changed = cache.still(film, 100, o); await tick(); await tick(); await tick();
-    assert.equal(h.started.length, 3);
+    const changed = cache.still(film, 100, o); await until('a new picture for the changed file', () => h.started.length === 3);
     h.finish(2, jpeg(3000)); assert.equal((await changed).length, 3000);
     // A file that is gone: no picture, and nothing started.
     assert.equal(await cache.still(path.join(dir, 'gone.mkv'), 5, o), null);
@@ -270,6 +297,14 @@ const ffmpeg = tool('ffmpeg'), ffprobe = tool('ffprobe');
 const real = { skip: !ffmpeg || !ffprobe ? 'no ffmpeg on this computer' : false };
 const sizeOf = (file) => execFileSync(ffprobe, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file], { encoding: 'utf8' }).trim();
 // The average brightness (0 to 255) of a strip of the picture.
+const why = (film, at, o = {}) => { // ffmpeg's own last words for the same command, when no picture came out
+  let said = '';
+  for (const hardware of [true, false]) {
+    const r = cp.spawnSync(ffmpeg, F.stillArgs(film, at, 5, { ...o, hardware }), { timeout: 30000 });
+    said += '\n[' + (hardware ? 'hardware' : 'processor') + ', exit ' + r.status + ', ' + (r.stdout ? r.stdout.length : 0) + ' bytes] ' + String(r.stderr || '').slice(-600);
+  }
+  return said;
+};
 const brightness = (file, crop) => execFileSync(ffmpeg, ['-v', 'error', '-i', file, '-vf', 'crop=' + crop + ',scale=1:1', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'])[0];
 
 test('a wide film comes out 1920x1080 with black bars above and below', real, async () => {
@@ -279,7 +314,7 @@ test('a wide film comes out 1920x1080 with black bars above and below', real, as
     // 2.39:1, a bright moving pattern, 3 s.
     execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1912x800:rate=24', '-t', '3', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', film]);
     const bytes = await F.grabStill(film, 1, { spawn: realSpawn, ffmpeg });
-    assert.ok(Buffer.isBuffer(bytes), 'a picture came out');
+    assert.ok(Buffer.isBuffer(bytes), 'no picture came out of a wide film:' + (bytes ? '' : why(film, 1)));
     assert.ok(bytes[0] === 0xff && bytes[1] === 0xd8, 'a JPEG');
     assert.ok(bytes.length <= 600 * 1024);
     fs.writeFileSync(out, bytes);
@@ -296,7 +331,7 @@ test('a 10-bit film, and a narrow one, also come out 1920x1080', real, async () 
     const tall = path.join(dir, 'tall.mkv'), out = path.join(dir, 'still.jpg');
     execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=960x1080:rate=24', '-t', '2', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p10le', tall]);
     const bytes = await F.grabStill(tall, 1, { spawn: realSpawn, ffmpeg });
-    assert.ok(Buffer.isBuffer(bytes), 'a picture came out of a 10-bit film');
+    assert.ok(Buffer.isBuffer(bytes), 'no picture came out of a 10-bit film:' + (bytes ? '' : why(tall, 1)));
     fs.writeFileSync(out, bytes);
     assert.equal(sizeOf(out), '1920,1080');
     assert.ok(brightness(out, '200:1080:0:0') < 24, 'black on the left');
