@@ -75,7 +75,7 @@ module.exports = [
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'script',
-      globals: { ...globals.browser, module: 'readonly', newest: 'writable', visitorSystem: 'writable', fetchReleases: 'writable' },
+      globals: { ...globals.browser, module: 'readonly', newest: 'writable', visitorSystem: 'writable', stepsShown: 'writable', fetchReleases: 'writable' },
     },
     rules,
   },

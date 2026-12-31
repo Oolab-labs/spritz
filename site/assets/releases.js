@@ -31,10 +31,17 @@ function visitorSystem(nav) {
   return /Windows/.test(ua) ? 'windows' : null;
 }
 
+// Which install steps the download page shows. A Windows visitor gets the PC's, a Mac visitor the Mac's, and anyone else
+// (a phone, Linux: reading ahead) both. Without a Windows file there is nothing to say about a PC.
+function stepsShown(system, files) {
+  const windows = !!files.windows && system !== 'mac';
+  return { mac: !(windows && system === 'windows'), windows };
+}
+
 async function fetchReleases() {
   const res = await fetch(RELEASES_API);
   if (!res.ok) throw new Error('GitHub answered ' + res.status);
   return res.json();
 }
 
-if (typeof module !== 'undefined') module.exports = { newest, visitorSystem };
+if (typeof module !== 'undefined') module.exports = { newest, visitorSystem, stepsShown };

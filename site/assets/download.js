@@ -15,6 +15,8 @@
     }
     document.getElementById('windows-note').hidden = !files.windows;
     const system = visitorSystem(navigator);
+    const steps = stepsShown(system, files);
+    for (const kind of ['mac', 'windows']) document.getElementById('steps-' + kind).hidden = !steps[kind];
     const mine = files[system];
     document.getElementById('version').textContent = (mine || files.mac || files.windows || { version: 'newest release' }).version;
     if (mine) {

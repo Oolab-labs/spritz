@@ -14,7 +14,12 @@
     const file = onWindows ? windows : mac;
     if (!file) return;
     button.href = file.url;
-    if (onWindows) button.firstChild.data = 'Download for Windows ';
+    if (onWindows) {
+      // What the top of the page says about the Mac, said about the PC: each such element carries its Windows words.
+      button.firstChild.data = 'Download for Windows ';
+      document.querySelectorAll('[data-windows]').forEach((el) => { el.textContent = el.dataset.windows; });
+    }
+    document.getElementById('install-windows').hidden = !windows;
     document.getElementById('dl-size').textContent = file.size;
     document.getElementById('version').textContent = file.version;
   } catch (_) { /* keep the fallback link */ }

@@ -278,7 +278,8 @@ test('the notices name every part of the Windows programs, and where the source 
     assert.match(script, new RegExp('^(.*; )?part ' + name + ' ', 'm'), name + ': its licence is collected');
   }
   for (const said of [deps['yt-dlp'].url, deps['yt-dlp'].sha256, deps['yt-dlp'].version]) assert.ok(section.includes(said), said);
-  assert.match(section, /No Windows build of Spritz has been released/);
+  assert.match(section, /A Windows beta has been published since 2\.0\.0-rc\.22/);
+  assert.doesNotMatch(section, /No Windows build of Spritz has been released|none has been published/);
   assert.match(section, /windows-corresponding-source\.tar/);
   const sources = JSON.parse(read('build/yt-dlp-sources.json'));
   assert.strictEqual(sources['yt-dlp'], deps['yt-dlp'].version, 'the source list is for the yt-dlp that is shipped');
@@ -286,14 +287,17 @@ test('the notices name every part of the Windows programs, and where the source 
   assert.ok(sources.files.some((f) => f.file.startsWith('python-mutagen-')), 'the GPL package in yt-dlp.exe');
 });
 
-test('the Windows page says what the Windows build is and is not, and the README points to it', () => {
+test('the Windows page says what the Windows beta is and is not, and the README says how to install it', () => {
   const readme = read('README.md'), page = read('docs/windows.md');
-  assert.match(page, /There is no Windows build to download/);
+  assert.match(page, /The Windows version is a beta/);
   for (const said of ['AirPlay', 'media keys', 'Windows Firewall', 'private networks', 'Cast to a real TV from Windows', 'npm run fetch:win', 'npm run rebuild:win', 'npm start', 'npm run test:win', 'Visual Studio']) {
     assert.ok(page.includes(said), said);
   }
   assert.match(readme, /\(\.\/docs\/windows\.md\)/);
-  // Until a Windows build is published, nothing on the way to the Mac download may suggest one.
-  assert.match(readme, /there is no Windows build to download/i);
-  assert.doesNotMatch(readme, /\.exe/);
+  // The README's Windows part names what Windows itself shows, as the download page does (test/site-downloads.test.js).
+  const windows = readme.slice(readme.indexOf('### On Windows (beta)'), readme.indexOf('## Watch something on your TV'));
+  for (const said of ['64-bit Windows 10 or 11', 'Windows protected your PC', 'More info', 'Run anyway', 'private networks', 'Uninstall']) {
+    assert.ok(windows.includes(said), said);
+  }
+  assert.match(page, /\(\.\.\/README\.md#on-windows-beta\)/, 'the Windows page sends people to those steps');
 });

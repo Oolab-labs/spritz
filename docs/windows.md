@@ -1,6 +1,10 @@
-# Windows (experimental, not released)
+# Spritz on Windows (beta)
 
-**There is no Windows build to download.** Spritz is being ported to Windows 10 and 11 (64-bit Intel/AMD, x64). The work is in this repository, and the project's CI builds an installer from it so that it can be tried. That installer is unsigned and is not a release. Nothing here promises one. The rest of the documentation describes the Mac app.
+**The Windows version is a beta.** It is for Windows 10 and 11 (64-bit Intel/AMD, x64). Few PCs have run it, so expect rough edges, and please [say what you find](https://github.com/Oolab-labs/spritz/issues). The installer is unsigned. The rest of the documentation describes the Mac app; on a PC it is the same except where this page says otherwise.
+
+## Install it
+
+Open the [download page](https://oolab-labs.github.io/spritz/download/) on your PC. The [README](../README.md#on-windows-beta) has the steps, with the two warnings Windows shows on the way and how to get past them. In short: **More info → Run anyway** on the blue "Windows protected your PC" window, then allow Spritz on **private networks** when Windows Firewall asks.
 
 ## What is there, by design
 
@@ -18,6 +22,8 @@
 
 ## What nobody has done yet
 
+- **Install the released installer on a real PC.** The PC above ran builds made on it, and the test machine has no
+  graphics card and no TV. If you are the first, please [say how it went](https://github.com/Oolab-labs/spritz/issues/new/choose).
 - **Cast to a real TV from Windows with Spritz Receiver**, or to any other Google Cast device than the one above.
 - Cast a full-length film from Windows, or an HDR film or 5.1 sound, with somebody watching and listening.
 - Try it on Windows 11, on NVIDIA or AMD graphics, on an HDR screen or with more than one monitor.

@@ -157,10 +157,10 @@ come with macOS under Apple's SDK licence and are not redistributed by Spritz.
 
 ---
 
-## 6. The Windows build (experimental; none has been published)
+## 6. The Windows build (beta)
 
-No Windows build of Spritz has been released. The continuous-integration job builds a Windows installer so that
-it can be tested. This section says what such a package contains and where its source is. Sections 1 and 5 describe
+A Windows beta has been published since 2.0.0-rc.22. The continuous-integration job builds its installer, and the
+released installer is that job's output. This section says what the package contains and where its source is. Sections 1 and 5 describe
 the Mac build and do not apply to a Windows package; Sections 2, 3 and 4 apply to both. In a Windows package the
 licence files are in `resources\licenses\`.
 

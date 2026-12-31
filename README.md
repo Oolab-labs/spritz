@@ -2,7 +2,7 @@
 
 **Play almost any video on your Mac, and send it to your TV at the best quality the TV can take.**
 
-**[Download for Mac](https://oolab-labs.github.io/spritz/download/)** · [Website](https://oolab-labs.github.io/spritz/) · [User guide](./docs/user-guide.md) · [Troubleshooting](./docs/troubleshooting.md)
+**[Download](https://oolab-labs.github.io/spritz/download/)** for Mac or Windows · [Website](https://oolab-labs.github.io/spritz/) · [User guide](./docs/user-guide.md) · [Troubleshooting](./docs/troubleshooting.md)
 
 ![A film playing in Spritz](./site/assets/player.webp)
 
@@ -19,6 +19,8 @@
 - **Keeps to itself.** No account, no telemetry, and your files are never uploaded. [What it does contact, and when](./docs/privacy.md).
 
 ## Install
+
+### On a Mac
 
 **You need a Mac with an Apple chip (M1 or newer) and macOS 27 or later.** To check, open the Apple menu → **About This Mac**: the
 chip should start with "Apple M", and macOS should be 27 or higher. Spritz does not run on a Mac with an Intel processor.
@@ -43,7 +45,33 @@ xattr -dr com.apple.quarantine /Applications/Spritz.app
 These steps follow Apple's documentation. They have not been tried on a Mac that has never run Spritz, so if yours differs, please
 open an issue.
 
-**Windows:** there is no Windows build to download. An [experimental one](./docs/windows.md) is in the works.
+### On Windows (beta)
+
+**You need a PC with 64-bit Windows 10 or 11.** The Windows version is a beta: it has been tried on very few PCs, and some things
+the Mac app does are missing. [What works and what doesn't yet](./docs/windows.md).
+
+**Download:** open the [download page](https://oolab-labs.github.io/spritz/download/) on your PC, and the installer starts
+downloading. You do not need an account. If your browser says the file isn't commonly downloaded, choose **Keep**.
+
+**Running the installer.** Windows stops it with a blue window, "Windows protected your PC", because the installer is not signed
+(that takes a paid certificate, which this project does not have). To go on:
+
+1. Click **More info**.
+2. Click **Run anyway**.
+
+Spritz then installs without questions, for your Windows account only, and opens. It does not ask for an administrator password.
+
+**The first time it opens,** Windows Firewall asks whether Spritz may use your network. Allow it on **private networks**. Without
+that your TV cannot fetch the film from your PC, and casting fails. You can change the answer later in **Windows Security →
+Firewall & network protection → Allow an app through firewall**.
+
+**To update,** download the newest installer and run it. It replaces the old copy and keeps your settings and history. **To remove
+Spritz,** open **Settings → Apps**, find Spritz and choose **Uninstall**.
+
+The rest of this page was written for the Mac. On a PC it is the same, with one exception: Windows has no AirPlay.
+
+The installer has been installed, run over an older copy and removed on a test machine. Nobody has yet gone through the two
+warnings on a PC that never had Spritz, so if yours differs, please open an issue.
 
 ## Watch something on your TV
 
