@@ -9,20 +9,27 @@ const TV = 'lg';
 
 // finishedOf: main's own word on whether a film is over (finished.js), from its place in history. exists: a disk that
 // answers late or never, given up on after 1.1 s. told: whether the window has sent the switch in Settings yet.
-function mac(t, { finishedOf = (h) => require('../../src/main/finished').finishedBy(h, null), exists = null, told = true } = {}) {
+// hdr: names of films whose first frame says HDR. tonemap: whether this ffmpeg can turn HDR colours. stills: the LAN server's table.
+function mac(t, { finishedOf = (h) => require('../../src/main/finished').finishedBy(h, null), exists = null, told = true, hdr = [], tonemap = false, stills = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-offers-')), films = path.join(dir, 'films');
   fs.mkdirSync(films);
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const places = new Map(), ipc = {}, on = {}, did = { grabbed: [], events: [], answers: [], announced: [], ready: [] };
+  const places = new Map(), ipc = {}, on = {}, did = { grabbed: [], big: [], events: [], answers: [], announced: [], ready: [], casting: false };
   // ffmpeg: a small JPEG that says which file and second it is of.
-  const spawn = (_cmd, args) => {
-    const ff = new EventEmitter(), file = args[args.indexOf('-i') + 1]; ff.stdout = new EventEmitter(); ff.kill = () => {};
-    did.grabbed.push(path.basename(file));
+  const spawn = (cmd, args) => {
+    const ff = new EventEmitter(); ff.stdout = new EventEmitter(); ff.kill = () => {};
+    if (cmd === 'ffprobe') { // "is it an HDR film?": what its first frame says
+      setImmediate(() => { ff.stdout.emit('data', Buffer.from('color_transfer=' + (hdr.includes(path.basename(args[args.length - 1])) ? 'smpte2084' : 'bt709') + '\n')); ff.emit('close', 0); });
+      return ff;
+    }
+    const file = args[args.indexOf('-i') + 1];
+    if (String(args[args.indexOf('-vf') + 1]).includes('scale=1920:1080')) did.big.push({ film: path.basename(file), turned: /tonemap/.test(args[args.indexOf('-vf') + 1]) }); // the big picture (carry-frame.js grabStill)
+    else did.grabbed.push(path.basename(file));
     setImmediate(() => { ff.stdout.emit('data', Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.from(path.basename(file) + '@' + args[args.indexOf('-ss') + 1])])); ff.emit('close', 0); });
     return ff;
   };
-  const files = require('../../src/main/recent-files'), load = (n) => require(n.startsWith('.') ? path.join(SRC, n) : n);
-  const ctx = { require: (n) => (exists && n === './recent-files' ? { ...files, markMissing: (list) => files.markMissing(list, exists, 1100) } : load(n)), path, fs, console, Date, setTimeout, clearTimeout, spawn, FFMPEG: 'ffmpeg',
+  const files = require('../../src/main/recent-files'), load = (n) => (n === './lanserver' ? { canTonemap: () => tonemap } : require(n.startsWith('.') ? path.join(SRC, n) : n));
+  const ctx = { require: (n) => (exists && n === './recent-files' ? { ...files, markMissing: (list) => files.markMissing(list, exists, 1100) } : load(n)), path, fs, console, Date, setTimeout, clearTimeout, spawn, FFMPEG: 'ffmpeg', binPath: (n) => n, isCasting: () => did.casting, lan: { stills },
     app: { getPath: () => dir }, ipcMain: { on: (n, f) => { ipc[n] = f; } }, history: { get: (k) => places.get(k) || null },
     finishedOf, maybePrefetchOffer: (c) => did.ready.push(c.key),
     receivers: { on: (n, f) => { on[n] = f; }, targets: () => [{ id: TV }], announceLast: (id, opts) => { did.announced.push((opts && opts.gone) || id); }, command: (_id, _type, a) => did.answers.push([a.state, a.reason, a.req]) },
@@ -43,6 +50,9 @@ function mac(t, { finishedOf = (h) => require('../../src/main/finished').finishe
     },
     over: (key) => { places.delete(key); lastStore.ended(key); }, // it ran to its end (history:remove, finished)
     setting: (value) => ipc['receiver:continue-setting'](null, { on: value }),
+    stillsSetting: (value) => ipc['receiver:stills-setting'](null, { on: value }),
+    // The round of big pictures, as the service runs it: [[id, the bytes as text], ...].
+    async stills() { const out = []; await tvOffers.stills(TV, (id, bytes) => { out.push([id, bytes.toString('latin1').slice(2)]); return true; }); return out; },
     offer: async () => plain(await tvOffers.offer(TV, all())),
     async pictures() { const out = []; await tvOffers.pictures(TV, (id, frame) => { out.push([id, Buffer.from(frame.split(',')[1], 'base64').toString('latin1').slice(2)]); return true; }); return out; },
     ask: (msg) => on.carryon({ receiverId: TV, req: 7, ...msg })

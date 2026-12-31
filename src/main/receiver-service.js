@@ -68,7 +68,7 @@ const LOST_AFTER_MS = 2 * 60 * 1000;
 // Which Spritz this is: the version in the app's own package.json, which is what Electron's app.getVersion() reads.
 // Said to a TV that has proved itself (receiver-hub.js), with the TV app this Spritz was released with.
 function ownVersion() { try { return String(require('../../package.json').version || '') || null; } catch (e) { return null; } }
-function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelectTrack, macName, lastWatched, lastPictures, lostAfterMs = LOST_AFTER_MS, beaconRetryMs = BEACON_RETRY_MS, aliveMs, appVersion = ownVersion() } = {}) {
+function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelectTrack, macName, lastWatched, lastPictures, lastStills, stills = (lan && lan.stills) || null, lostAfterMs = LOST_AFTER_MS, beaconRetryMs = BEACON_RETRY_MS, aliveMs, appVersion = ownVersion() } = {}) {
   const clock = now || (() => Date.now());
   const lostTimers = new Map(); // receiverId -> timer, while a TV holding the film is away
   const cancelLost = (id) => { const t = lostTimers.get(id); if (t) { clearTimeout(t); lostTimers.delete(id); } };
@@ -196,8 +196,25 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
       const sent = hub.send(found.sessionId, proto.lastwatched(found.sessionId, offer || {}));
       // Any offer with a film in it, not only one with other titles: the first film's picture follows the list when
       // it was not made in time (receiver-continue.js), and lastPictures knows which are still owed.
-      if (sent && offer && typeof lastPictures === 'function' && !holdsFilm(found.s)) {
-        Promise.resolve(lastPictures(receiverId, (id, frame) => hub !== null && !holdsFilm(found.s) && hub.send(found.sessionId, proto.lastframe(found.sessionId, { id, frame })))).catch(() => {});
+      // The big pictures (tv-stills.js) of films that have left this TV's list go now, whatever follows.
+      if (sent && stills) stills.keep(receiverId + '|', offer ? [offer, ...(offer.more || [])].filter((t) => t && t.id).map((t) => receiverId + '|' + t.id) : []);
+      if (sent && offer && !holdsFilm(found.s)) {
+        const small = typeof lastPictures === 'function'
+          ? Promise.resolve(lastPictures(receiverId, (id, frame) => hub !== null && !holdsFilm(found.s) && hub.send(found.sessionId, proto.lastframe(found.sessionId, { id, frame })))).catch(() => {})
+          : Promise.resolve();
+        // Then the big ones, to a TV app that knows them: kept under a token, and the token told. A picture is kept only
+        // for a TV that is then told of it. What is not a picture is passed over; false means this TV can take no more.
+        if (typeof lastStills === 'function' && stills && require('./receiver-version').knowsStills(found.s.version)) {
+          const tell = (id, bytes) => {
+            if (hub === null || holdsFilm(found.s) || !sessionFor(receiverId) || sessionFor(receiverId).sessionId !== found.sessionId) return false;
+            const token = stills.put(receiverId + '|' + id, bytes);
+            if (!token) return true;
+            if (hub.send(found.sessionId, proto.laststill(found.sessionId, { id, still: token }))) return true;
+            stills.drop(receiverId + '|' + id);
+            return false;
+          };
+          small.then(() => (holdsFilm(found.s) ? null : lastStills(receiverId, tell))).catch(() => {});
+        }
       }
       return sent;
     });
@@ -923,6 +940,7 @@ function createReceiverService({ storePath, lan, onLog, now, beaconPort, onSelec
   function revoke(receiverId) {
     if (!hub) return { ok: false, why: 'receiver service not started' };
     const r = hub.revoke(receiverId);
+    if (stills) stills.dropAll(receiverId + '|'); // a TV that is removed keeps no pictures of what was watched on it
     desired.delete(receiverId);
     emitTargets();
     return r;

@@ -34,6 +34,10 @@ const COMMANDS = ['hello', 'load', 'play', 'pause', 'seek', 'stop',
   'lastwatched',
   // The picture of one of those other titles, by its id. Sent after the list, one by one. An older TV ignores it.
   'lastframe',
+  // The big picture of one of those titles, for the home screen (2026-12-31): its id and a token, never an address.
+  // The TV builds the address from the Mac it is connected to: /still/<token>.jpg (tv-stills.js). Sent after the
+  // small pictures, to a TV app that knows it. An older TV ignores it.
+  'laststill',
   // CH+ / CH− (2026-12-21): the episode the TV asked about, by name, or that there is none that way.
   'episode',
   // Episode picker (2026-12-21): the list of episodes beside the playing film, for the Episodes sheet.
@@ -90,7 +94,7 @@ const PRE_AUTH_ALLOWED = ['hello', 'pair.request', 'auth'];
 
 // Commands the hub must never send to a socket that has not authenticated. Media URLs are the ones
 // that matter: they are the private thing this channel hands out.
-const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext', 'download', 'lastwatched', 'lastframe', 'episode', 'episodes', 'answer', 'nextbutton', 'alive'];
+const POST_AUTH_ONLY = ['select-track', 'subtitles', 'load', 'play', 'pause', 'seek', 'stop', 'upnext', 'download', 'lastwatched', 'lastframe', 'laststill', 'episode', 'episodes', 'answer', 'nextbutton', 'alive'];
 
 // The playback states a receiver may report. Kept small on purpose — a receiver that invents its
 // own vocabulary is a receiver the Mac cannot reason about generically.
@@ -240,6 +244,8 @@ const lastwatched = (sessionId, { gone, more, now, ...first } = {}) => envelope(
   typeof first.title !== 'string' ? (typeof gone === 'string' && gone ? { gone: gone.slice(0, 256) } : {})
     : Object.assign(offered(first), Array.isArray(more) && more.length ? { more: more.map(offered) } : {}), now);
 const lastframe = (sessionId, { id, frame, now } = {}) => envelope('lastframe', sessionId, { id, frame }, now);
+const laststill = (sessionId, { id, still, now } = {}) => envelope('laststill', sessionId, { id, still }, now);
+const stillOk = (v) => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v); // tv-stills.js TOKEN: a token, not an address
 const MAX_MORE = 32;
 const idOk = (v) => typeof v === 'string' && /^[0-9a-f]{8,64}$/.test(v);
 const episodesOk = (e) => !!e && typeof e === 'object' && Array.isArray(e.items) && e.items.length <= 300 && e.items.every((i) => i && typeof i.label === 'string' && i.label.length <= 256) &&
@@ -473,6 +479,7 @@ function parse(text) {
     !(m.from === 'episode' && Number.isInteger(m.play) && m.play >= 0 && m.play < 1000))) return { ok: false, why: 'invalid carryon' };
   if (m.type === 'lastwatched') { const wrong = lastwatchedWrong(m); if (wrong) return { ok: false, why: 'invalid lastwatched ' + wrong }; }
   if (m.type === 'lastframe' && (!idOk(m.id) || !require('./carry-frame').valid(m.frame))) return { ok: false, why: 'invalid lastframe' };
+  if (m.type === 'laststill' && (!idOk(m.id) || !stillOk(m.still))) return { ok: false, why: 'invalid laststill' };
   if (['carryon', 'episode', 'episodes', 'upnext', 'answer', 'cancel', 'load'].includes(m.type) && (has(m, 'req') ? !reqOk(m.req) : m.type === 'cancel')) return { ok: false, why: 'invalid req' };
   if (m.type === 'answer' && !answerOk(m)) return { ok: false, why: 'invalid answer' };
   if (m.type === 'episodes' && (has(m, 'play') ? (!Number.isInteger(m.play) || m.play < 0 || m.play > 9999) :
@@ -495,6 +502,6 @@ module.exports = {
   PROTOCOL_VERSION, STATES, PRE_AUTH_ALLOWED, POST_AUTH_ONLY,
   pairChallenge, pairAccepted, pairDeclined, auth, authOk, authFailed,
   envelope, parse, serialize,
-  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, nextbutton, alive, activity, away, download, lastwatched, lastframe, carryon, subdelay, episode, episodeAsk, episodes, episodesPlay, answer, answerOk, ANSWER, cancel,
+  hello, load, subtitles, play, pause, seek, stop, upnext, upnextChoice, nextbutton, alive, activity, away, download, lastwatched, lastframe, laststill, carryon, subdelay, episode, episodeAsk, episodes, episodesPlay, answer, answerOk, ANSWER, cancel,
   helloFrom, loaded, state, position, error, capabilities
 };

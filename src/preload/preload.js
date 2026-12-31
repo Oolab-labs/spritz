@@ -173,6 +173,7 @@ contextBridge.exposeInMainWorld('soda', {
     noteLast: (receiverId, key, title, next, pack) => ipcRenderer.send('receiver:note-last', { receiverId, key, title, next, pack }),
     // Settings, "Continue watching on the TV": on, each TV lists what it played; off, only the last film.
     continueSetting: (on) => ipcRenderer.send('receiver:continue-setting', { on: !!on }),
+    stillsSetting: (on) => ipcRenderer.send('receiver:stills-setting', { on: !!on }), // "Show pictures from films on the TV's home screen"
     // targets | pairing | position | error
     onEvent: (cb) => {
       const h = (_e, ev) => cb(ev);

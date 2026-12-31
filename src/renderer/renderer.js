@@ -1525,7 +1525,7 @@ function showSponsorToast(cat) { toast('⏭ Skipped ' + (SPONSOR_LABEL[cat] || c
 // ---- Settings (persisted in localStorage; the single source of truth for video toggles) ----
 const settingsModal = $('#settings-modal');
 const settings = (() => {
-  const def = { interpolation: false, anime4k: '', skipSponsors: true, subSize: 46, subBg: false, requireVpn: false, resumePrefetch: false, nextEpisodeAhead: false, continueOnTv: true, repeat: 'off', shuffle: false, stillWatching: true };
+  const def = { interpolation: false, anime4k: '', skipSponsors: true, subSize: 46, subBg: false, requireVpn: false, resumePrefetch: false, nextEpisodeAhead: false, continueOnTv: true, stillsOnTv: true, repeat: 'off', shuffle: false, stillWatching: true };
   try { return Object.assign(def, JSON.parse(localStorage.getItem('spritz-settings') || '{}')); } catch (e) { return def; }
 })();
 function saveSettings() { try { localStorage.setItem('spritz-settings', JSON.stringify(settings)); } catch (e) {} }
@@ -1558,6 +1558,9 @@ function setResumePrefetch(on) { settings.resumePrefetch = !!on; $('#set-prefetc
 // "Continue watching" on the TV: main offers it, so main is told.
 function pushContinueSetting() { try { soda.receiver.continueSetting(!!settings.continueOnTv); } catch (e) {} }
 function setContinueOnTv(on) { settings.continueOnTv = !!on; $('#set-continuetv').checked = !!on; saveSettings(); pushContinueSetting(); }
+// "With a picture of where you stopped" (the TV's home screen): main makes the pictures and tells the TV (carry-frame.js).
+function pushStillsSetting() { try { soda.receiver.stillsSetting(!!settings.stillsOnTv); } catch (e) {} }
+function setStillsOnTv(on) { settings.stillsOnTv = !!on; $('#set-stillstv').checked = !!on; saveSettings(); pushStillsSetting(); }
 function setNextEpisodeAhead(on) { settings.nextEpisodeAhead = !!on; $('#set-nextahead').checked = !!on; saveSettings(); pushPrefetchSetting(); }
 async function refreshVpnState() {
   let v = { active: false }; try { v = await soda.vpnStatus(); } catch (e) {}
@@ -1608,6 +1611,7 @@ function openSettings() {
   $('#set-subsize').value = String(settings.subSize); $('#set-subbg').checked = settings.subBg; $('#set-requirevpn').checked = settings.requireVpn; $('#set-prefetch').checked = !!settings.resumePrefetch;
   $('#set-nextahead').checked = !!settings.nextEpisodeAhead;
   $('#set-continuetv').checked = !!settings.continueOnTv;
+  $('#set-stillstv').checked = !!settings.stillsOnTv;
   $('#set-stillwatching').checked = settings.stillWatching !== false;
   $('#set-cast-hosts').value = settings.castHosts || '';
   refreshVpnState();
@@ -1637,7 +1641,8 @@ window.addEventListener('focus', () => { if (!$('#settings-modal').classList.con
 $('#set-prefetch').addEventListener('change', (e) => setResumePrefetch(e.target.checked));
 $('#set-nextahead').addEventListener('change', (e) => setNextEpisodeAhead(e.target.checked));
 $('#set-continuetv').addEventListener('change', (e) => setContinueOnTv(e.target.checked));
-pushPrefetchSetting(); pushContinueSetting(); // main starts with them off; tell it the saved choices
+$('#set-stillstv').addEventListener('change', (e) => setStillsOnTv(e.target.checked));
+pushPrefetchSetting(); pushContinueSetting(); pushStillsSetting(); // main starts with them off; tell it the saved choices
 $('#settings-close').addEventListener('click', closeSettings);
 settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeSettings(); });
 

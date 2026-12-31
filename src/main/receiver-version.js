@@ -18,4 +18,12 @@ function status(receiverVersion, recommended = RECOMMENDED_RECEIVER_VERSION) {
   return (r[0] < want[0] || (r[0] === want[0] && r[1] < want[1])) ? 'update' : 'ok';
 }
 
-module.exports = { RECOMMENDED_RECEIVER_VERSION, status };
+// The first Spritz Receiver that reads `laststill` (the big picture on its home screen). An older one would ignore the
+// message, so this only saves the Mac from making pictures nobody can show.
+const STILLS_SINCE = '0.9.0';
+function knowsStills(receiverVersion) {
+  const r = majorMinor(receiverVersion), from = majorMinor(STILLS_SINCE);
+  return !!r && (r[0] > from[0] || (r[0] === from[0] && r[1] >= from[1]));
+}
+
+module.exports = { RECOMMENDED_RECEIVER_VERSION, status, STILLS_SINCE, knowsStills };
