@@ -2190,9 +2190,9 @@ var subtitleLoader = window.SpritzSubtitleLoader ? SpritzSubtitleLoader.create({
 video.addEventListener('timeupdate', function () { if (subtitleLoader && media.id) subtitleLoader.tick(Math.max(0, filmTime(video.currentTime) || 0), false); });
 /* For "Can't play": where the picture has got to (kept apart from the element: after an error it can read 0 again), and
  * how much picture this load has shown. Only steps the clock makes by itself count: the jump to where you stopped, and
- * every seek, is not picture shown. */
+ * every seek, is not picture shown. A clock read while nothing is loaded is not a place in the film. */
 video.addEventListener('timeupdate', function () {
-  if (!media.id) return;
+  if (!media.id || video.readyState < 1) return; /* nothing loaded: a player that has lost its film reads 0 before it says so (LG, 2026-12-31) */
   var at = filmTime(video.currentTime); if (typeof at !== 'number') return;
   var step = typeof media.lastAt === 'number' ? at - media.lastAt : 0;
   if (step > 0 && step < 2) media.playedSec = (media.playedSec || 0) + step;

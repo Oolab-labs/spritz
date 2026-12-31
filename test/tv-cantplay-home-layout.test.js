@@ -65,6 +65,18 @@ test('a film that broke part of the way in says so, and where', () => {
   assert.equal(said(failing({ from: 0, sec: 10 }))[0], 'The film stopped');
 });
 
+// Seen on the LG (2026-12-31): the screen said "The film stopped" and then no place at all. A player that loses its
+// film goes back to nothing first (no data, clock at 0, and it says so with a `timeupdate`) and only then reports the
+// error, so the place kept "apart from the player" was overwritten with 0 a moment before it was needed.
+test('a player that empties itself before it reports the error does not take the place with it', () => {
+  const t = tv(); film(t);
+  const at = (x) => { t.v.currentTime = x; t.v.L.timeupdate.forEach((f) => f({})); };
+  t.v.readyState = 4; at(0); at(1500); for (let i = 1; i <= 70; i++) at(1500 + i);
+  t.v.readyState = 0; at(0);                                   // emptied: nothing loaded, the clock back at 0
+  t.v.error = { code: 4, message: 'MEDIA_ELEMENT_ERROR: Format error' }; t.v.L.error.forEach((f) => f({}));
+  assert.deepEqual(said(t), ['The film stopped', 'Something went wrong part of the way in.\nGo back to carry on from 26:10.']);
+});
+
 test('"Spritz stopped" keeps its words: the film was fine', () => {
   const t = tv(); film(t); t.run('macLinked = false');
   t.v.error = { code: 4, message: 'MEDIA_ELEMENT_ERROR: Format error' }; t.v.L.error.forEach((f) => f({}));
