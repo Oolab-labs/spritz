@@ -247,7 +247,11 @@ test('an HDR film has its colours turned, or gets no picture', async () => {
   const vf = arg(h.started[0].args, '-vf');
   assert.match(vf, /tonemap/);
   assert.ok(vf.indexOf('tonemap') < vf.indexOf('pad='), 'the colours are turned before the bars are added');
+  assert.match(vf, /^zscale=tin=smpte2084:min=bt2020nc:pin=bt2020:rin=tv:t=linear/, 'the first step is told the film\'s colours: a film whose frames do not say gave no picture');
   h.finish(0, jpeg(1000)); assert.ok(await p);
+  const q = F.grabStill('/films/H.mkv', 10, { spawn: h.spawn, ffmpeg: 'ff', setPriority() {}, hdr: 'hlg', canTonemap: true });
+  assert.match(arg(h.started[1].args, '-vf'), /^zscale=tin=arib-std-b67:/, 'an HLG film by its own curve');
+  h.finish(1, jpeg(1000)); assert.ok(await q);
 });
 
 test('nothing is made of a link, a bad time, or what is not a JPEG', async () => {
