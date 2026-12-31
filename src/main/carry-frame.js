@@ -48,21 +48,17 @@ function grab(file, time, { spawn, ffmpeg, timeoutMs = TIMEOUT_MS, setPriority =
 // with black bars where it is wider or narrower, the way the TV will show the film itself, so nothing moves when the
 // film takes over. Quality 5 is about 150 KB; over 600 KB it is tried once more, coarser, and then given up.
 // An HDR film read as it is comes out flat and grey: its colours are turned where this ffmpeg can (`canTonemap`, which
-// lanserver.js finds out), and otherwise it gets no picture at all. `hdr`: true or 'pq', or 'hlg'. Made as gently as the small one.
+// lanserver.js finds out), and otherwise it gets no picture at all. Made as gently as the small one.
 // Where reading the film through the graphics hardware gives nothing, it is read once more by the processor alone: on a
 // PC `-hwaccel auto` does not always fall back by itself (a 10-bit film gave no picture on the Windows test machine).
 const STILL_W = 1920, STILL_H = 1080;
 const STILL_MAX_BYTES = 600 * 1024;   // tv-stills.js refuses more
 const STILL_TIMEOUT_MS = 12000;
 const FIT = `scale=${STILL_W}:${STILL_H}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${STILL_W}:${STILL_H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuvj420p`;
-// The first step is told what the film's colours are, not left to read it off each frame: a film whose frames do not
-// carry it gave "no path between colorspaces" and no picture (the Windows test machine, the first ffmpeg here that has
-// zscale). HDR video is BT.2020 with the PQ curve, or the HLG curve when `hdr` says 'hlg'.
-const turn = (hdr) => 'zscale=tin=' + (hdr === 'hlg' ? 'arib-std-b67' : 'smpte2084') + ':min=bt2020nc:pin=bt2020:rin=tv:t=linear:npl=100,format=gbrpf32le,' +
-  'tonemap=tonemap=hable:desat=0,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p';
+const TURN = 'zscale=t=linear:npl=100,format=gbrpf32le,tonemap=tonemap=hable:desat=0,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p';
 
 const stillArgs = (file, time, quality, { hdr = false, hardware = true } = {}) => ['-threads', '2', ...(hardware ? ['-hwaccel', HWACCEL] : []),
-  '-ss', String(Math.floor(time)), '-i', file, '-frames:v', '1', '-vf', (hdr ? turn(hdr) + ',' : '') + FIT, '-q:v', String(quality), '-f', 'mjpeg', 'pipe:1'];
+  '-ss', String(Math.floor(time)), '-i', file, '-frames:v', '1', '-vf', (hdr ? TURN + ',' : '') + FIT, '-q:v', String(quality), '-f', 'mjpeg', 'pipe:1'];
 
 function stillOnce(file, time, quality, hardware, { spawn, ffmpeg, timeoutMs = STILL_TIMEOUT_MS, setPriority = os.setPriority, hdr = false }) {
   return new Promise((resolve) => {

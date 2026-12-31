@@ -247,11 +247,7 @@ test('an HDR film has its colours turned, or gets no picture', async () => {
   const vf = arg(h.started[0].args, '-vf');
   assert.match(vf, /tonemap/);
   assert.ok(vf.indexOf('tonemap') < vf.indexOf('pad='), 'the colours are turned before the bars are added');
-  assert.match(vf, /^zscale=tin=smpte2084:min=bt2020nc:pin=bt2020:rin=tv:t=linear/, 'the first step is told the film\'s colours: a film whose frames do not say gave no picture');
   h.finish(0, jpeg(1000)); assert.ok(await p);
-  const q = F.grabStill('/films/H.mkv', 10, { spawn: h.spawn, ffmpeg: 'ff', setPriority() {}, hdr: 'hlg', canTonemap: true });
-  assert.match(arg(h.started[1].args, '-vf'), /^zscale=tin=arib-std-b67:/, 'an HLG film by its own curve');
-  h.finish(1, jpeg(1000)); assert.ok(await q);
 });
 
 test('nothing is made of a link, a bad time, or what is not a JPEG', async () => {
@@ -350,8 +346,14 @@ test('a film marked HDR comes out turned where this ffmpeg can turn it', real, a
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spritz-still-'));
   try {
     const film = path.join(dir, 'hdr.mkv'), out = path.join(dir, 'still.jpg');
+    // The encoder's own options, so that every frame says what its colours are, as a real HDR film's do. With only
+    // ffmpeg's -color_* options the frames said "unknown", and the colour step then had no way through (zscale: "no
+    // path between colorspaces"): that was this test's fault, found on the first ffmpeg that could run the step.
     execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=24', '-t', '2', '-c:v', 'libx265', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p10le',
-      '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', film]);
+      '-x265-params', 'colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:range=limited', '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', '-color_range', 'tv', film]);
+    const tags = execFileSync(ffprobe, ['-v', 'error', '-select_streams', 'v:0', '-read_intervals', '%+#1', '-show_entries', 'frame=color_transfer,color_primaries', '-of', 'default=nw=1', film], { encoding: 'utf8' });
+    assert.match(tags, /color_transfer=smpte2084/, 'the test film\'s frames must say they are HDR, or this test is about nothing: ' + tags.trim());
+    assert.match(tags, /color_primaries=bt2020/, tags.trim());
     const bytes = await F.grabStill(film, 1, { spawn: realSpawn, ffmpeg, hdr: true, canTonemap: true, timeoutMs: 20000 });
     assert.ok(Buffer.isBuffer(bytes), 'no picture came out of a film marked HDR:' + (bytes ? '' : why(film, 1, { hdr: true })));
     fs.writeFileSync(out, bytes);
