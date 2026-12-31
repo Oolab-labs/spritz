@@ -6,6 +6,7 @@
 // In memory only: nothing here is written to disk, and nothing is read from it. About 24 pictures or 6 MB, the oldest
 // first to go. A picture goes when its film is removed from the TV's list, when a newer list no longer has the film,
 // when the TV is forgotten, and when a newer picture of the same film is put (the old token then stops working).
+// The same picture put again keeps its token.
 //
 // `owner` is whatever the caller names the film on that TV by (main.js: the TV's id, a bar, the film's id on that TV).
 // Nothing in here reads it; it is only compared.
@@ -32,7 +33,14 @@ function createStills({ newToken = () => crypto.randomBytes(16).toString('hex'),
   // Keep a picture of `owner`. Returns its token, or null when it is not a picture this table takes.
   function put(owner, bytes) {
     if (typeof owner !== 'string' || !owner || !isJpeg(bytes)) return null;
-    if (byOwner.has(owner)) forget(byOwner.get(owner));
+    if (byOwner.has(owner)) {
+      // The same picture again (the list is sent to the TV each time a film stops, and names every picture with it):
+      // it keeps its token, so the TV does not fetch what it already holds. Named again, it is in use: it moves to
+      // the young end of "the oldest goes first".
+      const held = byOwner.get(owner), e = byToken.get(held);
+      if (e && e.bytes.equals(bytes)) { byToken.delete(held); byToken.set(held, e); return held; }
+      forget(held);
+    }
     const token = newToken();
     if (!TOKEN.test(token) || byToken.has(token)) return null;
     byToken.set(token, { owner, bytes }); byOwner.set(owner, token); total += bytes.length;
