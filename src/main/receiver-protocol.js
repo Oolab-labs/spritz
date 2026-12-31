@@ -202,6 +202,8 @@ const alive = (sessionId, { now } = {}) => envelope('alive', sessionId, {}, now)
 const away = (sessionId, { hidden, now } = {}) => envelope('away', sessionId, { hidden }, now);
 // from 'episode' (2026-12-21): a row of the offer's episode list, `play`. 'remove': take the title off this TV's list.
 // `id`: which title of the offer. Without one it is the first, as from a TV app that knows only that one.
+// 'again' (2026-12-31): the film this TV last had from this Mac, at its saved place: Try again on "Can't play". No id:
+// the film may be in no list the TV has seen (it was started from the Mac, or failed before it had a place).
 const carryon = (sessionId, { from, play, id, now } = {}) => envelope('carryon', sessionId, Object.assign({ from }, from === 'episode' ? { play } : {}, id ? { id } : {}), now);
 const subdelay = (sessionId, { mediaId, sec, now } = {}) => envelope('subdelay', sessionId, { mediaId, sec }, now);
 // CH+ / CH−. To the TV: the episode's name, or { none: true }. From the TV: the direction and whether to play it.
@@ -361,6 +363,7 @@ const pairAccepted = (sessionId, { receiverId, token, displayName, macName, app,
   envelope('pair.accepted', sessionId, {
     receiverId: String(receiverId), token: String(token),
     answers: true,
+    again: true,
     displayName: displayName == null ? null : String(displayName),
     ...(macName ? { macName: String(macName) } : {}),
     ...(app ? { app: String(app) } : {}), ...(tvApp ? { tvApp: String(tvApp) } : {})
@@ -389,6 +392,7 @@ const authOk = (sessionId, { receiverId, displayName, proof, macName, app, tvApp
   envelope('auth.ok', sessionId, {
     receiverId: String(receiverId),
     answers: true, // this Mac answers requests and takes Cancel; an older one does not say so, and the TV keeps its timers
+    again: true, // it knows carryon `again` (2026-12-31): a TV shows Try again on "Can't play" only to a Mac that says so
     displayName: displayName == null ? null : String(displayName),
     ...(proof != null ? { proof: String(proof) } : {}),
     ...(macName ? { macName: String(macName) } : {}),
@@ -475,7 +479,7 @@ function parse(text) {
   if (m.type === 'nextbutton' && (typeof m.mediaId !== 'string' || !m.mediaId || (has(m, 'none') ? m.none !== true : !isFiniteNum(m.sec) || m.sec < 0) ||
     (has(m, 'title') && (typeof m.title !== 'string' || m.title.length > 256)) || (has(m, 'queue') && typeof m.queue !== 'boolean'))) return { ok: false, why: 'invalid nextbutton' };
   if (m.type === 'away' && typeof m.hidden !== 'boolean') return { ok: false, why: 'invalid away' };
-  if (m.type === 'carryon' && (has(m, 'id') && !idOk(m.id) || !['resume', 'start'].includes(m.from) && !(m.from === 'remove' && has(m, 'id')) &&
+  if (m.type === 'carryon' && (has(m, 'id') && !idOk(m.id) || !['resume', 'start', 'again'].includes(m.from) && !(m.from === 'remove' && has(m, 'id')) &&
     !(m.from === 'episode' && Number.isInteger(m.play) && m.play >= 0 && m.play < 1000))) return { ok: false, why: 'invalid carryon' };
   if (m.type === 'lastwatched') { const wrong = lastwatchedWrong(m); if (wrong) return { ok: false, why: 'invalid lastwatched ' + wrong }; }
   if (m.type === 'lastframe' && (!idOk(m.id) || !require('./carry-frame').valid(m.frame))) return { ok: false, why: 'invalid lastframe' };

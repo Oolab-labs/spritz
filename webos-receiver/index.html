@@ -269,6 +269,7 @@
   /* A long file name: up to three lines, with the soft breaks a release name needs (name-breaks.js). */
   #fail-title { font: 600 var(--t1)/72px var(--f); letter-spacing: -1px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   #fail .btnrow { margin-top: 36px; }
+  #fail-again { min-width: 216px; } /* as wide as "Starting…": Back does not move when it is pressed */
   /* The code under the words; or, plain, what happened and what to do (the Mac went away, rc.19 audit #9). */
   .errcode { margin-top: 12px; font-size: var(--t4); line-height: 36px; color: var(--soft); }
   .errcode.plain { font-size: var(--t3); line-height: 42px; white-space: pre-line; }
@@ -456,7 +457,7 @@
   <!-- What the TV has to say over a film: one box, where the panels open, one message at a time. See messages.js. -->
   <div id="note" class="card note" hidden role="status"><span class="sign" id="note-ic" aria-hidden="true"></span><div><div id="note-t"></div><div id="note-h"></div></div>
     <div class="btnrow" id="note-btns" hidden><button id="wait-keep" type="button" hidden>Keep waiting</button><button id="wait-stop" type="button" hidden>Stop</button><button id="ep-cancel" type="button" hidden>Cancel</button></div></div>
-  <div id="fail" hidden role="alertdialog" aria-labelledby="fail-title"><div class="k"><span class="sign" aria-hidden="true">!</span><span id="fail-eyebrow">Can’t play</span></div><h1 id="fail-title"></h1><p class="lede" id="fail-lede" hidden></p><div class="errcode" id="fail-code"></div><div class="btnrow"><button id="fail-back" type="button">Back</button></div></div>
+  <div id="fail" hidden role="alertdialog" aria-labelledby="fail-title"><div class="k"><span class="sign" aria-hidden="true">!</span><span id="fail-eyebrow">Can’t play</span></div><h1 id="fail-title"></h1><p class="lede" id="fail-lede" hidden></p><div class="errcode" id="fail-code"></div><div class="btnrow"><button id="fail-again" type="button" hidden>Try again</button><button id="fail-back" type="button">Back</button></div></div>
   <div id="upnext-shade" aria-hidden="true"></div>
   <div id="upnext" hidden role="dialog" aria-labelledby="upnext-name">
     <div class="kicker" id="upnext-k"></div>
@@ -751,6 +752,9 @@ function send(type, fields) {
  * late answer to an old one means nothing, and can be cancelled. An older Mac gets what it always got, and the cards
  * keep their own timers. The numbers start anywhere: an answer meant for this app's last run must not match. */
 var macAnswers = false, reqSeq = Math.floor(Math.random() * 1e6);
+/* What the Mac says it can do, in auth.ok and in pair.accepted. `again` (2026-12-31): it knows carryon `again`, so
+ * "Can't play" may offer Try again; an older Mac would not understand the word. */
+var macAgain = false;
 function sendAsk(type, fields) {
   while (cancelledAsks().indexOf(reqSeq + 1) >= 0) reqSeq++; /* cancelled before the app was last closed: its film is turned away */
   var req = macAnswers ? ++reqSeq : null;
@@ -772,7 +776,7 @@ function wasCancelled(req) {
 }
 function requestAnswer(m) {
   if (m.request === 'track') { switchingAudio = null; showToast(SpritzAnswers.trackFailed(lastTrackKind)); return; }
-  if (m.request === 'carryon') carryAnswer(m); else episodeProgress(m);
+  if (m.request === 'carryon') { if (typeof failAsk !== 'undefined' && failAsk && m.req === failAsk.req) failAnswer(m); else carryAnswer(m); } else episodeProgress(m);
 }
 
 /* The TV left Spritz (scope SCOPE-tv-platform item 6, LG lifecycle docs): Home, another input or app, or sleep hides
@@ -1965,7 +1969,7 @@ function onMessage(m) {
       try { if (ws) ws.close(); } catch (e) {}
       return;
     }
-    authed = true; macAnswers = m.answers === true;
+    authed = true; macAnswers = m.answers === true; macAgain = m.again === true;
     if (typeof hideRemovedOver === 'function') hideRemovedOver();
     rememberHost(macHost);
     rememberMacName(m.macName);
@@ -2017,7 +2021,7 @@ function onMessage(m) {
     pairRequested = false;
     if (typeof m.token !== 'string' || !m.token) return;
     writeToken(m.token);
-    authed = true; macAnswers = m.answers === true; /* as in auth.ok, which comes only after a reconnect */
+    authed = true; macAnswers = m.answers === true; macAgain = m.again === true; /* as in auth.ok, which comes only after a reconnect */
     rememberMacName(m.macName);
     refusal = null;
     backoff = RECONNECT_MIN;
@@ -2698,7 +2702,7 @@ function load(m) {
   el('home').style.display = 'none';
   el('stage').style.display = 'block';
   el('title').textContent = (typeof SpritzNameBreaks === 'undefined' ? (media.title || '') : SpritzNameBreaks.soft(media.title || ''));
-  el('fail').hidden = true;
+  el('fail').hidden = true; if (typeof failRest === 'function') failRest();
   failUp = false;
   pointerMode = false;
   report('loading');
@@ -2856,7 +2860,7 @@ function stop() {
   if (media.id && typeof carryHold === 'function') { lastOffer = null; carryList = []; if (macLinked && authed) carryHold(); }
   media = { id: null, url: null, title: null };
   el('stage').style.display = 'none';
-  el('fail').hidden = true;
+  el('fail').hidden = true; if (typeof failRest === 'function') failRest();
   failUp = false;
   el('home').style.display = 'flex';
   episodeMissed();
@@ -3481,7 +3485,38 @@ function showFailure(title, code, why) {
   hideUi();
   failUp = true;
   if (typeof paintNote === 'function') { paintUiClass(); paintNote(); }
-  var fb = el('fail-back'); if (fb && typeof fb.focus === 'function') fb.focus();
+  if (typeof failRest === 'function') failRest();
+  var again = el('fail-again'), fb = el('fail-back');
+  again.hidden = !(why && why.again);
+  var first = again.hidden ? fb : again; if (first && typeof first.focus === 'function') first.focus();
+}
+/* Try again (2026-12-31; mockups polish-round `cantplay-format`, `cantplay-stopped`): ask the Mac for the film this TV
+ * last had from it, once, and wait on this screen. The film arriving takes the screen away; a Mac that says no, fails
+ * or says nothing gets the words the home screen uses for that, and the button back. */
+var failAsk = null, failTimer = null;
+function failRest() { clearTimeout(failTimer); failTimer = null; failAsk = null; var b = el('fail-again'); if (b) b.textContent = 'Try again'; }
+function failCanAgain() { return typeof macAgain !== 'undefined' && macAgain && macAnswers && macLinked; }
+function failTryAgain() {
+  if (failAsk || el('fail-again').hidden) return;
+  var sent = sendAsk('carryon', { from: 'again' });
+  if (!sent) return;
+  failAsk = { req: sent.req }; el('fail-again').textContent = 'Starting\u2026';
+  failWait(SpritzAnswers.QUIET_MS);
+}
+function failWait(ms) { clearTimeout(failTimer); failTimer = setTimeout(function () { failTimer = null; failEnd('quiet'); }, ms); }
+function failAnswer(m) { if (m.state === 'working') failWait(SpritzAnswers.WORKING_MS); else failEnd(m.reason); }
+function failEnd(reason) {
+  var w = SpritzAnswers.words(reason);
+  failRest();
+  el('fail-eyebrow').textContent = 'Didn\u2019t start';
+  el('fail-lede').hidden = true;
+  el('fail-code').textContent = w.t1 + '.' + (w.t2 ? ' ' + w.t2 + '.' : ''); el('fail-code').className = 'errcode plain';
+  el('fail-again').focus();
+}
+/* Back: home. A request still waited for is taken back first, so its film does not arrive after all. */
+function failLeave() {
+  if (failAsk && typeof rememberCancel === 'function') { rememberCancel(failAsk.req); send('cancel', { req: failAsk.req }); }
+  failRest(); stop();
 }
 /* The element can fire `error` again after the handler has released the film (seen on the LG): a
  * later report with no title must not rename a failure already on screen. No message, no dash. */
@@ -3494,8 +3529,9 @@ function showPlaybackError(title, e) {
   /* Plain words (cant-play.js): it never got going, or it broke part of the way in, and where. The error's number
    * means nothing on a sofa; the Mac still gets it (the `error` message). */
   var m = typeof media === 'object' && media ? media : {};
-  var v = SpritzCantPlay.view(typeof m.playedSec === 'number' ? m.playedSec : null, typeof m.lastAt === 'number' ? m.lastAt : null);
-  showFailure(title, v.lines.join('\n'), { eyebrow: v.eyebrow });
+  var again = typeof failCanAgain === 'function' && failCanAgain();
+  var v = SpritzCantPlay.view(typeof m.playedSec === 'number' ? m.playedSec : null, typeof m.lastAt === 'number' ? m.lastAt : null, again);
+  showFailure(title, v.lines.join('\n'), { eyebrow: v.eyebrow, again: again });
 }
 
 /* Back asks before stopping: one press says how, a second within 3 s stops (ui-ux-review, TV lens). */
@@ -3560,7 +3596,8 @@ function noteRemoteActivity() {
   if (!remoteActivity) remoteActivity = SpritzRemoteActivity.create(function () { return send('activity', {}); });
   remoteActivity.note(Date.now());
 }
-(function () { var b = el('fail-back'); if (b && b.addEventListener) b.addEventListener('click', function () { stop(); }); })();
+(function () { var b = el('fail-back'); if (b && b.addEventListener) b.addEventListener('click', function () { failLeave(); }); })();
+(function () { var b = el('fail-again'); if (b && b.addEventListener) b.addEventListener('click', function () { failTryAgain(); }); })();
 /* Subtitle timing, the track sheet or the Episodes list is up over the film. The one place that names them: a new
  * panel goes here, so nothing takes the remote from it. */
 function filmPanel() { return (typeof timingOpen !== 'undefined' && timingOpen) || trackMenu || (typeof epMenu !== 'undefined' && epMenu) || (typeof setMenu !== 'undefined' && setMenu) || (typeof styleMenu !== 'undefined' && styleMenu) || null; }
@@ -3602,9 +3639,12 @@ function onKey(e) {
     e.preventDefault(); e.stopPropagation(); return;
   }
   if (typeof failUp !== 'undefined' && failUp && !el('fail').hidden) {
-    /* "Can't play": Back, OK on the Back button, or the pointer all go home. */
-    if (k === KEY.BACK || k === 27 || (k === KEY.OK && document.activeElement === el('fail-back'))) { keyDone(k); stop(); e.preventDefault(); return; }
-    el('fail-back').focus();
+    /* "Can't play": Back, OK on the Back button, or the pointer all go home. With Try again beside it, Left and Right
+     * move between the two, and OK on Try again asks once however long it is held. */
+    var fa = el('fail-again'), two = !!fa && !fa.hidden, onAgain = two && document.activeElement === fa;
+    if (k === KEY.BACK || k === 27 || (k === KEY.OK && document.activeElement === el('fail-back'))) { keyDone(k); failLeave(); e.preventDefault(); return; }
+    if (onAgain && k === KEY.OK) { keyDone(k); failTryAgain(); e.preventDefault(); return; }
+    if (two && k === KEY.LEFT) fa.focus(); else if (two && k === KEY.RIGHT) el('fail-back').focus(); else if (!onAgain) el('fail-back').focus();
     if (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN) { e.preventDefault(); return; }
   }
   if (!media.id) {
