@@ -4,8 +4,6 @@ Spritz plays films on your Mac and can send them to your TV. **Spritz Receiver**
 **This release fixes faults. It adds nothing new.** One of them concerns the safety of a paired TV, so **if you use
 Spritz Receiver, install the new TV app, 0.8.0, as well as the new Mac app.**
 
-<!-- BEFORE PUBLISHING: do the checks under "What was tested" on a TV, write down what happened, and remove this comment. -->
-
 ### Download
 - **Mac app:** `Spritz-2.0.0-rc.22-arm64.dmg`, for Macs with an Apple chip (M1 or later) and **macOS 27 or later**.
   Open it and drag Spritz to Applications. Apple has not checked this app, so macOS blocks it the first time you open
@@ -16,6 +14,7 @@ Spritz Receiver, install the new TV app, 0.8.0, as well as the new Mac app.**
   Installer in Finder**. Update the Mac first, then install the TV app over the old one; the TV should stay paired.
   **Devices** on the Mac marks a TV that still has an older one, while Spritz Receiver is open on it.
   [How to install it](https://github.com/Oolab-labs/spritz/blob/main/docs/lg-tv-app.md).
+- **Windows:** not in this release. A Windows version is being tested and will follow.
 - `Spritz-2.0.0-rc.22-arm64-mac.zip` is the same Mac app as a zip file. The `corresponding-source` tar is the code of
   the open-source parts inside the app, and `SHA256SUMS` is for checking that a download arrived whole.
 
@@ -51,31 +50,44 @@ Spritz Receiver, install the new TV app, 0.8.0, as well as the new Mac app.**
 - **A subtitle file you add shows the right lines on Google Cast.** After *Resume* or a skip it showed lines from
   the wrong part of the film. The *earlier* and *later* items for subtitle timing now work from the start of a film;
   they did nothing in its first hour.
-- **The TV app notices when your Mac has gone.** If the Mac slept or dropped off the network mid-film, the TV said
-  "Can't play" and "Playback error" once the picture ran out, as if the film were bad. It now says within about
-  15 seconds that the Mac has disconnected, and then that Spritz stopped. *(TV app 0.8.0, with the new Mac app)*
+- **The TV app notices when your Mac has gone, and waits for it.** If the Mac slept or dropped off the network
+  mid-film, the TV said "Can't play" and "Playback error" once the picture ran out, as if the film were bad. It now says
+  within about 15 seconds that the Mac has disconnected. When the picture runs out, it says the Mac isn't answering and
+  waits. When the Mac is back, the film carries on from where the picture stopped. *(TV app 0.8.0, with the new Mac app)*
+- **The Mac notices when a TV running Spritz Receiver has gone.** It went on saying "Playing on" for half a minute or
+  more after the TV was switched off. It now says within about 15 seconds that the TV is not answering.
 - **The Mac says what is happening while a film is on its way to Spritz Receiver.** It said nothing while the film was
   prepared, then "Playing on" before the TV had played anything. It now says "Getting … ready", then "Starting on",
   and "Playing on" only once the TV has the film.
+- **Google Cast gets going again when it sticks.** A TV could stay on "buffering" after a film was sent to it. Spritz
+  now notices, asks the TV to carry on, and sends the film again if that does not help.
+- **When a film never starts on a DLNA TV, Spritz says so** and suggests another way of casting, such as Google Cast.
+- **Spritz Receiver's home screen shows its list straight away.** It waited for a picture of the first film. Making
+  those pictures no longer gets in the way of a film that is playing.
 - **Some torrents found nobody to download from.** Two causes are fixed: the list of other people that some torrents'
   servers send was misread, and on a network that prefers IPv6 the search for people never got started.
 
 ### What was tested
 - **In automatic tests**, with pretend TVs: every fix above.
-- **On a real TV** (an LG 55NANO80T6A, TV app 0.8.0): the TV app was installed over 0.7.0, stayed paired and played a
-  film. The sound fixes, on Spritz Receiver and on Google Cast, were checked with a film that flashes and beeps at the
-  same moment, and the subtitle fix on Google Cast with lines made to appear at the flashes. On Google Cast a paused
-  film stayed paused for a minute, moving the seek bar while paused kept it paused, and a film with `%` in its name
-  played. **One check failed:** moving the seek bar and pressing an arrow key a third of a second later ended the
-  cast. **Not tried yet:** a 4K film, UTF-16 subtitles, Replay, and DLNA.
-- To check before this goes out, with the app as people will download it:
-  1. Install TV app 0.8.0 over 0.7.0. The TV stays paired and plays a film. **Pair again** still works.
-  2. Google Cast: pause for a minute, move the seek bar, then press Play on the Mac. Pause again, and press Play on the
-     TV's remote.
-  3. Move the seek bar while casting, then press an arrow key straight away.
-  4. A 4K film on a TV with both Google Cast and DLNA: pick Google Cast, let DLNA start, pick Google Cast again.
-  5. A film with `%` in its name, and one with a UTF-16 subtitle file, over Google Cast and over DLNA.
-  6. Replay after a film ends on the Mac and after one ends on the TV.
+- **On a real TV** (an LG 55NANO80T6A, TV app 0.8.0), with the Mac app as you download it:
+  - The TV app was installed over 0.7.0, stayed paired and played a film.
+  - The sound fixes, on Spritz Receiver and on Google Cast, with a film that flashes and beeps at the same moment; the
+    subtitle fix on Google Cast, with lines made to appear at the flashes.
+  - Google Cast: a paused film stayed paused for a minute; moving the seek bar while paused kept it paused; Play on the
+    Mac started it.
+  - Google Cast: moving the seek bar and pressing an arrow key straight afterwards carried on from the right place, six
+    times out of six. It had failed once on 30 December.
+  - A 4K film on a TV with both Google Cast and DLNA: picked for Google Cast, it went over DLNA; picked again, it played
+    over Google Cast.
+  - A film with `%` in its name, over Google Cast and over DLNA.
+  - A UTF-16 subtitle file: over DLNA the TV was handed readable text. Over Google Cast the film played with the file
+    added, but the lines themselves were not read on the TV.
+  - Replay after a film ended on the Mac, on Google Cast and on DLNA.
+  - Spritz Receiver with the Mac frozen for 50 seconds mid-film: the TV said the Mac had disconnected, waited, and
+    carried on from where the picture stopped once the Mac was back.
+- **Not tried on a real TV:** **Pair again**; Play on the TV's remote after pausing on Google Cast; switching the TV off
+  mid-film; a film that never starts over DLNA; a Google Cast that sticks on "buffering" (it did not stick in any
+  run); the home screen's list.
 
 ### Known problems
 The faults known in rc.21 that are not listed above are still there. The ones to know about:
@@ -85,6 +97,8 @@ The faults known in rc.21 that are not listed above are still there. The ones to
 - **An episode you had already begun starts from the beginning** when a series moves on to it on Google Cast, DLNA or
   AirPlay, and your place in it is lost.
 - **AirPlay is 1080p without HDR.** Use DLNA for 4K and HDR.
+- **Spritz Receiver changes Dolby sound to AAC.** A film's Dolby 5.1 sound reaches the TV as AAC 5.1. DLNA sends it as
+  it is.
 
 [The full list](https://github.com/Oolab-labs/spritz/blob/main/docs/known-problems.md) has the rest.
 
