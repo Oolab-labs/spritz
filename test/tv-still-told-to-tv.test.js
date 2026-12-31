@@ -1,0 +1,213 @@
+'use strict';
+
+// The Mac tells a TV that the big picture of a film is ready (step 3 of the TV app plan, part 3). The picture itself is
+// in the table the LAN server answers from (tv-stills.js, test/tv-still-made-kept-served.test.js); what goes to the TV
+// is a new message, `laststill`: the film's id on that TV and a token. Never an address: the TV builds that itself.
+//
+//   after the list and the small pictures, one `laststill` per film that has a big picture, the first film first;
+//   none for a torrent or a link (they have no picture), none for an episode not yet begun ("Up next" keeps a plain home);
+//   none while the TV holds a film, and they stop when one begins;
+//   none to a TV app from before this message, so no picture is made for a TV that cannot show it;
+//   a film that has left the list loses its picture, and a TV that is forgotten loses all of them.
+//
+// Nothing in the app asks for this yet (main.js gives the service no `lastStills`), and no TV app reads the message.
+//
+// The real protocol, the real list maker (receiver-continue.js) and the real service on a real socket with a scripted TV.
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const proto = require('../src/main/receiver-protocol');
+const { create } = require('../src/main/receiver-continue');
+const { createStills } = require('../src/main/tv-stills');
+const { withMac, until, FILM } = require('./helpers/receiver-mac');
+const { tv } = require('./helpers/tv-page');
+
+const ID = (c) => c.repeat(16), TOKEN = 'ab'.repeat(16), SMALL = 'data:image/jpeg;base64,/9j/';
+const big = (fill, n = 2000) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(n, fill)]);
+const one = (id, title) => ({ id, title, positionSec: 60, durationSec: 600, at: 1 });
+const LIST = { ...one(ID('a'), 'A'), more: [one(ID('b'), 'B'), one(ID('c'), 'C')] };
+const of = (c, type) => c.msgs.filter((m) => m.type === type);
+const settle = (ms = 60) => new Promise((r) => setTimeout(r, ms));
+const NEW_TV = { version: '0.9.0' }; // a TV app that knows the message
+
+// ---- the message ----
+
+test('the message carries a film\'s id and a token, and only a signed-in TV may be sent it', () => {
+  const m = proto.laststill('s1', { id: ID('a'), still: TOKEN, now: 5 });
+  assert.equal(m.type, 'laststill'); assert.equal(m.id, ID('a')); assert.equal(m.still, TOKEN);
+  assert.ok(proto.parse(proto.serialize(m)).ok);
+  assert.ok(proto.POST_AUTH_ONLY.includes('laststill'), 'never to a TV that has not proved itself');
+  assert.ok(proto.serialize(m).length < 300, 'small: nothing of the picture is in it');
+  for (const still of [TOKEN.toUpperCase(), TOKEN.slice(1), TOKEN + 'a', 'http://192.168.1.2:5000/still/' + TOKEN + '.jpg', '../' + TOKEN.slice(3), '', null, 7]) {
+    const r = proto.parse(proto.serialize({ ...m, still }));
+    assert.equal(r.ok, false, 'a token is 32 hex characters, not ' + JSON.stringify(still));
+  }
+  assert.equal(proto.parse(proto.serialize({ ...m, id: 'not an id' })).ok, false);
+});
+
+// ---- which films, in which order (receiver-continue.js) ----
+
+// Four titles played on one TV: a file, a torrent, an episode not begun ("Up next"), another file.
+function listMaker({ still } = {}) {
+  const played = [
+    { key: '/films/One.mkv', title: 'One', choice: { still: { file: '/films/One.mkv', sec: 10 } } },
+    { key: 'magnet:?xt=urn:btih:' + '1'.repeat(40) + '|0', title: 'Torrent', choice: {} },
+    { key: '/films/Show.S01E02.mkv', title: 'Next', choice: { next: true, still: { file: '/films/Show.S01E02.mkv', sec: 90 } } },
+    { key: '/films/Two.mkv', title: 'Two', choice: { still: { file: '/films/Two.mkv', sec: 20 } } }
+  ];
+  const asked = [];
+  const maker = create({
+    store: { list: () => played, get: () => played[0], remove() {} },
+    choose: async (e) => ({ key: e.key, offer: { title: e.title }, ...e.choice }),
+    episodes: async () => null, picture: async () => null, over: () => false, gone: async () => null,
+    still: still || (async ({ file, sec }) => { asked.push(file + '@' + sec); return big(file.length); })
+  });
+  return { maker, asked, played };
+}
+
+test('big pictures: the first film first, then the others in row order; not a torrent, not an episode not yet begun', async () => {
+  const { maker, asked } = listMaker(), sent = [];
+  const offer = await maker.offer('tv', true);
+  assert.deepEqual([offer.title, ...offer.more.map((t) => t.title)], ['One', 'Torrent', 'Next', 'Two']);
+  await maker.stills('tv', (id, bytes) => { sent.push([id, bytes.length]); return true; });
+  assert.deepEqual(asked, ['/films/One.mkv@10', '/films/Two.mkv@20']);
+  assert.deepEqual(sent.map((s) => s[0]), [offer.id, offer.more[2].id]);
+  assert.ok(sent.every((s) => s[1] > 4));
+});
+
+test('they stop when the TV cannot take one, and when a newer list has been made', async () => {
+  const { maker } = listMaker(), sent = [];
+  await maker.offer('tv', true);
+  await maker.stills('tv', (id) => { sent.push(id); return false; });
+  assert.equal(sent.length, 1, 'the TV could not take the first: the second is not made');
+
+  let release; const held = new Promise((r) => { release = r; });
+  const slow = listMaker({ still: async () => { await held; return big(1); } }), got = [];
+  await slow.maker.offer('tv', true);
+  const round = slow.maker.stills('tv', (id) => { got.push(id); return true; });
+  await slow.maker.offer('tv', true);   // a film stopped, say: a new list
+  release(); await round;
+  assert.deepEqual(got, [], 'the picture belongs to the list before: it is not sent');
+});
+
+test('a picture that cannot be made is passed over, and the next film still gets its own', async () => {
+  let n = 0;
+  const { maker } = listMaker({ still: async () => { if (n++ === 0) throw new Error('no ffmpeg'); return big(2); } }), sent = [];
+  const offer = await maker.offer('tv', true);
+  await maker.stills('tv', (id) => { sent.push(id); return true; });
+  assert.deepEqual(sent, [offer.more[2].id]);
+  const none = listMaker({ still: async () => null }), s2 = [];
+  await none.maker.offer('tv', true); await none.maker.stills('tv', (id) => { s2.push(id); return true; });
+  assert.deepEqual(s2, []);
+});
+
+test('a list maker that was given no big-picture maker sends none', async () => {
+  const played = [{ key: '/films/One.mkv', title: 'One' }];
+  const maker = create({ store: { list: () => played, get: () => played[0], remove() {} }, choose: async (e) => ({ key: e.key, offer: { title: e.title }, still: { file: e.key, sec: 1 } }),
+    episodes: async () => null, picture: async () => null, over: () => false, gone: async () => null });
+  await maker.offer('tv', true);
+  let called = 0; await maker.stills('tv', () => { called++; return true; });
+  assert.equal(called, 0);
+});
+
+// ---- on its way to the TV (receiver-service.js) ----
+
+test('a TV app that knows the message gets it after the list and the small pictures, and each token gives that picture', async () => {
+  const stills = createStills();
+  const lastPictures = async (id, send) => { for (const x of ['b', 'c']) assert.equal(send(ID(x), SMALL), true); };
+  const lastStills = async (id, send) => { for (const x of ['a', 'b']) assert.equal(send(ID(x), big(x.charCodeAt(0))), true); };
+  await withMac(async ({ connect }) => {
+    const c = await connect(null, NEW_TV); await until('the big pictures', () => of(c, 'laststill').length === 2);
+    const told = of(c, 'laststill');
+    assert.deepEqual(told.map((m) => m.id), [ID('a'), ID('b')]);
+    for (const m of told) assert.match(m.still, /^[0-9a-f]{32}$/);
+    assert.equal(stills.get(told[0].still)[4], 'a'.charCodeAt(0), 'the first film\'s picture');
+    assert.equal(stills.get(told[1].still)[4], 'b'.charCodeAt(0));
+    const order = (m) => c.msgs.indexOf(m);
+    assert.ok(order(of(c, 'lastwatched')[0]) < order(of(c, 'lastframe')[0]), 'the list first');
+    assert.ok(order(of(c, 'lastframe')[1]) < order(told[0]), 'then the small pictures, then the big ones');
+    assert.ok(told.every((m) => JSON.stringify(m).length < 300), 'the messages stay small');
+  }, { lastWatched: async () => LIST, lastPictures, lastStills, stills });
+});
+
+test('a TV app from before the message is not sent it, and no picture is made for it', async () => {
+  let asked = 0; const stills = createStills();
+  for (const version of ['0.8.0', '0.6.2', undefined, 'nonsense']) {
+    await withMac(async ({ connect }) => {
+      const c = await connect(null, version === undefined ? {} : { version }); await until('the list', () => of(c, 'lastwatched').length === 1); await settle();
+      assert.equal(of(c, 'laststill').length, 0, String(version));
+    }, { lastWatched: async () => LIST, lastStills: async () => { asked++; }, stills });
+  }
+  assert.equal(asked, 0);
+  assert.equal(stills.size(), 0);
+  // And the ones that are new enough.
+  for (const version of ['0.9.0', '0.9.1', '0.10.0', '1.0.0']) {
+    let n = 0;
+    await withMac(async ({ connect }) => { await connect(null, { version }); await until('asked, for ' + version, () => n === 1); }, { lastWatched: async () => LIST, lastStills: async () => { n++; }, stills });
+  }
+});
+
+test('no big pictures while the TV has a film, and they stop when one begins', async () => {
+  let send = null, rounds = 0; const stills = createStills();
+  await withMac(async ({ svc, connect }) => {
+    const c = await connect(null, NEW_TV); await until('the first round', () => send);
+    assert.equal(send(ID('a'), big(1)), true);
+    svc.play('lg-1', { ...FILM, url: 'http://mac/a.m3u8' }); await until('the load', () => of(c, 'load').length);
+    assert.equal(send(ID('b'), big(2)), false, 'a film is on its way: the picture is not told');
+    await settle(); assert.equal(of(c, 'laststill').length, 1);
+    assert.equal(stills.size(), 1, 'and not kept for a TV that was not told of it');
+    await svc.announceLast('lg-1'); await settle();
+    assert.equal(rounds, 1, 'no new round while it has the film');
+  }, { lastWatched: async () => LIST, lastStills: async (id, f) => { rounds++; send = f; }, stills });
+});
+
+test('a film that has left the list loses its picture; a TV that is forgotten loses all of them', async () => {
+  const stills = createStills(); let list = LIST;
+  const lastStills = async (id, send) => { for (const t of [list, ...(list.more || [])]) send(t.id, big(t.id.charCodeAt(0))); };
+  await withMac(async ({ svc, connect }) => {
+    const c = await connect(null, NEW_TV); await until('three pictures', () => of(c, 'laststill').length === 3);
+    const [a, b, cc] = of(c, 'laststill').map((m) => m.still);
+    assert.equal(stills.size(), 3);
+    list = one(ID('a'), 'A');                                  // B and C were removed
+    await svc.announceLast('lg-1'); await until('the new round', () => of(c, 'laststill').length === 4);
+    assert.equal(stills.get(b), null); assert.equal(stills.get(cc), null);
+    assert.equal(stills.get(a), null, 'the old address of A: a newer picture took its place');
+    assert.ok(stills.get(of(c, 'laststill')[3].still));
+    assert.equal(stills.size(), 1);
+    stills.put('other-tv|' + ID('z'), big(9));                 // another TV's picture is not this one's to drop
+    svc.revoke('lg-1');
+    assert.equal(stills.size(), 1);
+    assert.ok(stills.tokenOf('other-tv|' + ID('z')));
+  }, { lastWatched: async () => list, lastStills, stills });
+});
+
+test('what is not a picture is not announced, and does not stop the ones after it', async () => {
+  const stills = createStills();
+  const lastStills = async (id, send) => {
+    assert.equal(send(ID('a'), Buffer.from('not a picture')), true, 'passed over');
+    assert.equal(send(ID('b'), big(3)), true);
+  };
+  await withMac(async ({ connect }) => {
+    const c = await connect(null, NEW_TV); await until('one picture', () => of(c, 'laststill').length === 1); await settle();
+    assert.deepEqual(of(c, 'laststill').map((m) => m.id), [ID('b')]);
+  }, { lastWatched: async () => LIST, lastStills, stills });
+});
+
+test('a service that was given no table tells no TV anything', async () => {
+  let asked = 0;
+  await withMac(async ({ connect }) => {
+    const c = await connect(null, NEW_TV); await until('the list', () => of(c, 'lastwatched').length === 1); await settle();
+    assert.equal(of(c, 'laststill').length, 0); assert.equal(asked, 0);
+  }, { lastWatched: async () => LIST, lastStills: async () => { asked++; } });
+});
+
+// ---- today's TV app ----
+
+test('the TV app as it is today takes the message and does nothing with it', () => {
+  const t = tv(); t.run('macAnswers=true');
+  const before = t.sent.length;
+  assert.doesNotThrow(() => t.msg({ type: 'laststill', id: ID('a'), still: TOKEN }));
+  assert.doesNotThrow(() => t.msg({ type: 'laststill', id: ID('a'), still: 'http://elsewhere.test/x.jpg' }));
+  t.tick(1000);
+  assert.equal(t.sent.length, before, 'it tells the Mac nothing');
+});

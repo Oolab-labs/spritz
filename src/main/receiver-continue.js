@@ -25,10 +25,11 @@ const diskOf = (key) => require('./local-path').diskOf(split(key).src);
 
 // store: receiver-last's. choose(entry, slow) -> its choice or null; slow: the film's disk is known not to answer.
 // episodes(key, pack) -> receiver-ready-episodes' offer or null. picture({ file, sec }) -> a JPEG data URL or null.
+// still({ file, sec }) -> the big picture of that spot as bytes, or null; optional (no big pictures without it).
 // over(key): that film is known to be finished. gone(entry) -> its name when it has left this Mac, else null.
 // newest(choice): told the first title of every offer.
 // awake(entry): resolves once that film's disk answers. again(receiverId): make it a new offer.
-function create({ store, choose, episodes, picture, over, gone, newest = () => {}, awake = () => new Promise(() => {}), again = () => {}, waitMs = WAIT_MS, slowMs = SLOW_MS, pictureWaitMs = PICTURE_WAIT_MS }) {
+function create({ store, choose, episodes, picture, still, over, gone, newest = () => {}, awake = () => new Promise(() => {}), again = () => {}, waitMs = WAIT_MS, slowMs = SLOW_MS, pictureWaitMs = PICTURE_WAIT_MS }) {
   const offers = new Map(); // receiverId -> what it was offered last: [{ id, entry, choice, episodes }]
   const asked = new Map(); // receiverId -> how often an offer was asked for
   const waking = new Map(); // disk -> until it answers: one check at a time, for the reason above
@@ -108,6 +109,21 @@ function create({ store, choose, episodes, picture, over, gone, newest = () => {
     }
   }
 
+  // The big pictures for the home screen, after the small ones: the first title's, then the others' in row order, one
+  // at a time. Only of a file on this Mac at a place somebody stopped at: a torrent or a link has no `still`, and an
+  // episode not yet begun ("Up next") keeps a plain home. send(id, bytes): false when the TV can't take it.
+  async function stills(receiverId, send) {
+    if (typeof still !== 'function') return;
+    const titles = offers.get(receiverId) || [];
+    for (const t of titles) {
+      if (!t.choice.still || t.choice.next) continue;
+      let bytes = null;
+      try { bytes = await still(t.choice.still); } catch (e) { bytes = null; }
+      if (offers.get(receiverId) !== titles) return;   // a newer list was made meanwhile: its own round follows
+      if (bytes && !send(t.id, bytes)) return;
+    }
+  }
+
   // What the TV asked for, checked again now: { key, title, resume } to open, { refused: reason }, or neither when a new
   // offer is the whole answer ({ gone }: with the name of the film that has left this Mac).
   async function request(receiverId, { id, from, play } = {}) {
@@ -132,7 +148,7 @@ function create({ store, choose, episodes, picture, over, gone, newest = () => {
     asked.set(receiverId, (asked.get(receiverId) || 0) + 1); // an offer still being put together is dropped too
   }
 
-  return { offer, pictures, request, forget };
+  return { offer, pictures, stills, request, forget };
 }
 
 module.exports = { create, MAX_SHOWN, LISTS_MAX };
