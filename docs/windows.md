@@ -22,6 +22,8 @@ Open the [download page](https://oolab-labs.github.io/spritz/download/) on your 
 
 ## What nobody has done yet
 
+- **Install the released installer on a real PC.** The PC above ran builds made on it, and the test machine has no
+  graphics card and no TV. If you are the first, please [say how it went](https://github.com/Oolab-labs/spritz/issues/new/choose).
 - **Cast to a real TV from Windows with Spritz Receiver**, or to any other Google Cast device than the one above.
 - Cast a full-length film from Windows, or an HDR film or 5.1 sound, with somebody watching and listening.
 - Try it on Windows 11, on NVIDIA or AMD graphics, on an HDR screen or with more than one monitor.

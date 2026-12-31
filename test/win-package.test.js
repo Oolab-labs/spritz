@@ -278,7 +278,8 @@ test('the notices name every part of the Windows programs, and where the source 
     assert.match(script, new RegExp('^(.*; )?part ' + name + ' ', 'm'), name + ': its licence is collected');
   }
   for (const said of [deps['yt-dlp'].url, deps['yt-dlp'].sha256, deps['yt-dlp'].version]) assert.ok(section.includes(said), said);
-  assert.match(section, /No Windows build of Spritz has been released/);
+  assert.match(section, /A Windows beta has been published since 2\.0\.0-rc\.22/);
+  assert.doesNotMatch(section, /No Windows build of Spritz has been released|none has been published/);
   assert.match(section, /windows-corresponding-source\.tar/);
   const sources = JSON.parse(read('build/yt-dlp-sources.json'));
   assert.strictEqual(sources['yt-dlp'], deps['yt-dlp'].version, 'the source list is for the yt-dlp that is shipped');
