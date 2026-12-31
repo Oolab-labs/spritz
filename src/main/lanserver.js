@@ -737,6 +737,8 @@ module.exports = function createLanServer(opts) {
   let mkvProc = null, mkvEntry = null, mkvRes = null; // current single-stream cast (Chromecast transport)
   let mkvSubProcs = [];  // on-demand WebVTT extractions for that cast — tracked so they can be killed
   const newToken = () => crypto.randomBytes(16).toString('hex'); // unguessable (LAN-exposed)
+  // Pictures for a TV's home screen, by token. NOT emptied by cancelActive(): a film stopping must not empty the home screen.
+  const stills = require('./tv-stills').createStills({ newToken });
 
   // Start the LAN server if it is not up, and call back once it is.
   //
@@ -810,6 +812,16 @@ module.exports = function createLanServer(opts) {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body),
         'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
       return res.end(req.method === 'HEAD' ? undefined : body);
+    }
+    // The big pictures for a TV's home screen (tv-stills.js). Answered from a table in memory: no file is read and no
+    // program is started, whatever is asked. Only the exact address of a picture that is there gets an answer; and no
+    // Access-Control-Allow-Origin, here or on a preflight, so a web page in somebody's browser cannot read a picture.
+    if ((req.url || '').startsWith('/still/')) {
+      const sm0 = /^\/still\/([0-9a-f]{32})\.jpg$/.exec(req.url);
+      const bytes = sm0 && (req.method === 'GET' || req.method === 'HEAD') ? stills.get(sm0[1]) : null;
+      if (!bytes) { res.writeHead(404, { 'Cache-Control': 'no-store' }); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': bytes.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(req.method === 'HEAD' ? undefined : bytes);
     }
     // CORS preflight — the Google Cast receiver sends one before GETting a sideloaded WebVTT track
     // (its Range header isn't CORS-safelisted). Answer it so the subtitle track loads.
@@ -3027,6 +3039,7 @@ module.exports = function createLanServer(opts) {
   }
 
   function teardown() {
+    stills.clear();
     cancelDirectSubJobs(); cancelLateSubtitles();
     cancelTokenRegistrations();
     // cancelVod BEFORE the directory is removed: it kills the segment producers and subtitle
@@ -3905,7 +3918,7 @@ module.exports = function createLanServer(opts) {
 
   function cancelActive() { cancelDirectSubJobs(); cancelLateSubtitles(); cancelTokenRegistrations(); cancelDirectPreparations(); cancelProxyRequests(); cancelHls(); cancelVod(); cancelMkv('cancelActive — the source changed or casting stopped'); files.clear(); dlnaProxies.clear(); }
 
-  return { retireReceiverHls: cancelHls, serve, serveDlna, prepareLateReceiverSubtitles, serveSubtitleForDlna, prepareCast, serveHls, serveMkv, serveVod, cancelVod, teardown, cancelActive, lanAddress, avCompatible,
+  return { retireReceiverHls: cancelHls, stills, serve, serveDlna, prepareLateReceiverSubtitles, serveSubtitleForDlna, prepareCast, serveHls, serveMkv, serveVod, cancelVod, teardown, cancelActive, lanAddress, avCompatible,
     // Transport epochs (SPRITZ_VOD_EPOCH=1): seek by logical position, map a reported position back.
     vodSeek, vodLogical, vodSourceDuration, vodEpoch,
     // Where the AirPlay player is. Only the orchestrator sees AVPlayer's clock, and only this module
