@@ -71,7 +71,7 @@ Spritz Receiver, install the new TV app, 0.8.0, as well as the new Mac app.**
 
 ### What was tested
 - **In automatic tests**, with pretend TVs: every fix above.
-- **On a real TV** (an LG 55NANO80T6A, TV app 0.8.0), with the Mac app as you download it:
+- **On a real TV** (an LG 55NANO80T6A, TV app 0.8.0), with the packaged Mac app:
   - The TV app was installed over 0.7.0, stayed paired and played a film.
   - The sound fixes, on Spritz Receiver and on Google Cast, with a film that flashes and beeps at the same moment; the
     subtitle fix on Google Cast, with lines made to appear at the flashes.
