@@ -87,6 +87,8 @@ Spritz Receiver, install the new TV app, 0.8.0, as well as the new Mac app.**
   - Replay after a film ended on the Mac, on Google Cast and on DLNA.
   - Spritz Receiver with the Mac frozen for 50 seconds mid-film: the TV said the Mac had disconnected, waited, and
     carried on from where the picture stopped once the Mac was back.
+  - These were run on the packaged app before the torrent part was updated. The final build, the one you download, was
+    checked again for: a film on Spritz Receiver, a torrent film, Google Cast, DLNA, and the Mac frozen mid-film.
 - **Not tried on a real TV:** **Pair again**; Play on the TV's remote after pausing on Google Cast; switching the TV off
   mid-film; a film that never starts over DLNA; a Google Cast that sticks on "buffering" (it did not stick in any
   run); the home screen's list.
