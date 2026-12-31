@@ -19,7 +19,7 @@ function body(name) {
 function page({ media = { id: 'film', title: 'Show.S01E01.mkv' } } = {}) {
   const els = {}, notes = {}; // notes: what each part of the page has to say (messages.js)
   const el = (id) => (els[id] = els[id] || { id, textContent: '', hidden: id === 'fail', className: '' });
-  const ctx = { el, media, refusal: null, macSearch: null, hideUi() {}, window: {}, connMoment: null, macNameText: () => null, filmStill: false, note(kind, v) { notes[kind] = v; } };
+  const ctx = { el, media, SpritzCantPlay: require('../webos-receiver/cant-play'), refusal: null, macSearch: null, hideUi() {}, window: {}, connMoment: null, macNameText: () => null, filmStill: false, note(kind, v) { notes[kind] = v; } };
   vm.createContext(ctx);
   const linked = source.match(/\nvar macLinked\b[^\n]*/);
   vm.runInContext((linked ? linked[0] : '') + body('setConn') + body('paintBadge') + body('connectedMoment') + body('showFailure') + body('showPlaybackError'), ctx);
@@ -41,8 +41,8 @@ test('with the Mac still connected, a media error is still the file\'s problem',
   const p = page();
   p.ctx.setConn(true);
   p.ctx.showPlaybackError('Show.S01E01.mkv', { code: 4, message: 'MEDIA_ELEMENT_ERROR: Format error' });
-  assert.match(p.el('fail-code').textContent, /Playback error 4/);
-  assert.match(p.el('fail-eyebrow').textContent, /Can.t play/);
+  assert.match(p.el('fail-code').textContent, /format this TV doesn’t support/);
+  assert.match(p.el('fail-eyebrow').textContent, /This TV can’t play it/);
 });
 
 test('no "playback continues" once nothing is playing', () => {
