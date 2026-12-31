@@ -301,7 +301,7 @@ const why = (film, at, o = {}) => { // ffmpeg's own last words for the same comm
   let said = '';
   for (const hardware of [true, false]) {
     const r = cp.spawnSync(ffmpeg, F.stillArgs(film, at, 5, { ...o, hardware }), { timeout: 30000 });
-    said += '\n[' + (hardware ? 'hardware' : 'processor') + ', exit ' + r.status + ', ' + (r.stdout ? r.stdout.length : 0) + ' bytes] ' + String(r.stderr || '').slice(-600);
+    said += '\n[' + (hardware ? 'hardware' : 'processor') + ', exit ' + r.status + ', ' + (r.stdout ? r.stdout.length : 0) + ' bytes] ' + String(r.stderr || '').replace(/\r/g, '').split('\n').filter((l) => !/^\s*(lib[a-z]+ |configuration:|built with|ffmpeg version|Stream mapping|Press \[q\]|\s+(Metadata|Duration|Stream #|encoder|DURATION))/.test(l)).join('\n').slice(0, 2500);
   }
   return said;
 };
