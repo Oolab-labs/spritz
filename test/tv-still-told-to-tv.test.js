@@ -171,8 +171,8 @@ test('a film that has left the list loses its picture; a TV that is forgotten lo
     list = one(ID('a'), 'A');                                  // B and C were removed
     await svc.announceLast('lg-1'); await until('the new round', () => of(c, 'laststill').length === 4);
     assert.equal(stills.get(b), null); assert.equal(stills.get(cc), null);
-    assert.equal(stills.get(a), null, 'the old address of A: a newer picture took its place');
-    assert.ok(stills.get(of(c, 'laststill')[3].still));
+    assert.equal(of(c, 'laststill')[3].still, a, 'A is named again under the token it had: it is the same picture (tv-still-same-picture-same-token.test.js)');
+    assert.ok(stills.get(a), 'and its address still works');
     assert.equal(stills.size(), 1);
     stills.put('other-tv|' + ID('z'), big(9));                 // another TV's picture is not this one's to drop
     svc.revoke('lg-1');
