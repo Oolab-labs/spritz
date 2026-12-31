@@ -26,6 +26,8 @@ Spritz Receiver, install the new TV app, 0.8.0, as well as the new Mac app.**
   *(TV app 0.8.0)*
 - **A film's own language label could change where Spritz wrote its temporary files.** Such a film had to be made for
   the purpose. The label is now cleaned before it is used. *(Mac)*
+- **A part that Spritz uses for torrents was updated**, after faults were found in it that could make Spritz stop
+  working until it was opened again. *(Mac)*
 
 ### Fixed on the Mac
 - **Films with `%` in their name can be sent to a TV**, such as *100% Wolf.mkv*.
