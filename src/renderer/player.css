@@ -301,7 +301,7 @@ button.button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
    its own did not fit: the settings fill the default window exactly (build/check-layout.js). */
 .setting-row.two { display: block; }
 .setting-pair { display: flex; align-items: center; gap: 16px; }
-.setting-pair + .setting-pair { margin-top: 8px; }
+.setting-pair + .setting-pair { margin-top: 6px; }
 .setting-also { font-size: var(--fs-13); font-weight: 500; color: var(--text); }
 #vpn-state { display: inline-block; } /* goes to the next line in one piece */
 #settings-modal select { background: var(--white-06); color: var(--text); border: 1px solid var(--white-14);
