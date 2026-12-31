@@ -1,0 +1,52 @@
+name: Windows test report
+description: You tried the Windows beta. Tell us what happened, good or bad.
+title: "Windows: "
+labels: ["windows"]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for trying it. Short answers are fine. Please leave out film titles and anything private.
+  - type: input
+    id: version
+    attributes:
+      label: Spritz version
+      description: The number in the installer's name, such as 2.0.0-rc.22.
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows
+      options:
+        - Windows 11
+        - Windows 10
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: graphics
+    attributes:
+      label: Graphics
+      description: Intel, NVIDIA or AMD, if you know. Settings → System → Display → Advanced display shows it.
+  - type: checkboxes
+    id: worked
+    attributes:
+      label: What worked
+      options:
+        - label: The installer ran (after "More info" and "Run anyway")
+        - label: Spritz opened and showed its home screen
+        - label: A film played on the PC
+        - label: A film played on a TV over Google Cast
+        - label: A film played on a TV over DLNA
+        - label: A film played on an LG TV with Spritz Receiver
+        - label: Uninstalling removed it
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What went wrong, or looked different from the instructions
+      description: What you did, what you expected and what happened. The exact words of any warning help a lot.
+  - type: input
+    id: tv
+    attributes:
+      label: Your TV, if you cast
+      description: Make and model, and which way you sent the film.
