@@ -99,8 +99,9 @@ few PCs.
     **Pair again**; a new code paired it and a film played.
   - The sound fixes, on Spritz Receiver and on Google Cast, with a film that flashes and beeps at the same moment; the
     subtitle fix on Google Cast, with lines made to appear at the flashes.
-  - Google Cast: a paused film stayed paused for a minute; moving the seek bar while paused kept it paused; Play on the
-    Mac started it.
+  - Google Cast: a paused film stayed paused, for 90 seconds in four runs; moving the seek bar while paused kept it
+    paused; Play on the Mac started it. Play on the TV's remote started it in five tries, four of them from the right
+    place (see Known problems for the fifth).
   - Google Cast: moving the seek bar and pressing an arrow key straight afterwards carried on from the right place, six
     times out of six. It had failed once on 30 December.
   - A 4K film on a TV with both Google Cast and DLNA: picked for Google Cast, it went over DLNA; picked again, it played
@@ -114,8 +115,7 @@ few PCs.
     checked again for: a film on Spritz Receiver, a torrent film, Google Cast, DLNA, and the Mac frozen mid-film.
   - Spritz Receiver with the TV cut off from the Mac mid-film, as when it is switched off: the Mac said within about
     16 seconds that the TV was not answering.
-- **Not tried on a real TV:** Play on the TV's remote after pausing on Google Cast; a film that never starts over
-  DLNA; the home screen's list.
+- **Not tried on a real TV:** a film that never starts over DLNA; the home screen's list.
 
 ### Known problems
 The faults known in rc.21 that are not listed above are still there. The ones to know about:
@@ -124,6 +124,8 @@ The faults known in rc.21 that are not listed above are still there. The ones to
 - **When *Resume from…* shows, press Resume before you pick a TV**, or your saved place can be replaced.
 - **An episode you had already begun starts from the beginning** when a series moves on to it on Google Cast, DLNA or
   AirPlay, and your place in it is lost.
+- **After a pause on Google Cast, Play on the TV's remote can go wrong.** Once in five tries the film waited about
+  45 seconds before carrying on, and Spritz then showed a place about a minute too far on.
 - **AirPlay is 1080p without HDR.** Use DLNA for 4K and HDR.
 - **Spritz Receiver changes Dolby sound to AAC.** A film's Dolby 5.1 sound reaches the TV as AAC 5.1. DLNA sends it as
   it is.
