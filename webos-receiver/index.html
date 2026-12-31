@@ -49,6 +49,19 @@
     /* one soft light from the top-left, so a flat colour does not band on a TV panel */
     background: radial-gradient(1400px 900px at 18% 10%, rgba(5,131,255,.10), transparent 60%),
       radial-gradient(1200px 800px at 100% 100%, rgba(255,255,255,.035), transparent 60%), var(--ground); }
+  /* The frame where you stopped, behind everything on the home screen (mockup whole-app `home`). The Mac makes it
+     1920x1080 with the film's own bars, so it sits exactly where the film will. The shade is the mockup's: dark to the
+     left and at top and bottom, where the words, the buttons and the row are (in black, as the one-design rule
+     asks, where the mockup had a near-black of its own). It takes no pointer. */
+  #still { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s ease-out; }
+  #still.on { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { #still { transition: none; } }
+  #still-pic { position: absolute; inset: 0; background: #000; }
+  #still-pic img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+  #still-shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.9), rgba(0,0,0,.76) 34%, rgba(0,0,0,.3) 62%, rgba(0,0,0,0) 82%), linear-gradient(rgba(0,0,0,.88), rgba(0,0,0,.74) 14%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 52%, rgba(0,0,0,.86) 78%, rgba(0,0,0,.95)); }
+  /* Over a picture the words keep to where that shade holds 4.5:1 against a white film, and every line is full white
+     (test/tv-home-picture.test.js works the figure out from the shade above). The buttons keep their own width. */
+  #still.on ~ #carry .k, #still.on ~ #carry .n, #still.on ~ #carry .w { max-width: 754px; color: var(--ink); }
   .brand { position: absolute; left: var(--safe); top: 88px; display: flex; align-items: center; gap: 18px; }
   /* The mark is drawn by bubbles.js, the same master as the Mac app's icon and the launcher art, at
    * twice its CSS size so it stays sharp on a 4K panel. */
@@ -384,6 +397,7 @@
 <style id="cue-style"></style>
 
 <div id="home" class="waiting">
+  <div id="still" aria-hidden="true"><div id="still-pic"></div><div id="still-shade"></div></div>
   <div class="brand"><canvas id="mark" class="mark" style="--m:56px" aria-hidden="true"></canvas><div class="wordmark">Spritz</div></div>
   <div id="findbox" class="body" hidden>
     <h1>Can’t find Spritz</h1>
@@ -1202,6 +1216,7 @@ function paintCarry() {
   if (readyEps && !allowed) { closeReadyEpisodes(); return; }
   el('statusbox').style.visibility = allowed || (home && carrySoon) ? 'hidden' : '';
   el('carry').hidden = !allowed;
+  paintStill(allowed); /* the picture belongs to the film in hand: no panel, no picture (pairing, a refusal, no Mac, a film) */
   el('carry-btns').style.pointerEvents = readyEps ? 'none' : ''; /* they are not what the panel is about */
   paintRail(allowed && !readyEps);
   if (!allowed) return;
@@ -1345,7 +1360,7 @@ function carryRemove() {
   paintCarry(); if (lastOffer) focusOn(el('carry-resume'));
 }
 /* Another Mac, or this one anew: nothing of what was offered is left. */
-function carryForget() { carryClear(); lastOffer = null; carryList = []; paintCarry(); }
+function carryForget() { carryClear(); lastOffer = null; carryList = []; stillsForget(); paintCarry(); }
 function carryClear() { clearTimeout(carryRetry); carryRetry = null; carryWaiting = null; carryAsk = null; carryNote = null; carryMissed = ''; }
 /* Only a JPEG carried in the message: the TV never loads a link it was sent. */
 function carryPicture(f) { return typeof f === 'string' && f.length <= 70000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(f) ? f : null; }
@@ -1380,6 +1395,7 @@ function noteLastWatched(m) {
   carryList = carryOffers(m);
   /* The pictures of the others come after the list: until then the ones it had. */
   carryList.forEach(function (o) { var old = carryFind(before, o.id); if (old && !o.frame) o.frame = old.frame; });
+  stillsAfterList();
   /* The viewer keeps the film they are on, also one that has just left the list while its note is up. */
   lastOffer = (lastOffer && carryFind(carryList, lastOffer.id)) || (asked && lastOffer.id ? lastOffer : carryList[0]) || null;
   carryPickTitle = null;
@@ -1390,6 +1406,62 @@ function noteLastWatched(m) {
   /* The Mac maps a pick to the rows it offered last: a list showing other rows closes (review 2026-12-21 #3). */
   if (readyEps && !(lastOffer && lastOffer.episodes && JSON.stringify(lastOffer.episodes) === JSON.stringify(shown))) closeReadyEpisodes();
   paintCarry();
+}
+/* The big picture of a film, behind the words (2026-12-31). The Mac sends a token, never an address: the address is made
+ * here, from the Mac this TV is connected to and the port it already uses, so the TV still loads nothing it was sent.
+ * Fetched ahead, so it is there when its film comes into hand; shown once it has arrived. A picture belongs to a film's
+ * id and outlives a film playing in between. A new list keeps what it had for a moment (the screen must not blink each
+ * time a film stops); what the Mac does not name again within STILL_GRACE_MS goes, as does a film that left the list. */
+var STILL_TOKEN = /^[0-9a-f]{32}$/, STILL_GRACE_MS = 10000;
+var stillById = {}, stillLoads = {}, stillShown = '', stillOk = false, stillGrace = null;
+function stillLoad(token) {
+  if (!macHost || stillLoads[token]) return;
+  var img = new Image(), rec = stillLoads[token] = { img: null };
+  img.onload = function () { if (stillLoads[token] === rec) { rec.img = img; paintStill(stillOk); } };
+  img.onerror = function () { if (stillLoads[token] === rec) delete stillLoads[token]; };
+  img.alt = '';
+  img.src = 'http://' + macHost + ':' + PORT + '/still/' + token + '.jpg';
+}
+function stillFor(o) {
+  var s = o && o.id ? stillById[o.id] : null;
+  if (!s) return '';
+  if (stillLoads[s.token] && stillLoads[s.token].img) return s.token;
+  return s.was && stillLoads[s.was] && stillLoads[s.was].img ? s.was : ''; /* the one before, until the new one is here */
+}
+function paintStill(allowed) {
+  stillOk = !!allowed;
+  var token = stillOk ? stillFor(lastOffer) : '', pic = el('still-pic');
+  if (token && token !== stillShown) {
+    while (pic.firstChild) pic.removeChild(pic.firstChild);
+    pic.appendChild(stillLoads[token].img); stillShown = token;
+  }
+  el('still').className = token ? 'on' : ''; /* its own class: #home's is set whole elsewhere, and would lose one put there */
+}
+function stillsTidy() { /* pictures no film points at any more */
+  var keep = {}, id;
+  for (id in stillById) { keep[stillById[id].token] = 1; if (stillById[id].was) keep[stillById[id].was] = 1; }
+  for (var t in stillLoads) if (!keep[t]) { if (t === stillShown) stillShown = ''; delete stillLoads[t]; }
+}
+function stillsAfterList() {
+  var id, listed = {};
+  carryList.forEach(function (o) { if (o.id) listed[o.id] = 1; });
+  for (id in stillById) { if (listed[id]) stillById[id].old = true; else delete stillById[id]; }
+  stillsTidy();
+  clearTimeout(stillGrace);
+  stillGrace = setTimeout(function () {
+    stillGrace = null;
+    for (var i in stillById) if (stillById[i].old) delete stillById[i];
+    stillsTidy(); paintStill(stillOk);
+  }, STILL_GRACE_MS);
+}
+function stillsForget() { clearTimeout(stillGrace); stillGrace = null; stillById = {}; stillLoads = {}; stillShown = ''; }
+function noteLastStill(m) {
+  var o = typeof m.id === 'string' ? carryFind(carryList, m.id) : null;
+  if (!o || typeof m.still !== 'string' || !STILL_TOKEN.test(m.still)) return;
+  var had = stillById[o.id];
+  stillById[o.id] = { token: m.still, was: had && had.token !== m.still ? stillFor(o) : (had && had.was) || '', old: false };
+  stillLoad(m.still);
+  paintStill(stillOk);
 }
 function noteLastFrame(m) {
   var o = carryFind(carryList, m.id), f = carryPicture(m.frame);
@@ -1965,6 +2037,7 @@ function onMessage(m) {
   if (m.type === 'download') return void noteDownload(m);
   if (m.type === 'lastwatched') return void noteLastWatched(m);
   if (m.type === 'lastframe') return void noteLastFrame(m);
+  if (m.type === 'laststill') return void noteLastStill(m);
 }
 
 /* What the TV CLAIMS. device-profile.js ranks this below `observed`, and the Mac must keep it
