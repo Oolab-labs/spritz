@@ -349,7 +349,7 @@ test('a film marked HDR comes out turned where this ffmpeg can turn it', real, a
     execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=24', '-t', '2', '-c:v', 'libx265', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p10le',
       '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', film]);
     const bytes = await F.grabStill(film, 1, { spawn: realSpawn, ffmpeg, hdr: true, canTonemap: true, timeoutMs: 20000 });
-    assert.ok(Buffer.isBuffer(bytes), 'a picture came out');
+    assert.ok(Buffer.isBuffer(bytes), 'no picture came out of a film marked HDR:' + (bytes ? '' : why(film, 1, { hdr: true })));
     fs.writeFileSync(out, bytes);
     assert.equal(sizeOf(out), '1920,1080');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
