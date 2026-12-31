@@ -247,7 +247,11 @@ test('an HDR film has its colours turned, or gets no picture', async () => {
   const vf = arg(h.started[0].args, '-vf');
   assert.match(vf, /tonemap/);
   assert.ok(vf.indexOf('tonemap') < vf.indexOf('pad='), 'the colours are turned before the bars are added');
+  assert.match(vf, /^zscale=tin=smpte2084:min=bt2020nc:pin=bt2020:rin=tv:t=linear/, 'the first step is told the film\'s colours: a film whose frames do not say gave no picture');
   h.finish(0, jpeg(1000)); assert.ok(await p);
+  const q = F.grabStill('/films/H.mkv', 10, { spawn: h.spawn, ffmpeg: 'ff', setPriority() {}, hdr: 'hlg', canTonemap: true });
+  assert.match(arg(h.started[1].args, '-vf'), /^zscale=tin=arib-std-b67:/, 'an HLG film by its own curve');
+  h.finish(1, jpeg(1000)); assert.ok(await q);
 });
 
 test('nothing is made of a link, a bad time, or what is not a JPEG', async () => {
@@ -301,7 +305,7 @@ const why = (film, at, o = {}) => { // ffmpeg's own last words for the same comm
   let said = '';
   for (const hardware of [true, false]) {
     const r = cp.spawnSync(ffmpeg, F.stillArgs(film, at, 5, { ...o, hardware }), { timeout: 30000 });
-    said += '\n[' + (hardware ? 'hardware' : 'processor') + ', exit ' + r.status + ', ' + (r.stdout ? r.stdout.length : 0) + ' bytes] ' + String(r.stderr || '').slice(-600);
+    said += '\n[' + (hardware ? 'hardware' : 'processor') + ', exit ' + r.status + ', ' + (r.stdout ? r.stdout.length : 0) + ' bytes] ' + String(r.stderr || '').replace(/\r/g, '').split('\n').filter((l) => !/^\s*(lib[a-z]+ |configuration:|built with|ffmpeg version|Stream mapping|Press \[q\]|\s+(Metadata|Duration|Stream #|encoder|DURATION))/.test(l)).join('\n').slice(0, 2500);
   }
   return said;
 };
