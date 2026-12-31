@@ -39,6 +39,11 @@ Developer account ($99/yr):
    signatures), reuse the previous tar under the new name and say so in its index.
    **`SHA256SUMS`** is `shasum -a 256` over the other four files, run in the folder that holds them.
 
+   **A release with a Windows version** carries two more files, both taken from the `windows-package` and
+   `windows-source` jobs of the CI run on the release commit, not built by hand:
+   `Spritz-<version>-windows-x64-setup.exe` and `Spritz-<version>-windows-corresponding-source.tar`. `SHA256SUMS` then
+   covers six files. Check that each file's checksum equals the one GitHub shows for the job's output.
+
    The website needs no change: its download buttons and [download page](https://oolab-labs.github.io/spritz/download/) find
    the newest published release by the names of its files (`site/assets/releases.js`), so keep the names as they are.
 
