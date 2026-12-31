@@ -14,9 +14,32 @@ Spritz Receiver, install the new TV app, 0.8.0, as well as the new Mac app.**
   Installer in Finder**. Update the Mac first, then install the TV app over the old one; the TV should stay paired.
   **Devices** on the Mac marks a TV that still has an older one, while Spritz Receiver is open on it.
   [How to install it](https://github.com/Oolab-labs/spritz/blob/main/docs/lg-tv-app.md).
-- **Windows:** not in this release. A Windows version is being tested and will follow.
+- **Windows (beta):** `Spritz-2.0.0-rc.22-windows-x64-setup.exe`, for PCs with 64-bit Windows 10 or 11. This is the
+  first Windows version offered for testing. Read **Windows beta**, below, before you install it.
 - `Spritz-2.0.0-rc.22-arm64-mac.zip` is the same Mac app as a zip file. The `corresponding-source` tar is the code of
-  the open-source parts inside the app, and `SHA256SUMS` is for checking that a download arrived whole.
+  the open-source parts inside the Mac app, `windows-corresponding-source` the same for the Windows one, and `SHA256SUMS` is for checking that a download arrived whole.
+
+### Windows beta
+This is the first Windows version anyone outside the project can try. Please treat it as a test: it has run on very
+few PCs.
+- **Installing.** If your browser says the file isn't commonly downloaded, choose **Keep**. Windows then stops the
+  installer with a blue window, "Windows protected your PC", because the installer is not signed. Click **More info**,
+  then **Run anyway**. Spritz installs for your Windows account only, without an administrator password, and opens.
+- **The first time it opens,** Windows Firewall asks whether Spritz may use your network. Allow it on **private
+  networks**, or your TV cannot fetch the film from your PC.
+- **What it does:** plays files, links and torrents, and sends them to a TV over Google Cast, DLNA and Spritz Receiver.
+- **What is missing:** AirPlay, the keyboard's media keys, and fast conversion. When a film has to be converted for a
+  TV, a PC does it more slowly than a Mac.
+- **What has been tried:** a test machine installs it, plays a film, installs it over an older copy and removes it,
+  on every change. One real PC (Windows 10) ran earlier builds: playing, and casting over DLNA and Google Cast.
+- **What nobody has tried:** this exact installer on a real PC; Windows 11; NVIDIA or AMD graphics; an HDR screen;
+  Spritz Receiver from a PC; a full-length film sent to a TV.
+- **Known problem:** Spritz can stay running after its window is closed. If an update or an uninstall says Spritz is
+  still running, end it in Task Manager and try again.
+- **To update,** run the newest installer over the old copy. **To remove it,** open **Settings → Apps**, find Spritz and
+  choose **Uninstall**.
+- **Tell us what happens,** good or bad: [open an issue](https://github.com/Oolab-labs/spritz/issues/new/choose) and
+  pick "Windows test report". [More about the Windows version](https://github.com/Oolab-labs/spritz/blob/main/docs/windows.md).
 
 ### Safety fixes
 - **A device on your home network could take over a paired TV** running Spritz Receiver, without anyone touching the
@@ -72,7 +95,8 @@ Spritz Receiver, install the new TV app, 0.8.0, as well as the new Mac app.**
 ### What was tested
 - **In automatic tests**, with pretend TVs: every fix above.
 - **On a real TV** (an LG 55NANO80T6A, TV app 0.8.0), with the packaged Mac app:
-  - The TV app was installed over 0.7.0, stayed paired and played a film.
+  - The TV app was installed over 0.7.0, stayed paired and played a film. After **Forget** on the Mac, the TV offered
+    **Pair again**; a new code paired it and a film played.
   - The sound fixes, on Spritz Receiver and on Google Cast, with a film that flashes and beeps at the same moment; the
     subtitle fix on Google Cast, with lines made to appear at the flashes.
   - Google Cast: a paused film stayed paused for a minute; moving the seek bar while paused kept it paused; Play on the
@@ -82,16 +106,16 @@ Spritz Receiver, install the new TV app, 0.8.0, as well as the new Mac app.**
   - A 4K film on a TV with both Google Cast and DLNA: picked for Google Cast, it went over DLNA; picked again, it played
     over Google Cast.
   - A film with `%` in its name, over Google Cast and over DLNA.
-  - A UTF-16 subtitle file: over DLNA the TV was handed readable text. Over Google Cast the film played with the file
-    added, but the lines themselves were not read on the TV.
+  - A UTF-16 subtitle file: over DLNA and over Google Cast the TV was handed readable text.
   - Replay after a film ended on the Mac, on Google Cast and on DLNA.
   - Spritz Receiver with the Mac frozen for 50 seconds mid-film: the TV said the Mac had disconnected, waited, and
     carried on from where the picture stopped once the Mac was back.
   - These were run on the packaged app before the torrent part was updated. The final build, the one you download, was
     checked again for: a film on Spritz Receiver, a torrent film, Google Cast, DLNA, and the Mac frozen mid-film.
-- **Not tried on a real TV:** **Pair again**; Play on the TV's remote after pausing on Google Cast; switching the TV off
-  mid-film; a film that never starts over DLNA; a Google Cast that sticks on "buffering" (it did not stick in any
-  run); the home screen's list.
+  - Spritz Receiver with the TV cut off from the Mac mid-film, as when it is switched off: the Mac said within about
+    16 seconds that the TV was not answering.
+- **Not tried on a real TV:** Play on the TV's remote after pausing on Google Cast; a film that never starts over
+  DLNA; the home screen's list.
 
 ### Known problems
 The faults known in rc.21 that are not listed above are still there. The ones to know about:
@@ -109,5 +133,6 @@ The faults known in rc.21 that are not listed above are still there. The ones to
 ### Source and licences
 Spritz is open-source software under the GNU General Public License, version 3 or later (`GPL-3.0-or-later`). The code of
 the GPL and LGPL parts inside the app, at the exact versions in this release, is attached as
-`Spritz-2.0.0-rc.22-corresponding-source.tar`. The licence texts are in the app: **Help → Show Licenses in Finder**. See
+`Spritz-2.0.0-rc.22-corresponding-source.tar`, and for the Windows version as
+`Spritz-2.0.0-rc.22-windows-corresponding-source.tar`. The licence texts are in the app: **Help → Show Licenses in Finder**. See
 [*GPL binaries and corresponding source*](https://github.com/Oolab-labs/spritz/blob/main/docs/releasing.md#gpl-binaries-and-corresponding-source).
