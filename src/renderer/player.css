@@ -297,6 +297,12 @@ button.button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .setting-text { flex: 1; min-width: 0; }
 .setting-name { font-size: var(--fs-13); font-weight: 600; color: var(--text); }
 .setting-desc { font-size: var(--fs-11); color: var(--text-muted); margin-top: 3px; line-height: 1.35; }
+/* Two switches in one row, the second belonging to the first: "Continue watching on the TV" and its picture. A row of
+   its own did not fit: the settings fill the default window exactly (build/check-layout.js). */
+.setting-row.two { display: block; }
+.setting-pair { display: flex; align-items: center; gap: 16px; }
+.setting-pair + .setting-pair { margin-top: 8px; }
+.setting-also { font-size: var(--fs-13); font-weight: 500; color: var(--text); }
 #vpn-state { display: inline-block; } /* goes to the next line in one piece */
 #settings-modal select { background: var(--white-06); color: var(--text); border: 1px solid var(--white-14);
   border-radius: var(--r-6); padding: 6px 8px; font: inherit; outline: none; }
@@ -387,6 +393,7 @@ body.casting #torrent-status { opacity: 1; } /* download also supplies the TV */
   #settings-modal .modal-box { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
   #settings-modal :is(.modal-title, .modal-actions, .wide) { grid-column: 1 / -1; }
   #settings-modal .setting-row { padding: 8px 2px; align-items: flex-start; align-content: flex-start; } /* names in a row are level */
+  #settings-modal .setting-pair:first-child { align-items: flex-start; }
 }
 /* Too narrow for the text beside the address field: the field goes under it. */
 @media (max-width: 599px) {

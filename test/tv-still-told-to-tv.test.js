@@ -264,8 +264,6 @@ function bridge() {
   return { api, sent };
 }
 
-// The switch itself is not in the window yet: the Settings dialog is full at 950x560, and a twelfth row pushes a setting
-// behind Done (test/renderer-layout.test.js). Until it has a place, main is never told "on", and no picture is made.
 test('told "off" through the bridge, the app drops the pictures kept for TVs and sends each TV its list again', async (t) => {
   const stills = createStills(); stills.put('lg|' + ID('a'), big(1));
   const b = bridge(), m = mac(t, { stills }); m.played(m.file('A.mkv'));
@@ -282,9 +280,31 @@ test('told "off" through the bridge, the app drops the pictures kept for TVs and
   assert.deepEqual(m.did.announced, [], 'told the same again: nothing happens');
 });
 
-test('the window does not say "on" yet, so today\'s app makes no big pictures', async () => {
+// The switch: a second one inside the "Continue watching on the TV" row, "With a picture of where you stopped". A row
+// of its own does not fit the Settings dialog at 950x560 (test/renderer-layout.test.js draws it and measures).
+test('the switch in Settings is on at first; turned off, it is kept, and main is told each time', async () => {
   const w = macWindow({ 'history.recents': () => [], 'receiver.list': () => [], 'receiver.pending': () => [], 'vpnStatus': () => ({ active: false }) }); await w.settle();
-  assert.deepEqual(w.calls('receiver.stillsSetting'), [], 'when the switch has a place in Settings, this test changes with it');
+  const told = () => w.calls('receiver.stillsSetting').pop(), box = w.el('set-stillstv');
+  assert.deepEqual(told(), [true], 'main is told as the window opens');
+  w.run('openSettings()'); assert.equal(box.checked, true);
+  box.checked = false; box.dispatchEvent({ type: 'change' }); await w.settle();
+  assert.deepEqual(told(), [false]); assert.equal(JSON.parse(w.w.localStorage.getItem('spritz-settings')).stillsOnTv, false);
+  box.checked = true; w.run('openSettings()'); assert.equal(box.checked, false, 'Settings shows it off the next time');
+  assert.equal(w.el('set-continuetv').checked, true, 'the list\'s own switch is not touched by it');
+  box.checked = true; box.dispatchEvent({ type: 'change' }); await w.settle();
+  assert.deepEqual(told(), [true]); assert.equal(JSON.parse(w.w.localStorage.getItem('spritz-settings')).stillsOnTv, true);
+});
+
+test('the picture\'s switch sits in the row of "Continue watching on the TV", under that row\'s own switch', () => {
+  const html = read('renderer/index.html');
+  const rows = html.split('<div class="setting-row').slice(1).map((r) => r.split('<div class="modal-actions')[0]);
+  const row = rows.find((r) => r.includes('id="set-continuetv"'));
+  assert.ok(row, 'the row of Continue watching on the TV');
+  assert.ok(row.includes('id="set-stillstv"'), 'the second switch is in the same row');
+  assert.ok(row.indexOf('id="set-continuetv"') < row.indexOf('id="set-stillstv"'), 'after the row\'s own switch');
+  assert.match(row, /With a picture of where you stopped/);
+  assert.equal(rows.filter((r) => r.includes('id="set-stillstv"')).length, 1);
+  assert.match(row, /id="set-stillstv" aria-label="[^"]{10,}"/, 'named for a screen reader');
 });
 
 test('the service is given the round of big pictures by the app', () => {
