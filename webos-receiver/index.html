@@ -80,7 +80,7 @@
   #carry .w { height: 42px; margin-top: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
   #carry .bar { width: 420px; margin-top: 20px; }
   #carry .btnrow { height: 76px; }  /* also while there is no button in it: nothing moves */
-  #carry-resume::before { content: ''; display: inline-block; width: 18px; height: 22px; margin-right: 14px; background: currentColor; vertical-align: -2px;
+  #carry-resume::before, #upnext-go::before { content: ''; display: inline-block; width: 18px; height: 22px; margin-right: 14px; background: currentColor; vertical-align: -2px;
     -webkit-clip-path: polygon(0 0, 100% 50%, 0 100%); clip-path: polygon(0 0, 100% 50%, 0 100%); }
   #carry-resume.busy::before { display: none; }
   #carry-eps.open { background: rgba(255,255,255,.24); }
@@ -357,21 +357,28 @@
   #nextep.starting .busy { display: flex; }
   #nextep .ring { box-sizing: border-box; width: 28px; height: 28px; border: 4px solid rgba(17,17,17,.22); border-top-color: #111; }
   @media (prefers-reduced-motion: reduce) { #nextep.on { transition: none; } }
-  /* Up Next (design A): a card in the corner over the ended film's last frame, as on the Mac. upnext.js. */
-  #upnext { position: absolute; right: var(--safe); bottom: 112px; z-index: 4; box-sizing: border-box; width: 660px; padding: 28px 32px; border-radius: var(--r1); background: var(--panel); }
+  /* Up Next in the home layout (step 4; mockup whole-app `upnext`): where the home screen's words stand, over the ended
+     film's last frame, under the home picture's shade. That frame can be white (credits on white, a bright last shot),
+     so the words keep the width and the white the home picture's words have. The seconds run along the lower edge of
+     the Play now button, inside its shape. upnext.js. */
+  #upnext-shade { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity .25s ease-out; background: linear-gradient(90deg, rgba(0,0,0,.9), rgba(0,0,0,.76) 34%, rgba(0,0,0,.3) 62%, rgba(0,0,0,0) 82%), linear-gradient(rgba(0,0,0,.88), rgba(0,0,0,.74) 14%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 52%, rgba(0,0,0,.86) 78%, rgba(0,0,0,.95)); }
+  #stage.upnext #upnext-shade { opacity: 1; }
+  #upnext { position: absolute; left: var(--safe); bottom: 352px; width: 980px; z-index: 4; }
   #stage.upnext #ui, #stage.upnext #bigstate { visibility: hidden; }
-  #upnext .kicker { color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #upnext-name { margin-top: 6px; font: 600 var(--t2)/48px var(--f); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  /* A name with an episode code: one line for the show part, one from the code on (mockup next-ui long-upnext). */
+  #upnext .kicker, #upnext-name, #upnext-from { max-width: 754px; color: var(--ink); }
+  #upnext .kicker { height: 42px; margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #upnext-name { font: 600 var(--t1)/72px var(--f); letter-spacing: -1px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  /* A name with an episode code that does not fit on one line: one line for the show part, one from the code on
+     (mockup next-ui long-upnext), so the code is never what gets cut. */
   #upnext-name.split { display: block; }
   #upnext-name.split span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #upnext-from { color: var(--soft); }
+  #upnext-from { height: 42px; margin-top: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
   #upnext-from:empty { display: none; }
-  #upnext .btnrow { margin-top: 24px; }
-  #upnext-bar { margin-top: 28px; }
+  #upnext-count { position: relative; display: block; height: 76px; border-radius: 38px; overflow: hidden; }
+  #upnext-bar { position: absolute; left: 0; right: 0; bottom: 0; background: none; pointer-events: none; }
   #upnext-bar i { transform-origin: 0 50%; transform: scaleX(0); transition: transform .9s linear; will-change: transform; }
-  /* Up Next motion (assessment-2026-12/tv-anim-ideas/mockups.html, 3). The card rises from the corner once when it
-     first appears; on Play now it lifts away towards the top-left, where the next film's title then settles, so the
+  /* Up Next motion (assessment-2026-12/tv-anim-ideas/mockups.html, 3). The words rise once when they
+     first appear; on Play now it lifts away towards the top-left, where the next film's title then settles, so the
      eye follows the title from the card into the new film. Transform and opacity only; each plays once. */
   #upnext.in { animation: upnextIn .55s cubic-bezier(.2,.8,.2,1) both; }
   #upnext.out { animation: upnextOut .5s cubic-bezier(.2,.8,.2,1) forwards; }
@@ -385,7 +392,7 @@
   #nowtitle small { display: block; margin-top: 4px; font-size: var(--t4); line-height: 36px; color: var(--soft); }
   #nowtitle.in { opacity: 1; }
   #nowtitle.in div { transform: none; }
-  @media (prefers-reduced-motion: reduce) { #upnext.in, #upnext.out { animation: none; } #nowtitle, #nowtitle div { transform: none; transition: none; } }
+  @media (prefers-reduced-motion: reduce) { #upnext.in, #upnext.out { animation: none; } #upnext-shade { transition: none; } #nowtitle, #nowtitle div { transform: none; transition: none; } }
   /* Debug overlay (debug-overlay.js): top-left, monospace, never focusable. */
   #dbg { position: absolute; left: var(--safe); top: 56px; z-index: 6; width: 900px; padding: 26px 30px; border-radius: 16px; pointer-events: none;
     background: rgba(0,0,0,.78); border: 1.5px solid rgba(255,255,255,.14); font: 22px/1.55 Menlo, monospace; color: #d8dbe2; }
@@ -444,12 +451,12 @@
   <div id="note" class="card note" hidden role="status"><span class="sign" id="note-ic" aria-hidden="true"></span><div><div id="note-t"></div><div id="note-h"></div></div>
     <div class="btnrow" id="note-btns" hidden><button id="wait-keep" type="button" hidden>Keep waiting</button><button id="wait-stop" type="button" hidden>Stop</button><button id="ep-cancel" type="button" hidden>Cancel</button></div></div>
   <div id="fail" class="body" hidden><div class="eyebrow warn" id="fail-eyebrow">Can’t play</div><h1 id="fail-title"></h1><p class="lede" id="fail-lede" hidden></p><div class="errcode" id="fail-code"></div><div class="btnrow"><button id="fail-back" type="button">Back</button></div></div>
+  <div id="upnext-shade" aria-hidden="true"></div>
   <div id="upnext" hidden role="dialog" aria-labelledby="upnext-name">
     <div class="kicker" id="upnext-k"></div>
     <div id="upnext-name"></div>
     <div id="upnext-from"></div>
-    <div class="btnrow"><button id="upnext-go" type="button"></button><button id="upnext-cancel" type="button"></button></div>
-    <div id="upnext-bar" class="bar"><i id="upnext-fill"></i></div>
+    <div class="btnrow"><span id="upnext-count"><button id="upnext-go" type="button"></button><span id="upnext-bar" class="bar"><i id="upnext-fill"></i></span></span><button id="upnext-cancel" type="button"></button></div>
   </div>
   <button id="nextep" type="button"><span class="g"><svg viewBox="5 6 12 12"><path d="M17 6h-2v12h2V6zM5 18l8.5-6L5 6v12z"/></svg></span><span class="w" id="nextep-w">Next episode</span><span class="busy"><i class="ring"></i><span>Starting…</span></span></button>
   <div id="nowtitle" aria-hidden="true"><div><span id="nowtitle-name"></span><small>Now playing</small></div></div>
@@ -2720,16 +2727,20 @@ function paintUpNextName(name) {
   var box = el('upnext-name');
   var parts = typeof SpritzNameBreaks === 'undefined' ? [name || ''] : SpritzNameBreaks.episodeLines(name);
   while (box.firstChild) box.removeChild(box.firstChild);
-  if (parts.length < 2) { box.className = ''; box.textContent = typeof SpritzNameBreaks === 'undefined' ? (name || '') : SpritzNameBreaks.soft(name); return; }
-  box.className = 'split';
+  box.className = ''; box.textContent = typeof SpritzNameBreaks === 'undefined' ? (name || '') : SpritzNameBreaks.soft(name);
+  /* One line when it fits (mockup whole-app `upnext`). Taller than a line, a name with an episode code takes its two
+   * lines; one without a code wraps as on the home screen. */
+  if (parts.length < 2 || !(box.offsetHeight > UPNEXT_LINE_PX)) return;
+  box.textContent = ''; box.className = 'split';
   for (var i = 0; i < parts.length; i++) { var line = document.createElement('span'); line.textContent = parts[i]; box.appendChild(line); }
 }
-var upNextName = '';
+var upNextName = '', UPNEXT_LINE_PX = 80; /* the name's line is 72 px */
 function showUpNext(m) {
   if (m.close) { liftUpNext(); return; } // the Mac took Play now: the next film's load follows
   if (!media.id) { hideUpNext(); return; }
   var v = SpritzUpNext.view(m), fresh = !upNextUp, card = el('upnext');
   el('upnext-k').textContent = v.kicker;
+  card.hidden = false; /* before the name: it is measured, and what is not shown has no height */
   paintUpNextName(v.name); upNextName = v.name;
   el('upnext-from').textContent = v.detail;
   el('upnext-go').textContent = v.primary;

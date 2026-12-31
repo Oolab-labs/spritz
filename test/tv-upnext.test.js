@@ -135,13 +135,13 @@ test('a TV that finished is held for the card instead of being sent home', () =>
 
 const tvCard = () => require('../webos-receiver/upnext.js');
 
-test('the TV card says what the Mac card says', () => {
+test('the TV card says what it is told (its own words since the home layout: tv-upnext-home-layout.test.js)', () => {
   const UpNext = tvCard();
   const v = UpNext.view({ title: 'Show S01E02', detail: 'Next in this folder', left: 5, seconds: 8, still: false });
-  assert.equal(v.kicker, 'Up next');
+  assert.equal(v.kicker, 'Up next in 5');
   assert.equal(v.name, 'Show S01E02');
-  assert.equal(v.primary, 'Play now · 5');
-  assert.equal(v.secondary, 'Cancel');
+  assert.equal(v.primary, 'Play now');
+  assert.equal(v.secondary, 'Not now');
   assert.equal(v.fill, ((8 - 5 + 1) / 8 * 100) + '%');
   const s = UpNext.view({ title: 'Show S01E05', detail: '3 episodes in a row', left: 8, seconds: 8, still: true });
   assert.equal(s.name, 'Still watching?');
