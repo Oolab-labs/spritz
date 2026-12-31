@@ -6,7 +6,7 @@
 
 ![A film playing in Spritz](./site/assets/player.webp)
 
-> Status: `2.0.0-rc.22` (release candidate), for macOS 27+ on Apple Silicon, and as a beta for 64-bit Windows 10 and 11. Read [Status & known limitations](#status--known-limitations) before relying on it.
+> Status: `2.0.0-rc.23` (release candidate), for macOS 27+ on Apple Silicon, and as a beta for 64-bit Windows 10 and 11. Read [Status & known limitations](#status--known-limitations) before relying on it.
 
 ## What it does
 
