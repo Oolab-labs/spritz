@@ -38,7 +38,7 @@ test('focus is a white fill, everywhere a remote can land', () => {
   const focus = rules.filter((r) => /:focus\b/.test(r.sel));
   assert.ok(focus.length > 0);
   for (const r of focus) {
-    if (r.sel === '.icons button:focus b') continue; // the icon's name under it; the icon itself is filled
+    if (r.sel === '.icons button:focus b' || r.sel === '#home-more:focus b') continue; // the icon's name under it; the icon itself is filled
     if (/#addr/.test(r.sel)) { assert.match(r.body, /box-shadow:\s*inset 0 0 0 4px var\(--ink\)/, r.sel); continue; } // a field you type in: a white ring
     if (r.sel === '#rail button:focus') { assert.match(r.body, /box-shadow:[^;]*0 0 0 11px var\(--ink\)/, r.sel); continue; } // a picture: a white ring round it
     if (/^\.card button:focus \./.test(r.sel)) { assert.match(r.body, /^\s*color:\s*#444;?\s*$/, r.sel); continue; } // the grey text on the white row
