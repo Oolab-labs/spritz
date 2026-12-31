@@ -201,6 +201,106 @@ test('a service that was given no table tells no TV anything', async () => {
   }, { lastWatched: async () => LIST, lastStills: async () => { asked++; } });
 });
 
+// ---- in the app (main.js, the window, the bridge) ----
+
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const { mac } = require('./helpers/tv-offers');
+const { macWindow } = require('./helpers/mac-window');
+const F = require('../src/main/carry-frame');
+const read = (f) => fs.readFileSync(path.join(__dirname, '../src', f), 'utf8');
+
+test('the app makes the big picture of each film on this Mac, the last one first', async (t) => {
+  const m = mac(t); m.played(m.file('Older.mkv')); m.played(m.file('Newer.mkv'));
+  m.stillsSetting(true); await m.offer();
+  const out = await m.stills();
+  assert.equal(out.length, 2);
+  assert.deepEqual(m.did.big.map((b) => b.film), ['Newer.mkv', 'Older.mkv']);
+  assert.ok(out[0][1].startsWith('Newer.mkv@'), 'the picture of that film, at its place');
+  assert.ok(m.did.big.every((b) => !b.turned), 'an ordinary film\'s colours are left alone');
+});
+
+test('none until the window has said the switch is on, and none while this Mac sends a film to a screen', async (t) => {
+  const m = mac(t); m.played(m.file('A.mkv')); await m.offer();
+  assert.deepEqual(await m.stills(), [], 'the window has not spoken yet');
+  m.stillsSetting(true); m.did.casting = true;
+  assert.deepEqual(await m.stills(), [], 'a film is on its way to a screen: the picture can wait');
+  assert.equal(m.did.big.length, 0, 'and none was made');
+  m.did.casting = false;
+  assert.equal((await m.stills()).length, 1);
+});
+
+test('an HDR film has its colours turned where this ffmpeg can, and gets no picture where it cannot', async (t) => {
+  const can = mac(t, { hdr: ['H.mkv'], tonemap: true }); can.played(can.file('H.mkv')); can.played(can.file('S.mkv')); can.stillsSetting(true); await can.offer();
+  await can.stills();
+  assert.deepEqual(can.did.big, [{ film: 'S.mkv', turned: false }, { film: 'H.mkv', turned: true }]);
+  const cannot = mac(t, { hdr: ['H.mkv'], tonemap: false }); cannot.played(cannot.file('H.mkv')); cannot.played(cannot.file('S.mkv')); cannot.stillsSetting(true); await cannot.offer();
+  const out = await cannot.stills();
+  assert.deepEqual(cannot.did.big, [{ film: 'S.mkv', turned: false }], 'no flat grey picture is made');
+  assert.equal(out.length, 1);
+});
+
+test('whether a film is HDR is read from its first frame', async () => {
+  const { EventEmitter } = require('events');
+  const asked = [];
+  const says = (text, code = 0) => (cmd, args) => { asked.push([cmd, args]); const p = new EventEmitter(); p.stdout = new EventEmitter(); p.kill = () => {}; setImmediate(() => { if (text) p.stdout.emit('data', Buffer.from(text)); p.emit('close', code); }); return p; };
+  assert.equal(await F.isHdr('/films/F.mkv', { spawn: says('color_transfer=smpte2084\n'), ffprobe: 'ffprobe' }), true);
+  assert.equal(await F.isHdr('/films/F.mkv', { spawn: says('color_transfer=arib-std-b67\n'), ffprobe: 'ffprobe' }), true);
+  assert.equal(await F.isHdr('/films/F.mkv', { spawn: says('color_transfer=bt709\n'), ffprobe: 'ffprobe' }), false);
+  assert.equal(await F.isHdr('/films/F.mkv', { spawn: says('color_transfer=unknown\n'), ffprobe: 'ffprobe' }), false);
+  assert.equal(await F.isHdr('/films/F.mkv', { spawn: says('', 1), ffprobe: 'ffprobe' }), false, 'ffprobe failed: an ordinary film, as far as anyone knows');
+  assert.equal(await F.isHdr('/films/F.mkv', { spawn: () => { throw new Error('no ffprobe'); }, ffprobe: 'ffprobe' }), false);
+  const [cmd, args] = asked[0];
+  assert.equal(cmd, 'ffprobe'); assert.equal(args[args.length - 1], '/films/F.mkv');
+  assert.ok(args.includes('frame=color_transfer'), 'the frame, not the stream: a stream can say "unknown" while its frames say PQ');
+  const n = asked.length;
+  assert.equal(await F.isHdr('http://example.test/f.mkv', { spawn: says('color_transfer=smpte2084\n'), ffprobe: 'ffprobe' }), false, 'only a file on this Mac is looked at');
+  assert.equal(asked.length, n);
+});
+
+function bridge() {
+  const sent = []; let api;
+  vm.runInNewContext(read('preload/preload.js'), { console, process: { platform: 'darwin', argv: [], env: {} }, window: { addEventListener() {} }, require: () => ({ webUtils: {}, webFrame: {},
+    contextBridge: { exposeInMainWorld: (_n, a) => { if (a && a.receiver) api = a; } }, ipcRenderer: { send: (...a) => sent.push(JSON.parse(JSON.stringify(a))), invoke() {}, on() {}, removeListener() {} } }) });
+  return { api, sent };
+}
+
+// The switch itself is not in the window yet: the Settings dialog is full at 950x560, and a twelfth row pushes a setting
+// behind Done (test/renderer-layout.test.js). Until it has a place, main is never told "on", and no picture is made.
+test('told "off" through the bridge, the app drops the pictures kept for TVs and sends each TV its list again', async (t) => {
+  const stills = createStills(); stills.put('lg|' + ID('a'), big(1));
+  const b = bridge(), m = mac(t, { stills }); m.played(m.file('A.mkv'));
+  b.api.receiver.stillsSetting(true); let [channel, payload] = b.sent.pop();
+  assert.equal(channel, 'receiver:stills-setting'); assert.deepEqual(payload, { on: true });
+  m.stillsSetting(payload.on); await m.offer();
+  assert.equal((await m.stills()).length, 1);
+  m.did.announced.length = 0;
+  b.api.receiver.stillsSetting(false); [channel, payload] = b.sent.pop(); m.stillsSetting(payload.on);
+  assert.equal(stills.size(), 0, 'the pictures kept for TVs go at once');
+  assert.deepEqual(m.did.announced, ['lg'], 'and the TV is sent its list again, now without pictures');
+  assert.deepEqual(await m.stills(), []);
+  m.did.announced.length = 0; m.stillsSetting(false);
+  assert.deepEqual(m.did.announced, [], 'told the same again: nothing happens');
+});
+
+test('the window does not say "on" yet, so today\'s app makes no big pictures', async () => {
+  const w = macWindow({ 'history.recents': () => [], 'receiver.list': () => [], 'receiver.pending': () => [], 'vpnStatus': () => ({ active: false }) }); await w.settle();
+  assert.deepEqual(w.calls('receiver.stillsSetting'), [], 'when the switch has a place in Settings, this test changes with it');
+});
+
+test('the service is given the round of big pictures by the app', () => {
+  const main = read('main/main.js'), a = main.indexOf('    receivers = createReceiverService({'), z = main.indexOf('\n    });', a);
+  assert.ok(a > 0 && z > a, 'the place in main.js where the service is made');
+  const calls = []; let given = null;
+  const ctx = { createReceiverService: (o) => { given = o; return {}; }, path, app: { getPath: () => '/tmp' }, lan: { stills: {}, cancelActive() {} }, castEngine: 'mpv', macName: 'Mac', continueOnTv: true,
+    switchReceiverAudio() {}, console, receivers: null, tvOffers: { offer() {}, pictures() {}, stills: (...args) => { calls.push(args); return 'ran'; } } };
+  vm.runInNewContext(main.slice(a, z + 8), ctx);
+  assert.equal(typeof given.lastStills, 'function');
+  const send = () => true;
+  assert.equal(given.lastStills('lg', send), 'ran');
+  assert.deepEqual(calls, [['lg', send]]);
+  assert.equal(given.lan.stills, ctx.lan.stills, 'and the same table the LAN server answers from');
+});
+
 // ---- today's TV app ----
 
 test('the TV app as it is today takes the message and does nothing with it', () => {

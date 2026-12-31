@@ -83,6 +83,23 @@ function stillOnce(file, time, quality, hardware, { spawn, ffmpeg, timeoutMs = S
     });
   });
 }
+// Is it an HDR film? Its first frame says: the PQ curve (HDR10, Dolby Vision's base) or the HLG one. Asked of the
+// frame, not of the stream: a stream can say "unknown" while every frame in it says PQ. One short ffprobe; anything
+// that goes wrong means "an ordinary film, as far as anyone knows".
+function isHdr(file, { spawn, ffprobe, timeoutMs = 6000 } = {}) {
+  return new Promise((resolve) => {
+    if (!isLocalPath(file) || !spawn || !ffprobe) return resolve(false);
+    let p, out = '', done = false;
+    const finish = (v) => { if (done) return; done = true; clearTimeout(timer); resolve(v); };
+    const timer = setTimeout(() => { try { p.kill('SIGKILL'); } catch (e) {} finish(false); }, timeoutMs);
+    try { p = spawn(ffprobe, ['-v', 'error', '-select_streams', 'v:0', '-read_intervals', '%+#1', '-show_entries', 'frame=color_transfer', '-of', 'default=nw=1', file], { timeout: timeoutMs }); }
+    catch (e) { return finish(false); }
+    p.stdout.on('data', (d) => { if (out.length < 4096) out += d; });
+    p.on('error', () => finish(false));
+    p.on('close', (code) => finish(code === 0 && /color_transfer=(smpte2084|arib-std-b67)\b/.test(out)));
+  });
+}
+
 async function grabStill(file, time, opts = {}) {
   if (!isLocalPath(file) || !Number.isFinite(time) || time < 0 || !opts.spawn || !opts.ffmpeg) return null;
   if (opts.hdr && !opts.canTonemap) return null;
@@ -110,9 +127,10 @@ function createCache(max = 8, { maxStills = 24, maxStillBytes = 6 * 1024 * 1024 
       let st;
       try { st = await fs.promises.stat(file); } catch (e) { return null; }
       if (!st.isFile()) return null;
-      const key = file + '|' + st.size + '|' + Math.floor(st.mtimeMs) + '|' + Math.floor(time) + (opts && opts.hdr ? '|hdr' : '');
+      const key = file + '|' + st.size + '|' + Math.floor(st.mtimeMs) + '|' + Math.floor(time);
       if (stills.has(key)) return stills.get(key).p;
-      const p = line.then(() => grabStill(file, time, opts));
+      // `hdr` as the caller says, or found out here when it gives an ffprobe: in the same line, one program at a time.
+      const p = line.then(async () => grabStill(file, time, { ...opts, hdr: opts && opts.hdr !== undefined ? opts.hdr : (opts && opts.ffprobe ? await isHdr(file, opts) : false) }));
       line = p.then(() => {}, () => {});
       const entry = { p, bytes: 0 };
       stills.set(key, entry);
@@ -139,4 +157,4 @@ function createCache(max = 8, { maxStills = 24, maxStillBytes = 6 * 1024 * 1024 
 
 const valid = (s) => typeof s === 'string' && s.length <= MAX_URL && FRAME_RE.test(s);
 
-module.exports = { grab, grabStill, stillArgs, createCache, valid, MAX_BYTES, MAX_URL, STILL_MAX_BYTES };
+module.exports = { grab, grabStill, isHdr, stillArgs, createCache, valid, MAX_BYTES, MAX_URL, STILL_MAX_BYTES };

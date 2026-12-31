@@ -776,6 +776,11 @@ if (!gotLock) {
     // The folder's or the pack's episodes, for the Episodes button (mockup episodes A/B).
     episodes: (key, pack) => readyEpisodes.offerFor(key, siblingsOf, pack, { timeoutMs: READY_LIST_MS }),
     picture: ({ file, sec }) => carryFrames.frame(file, sec, { spawn, ffmpeg: FFMPEG }),
+    // The big picture for the TV's home screen (carry-frame.js grabStill; told to the TV as `laststill`), when its
+    // switch in Settings is on. Not while this Mac sends a film to any screen: the picture can wait, the film cannot.
+    // An HDR film's colours are turned where this ffmpeg can; where it cannot, the film gets no picture.
+    still: ({ file, sec }) => (!stillsOnTv || isCasting() ? null
+      : carryFrames.still(file, sec, { spawn, ffmpeg: FFMPEG, ffprobe: binPath('ffprobe'), canTonemap: require('./lanserver').canTonemap() })),
     over: (key) => finishedOf(history.get(key)) === 'known',
     awake: (e) => require('./recent-files').answers(require('../renderer/episode-key').split(e.key).src),
     again: (id) => { if (receivers) receivers.announceLast(id); },
@@ -792,6 +797,15 @@ if (!gotLock) {
     if (continueOnTv === !!on) return;
     continueOnTv = !!on;
     try { for (const t of receivers ? receivers.targets() : []) receivers.announceLast(t.id); } catch (e) {} // a TV on its home screen follows
+  });
+  // Settings, "Show pictures from films on the TV's home screen" (the window owns it). Off until the window has said so.
+  // Switched off, the pictures kept for TVs go at once, and each TV is sent its list again, which now brings none.
+  let stillsOnTv = false;
+  ipcMain.on('receiver:stills-setting', (_e, { on } = {}) => {
+    if (stillsOnTv === !!on) return;
+    stillsOnTv = !!on;
+    if (!stillsOnTv) { try { lan.stills.clear(); } catch (e) {} }
+    try { for (const t of receivers ? receivers.targets() : []) receivers.announceLast(t.id); } catch (e) {}
   });
   ipcMain.on('receiver:note-last', (_e, { receiverId, key, title, next, pack } = {}) => {
     try { lastStore.note(String(receiverId || ''), String(key || ''), String(title || ''), Date.now(), next && typeof next === 'object' ? { key: String(next.key || ''), title: String(next.title || '') } : null, Array.isArray(pack) ? pack : null); } catch (e) {}
@@ -2318,6 +2332,7 @@ if (!gotLock) {
       macName: () => macName,
       lastWatched: (receiverId) => tvOffers.offer(receiverId, continueOnTv),
       lastPictures: (receiverId, send) => tvOffers.pictures(receiverId, send),
+      lastStills: (receiverId, send) => tvOffers.stills(receiverId, send),
       onSelectTrack: (receiverId, arg) => switchReceiverAudio(receiverId, arg),
       onLog: (m) => { try { console.log('[spritz] ' + new Date().toISOString() + ' ' + m); } catch (e) {} }
     });

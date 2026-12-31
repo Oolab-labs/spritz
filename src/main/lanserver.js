@@ -3992,6 +3992,7 @@ function countSegs(dir) { // count .m4s segments (recursively) — drives the HL
 module.exports.PROBE_ENTRIES = PROBE_ENTRIES;
 module.exports.langCode = langCode;
 module.exports.pictureSent = pictureSent;
+module.exports.canTonemap = canTonemap; // whether this ffmpeg can turn an HDR film's colours (main.js, for the TV's big pictures)
 
 // Exported for the regression test. How many subtitle renditions a streamed source advertises is not
 // cosmetic: AVPlayer fetches every one before it will show a frame, and eighteen of them timed the
